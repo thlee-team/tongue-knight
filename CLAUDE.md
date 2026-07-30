@@ -38,6 +38,8 @@ docs/          # PROJECT.md 등 문서
 
 ## 컨벤션
 
+- 세션 인수인계는 `session-state/STATE-<user>.md`로 추적 (훅이 자동 로드).
+  규칙은 **docs/SESSION-STATE.md** — 큰 작업 완료 시 갱신 제안, 갱신은 작업 커밋에 포함
 - 게임 규칙·상태·판정은 `src/core/`의 순수 함수로. 컴포넌트에 게임 로직 금지
 - LLM 연동 전까지 mock GM으로 전체 플로우가 돌아야 함
 - GMResponse 인터페이스 변경 시 사람에게 먼저 확인
