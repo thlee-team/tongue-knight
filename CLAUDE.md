@@ -6,18 +6,20 @@ AI 게임마스터 기반 인터랙티브 픽션 RPG, 핵심 판정 시스템은
 ## 명령어
 
 ```bash
-npm run dev      # 개발 서버
-npm run build    # 프로덕션 빌드
-npm run test     # 테스트
-npm run lint     # 린트
-npm run deploy   # GitHub Pages 배포
+pnpm dev       # 개발 서버
+pnpm build     # 프로덕션 빌드 (tsc --noEmit + vite build)
+pnpm test      # 테스트 (vitest)
+pnpm lint      # 린트 (eslint)
+pnpm preview   # 빌드 결과 로컬 확인
 ```
 
-(프로젝트 셋업 후 실제 스크립트에 맞게 갱신할 것)
+- 패키지 매니저는 **pnpm** (packageManager 필드로 11.x 고정). npm/yarn 사용 금지
+- 배포는 main 푸시 시 GitHub Actions가 자동 수행 (`.github/workflows/deploy.yml`)
 
 ## 스택
 
 - React + TypeScript + Zustand + Framer Motion
+- Vite + Tailwind CSS v4 + shadcn/ui (`src/components/ui/`, `@/` 별칭 = `src/`)
 - 게임엔진 금지. 무거운 이펙트만 예외적으로 Canvas
 - LLM 호출은 AWS Lambda 중계 경유 (Lambda에 게임 로직 금지)
 

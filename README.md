@@ -14,17 +14,18 @@ AI 게임마스터 기반 인터랙티브 픽션 RPG. D&D 스타일 d20 판정�
 ## 실행 방법
 
 ```bash
-npm install
-npm run dev      # 개발 서버
-npm run build    # 프로덕션 빌드
-npm run test     # 테스트
-npm run lint     # 린트
+pnpm install
+pnpm dev       # 개발 서버
+pnpm build     # 프로덕션 빌드
+pnpm test      # 테스트
+pnpm lint      # 린트
 ```
 
 ## 기술 스택
 
-- React + TypeScript + Vite
+- React + TypeScript + Vite (pnpm)
 - Zustand (상태 관리), Framer Motion (애니메이션)
+- Tailwind CSS v4 + shadcn/ui (UI)
 - LLM 호출: 클라이언트 → AWS Lambda 중계 → LLM API (Lambda는 키 은닉용 얇은 중계층)
 
 ## 문서
