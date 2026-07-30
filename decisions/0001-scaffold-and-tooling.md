@@ -24,7 +24,8 @@
 
 ## 결과
 
-- pnpm 11.18.0 (`packageManager` 고정), Vite 8, TypeScript 7, Tailwind v4, shadcn/ui(Base UI 기반), vitest 4, eslint 10
+- pnpm 11.18.0 (`packageManager` 고정), Vite 8, TypeScript 6, Tailwind v4, shadcn/ui(Base UI 기반), vitest 4, eslint 10
+- TypeScript는 7.0.2가 설치됐으나 typescript-eslint가 TS 7 미지원이라 6.0.3으로 다운그레이드 (typescript-eslint의 TS 7.1+ 지원 시 재상향 검토)
 - shadcn init이 함께 추가한 의존성: clsx, tailwind-merge, class-variance-authority, tw-animate-css, @base-ui/react, lucide-react, @fontsource-variable/geist(폰트)
 - GitHub Pages 배포는 `.github/workflows/deploy.yml`에서 처리, `base: '/tongue-knight/'`
 - 참고: `pnpm dlx shadcn init`은 CLI의 zod 해석 버그로 실패하여 `npx shadcn init` 사용

@@ -14,7 +14,7 @@ pnpm preview   # 빌드 결과 로컬 확인
 ```
 
 - 패키지 매니저는 **pnpm** (packageManager 필드로 11.x 고정). npm/yarn 사용 금지
-- 배포는 main 푸시 시 GitHub Actions가 자동 수행 (`.github/workflows/deploy.yml`)
+- GitHub Pages 배포(GitHub Actions 예정)는 로컬 테스트 완료 후 **마지막 단계**에 설정
 
 ## 스택
 
