@@ -69,7 +69,27 @@
 - **GM 통신**: `src/gm/`에 격리. LLM 연동 전까지 mock GM으로 전체 플로우가 돌아야 하고, 실전에서도 실패 시 mock 응답으로 폴백
 - 이 결정을 바꾸려면 `decisions/`에 기록 후 변경
 
-## 5. 테스트
+## 5. 개발 전용 기능 게이트 (이건 강제)
+
+치트·강제해금·디버그 토글 등 개발 전용 동작은 반드시 **`import.meta.env.DEV`로 게이트**한다
+— 프로덕션 빌드에 새어나가지 않도록 (Vite가 릴리즈 빌드에서 분기를 데드 코드로 제거).
+
+- dev 파라미터는 코드 곳곳에 흩뿌리지 말고 **중앙 `src/lib/dev.ts` 한 곳**에 모은다.
+  릴리즈에선 `null`이 되게 하고, 읽기는 옵셔널 체이닝으로:
+
+  ```ts
+  // src/lib/dev.ts — 개발 전용 플래그 중앙 관리
+  export const dev = import.meta.env.DEV
+    ? { godMode: false, revealMap: false, alwaysRoll: null as number | null }
+    : null
+
+  // 사용처
+  const roll = dev?.alwaysRoll ?? rollD20(rng)
+  ```
+
+- localStorage·URL 파라미터로 켜는 치트도 반드시 이 게이트 안쪽에서만 읽는다
+
+## 6. 테스트
 
 - `src/core/` 순수 함수(판정, 맵 생성, 상태 전이)는 vitest 단위 테스트 **권장** — RNG 주입 덕에 시드 고정으로 결정적 테스트 가능
 - UI·연출·체감은 브라우저에서 직접 확인
