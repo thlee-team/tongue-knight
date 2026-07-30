@@ -1,6 +1,6 @@
-# Tongue Knight
+# 혓바닥 전사
 
-AI 게임마스터 기반 인터랙티브 픽션 RPG. D&D 스타일 d20 판정으로 던전을 돌파한다.
+AI 게임마스터 기반 인터랙티브 픽션 RPG. D&D 스타일 d20 판정으로 던전을 돌파한다. (저장소명: tongue-knight)
 
 > NHN NAN 2026 (Next AI Network, Game × AI 해커톤) 출품작
 
