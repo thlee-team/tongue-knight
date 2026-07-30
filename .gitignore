@@ -32,6 +32,7 @@ yarn-error.log*
 .idea
 .vscode
 
-#.env
-.env.development
-.env.production
+# env / secrets
+.env
+.env.*
+!.env.example
