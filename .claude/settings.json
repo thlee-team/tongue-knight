@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash .claude/hooks/load-session-state.sh",
+            "shell": "bash",
+            "timeout": 10,
+            "statusMessage": "세션 상태(STATE) 로드 중..."
+          }
+        ]
+      }
+    ]
+  }
+}

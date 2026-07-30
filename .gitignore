@@ -36,3 +36,6 @@ yarn-error.log*
 .env
 .env.*
 !.env.example
+
+# claude code 개인 설정 (공유 설정은 .claude/settings.json)
+.claude/settings.local.json
