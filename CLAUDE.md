@@ -38,6 +38,7 @@ docs/          # PROJECT.md 등 문서
 
 ## 컨벤션
 
+- 코딩 스타일·함정·최적화 기준은 **docs/CODING-GUIDE.md** (권장 가이드, 어긴 자리는 인지할 것)
 - 세션 인수인계는 `session-state/STATE-<user>.md`로 추적 (훅이 자동 로드).
   규칙은 **docs/SESSION-STATE.md** — 큰 작업 완료 시 갱신 제안, 갱신은 작업 커밋에 포함
 - 게임 규칙·상태·판정은 `src/core/`의 순수 함수로. 컴포넌트에 게임 로직 금지
