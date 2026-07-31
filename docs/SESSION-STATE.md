@@ -4,12 +4,17 @@
 
 ## 구현 위치
 
-- 훅 설정: `.claude/settings.json` (SessionStart, 리포에 커밋 — 팀 전체 자동 적용)
-- 훅 스크립트: `.claude/hooks/load-session-state.sh` (bash — macOS/Linux 기본, Windows는 Git Bash 필요)
+- 훅 설정: `.claude/settings.json` (SessionStart + UserPromptSubmit, 리포에 커밋 — 팀 전체 자동 적용)
+- 훅 스크립트 (bash — macOS/Linux 기본, Windows는 Git Bash 필요):
+  - `.claude/hooks/load-session-state.sh` — SessionStart: STATE 로드 + 체크섬 기준점 기록
+  - `.claude/hooks/check-session-state.sh` — UserPromptSubmit: STATE 변경 감지 시에만 재로드
 
 ## 기본 동작
 
 - 새 세션 시작 시 `./session-state/STATE-*.md`를 읽어 자동으로 컨텍스트를 복원한다 (이하 STATE.md로 설명)
+- **세션 도중 STATE 파일이 바뀌면** (git pull, 브랜치 전환 등 — 바깥 터미널에서의 변경 포함)
+  다음 사용자 메시지 시점에 자동으로 재로드된다. 매 메시지마다 체크섬 비교만 수행하며
+  (수 ms 로컬 연산, 캐시: `.git/claude-state-checksum`), 변경이 없으면 아무것도 주입하지 않는다
 - 주요 작업 완료 / 큰 결정 / 세션 종료 직전에 갱신한다 ("STATE.md 갱신해줘").
   Claude도 큰 작업이 끝나면 갱신을 먼저 제안한다
 - STATE 파일명은 `STATE-<user>.md`로 적재한다 (예: `session-state/STATE-khai.md`)
