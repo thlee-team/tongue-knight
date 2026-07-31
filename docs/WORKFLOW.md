@@ -84,8 +84,10 @@ rewrite / force push / squash 금지 (상세는 CLAUDE.md 커밋 규칙).
 
 커밋 확인 요청 전에 항상 수행한다 (agent 스폰 불필요, 몇 초짜리 기계적 점검):
 
-1. `pnpm build` + `pnpm test` 통과 (빌드 깨진 상태로 커밋 금지)
-2. **P0 자체 점검** — diff에서 다음만 확인:
+1. **STATE 갱신 여부를 사용자에게 확인** — 이번 커밋에 `STATE-<user>.md` 갱신을
+   포함할지 물어본다. 갱신하면 같은 커밋에 담는다 (docs/SESSION-STATE.md 규칙)
+2. `pnpm build` + `pnpm test` 통과 (빌드 깨진 상태로 커밋 금지)
+3. **P0 자체 점검** — diff에서 다음만 확인:
    - 비밀 값(API 키, Lambda 엔드포인트 URL 등) 포함 여부 — 공개 리포이므로 최우선
    - 미승인 `GMResponse` 변경 / 새 npm 의존성 포함 여부
    - `src/core/` 내 UI 의존 import, `Math.random()` 직접 호출
