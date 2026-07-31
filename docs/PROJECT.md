@@ -22,7 +22,7 @@ AI 게임마스터 기반 인터랙티브 픽션 RPG, 핵심 판정 시스템은
 - 한 턴에 한 칸 이동, 인카운터 발생 시:
     - 제시된 선택지 선택, 또는
     - **선택지 밖 행동을 자유 텍스트로 입력해 GM을 설득**
-- GM 응답: 승인 / 거절 / 좀 더 말해봐
+- GM 응답: 승인 / 거절
 - 타당성 판정: GM 검토 + 주사위 결과
 - 인카운터 돌입 시 AI 생성 상황 디테일 제공 — **디테일을 활용해 돌파하는 것이 재미의 축**
 
@@ -38,7 +38,7 @@ AI 게임마스터 기반 인터랙티브 픽션 RPG, 핵심 판정 시스템은
 
 ## 범위 제한
 
-- 던전 1개, 3층구조, 방 10~15칸 
+- 던전 1개, 3층구조, 층당 노드 10~15칸 (3층은 시작→보스 2칸 — RULES.md 8절)
 - 인카운터 유형 3종: 전투 / 함정 / 교섭
 - 보스 1, 엔딩 2 (클리어 / 사망)
 - 범위를 넘는 기능 제안 금지
@@ -54,7 +54,7 @@ AI 게임마스터 기반 인터랙티브 픽션 RPG, 핵심 판정 시스템은
 
 ```ts
 interface GMResponse {
-  verdict: 'approve' | 'reject' | 'tell_me_more'; // GM 설득 판정
+  verdict: 'approve' | 'reject'; // GM 설득 판정 (tell_me_more는 자유행동 재시도 규칙으로 대체 — RULES.md 3절)
   narration: string;                              // GM 서술 텍스트
   diceRoll?: { required: boolean; stat: string; dc: number };
   stateChanges?: {
