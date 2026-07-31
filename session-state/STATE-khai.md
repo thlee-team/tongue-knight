@@ -6,9 +6,7 @@
 RULES.md 결정 체크리스트 전 항목 결정 완료 (design-checklist 브랜치) — 커밋 대기
 
 ## 다음 할 일
-- [ ] RULES.md + PROJECT.md 동기화(verdict 2종, 층당 노드 문구) 커밋
 - [ ] src/core/ 게임 코어(맵·d20 판정·상태) 설계 시작
-- [ ] 이 컴퓨터에 Node.js + pnpm 설치 (현재 미설치 — pnpm dev 불가)
 
 ## ali에게 전달
 - **verdict 2종으로 확정** (tell_me_more 삭제 — 자유행동 사용 3회 + 회당 재시도 2회 규칙으로

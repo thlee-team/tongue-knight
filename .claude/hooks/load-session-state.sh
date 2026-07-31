@@ -9,6 +9,9 @@ shopt -s nullglob
 files=(session-state/STATE-*.md)
 [ ${#files[@]} -eq 0 ] && exit 0
 
+# 체크섬 기준점 기록 — UserPromptSubmit 훅(check-session-state.sh)이 변경 감지에 사용
+[ -d .git ] && cksum "${files[@]}" >.git/claude-state-checksum
+
 echo "# 세션 상태 자동 복원 (session-state/STATE-*.md, 규칙: docs/SESSION-STATE.md)"
 for f in "${files[@]}"; do
   echo
