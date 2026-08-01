@@ -1,0 +1,101 @@
+// 게임 코어 타입 — RULES.md 기준. 이니셜라이즈 골격 단계라 최소 정의만 둔다.
+
+/** 스탯 5종 (RULES.md 1절). tongue = 말빨 (지각 판정 겸용) */
+export interface Stats {
+  vitality: number
+  attack: number
+  defense: number
+  tongue: number
+  luck: number
+}
+
+/** 아이템 (RULES.md 7절) — 회복 아이템만 구조화 필드(heal) 보유 */
+export interface Item {
+  id: string
+  name: string
+  description?: string
+  heal?: number
+}
+
+export type EncounterKind = 'combat' | 'trap' | 'negotiation'
+
+/** 노드 콘텐츠 (RULES.md 0절) — 이벤트는 묘사의 후속으로만 등장하므로 배치 대상 아님 */
+export type NodeContent =
+  | { type: 'start' }
+  | { type: 'end' }
+  | { type: 'description' }
+  | { type: 'encounter'; kind: EncounterKind; monsterId?: string }
+  | { type: 'boss'; monsterId: string }
+  | { type: 'none' } // 특이사항 없는 노드 (허용 — 8절)
+
+export interface MapNode {
+  id: string
+  adjacent: string[]
+  content: NodeContent
+  /** 드랍·보물 사전 배치 (7절) */
+  treasure: Item[]
+  /** 보스 균열 단서 사전 배치 (9절) */
+  clueId?: string
+}
+
+export interface FloorMap {
+  floor: 1 | 2 | 3
+  nodes: MapNode[]
+  startNodeId: string
+  endNodeId: string
+}
+
+/** 몬스터 — 스탯은 절차 생성, 페르소나는 LLM 생성(이니셜라이즈 시점엔 null) */
+export interface Monster {
+  id: string
+  stats: Stats
+  hp: number
+  persona: string | null
+}
+
+/** 보스 균열(약점) — 매 판 2~3개 활성화 (RULES.md 9절) */
+export interface BossCrack {
+  id: string
+}
+
+/** 균열 단서 — 1·2층에 사전 배치, 획득 시 노트에 기록 */
+export interface Clue {
+  id: string
+  crackId: string
+}
+
+export interface PlayerState {
+  stats: Stats
+  hp: number
+  /** 6칸 고정, 빈 칸은 null (RULES.md 7절) */
+  inventory: (Item | null)[]
+}
+
+/** 엔딩 에필로그 입력용 플레이 이력 (RULES.md 10절) */
+export interface PlayHistory {
+  persuasionSuccess: number
+  persuasionFail: number
+  approvedActions: string[]
+  reachedFloor: number
+  defeatedMonsterIds: string[]
+}
+
+/** 노드 진입 시 저장하는 스냅샷 (세이브/로드 — RULES.md 9절) */
+export interface Snapshot {
+  nodeId: string
+  state: unknown // 골격 단계 — 실제 직렬화 형태는 추후 결정
+}
+
+export interface GameState {
+  player: PlayerState
+  map: FloorMap[]
+  monsters: Record<string, Monster>
+  boss: { monsterId: string; cracks: BossCrack[] }
+  clues: Clue[]
+  /** 획득한 단서·기록이 쌓이는 노트 (RULES.md 9절) */
+  notes: string[]
+  playHistory: PlayHistory
+  snapshots: Snapshot[]
+  currentFloor: 1 | 2 | 3
+  currentNodeId: string
+}
