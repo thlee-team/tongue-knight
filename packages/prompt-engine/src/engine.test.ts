@@ -1,0 +1,552 @@
+// 엔진 코어 검증 — "프롬프트가 들어오면 요구된 포맷에 맞는 답변을 낸다"가 성립하는가.
+// 게임 규칙은 여기서 다루지 않는다 (그건 presets/d20 + src/gm/ruleMaster.test.ts).
+
+import { describe, expect, it, vi } from 'vitest'
+import { createPromptEngine } from './engine'
+import { createMockDriver, failingScript, sequenceScript } from './provider/mock'
+import type { Driver } from './provider/driver'
+import { DriverError } from './provider/driver'
+import { findStabilityIssues, stableFingerprint } from './prompt/layers'
+import { parseJsonResponse } from './prompt/parse'
+import { keywordSkill } from './prompt/skills'
+import { kindRule } from './provider/route'
+import type { Validator } from './validate/types'
+
+const STABLE = [
+  { id: 'rules', title: '규칙', body: '판정은 20면체로 한다.' },
+  { id: 'world', title: '세계관', body: '버려진 광산이다.' },
+]
+
+const SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['answer'],
+  properties: { answer: { type: 'string' } },
+}
+
+function engineWith(driver: Driver, extra?: Parameters<typeof createPromptEngine>[0]) {
+  return createPromptEngine({ driver, stable: STABLE, policy: { now: () => 0 }, ...extra })
+}
+
+// ── 기본 동작 ───────────────────────────────────────────────────────────────
+
+describe('요구된 포맷으로 답변한다', () => {
+  it('스키마를 주면 파싱된 객체를 돌려준다', async () => {
+    const driver = createMockDriver({ script: sequenceScript([{ answer: '좋다' }]) })
+    const s = engineWith(driver).session()
+    const r = await s.ask<{ answer: string }>({ prompt: '어떤가?', schema: SCHEMA })
+    expect(r.ok).toBe(true)
+    expect(r.value.answer).toBe('좋다')
+    expect(r.source).toBe('llm')
+    expect(r.attempts).toBe(1)
+  })
+
+  it('스키마가 없으면 원문 문자열을 돌려준다', async () => {
+    const driver = createMockDriver({ script: sequenceScript(['그냥 텍스트']) })
+    const s = engineWith(driver).session()
+    const r = await s.ask<string>({ prompt: '어떤가?' })
+    expect(r.value).toBe('그냥 텍스트')
+  })
+
+  it('코드펜스로 감싸 와도 파싱한다', async () => {
+    const driver = createMockDriver({ script: sequenceScript(['```json\n{"answer":"ok"}\n```']) })
+    const s = engineWith(driver).session()
+    const r = await s.ask<{ answer: string }>({ prompt: 'q', schema: SCHEMA })
+    expect(r.ok).toBe(true)
+    expect(r.value.answer).toBe('ok')
+  })
+
+  it('앞뒤에 설명이 붙어도 첫 JSON 객체를 잘라낸다', async () => {
+    const driver = createMockDriver({ script: sequenceScript(['네, 답은 이렇습니다: {"answer":"ok"} 이상입니다.']) })
+    const s = engineWith(driver).session()
+    const r = await s.ask<{ answer: string }>({ prompt: 'q', schema: SCHEMA })
+    expect(r.value.answer).toBe('ok')
+  })
+
+  it('스키마가 드라이버에 그대로 전달된다', async () => {
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'x' }]) })
+    const s = engineWith(driver).session()
+    await s.ask({ prompt: 'q', schema: SCHEMA, schemaName: 'reply' })
+    expect(driver.calls[0].schema).toEqual(SCHEMA)
+    expect(driver.calls[0].schemaName).toBe('reply')
+  })
+})
+
+describe('parseJsonResponse', () => {
+  it.each([
+    ['{"a":1}', { a: 1 }],
+    ['```json\n{"a":1}\n```', { a: 1 }],
+    ['설명 {"a":1} 끝', { a: 1 }],
+    ['[{"a":1}]', [{ a: 1 }]],
+    ['{"s":"중괄호 } 포함"}', { s: '중괄호 } 포함' }],
+  ])('파싱: %s', (input, expected) => {
+    const r = parseJsonResponse(input)
+    expect(r.ok).toBe(true)
+    if (r.ok) expect(r.value).toEqual(expected)
+  })
+
+  it.each(['', '   ', '그냥 문장입니다', '{깨진 json'])('실패 처리: "%s"', (input) => {
+    expect(parseJsonResponse(input).ok).toBe(false)
+  })
+})
+
+// ── 검증 주입과 재요청 ──────────────────────────────────────────────────────
+
+const rejectShort: Validator<{ answer: string }> = {
+  name: 'rejectShort',
+  check: (v) => (v.answer.length < 3 ? [{ code: 'TOO_SHORT', detail: '너무 짧음', fix: '더 길게 답하라' }] : []),
+}
+
+describe('검증 위반 시 사유를 붙여 재요청한다', () => {
+  it('재요청 1회로 통과하면 source가 llm-retried', async () => {
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'a' }, { answer: '충분히 긴 답' }]) })
+    const s = engineWith(driver).session()
+    const r = await s.ask({ prompt: 'q', schema: SCHEMA, validators: [rejectShort] })
+    expect(r.ok).toBe(true)
+    expect(r.source).toBe('llm-retried')
+    expect(r.attempts).toBe(2)
+  })
+
+  it('재요청 메시지에 교정 지시(fix)가 실린다', async () => {
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'a' }, { answer: '충분히 긴 답' }]) })
+    const s = engineWith(driver).session()
+    await s.ask({ prompt: 'q', schema: SCHEMA, validators: [rejectShort] })
+    const retryMessages = driver.calls[1].messages
+    expect(retryMessages.at(-1)?.content).toContain('더 길게 답하라')
+    expect(retryMessages.at(-1)?.content).toContain('TOO_SHORT')
+  })
+
+  it('재요청 상한을 넘기면 폴백을 돌려준다', async () => {
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'a' }]) })
+    const s = engineWith(driver).session()
+    const r = await s.ask({
+      prompt: 'q',
+      schema: SCHEMA,
+      validators: [rejectShort],
+      fallback: { answer: '폴백 응답' },
+    })
+    expect(r.ok).toBe(false)
+    expect(r.source).toBe('fallback')
+    expect(r.value).toEqual({ answer: '폴백 응답' })
+    expect(r.violations.map((v) => v.code)).toContain('TOO_SHORT')
+  })
+
+  it('폴백이 없으면 source가 error', async () => {
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'a' }]) })
+    const s = engineWith(driver).session()
+    const r = await s.ask({ prompt: 'q', schema: SCHEMA, validators: [rejectShort] })
+    expect(r.ok).toBe(false)
+    expect(r.source).toBe('error')
+  })
+
+  it('maxRetries=0이면 재요청하지 않는다', async () => {
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'a' }]) })
+    const s = engineWith(driver).session()
+    const r = await s.ask({ prompt: 'q', schema: SCHEMA, validators: [rejectShort], maxRetries: 0 })
+    expect(r.attempts).toBe(1)
+  })
+
+  it('검증기가 예외를 던져도 엔진이 죽지 않는다', async () => {
+    const boom: Validator = {
+      name: 'boom',
+      check: () => {
+        throw new Error('터짐')
+      },
+    }
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'ok' }]) })
+    const s = engineWith(driver).session()
+    const r = await s.ask({ prompt: 'q', schema: SCHEMA, validators: [boom], maxRetries: 0 })
+    expect(r.ok).toBe(false)
+    expect(r.violations.map((v) => v.code)).toContain('VALIDATOR_THREW')
+  })
+
+  it('파싱 실패도 재요청 대상이다', async () => {
+    const driver = createMockDriver({ script: sequenceScript(['깨진 응답', { answer: '정상' }]) })
+    const s = engineWith(driver).session()
+    const r = await s.ask({ prompt: 'q', schema: SCHEMA })
+    expect(r.ok).toBe(true)
+    expect(r.attempts).toBe(2)
+  })
+})
+
+describe('드라이버 장애', () => {
+  it('장애 시 재요청하지 않고 바로 폴백으로 간다', async () => {
+    const driver = createMockDriver({ script: failingScript('server') })
+    const s = engineWith(driver).session()
+    const r = await s.ask({ prompt: 'q', schema: SCHEMA, fallback: { answer: 'fb' } })
+    expect(r.source).toBe('fallback')
+    expect(r.attempts).toBe(1)
+    expect(r.error).toBeInstanceOf(DriverError)
+  })
+
+  it('프로바이더 거부(refusal)도 폴백으로 간다', async () => {
+    const driver: Driver = {
+      id: 'refuser',
+      caps: { structuredOutput: 'json-schema', promptCache: 'none', minCachePrefixTokens: null },
+      async send() {
+        return { text: '', stopReason: 'refusal' }
+      },
+    }
+    const s = engineWith(driver).session()
+    const r = await s.ask({ prompt: 'q', schema: SCHEMA, fallback: { answer: 'fb' } })
+    expect(r.source).toBe('fallback')
+  })
+})
+
+// ── 세션 컨텍스트 유지 ──────────────────────────────────────────────────────
+
+describe('세션 컨텍스트', () => {
+  it('같은 세션의 이후 턴에 앞선 대화가 실린다', async () => {
+    const driver = createMockDriver({ script: sequenceScript([{ answer: '첫' }, { answer: '둘' }]) })
+    const s = engineWith(driver).session({ sessionId: 'game-1' })
+    await s.ask({ prompt: '첫 질문', schema: SCHEMA })
+    await s.ask({ prompt: '둘째 질문', schema: SCHEMA })
+
+    const second = driver.calls[1].messages
+    expect(second.length).toBe(3) // user, assistant, user
+    expect(second[0].content).toContain('첫 질문')
+    expect(second[1].role).toBe('assistant')
+    expect(second[2].content).toContain('둘째 질문')
+  })
+
+  it('turnId가 응답에 에코된다 — 늦게 온 응답 폐기용', async () => {
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'x' }]) })
+    const s = engineWith(driver).session({ sessionId: 'g' })
+    const r = await s.ask({ prompt: 'q', schema: SCHEMA, turnId: 'turn-42' })
+    expect(r.turnId).toBe('turn-42')
+  })
+
+  it('turnId를 안 주면 세션이 순번으로 만든다', async () => {
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'x' }, { answer: 'y' }]) })
+    const s = engineWith(driver).session({ sessionId: 'g' })
+    const a = await s.ask({ prompt: 'q1', schema: SCHEMA })
+    const b = await s.ask({ prompt: 'q2', schema: SCHEMA })
+    expect(a.turnId).toBe('g-t1')
+    expect(b.turnId).toBe('g-t2')
+  })
+
+  it('remember:false면 맥락을 오염시키지 않는다', async () => {
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'a' }, { answer: 'b' }]) })
+    const s = engineWith(driver).session()
+    await s.ask({ prompt: '일회성', schema: SCHEMA, remember: false })
+    await s.ask({ prompt: '본 질문', schema: SCHEMA })
+    expect(driver.calls[1].messages.length).toBe(1)
+  })
+
+  it('실패한 응답은 이력에 남지 않는다', async () => {
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'a' }, { answer: '충분히 긴 답' }]) })
+    const s = engineWith(driver).session()
+    await s.ask({ prompt: 'q', schema: SCHEMA, validators: [rejectShort] })
+    const history = s.history()
+    expect(history.length).toBe(2)
+    expect(history[1].content).toContain('충분히 긴 답')
+    expect(JSON.stringify(history)).not.toContain('TOO_SHORT')
+  })
+
+  it('이력 상한을 넘으면 오래된 턴부터 버린다', async () => {
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'x' }]) })
+    const engine = createPromptEngine({ driver, stable: STABLE, policy: { historyTurns: 2, now: () => 0 } })
+    const s = engine.session()
+    for (let i = 0; i < 5; i++) await s.ask({ prompt: `q${i}`, schema: SCHEMA })
+    expect(s.history().length).toBe(4) // 2턴 × (user+assistant)
+    expect(s.history()[0].content).toContain('q3')
+  })
+
+  it('스냅샷·복원으로 대화 맥락을 되돌린다 (세이브/로드 연동)', async () => {
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'x' }]) })
+    const s = engineWith(driver).session({ sessionId: 'g' })
+    await s.ask({ prompt: '1턴', schema: SCHEMA })
+    const snap = s.snapshot()
+    await s.ask({ prompt: '2턴', schema: SCHEMA })
+    expect(s.history().length).toBe(4)
+
+    s.restore(snap)
+    expect(s.history().length).toBe(2)
+    expect(s.history()[0].content).toContain('1턴')
+  })
+
+  it('복원 시 안정 구간이 바뀌었으면 경고를 반환한다', async () => {
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'x' }]) })
+    const a = engineWith(driver).session({ sessionId: 'g' })
+    const snap = a.snapshot()
+
+    const other = createPromptEngine({
+      driver,
+      stable: [{ id: 'rules', body: '완전히 다른 규칙' }],
+      policy: { now: () => 0 },
+    }).session({ sessionId: 'g' })
+    expect(other.restore(snap)).toContain('안정 구간이 스냅샷과 다름')
+  })
+
+  it('세션마다 맥락이 분리된다', async () => {
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'x' }]) })
+    const engine = engineWith(driver)
+    const a = engine.session({ sessionId: 'A' })
+    const b = engine.session({ sessionId: 'B' })
+    await a.ask({ prompt: 'A의 질문', schema: SCHEMA })
+    await b.ask({ prompt: 'B의 질문', schema: SCHEMA })
+    expect(JSON.stringify(b.history())).not.toContain('A의 질문')
+  })
+})
+
+// ── 맥락 주입 ───────────────────────────────────────────────────────────────
+
+describe('추가 맥락·보조 맥락 주입', () => {
+  it('context 문자열이 프롬프트에 들어간다', async () => {
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'x' }]) })
+    const s = engineWith(driver).session()
+    await s.ask({ prompt: '질문', schema: SCHEMA, context: '지금은 2층이다.' })
+    expect(driver.calls[0].messages[0].content).toContain('지금은 2층이다.')
+  })
+
+  it('context 배열도 전부 들어간다', async () => {
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'x' }]) })
+    const s = engineWith(driver).session()
+    await s.ask({ prompt: '질문', schema: SCHEMA, context: ['첫 맥락', '둘째 맥락'] })
+    const content = driver.calls[0].messages[0].content
+    expect(content).toContain('첫 맥락')
+    expect(content).toContain('둘째 맥락')
+  })
+
+  it('aux는 JSON으로 직렬화되어 주입된다', async () => {
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'x' }]) })
+    const s = engineWith(driver).session()
+    await s.ask({ prompt: '질문', schema: SCHEMA, aux: { hp: 21, floor: 2 } })
+    const content = driver.calls[0].messages[0].content
+    expect(content).toContain('"hp": 21')
+    expect(content).toContain('보조 맥락')
+  })
+
+  it('aux는 검증기에도 전달된다', async () => {
+    const seen: unknown[] = []
+    const spy: Validator = { name: 'spy', check: (_v, c) => { seen.push(c.aux); return [] } }
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'x' }]) })
+    const s = engineWith(driver).session()
+    await s.ask({ prompt: 'q', schema: SCHEMA, validators: [spy], aux: { phase: 'narrate' } })
+    expect(seen[0]).toEqual({ phase: 'narrate' })
+  })
+
+  it('프롬프트는 맥락보다 뒤에 온다 — 지시가 마지막에 오도록', async () => {
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'x' }]) })
+    const s = engineWith(driver).session()
+    await s.ask({ prompt: '이것이 지시다', schema: SCHEMA, context: '이것이 맥락이다', aux: { a: 1 } })
+    const c = driver.calls[0].messages[0].content
+    expect(c.indexOf('이것이 맥락이다')).toBeLessThan(c.indexOf('이것이 지시다'))
+    expect(c.indexOf('보조 맥락')).toBeLessThan(c.indexOf('이것이 지시다'))
+  })
+})
+
+// ── 안정 구간과 캐시 ────────────────────────────────────────────────────────
+
+describe('안정 구간 (프롬프트 캐시 프리픽스)', () => {
+  it('같은 레이어는 같은 지문을 낸다', () => {
+    expect(stableFingerprint(STABLE)).toBe(stableFingerprint([...STABLE]))
+  })
+
+  it('레이어가 바뀌면 지문이 바뀐다', () => {
+    expect(stableFingerprint(STABLE)).not.toBe(stableFingerprint([{ id: 'rules', body: '다른 규칙' }]))
+  })
+
+  it('시스템 프롬프트는 매 턴 바이트가 같다', async () => {
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'x' }]) })
+    const s = engineWith(driver).session()
+    await s.ask({ prompt: 'q1', schema: SCHEMA })
+    await s.ask({ prompt: 'q2', schema: SCHEMA, context: '달라지는 맥락' })
+    expect(driver.calls[0].system).toBe(driver.calls[1].system)
+  })
+
+  it.each([
+    ['ISO 타임스탬프', '생성 시각 2026-08-03T12:00:00Z'],
+    ['밀리초 epoch', '요청 1754200000000'],
+    ['UUID', 'id 550e8400-e29b-41d4-a716-446655440000'],
+  ])('안정 구간의 변동 값(%s)을 검출한다', (_label, body) => {
+    const issues = findStabilityIssues([{ id: 'bad', body }])
+    expect(issues.length).toBe(1)
+  })
+
+  it('안정 구간이 오염되면 경고한다', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    createPromptEngine({
+      driver: createMockDriver({ script: sequenceScript(['x']) }),
+      stable: [{ id: 'bad', body: '지금은 2026-08-03T12:00:00Z 이다' }],
+    })
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('프롬프트 캐시'))
+    warn.mockRestore()
+  })
+
+  it('onUnstable:throw면 생성 시점에 막는다', () => {
+    expect(() =>
+      createPromptEngine({
+        driver: createMockDriver({ script: sequenceScript(['x']) }),
+        stable: [{ id: 'bad', body: '2026-08-03T12:00:00Z' }],
+        onUnstable: 'throw',
+      }),
+    ).toThrow(/프롬프트 캐시/)
+  })
+
+  it('캐시 플래그가 드라이버로 전달된다', async () => {
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'x' }]) })
+    const s = engineWith(driver).session()
+    await s.ask({ prompt: 'q', schema: SCHEMA })
+    expect(driver.calls[0].cache).toBe(true)
+  })
+})
+
+// ── 스킬 (지연 로드) ────────────────────────────────────────────────────────
+
+const combatSkill = keywordSkill('combat', '전투 처리 지침', '전투는 한 번의 굴림으로 해소한다.', ['공격', '전투'])
+const trapSkill = keywordSkill('trap', '함정 처리 지침', '함정은 지각 → 해제 → 회피 순이다.', ['함정'])
+
+describe('스킬 — 필요할 때만 본문을 싣는다', () => {
+  it('인덱스는 안정 구간에 항상 있고 본문은 없다', async () => {
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'x' }]) })
+    const s = engineWith(driver, {
+      driver,
+      stable: STABLE,
+      skills: [combatSkill, trapSkill],
+      policy: { now: () => 0 },
+    }).session()
+    await s.ask({ prompt: '아무 말이나', schema: SCHEMA })
+    expect(driver.calls[0].system).toContain('combat: 전투 처리 지침')
+    expect(driver.calls[0].system).not.toContain('한 번의 굴림으로 해소한다')
+  })
+
+  it('키워드가 맞으면 해당 스킬 본문만 주입된다', async () => {
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'x' }]) })
+    const s = engineWith(driver, {
+      driver,
+      stable: STABLE,
+      skills: [combatSkill, trapSkill],
+      policy: { now: () => 0 },
+    }).session()
+    const r = await s.ask({ prompt: '코볼트를 공격한다', schema: SCHEMA })
+    expect(r.skillsLoaded).toEqual(['combat'])
+    const content = driver.calls[0].messages[0].content
+    expect(content).toContain('한 번의 굴림으로 해소한다')
+    expect(content).not.toContain('지각 → 해제 → 회피')
+  })
+
+  it('명시 요청으로도 로드된다', async () => {
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'x' }]) })
+    const s = engineWith(driver, {
+      driver,
+      stable: STABLE,
+      skills: [combatSkill, trapSkill],
+      policy: { now: () => 0 },
+    }).session()
+    const r = await s.ask({ prompt: '아무 말', schema: SCHEMA, skills: ['trap'] })
+    expect(r.skillsLoaded).toEqual(['trap'])
+  })
+
+  it('always 스킬은 안정 구간에 본문째 들어간다', async () => {
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'x' }]) })
+    const s = engineWith(driver, {
+      driver,
+      stable: STABLE,
+      skills: [{ id: 'core', description: '핵심', body: '항상 지켜라', always: true }],
+      policy: { now: () => 0 },
+    }).session()
+    await s.ask({ prompt: 'q', schema: SCHEMA })
+    expect(driver.calls[0].system).toContain('항상 지켜라')
+  })
+})
+
+// ── 라우팅·배치 ─────────────────────────────────────────────────────────────
+
+describe('라우팅', () => {
+  it('kind에 따라 모델·effort가 달라진다', async () => {
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'x' }, { answer: 'y' }]) })
+    const engine = createPromptEngine({
+      driver,
+      stable: STABLE,
+      policy: { now: () => 0 },
+      routes: [
+        kindRule('fast-turn', ['turn'], { model: 'fast-model', effort: 'low', maxTokens: 512 }),
+        kindRule('heavy-world', ['world'], { model: 'strong-model', effort: 'high' }),
+      ],
+    })
+    const s = engine.session()
+    const a = await s.ask({ prompt: 'q', schema: SCHEMA, kind: 'turn' })
+    const b = await s.ask({ prompt: 'q', schema: SCHEMA, kind: 'world' })
+
+    expect(a.route).toBe('fast-turn')
+    expect(driver.calls[0].model).toBe('fast-model')
+    expect(driver.calls[0].maxTokens).toBe(512)
+    expect(b.route).toBe('heavy-world')
+    expect(driver.calls[1].model).toBe('strong-model')
+  })
+
+  it('명시 옵션이 라우팅보다 우선한다', async () => {
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'x' }]) })
+    const engine = createPromptEngine({
+      driver,
+      stable: STABLE,
+      policy: { now: () => 0 },
+      routes: [kindRule('r', ['turn'], { model: 'routed' })],
+    })
+    await engine.session().ask({ prompt: 'q', schema: SCHEMA, kind: 'turn', model: '명시' })
+    expect(driver.calls[0].model).toBe('명시')
+  })
+})
+
+describe('배치 — 동시성 상한 안에서 병렬 실행', () => {
+  it('여러 질의를 한 번에 처리한다', async () => {
+    const driver = createMockDriver({ script: { respond: (_r, i) => ({ answer: `a${i}` }) } })
+    const s = createPromptEngine({ driver, stable: STABLE, policy: { concurrency: 2, now: () => 0 } }).session()
+    const rs = await s.batch(
+      Array.from({ length: 6 }, (_, i) => ({ prompt: `q${i}`, schema: SCHEMA, remember: false as const })),
+    )
+    expect(rs.length).toBe(6)
+    expect(rs.every((r) => r.ok)).toBe(true)
+  })
+
+  it('동시 실행 수가 상한을 넘지 않는다', async () => {
+    let running = 0
+    let peak = 0
+    const driver: Driver = {
+      id: 'counting',
+      caps: { structuredOutput: 'json-schema', promptCache: 'none', minCachePrefixTokens: null },
+      async send() {
+        running++
+        peak = Math.max(peak, running)
+        await new Promise((r) => setTimeout(r, 5))
+        running--
+        return { text: '{"answer":"x"}' }
+      },
+    }
+    const s = createPromptEngine({ driver, stable: STABLE, policy: { concurrency: 3, now: () => 0 } }).session()
+    await s.batch(Array.from({ length: 9 }, (_, i) => ({ prompt: `q${i}`, schema: SCHEMA, remember: false as const })))
+    expect(peak).toBeLessThanOrEqual(3)
+  })
+})
+
+describe('응답 캐시', () => {
+  it('같은 일회성 질의는 드라이버를 다시 부르지 않는다', async () => {
+    const store = new Map<string, string>()
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'x' }]) })
+    const engine = createPromptEngine({
+      driver,
+      stable: STABLE,
+      policy: { now: () => 0 },
+      cache: { get: (k) => store.get(k), set: (k, v) => void store.set(k, v) },
+    })
+    const s = engine.session()
+    const a = await s.ask({ prompt: '같은 질문', schema: SCHEMA, remember: false })
+    const b = await s.ask({ prompt: '같은 질문', schema: SCHEMA, remember: false })
+    expect(a.cached).toBe(false)
+    expect(b.cached).toBe(true)
+    expect(driver.calls.length).toBe(1)
+  })
+})
+
+describe('취소', () => {
+  it('중단 신호가 오면 폴백으로 내려간다', async () => {
+    const ac = new AbortController()
+    ac.abort()
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'x' }]) })
+    const s = engineWith(driver).session()
+    const r = await s.ask({ prompt: 'q', schema: SCHEMA, signal: ac.signal, fallback: { answer: 'fb' } })
+    expect(r.source).toBe('fallback')
+    expect(driver.calls.length).toBe(0)
+  })
+})

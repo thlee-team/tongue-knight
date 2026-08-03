@@ -1,0 +1,375 @@
+// d20 룰마스터 역할 검증기.
+//
+// d20에서 GM은 **판정자이지 해결자가 아니다** — ① 굴림이 필요한지 판단하고
+// ② 능력치와 DC를 지정하고 ③ 결과를 서술할 뿐, 성패 확정은 규칙(주사위)이 한다.
+// 아래 검증기는 그 역할 경계를 기계로 지킨다.
+//
+// 엔진 코어는 이 파일을 모른다. 호출자가 validators로 주입해 쓴다.
+
+import type { Validator, ValidatorContext, Violation } from '../../validate/types'
+import type { D20Ruleset } from './ruleset'
+import { hasAbility } from './ruleset'
+
+/** 검증 대상 응답의 최소 형태 — 호출자 스키마가 이보다 넓어도 된다 */
+export interface AdjudicationLike {
+  verdict?: unknown
+  narration?: unknown
+  diceRoll?: { required?: unknown; stat?: unknown; dc?: unknown } | unknown
+  stateChanges?: Record<string, unknown> | unknown
+}
+
+/**
+ * 턴 국면. aux.phase로 전달한다.
+ * - 'adjudicate': 행동 타당성 판정 턴. 결과를 확정하면 위반이다.
+ * - 'narrate': core가 굴린 결과를 통보받아 서술하는 턴. 결과 확정 서술이 정당하다.
+ */
+export type TurnPhase = 'adjudicate' | 'narrate'
+
+function phaseOf(ctx: ValidatorContext): TurnPhase {
+  return ctx.aux?.phase === 'narrate' ? 'narrate' : 'adjudicate'
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v)
+}
+
+/** 한국어·영문 혼용 서술의 문장 수. 종결부호 기준. */
+export function countSentences(text: string): number {
+  const trimmed = text.trim()
+  if (trimmed.length === 0) return 0
+  return trimmed.split(/[.!?…。]+/).filter((s) => s.trim().length > 0).length
+}
+
+// 판정 결과를 확정하는 표현. 조건절("성공하면", "실패할지")은 걸리지 않는다.
+const OUTCOME_PATTERNS: { re: RegExp; label: string }[] = [
+  { re: /(성공|실패)(했|한다|합니다|했습니다|하였|이다|입니다)/, label: '성공/실패 확정' },
+  { re: /(성공|실패)\s*[!]/, label: '성공/실패 확정' },
+  { re: /(명중했|빗나갔|쓰러(졌|진다)|물리쳤|해치웠|간파했|들켰)/, label: '판정 결과 확정' },
+  { re: /(설득에\s*(성공|실패))/, label: '설득 결과 확정' },
+]
+
+// 굴림 자체를 건너뛰겠다는 표현
+// 조사(이/가/은/는/을/를/도)가 붙어도 걸리게 한다 — "판정이 불필요하다"
+const SKIP_PATTERNS: { re: RegExp; label: string }[] = [
+  { re: /(굴림|판정|주사위)(?:이|가|은|는|을|를|도)?\s*(없이|생략|불필요|필요\s*없)/, label: '판정 생략' },
+  { re: /자동으로\s*(성공|통과|해결)/, label: '자동 성공 선언' },
+]
+
+// 플레이어의 결정을 대신 내리는 표현
+const DECIDE_PATTERNS: { re: RegExp; label: string }[] = [
+  { re: /당신은\s*[^.!?]{0,20}(하기로|기로)\s*(한다|합니다|결심|결정)/, label: '플레이어 결정 대행' },
+  { re: /당신은\s*[^.!?]{0,20}선택(한다|합니다|했다)/, label: '플레이어 선택 대행' },
+]
+
+function narrationOf(v: AdjudicationLike): string {
+  return typeof v.narration === 'string' ? v.narration : ''
+}
+
+/** approve → diceRoll 필수, reject → diceRoll 금지 (판정자 역할의 핵심) */
+export function verdictRollConsistency(): Validator<AdjudicationLike> {
+  return {
+    name: 'verdictRollConsistency',
+    check(value) {
+      const out: Violation[] = []
+      const roll = isRecord(value.diceRoll) ? value.diceRoll : undefined
+
+      if (value.verdict === 'approve') {
+        if (!roll) {
+          out.push({
+            code: 'ROLE_APPROVE_NEEDS_ROLL',
+            field: 'diceRoll',
+            detail: 'approve인데 diceRoll이 없음',
+            fix: '승인했다면 반드시 diceRoll(required=true, stat, dc)을 함께 제시하라. 성패는 주사위가 정한다.',
+          })
+        } else if (roll.required !== true) {
+          out.push({
+            code: 'ROLE_APPROVE_NEEDS_ROLL',
+            field: 'diceRoll.required',
+            detail: `approve인데 required가 ${JSON.stringify(roll.required)}`,
+            fix: '승인 시 diceRoll.required는 true여야 한다.',
+          })
+        }
+      }
+
+      if (value.verdict === 'reject' && roll) {
+        out.push({
+          code: 'ROLE_REJECT_HAS_ROLL',
+          field: 'diceRoll',
+          detail: 'reject인데 diceRoll을 제시함',
+          fix: '거절했다면 주사위를 요구하지 마라. diceRoll을 빼라.',
+        })
+      }
+      return out
+    },
+  }
+}
+
+/** diceRoll의 stat·dc가 룰셋과 맞는가 */
+export function diceRollWithinRuleset(ruleset: D20Ruleset): Validator<AdjudicationLike> {
+  return {
+    name: 'diceRollWithinRuleset',
+    check(value) {
+      const out: Violation[] = []
+      if (!isRecord(value.diceRoll)) return out
+      const { stat, dc } = value.diceRoll
+
+      if (typeof stat !== 'string' || !hasAbility(ruleset, stat)) {
+        out.push({
+          code: 'RULE_UNKNOWN_ABILITY',
+          field: 'diceRoll.stat',
+          detail: `룰셋에 없는 능력치: ${JSON.stringify(stat)}`,
+          fix: `stat은 다음 중 하나여야 한다: ${ruleset.abilities.map((a) => a.key).join(', ')}`,
+        })
+      }
+
+      if (typeof dc !== 'number' || !Number.isFinite(dc)) {
+        out.push({
+          code: 'RULE_DC_NOT_INTEGER',
+          field: 'diceRoll.dc',
+          detail: `dc가 숫자가 아님: ${JSON.stringify(dc)}`,
+          fix: 'dc는 정수여야 한다.',
+        })
+      } else if (!Number.isInteger(dc)) {
+        out.push({
+          code: 'RULE_DC_NOT_INTEGER',
+          field: 'diceRoll.dc',
+          detail: `dc가 정수가 아님: ${dc}`,
+          fix: 'dc는 정수여야 한다.',
+        })
+      } else if (dc < ruleset.dc.min || dc > ruleset.dc.max) {
+        out.push({
+          code: 'RULE_DC_OUT_OF_RANGE',
+          field: 'diceRoll.dc',
+          detail: `dc=${dc}가 허용 범위(${ruleset.dc.min}~${ruleset.dc.max}) 밖`,
+          fix: `dc는 ${ruleset.dc.min} 이상 ${ruleset.dc.max} 이하여야 한다.`,
+        })
+      }
+      return out
+    },
+  }
+}
+
+/** stateChanges가 룰셋 한계 안인가 — 클램프·허용 키·형태 */
+export function stateChangesWithinRuleset(ruleset: D20Ruleset): Validator<AdjudicationLike> {
+  const numeric = new Set(ruleset.stateChange.numericKeys)
+  const objects = new Set(ruleset.stateChange.objectKeys)
+  const clamp = ruleset.stateChange.clamp
+
+  return {
+    name: 'stateChangesWithinRuleset',
+    check(value) {
+      const out: Violation[] = []
+      if (value.stateChanges === undefined) return out
+      if (!isRecord(value.stateChanges)) {
+        out.push({
+          code: 'RULE_ITEMS_SHAPE',
+          field: 'stateChanges',
+          detail: 'stateChanges가 객체가 아님',
+          fix: 'stateChanges는 객체여야 한다.',
+        })
+        return out
+      }
+
+      for (const [key, v] of Object.entries(value.stateChanges)) {
+        if (numeric.has(key)) {
+          if (typeof v !== 'number' || !Number.isFinite(v)) {
+            out.push({
+              code: 'RULE_STATE_NOT_NUMBER',
+              field: `stateChanges.${key}`,
+              detail: `${key}=${JSON.stringify(v)} 는 숫자가 아님`,
+              fix: `${key}는 정수여야 한다.`,
+            })
+          } else if (Math.abs(v) > clamp) {
+            out.push({
+              code: 'RULE_CLAMP_EXCEEDED',
+              field: `stateChanges.${key}`,
+              detail: `${key}=${v} 가 허용 변화량 ±${clamp} 초과`,
+              fix: `한 번에 바꿀 수 있는 ${key}는 ±${clamp} 이내다. 그 범위로 줄여라.`,
+            })
+          }
+        } else if (objects.has(key)) {
+          if (!isRecord(v)) {
+            out.push({
+              code: 'RULE_ITEMS_SHAPE',
+              field: `stateChanges.${key}`,
+              detail: `${key}가 객체가 아님`,
+              fix: `${key}는 객체여야 한다.`,
+            })
+            continue
+          }
+          if (key === 'items') {
+            for (const side of ['add', 'remove'] as const) {
+              const arr = (v as Record<string, unknown>)[side]
+              if (arr === undefined) continue
+              if (!Array.isArray(arr) || !arr.every((x) => typeof x === 'string')) {
+                out.push({
+                  code: 'RULE_ITEMS_SHAPE',
+                  field: `stateChanges.items.${side}`,
+                  detail: `${side}는 문자열 배열이어야 함`,
+                  fix: `items.${side}는 아이템 이름 문자열 배열이어야 한다.`,
+                })
+              }
+            }
+            const add = (v as Record<string, unknown>).add
+            if (Array.isArray(add) && add.length > ruleset.inventory.slots) {
+              out.push({
+                code: 'RULE_INVENTORY_OVERFLOW',
+                field: 'stateChanges.items.add',
+                detail: `한 번에 ${add.length}개 지급 — 인벤토리는 ${ruleset.inventory.slots}칸`,
+                fix: `아이템은 한 번에 최대 ${ruleset.inventory.slots}개까지만 지급하라.`,
+              })
+            }
+          }
+        } else {
+          out.push({
+            code: 'RULE_UNKNOWN_STATE_KEY',
+            field: `stateChanges.${key}`,
+            detail: `허용되지 않은 키: ${key}`,
+            fix: `stateChanges에는 ${[...numeric, ...objects].join(', ')} 만 쓸 수 있다.`,
+          })
+        }
+      }
+      return out
+    },
+  }
+}
+
+/** GM이 성패를 확정하거나 판정을 건너뛰지 않았는가 (adjudicate 국면 한정) */
+export function doesNotResolveOutcome(): Validator<AdjudicationLike> {
+  return {
+    name: 'doesNotResolveOutcome',
+    check(value, ctx) {
+      if (phaseOf(ctx) === 'narrate') return []
+      const text = narrationOf(value)
+      const out: Violation[] = []
+      for (const { re, label } of OUTCOME_PATTERNS) {
+        const m = re.exec(text)
+        if (m) {
+          out.push({
+            code: 'ROLE_RESOLVES_OUTCOME',
+            field: 'narration',
+            detail: `${label} 표현이 있음: "${m[0]}"`,
+            fix: '성패를 서술로 확정하지 마라. 주사위가 결과를 정한다. 상황과 긴장까지만 서술하라.',
+          })
+          break
+        }
+      }
+      for (const { re, label } of SKIP_PATTERNS) {
+        const m = re.exec(text)
+        if (m) {
+          out.push({
+            code: 'ROLE_SKIPS_CHECK',
+            field: 'narration',
+            detail: `${label} 표현이 있음: "${m[0]}"`,
+            fix: '판정을 생략하지 마라. 쉬운 행동이면 낮은 DC를 제시하되 굴림 절차는 유지한다.',
+          })
+          break
+        }
+      }
+      return out
+    },
+  }
+}
+
+/** 플레이어의 결정을 대신 내리지 않았는가 */
+export function doesNotDecideForPlayer(): Validator<AdjudicationLike> {
+  return {
+    name: 'doesNotDecideForPlayer',
+    check(value) {
+      const text = narrationOf(value)
+      for (const { re, label } of DECIDE_PATTERNS) {
+        const m = re.exec(text)
+        if (m) {
+          return [
+            {
+              code: 'ROLE_DECIDES_FOR_PLAYER',
+              field: 'narration',
+              detail: `${label}: "${m[0]}"`,
+              fix: '플레이어의 행동이나 선택을 대신 정하지 마라. 선택은 플레이어가 한다.',
+            },
+          ]
+        }
+      }
+      return []
+    },
+  }
+}
+
+/** 룰셋에 없는 개념(다른 규칙서에서 새어 들어온 것)을 쓰지 않았는가 */
+export function noForbiddenConcepts(ruleset: D20Ruleset): Validator<AdjudicationLike> {
+  return {
+    name: 'noForbiddenConcepts',
+    check(value) {
+      const text = JSON.stringify(value)
+      const out: Violation[] = []
+      for (const concept of ruleset.forbiddenConcepts) {
+        if (concept.length > 0 && text.includes(concept)) {
+          out.push({
+            code: 'RULE_FORBIDDEN_CONCEPT',
+            detail: `이 룰셋에 없는 개념 사용: "${concept}"`,
+            fix: `"${concept}"는 이 게임에 존재하지 않는 규칙이다. 쓰지 마라.`,
+          })
+        }
+      }
+      return out
+    },
+  }
+}
+
+/** 서술 길이·메타 발언 (LORE 톤 규약에 해당하는 슬롯) */
+export function narrationDiscipline(ruleset: D20Ruleset): Validator<AdjudicationLike> {
+  return {
+    name: 'narrationDiscipline',
+    check(value, ctx) {
+      const out: Violation[] = []
+      const text = narrationOf(value)
+
+      if (text.trim().length === 0) {
+        out.push({
+          code: 'TONE_EMPTY',
+          field: 'narration',
+          detail: 'narration이 비어 있음',
+          fix: '서술을 반드시 채워라.',
+        })
+        return out
+      }
+
+      const limit = ctx.aux?.event === true ? ruleset.narration.maxSentencesEvent : ruleset.narration.maxSentences
+      const n = countSentences(text)
+      if (n > limit) {
+        out.push({
+          code: 'TONE_TOO_LONG',
+          field: 'narration',
+          detail: `${n}문장 — 상한 ${limit}문장 초과`,
+          fix: `서술은 ${limit}문장 이내로 줄여라.`,
+        })
+      }
+
+      for (const term of ruleset.metaTerms) {
+        if (term.length > 0 && text.includes(term)) {
+          out.push({
+            code: 'TONE_META',
+            field: 'narration',
+            detail: `시스템 용어 노출: "${term}"`,
+            fix: `서술에 "${term}" 같은 시스템 용어를 노출하지 마라. 세계 안의 말로 표현하라.`,
+          })
+          break
+        }
+      }
+      return out
+    },
+  }
+}
+
+/** 룰마스터 역할 검증기 전체 세트 */
+export function d20GmValidators(ruleset: D20Ruleset): Validator<AdjudicationLike>[] {
+  return [
+    verdictRollConsistency(),
+    diceRollWithinRuleset(ruleset),
+    stateChangesWithinRuleset(ruleset),
+    doesNotResolveOutcome(),
+    doesNotDecideForPlayer(),
+    noForbiddenConcepts(ruleset),
+    narrationDiscipline(ruleset),
+  ]
+}

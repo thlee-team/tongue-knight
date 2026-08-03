@@ -1,0 +1,72 @@
+// d20 프리셋 — 룰셋 스키마.
+//
+// 엔진 코어는 이 타입을 모른다. d20 계열 게임을 붙일 때 쓰는 **선택적 프리셋**이며,
+// 호출자는 자기 룰셋을 이 형태로 선언해 프롬프트 섹션과 검증기를 함께 얻는다.
+
+export interface AbilityDef {
+  key: string
+  label: string
+  /** 플레이어에게 공개되지 않는 능력치 (살펴보기 공개 범위 등) */
+  hidden?: boolean
+}
+
+export interface CheckDef {
+  id: string
+  ability: string
+  label: string
+}
+
+export interface DcBand {
+  dc: number
+  label: string
+}
+
+/** 옵셔널 d20 기능. 켜지 않으면 존재하지 않는 것으로 취급한다. */
+export interface RulesetFeatures {
+  advantage: boolean
+  criticals: boolean
+  proficiency: boolean
+  conditions: boolean
+}
+
+export interface D20Ruleset {
+  id: string
+  /** 판정에 쓰는 능력치. 개수·이름을 엔진이 고정하지 않는다. */
+  abilities: AbilityDef[]
+  checks: CheckDef[]
+  /** `⌊(score − base) / divisor⌋` — d20 기본값은 base 10, divisor 2 */
+  modifier: { base: number; divisor: number }
+  dc: { min: number; max: number; bands: DcBand[] }
+  stateChange: {
+    /** 1회 변화량 절대값 상한 */
+    clamp: number
+    numericKeys: string[]
+    objectKeys: string[]
+  }
+  inventory: { slots: number }
+  narration: { maxSentences: number; maxSentencesEvent: number }
+  freeAction: { uses: number; retriesPerUse: number }
+  features: RulesetFeatures
+  /** 해소 공식의 산문 설명. 프롬프트 재료이며 엔진은 해석하지 않는다. */
+  resolution: string[]
+  /**
+   * 이 룰셋에 존재하지 않는 개념. 응답에 등장하면 위반으로 잡는다.
+   * SRD 원문을 참조 자료로 주입할 때 원문 규칙이 새어 들어오는 것을 막는 장치.
+   */
+  forbiddenConcepts: string[]
+  /** 서술에 노출되면 안 되는 시스템 용어 (몰입 파괴) */
+  metaTerms: string[]
+}
+
+export function abilityKeys(r: D20Ruleset): string[] {
+  return r.abilities.map((a) => a.key)
+}
+
+export function hasAbility(r: D20Ruleset, key: string): boolean {
+  return r.abilities.some((a) => a.key === key)
+}
+
+/** `⌊(score − base) / divisor⌋` — 음수 가능. d20 수정치 공식. */
+export function modifierOf(r: D20Ruleset, score: number): number {
+  return Math.floor((score - r.modifier.base) / r.modifier.divisor)
+}

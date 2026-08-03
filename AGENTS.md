@@ -66,6 +66,7 @@ session-state/ # 세션 인수인계 스냅샷 (STATE-<user>.md)
 | 아이템·보스·엔딩·세이브 | RULES.md 7·9절 | — |
 | GM 연동·폴백·stateChanges·프롬프트 | RULES.md 10절, LORE.md 7절, `prompts/` | — |
 | UI 레이아웃·연출 | ART.md 인터페이스·연출 절, RULES.md 3절(선택지·자유행동·살펴보기) | frontend-design (Claude Code 내장) |
+| AI 프롬프트 엔진·프롬프트 조립·프로바이더 어댑터 | docs/AI-PROMPT-ENGINE.md (decisions/0005), RULES.md 10절 | claude-api (Claude Code 내장) |
 | 세계관·서사 텍스트 | LORE.md (단일 출처 — 다른 문서에 복사 금지, 참조만) | — |
 | 커밋 (전 영역 공통) | 아래 커밋 규칙 절, WORKFLOW.md 커밋 게이트 | commit-format (`.claude/skills/`) |
 
