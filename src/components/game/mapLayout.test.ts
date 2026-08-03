@@ -1,0 +1,105 @@
+// 오토맵 배치·전장의 안개 게이트 테스트 — decisions/0004 스펙 게이트 방식.
+// 대상 스펙: RULES.md 8절(그래프 구조) 위에서의 UI 배치 규칙 + ART.md 오토맵
+// (마커는 발견 후 표시, 미탐색은 숨김 — 인접 미탐색만 ? 노출은 게임 화면 작업에서 확정).
+
+import { describe, expect, it } from 'vitest'
+import { generateFloorMap } from '@/core/mapGenerator'
+import { createSeededRng } from '@/core/rng'
+import { computeAutoMapVM } from './mapLayout'
+
+const SEEDS = Array.from({ length: 200 }, (_, i) => i * 7 + 1)
+
+describe('computeAutoMapVM — 배치 (시드 fan-out)', () => {
+  it.each([1, 2] as const)('%d층: 시작은 row 0, 끝은 row 6 이상 (최소 5칸 경유)', (floor) => {
+    for (const seed of SEEDS) {
+      const { map } = generateFloorMap(createSeededRng(seed), floor)
+      const allIds = map.nodes.map((n) => n.id)
+      const vm = computeAutoMapVM(map, allIds, map.startNodeId, '테스트')
+      const byId = new Map(vm.nodes.map((n) => [n.id, n]))
+      expect(byId.get(map.startNodeId)!.row, `seed=${seed}`).toBe(0)
+      // RULES.md 8절: 시작→끝 최소 5칸 경유 → BFS 깊이(=row) 6 이상
+      expect(byId.get(map.endNodeId)!.row, `seed=${seed}`).toBeGreaterThanOrEqual(6)
+    }
+  })
+
+  it('전 노드가 서로 다른 (col,row)를 갖고 격자 범위 안에 있다', () => {
+    for (const seed of SEEDS) {
+      const { map } = generateFloorMap(createSeededRng(seed), 1)
+      const allIds = map.nodes.map((n) => n.id)
+      const vm = computeAutoMapVM(map, allIds, map.startNodeId, '테스트')
+      const positions = vm.nodes.map((n) => `${n.col},${n.row}`)
+      expect(new Set(positions).size, `seed=${seed}`).toBe(vm.nodes.length)
+      for (const node of vm.nodes) {
+        expect(node.col, `seed=${seed}`).toBeGreaterThanOrEqual(0)
+        expect(node.col, `seed=${seed}`).toBeLessThanOrEqual(vm.cols - 1)
+        expect(node.row, `seed=${seed}`).toBeGreaterThanOrEqual(0)
+        expect(node.row, `seed=${seed}`).toBeLessThanOrEqual(vm.rows - 1)
+      }
+    }
+  })
+
+  it('노드 위치는 안개 상태와 무관하게 고정된다 (부분 발견 vs 전체 발견)', () => {
+    for (const seed of SEEDS) {
+      const { map } = generateFloorMap(createSeededRng(seed), 1)
+      const allIds = map.nodes.map((n) => n.id)
+      const partial = computeAutoMapVM(map, [map.startNodeId], map.startNodeId, '테스트')
+      const full = computeAutoMapVM(map, allIds, map.startNodeId, '테스트')
+      const fullById = new Map(full.nodes.map((n) => [n.id, n]))
+      for (const node of partial.nodes) {
+        expect(fullById.get(node.id)!.col, `seed=${seed} node=${node.id}`).toBe(node.col)
+        expect(fullById.get(node.id)!.row, `seed=${seed} node=${node.id}`).toBe(node.row)
+      }
+    }
+  })
+})
+
+describe('computeAutoMapVM — 전장의 안개 (시드 fan-out)', () => {
+  it('시작만 발견한 상태: 시작 + 인접 frontier만 보이고 그 너머는 없다', () => {
+    for (const seed of SEEDS) {
+      const { map } = generateFloorMap(createSeededRng(seed), 1)
+      const start = map.nodes.find((n) => n.id === map.startNodeId)!
+      const vm = computeAutoMapVM(map, [start.id], start.id, '테스트')
+      const expected = new Set([start.id, ...start.adjacent])
+      expect(new Set(vm.nodes.map((n) => n.id)), `seed=${seed}`).toEqual(expected)
+      const current = vm.nodes.find((n) => n.id === start.id)!
+      expect(current.visibility, `seed=${seed}`).toBe('current')
+      for (const node of vm.nodes.filter((n) => n.id !== start.id)) {
+        expect(node.visibility, `seed=${seed}`).toBe('frontier')
+        // frontier는 ?로만 보인다 — 마커(정보) 누출 금지
+        expect(node.marker, `seed=${seed}`).toBeUndefined()
+      }
+      // 간선은 방문(시작)↔frontier만, 전부 dashed
+      for (const edge of vm.edges) {
+        expect([edge.fromId, edge.toId], `seed=${seed}`).toContain(start.id)
+        expect(edge.style, `seed=${seed}`).toBe('dashed')
+      }
+    }
+  })
+
+  it('전체 발견 상태: 모든 노드·간선이 보이고 간선은 전부 solid', () => {
+    for (const seed of SEEDS) {
+      const { map } = generateFloorMap(createSeededRng(seed), 1)
+      const allIds = map.nodes.map((n) => n.id)
+      const vm = computeAutoMapVM(map, allIds, map.startNodeId, '테스트')
+      expect(vm.nodes.length, `seed=${seed}`).toBe(map.nodes.length)
+      const edgeCount = map.nodes.reduce((sum, n) => sum + n.adjacent.length, 0) / 2
+      expect(vm.edges.length, `seed=${seed}`).toBe(edgeCount)
+      for (const edge of vm.edges) expect(edge.style, `seed=${seed}`).toBe('solid')
+    }
+  })
+
+  it('frontier 노드끼리를 잇는 간선은 그리지 않는다 (미지 영역 정보 차단)', () => {
+    for (const seed of SEEDS) {
+      const { map } = generateFloorMap(createSeededRng(seed), 1)
+      const discovered = [map.startNodeId]
+      const vm = computeAutoMapVM(map, discovered, map.startNodeId, '테스트')
+      const discoveredSet = new Set(discovered)
+      for (const edge of vm.edges) {
+        expect(
+          discoveredSet.has(edge.fromId) || discoveredSet.has(edge.toId),
+          `seed=${seed}`,
+        ).toBe(true)
+      }
+    }
+  })
+})
