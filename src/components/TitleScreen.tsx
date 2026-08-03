@@ -1,12 +1,18 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 
 // 먼지 입자는 결정적 고정값 (연출에 Math.random 금지 — docs/CODING-GUIDE.md)
 const DUST = [
-  { left: '22%', duration: 16, delay: 0 },
-  { left: '41%', duration: 21, delay: 4 },
-  { left: '63%', duration: 14, delay: 8 },
-  { left: '78%', duration: 24, delay: 2 },
+  { left: '8%', duration: 18, delay: 0 },
+  { left: '16%', duration: 23, delay: 6 },
+  { left: '24%', duration: 15, delay: 11 },
+  { left: '33%', duration: 21, delay: 3 },
+  { left: '41%', duration: 17, delay: 9 },
+  { left: '52%', duration: 25, delay: 1 },
+  { left: '63%', duration: 14, delay: 7 },
+  { left: '71%', duration: 20, delay: 12 },
+  { left: '80%', duration: 16, delay: 4 },
+  { left: '89%', duration: 22, delay: 8 },
 ]
 
 interface TitleScreenProps {
@@ -15,6 +21,16 @@ interface TitleScreenProps {
 
 export default function TitleScreen({ onStart }: TitleScreenProps) {
   const reduceMotion = useReducedMotion()
+  // 삽화(640×360)가 화면을 덮는 최소 정수배 — ART.md 정수배 확대 규칙
+  const [artScale, setArtScale] = useState(2)
+
+  useEffect(() => {
+    const update = () =>
+      setArtScale(Math.max(1, Math.ceil(Math.max(window.innerWidth / 640, window.innerHeight / 360))))
+    update()
+    window.addEventListener('resize', update)
+    return () => window.removeEventListener('resize', update)
+  }, [])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -37,17 +53,12 @@ export default function TitleScreen({ onStart }: TitleScreenProps) {
 
   return (
     <main className="title-scene">
-      {/* 타이틀 삽화 레이어 (ART.md 에셋 #1) — 문구 뒤에 깔림, CSS .title-art 참조.
-          가이드 프레임은 에셋 도착 시 제거 */}
-      <div className="title-art" aria-hidden>
-        <div className="title-art-guide">
-          <span>타이틀 삽화 영역 · 640×360 · 1× 고정</span>
-        </div>
-      </div>
-      <div className="lantern-glow" aria-hidden />
-      <div className="mine-beam mine-beam-top" aria-hidden />
-      <div className="mine-beam mine-beam-l" aria-hidden />
-      <div className="mine-beam mine-beam-r" aria-hidden />
+      {/* 타이틀 삽화 (ART.md 에셋 #1, 640×360 — 풀블리드 정수배 확대, 출처: ASSETS.md) */}
+      <div
+        className="title-art"
+        aria-hidden
+        style={{ '--title-art-scale': artScale } as React.CSSProperties}
+      />
       {DUST.map((d) => (
         <span
           key={d.left}
@@ -63,7 +74,7 @@ export default function TitleScreen({ onStart }: TitleScreenProps) {
         animate="show"
         className="relative z-10 mx-auto flex min-h-dvh max-w-3xl flex-col items-center justify-center gap-6 px-6 text-center"
       >
-        <motion.p variants={item} className="title-tagline text-sm">
+        <motion.p variants={item} className="title-tagline text-outlined text-sm">
           ─ 의뢰: 광산의 몬스터 문제를 해결하라 ─
         </motion.p>
 
@@ -75,7 +86,7 @@ export default function TitleScreen({ onStart }: TitleScreenProps) {
           <span className="pixel-tongue" />
         </motion.div>
 
-        <motion.p variants={item} className="max-w-md text-sm text-[--ink-dim]">
+        <motion.p variants={item} className="text-outlined max-w-md text-sm text-[--ink-pale]">
           AI 게임마스터를 설득해 던전을 돌파하는 인터랙티브 픽션 RPG
         </motion.p>
 

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import TitleScreen from '@/components/TitleScreen'
 import GameStub from '@/components/GameStub'
+import ResolutionStage from '@/components/ResolutionStage'
 
 type Screen = 'title' | 'game'
 
@@ -9,7 +10,8 @@ function App() {
   const [screen, setScreen] = useState<Screen>('title')
 
   return (
-    <AnimatePresence mode="wait">
+    <ResolutionStage>
+      <AnimatePresence mode="wait">
       <motion.div
         key={screen}
         initial={{ opacity: 0 }}
@@ -23,7 +25,8 @@ function App() {
           <GameStub onBack={() => setScreen('title')} />
         )}
       </motion.div>
-    </AnimatePresence>
+      </AnimatePresence>
+    </ResolutionStage>
   )
 }
 

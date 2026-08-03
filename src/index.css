@@ -177,72 +177,44 @@
     position: absolute;
     inset: 0;
     pointer-events: none;
-    background: radial-gradient(120% 92% at 50% 38%, transparent 42%, oklch(0 0 0 / 0.86) 100%);
+    z-index: 1;
+    /* 모서리 전용 비네트 — 네 꼭짓점에서만 어둠이 번지고, 중앙·상단 중앙(랜턴)은 건드리지 않는다 */
+    background:
+      radial-gradient(50% 55% at 0% 0%, oklch(0 0 0 / 0.85), transparent 72%),
+      radial-gradient(50% 55% at 100% 0%, oklch(0 0 0 / 0.85), transparent 72%),
+      radial-gradient(55% 62% at 0% 100%, oklch(0 0 0 / 0.9), transparent 72%),
+      radial-gradient(55% 62% at 100% 100%, oklch(0 0 0 / 0.9), transparent 72%);
   }
 
-  /* 타이틀 삽화 배치 영역 — ART.md 에셋 #1 (640×360 원본, 1× 고정 표시 = 정수배 규칙).
-     타이틀 문구(z-10) 뒤 중앙에 깔리는, 문구보다 조금 큰 고정 프레임.
-     에셋 도착 시 background-image만 교체:
-     background: url('./assets/title.png') center / 640px 360px no-repeat; */
+  /* 타이틀 삽화 — ART.md 에셋 #1 (640×360 원본). 화면을 덮는 최소 정수배(2×, 3×…)로
+     확대해 풀블리드 표시 — 배율은 TitleScreen이 --title-art-scale로 주입 (정수배 규칙 준수).
+     출처: ASSETS.md */
   .title-art {
     position: absolute;
     left: 50%;
-    top: 42%;
-    transform: translate(-50%, -50%);
+    top: 50%;
+    transform: translate(-50%, -50%) scale(var(--title-art-scale, 2));
     width: 640px;
     height: 360px;
     z-index: 0;
     pointer-events: none;
     image-rendering: pixelated;
+    background: url('./assets/title.png') center / 640px 360px no-repeat;
+    /* 문구 가독성: 살짝 어둡게 */
+    filter: brightness(0.85);
   }
-
-  /* 삽화 크기 가이드 (임시 — 에셋 도착 시 .title-art-guide 요소째 제거) */
-  .title-art-guide {
+  /* 랜턴 글로우 — 삽화 속 랜턴 위치(이미지 좌표 기준)에 고정되어 함께 스케일된다 */
+  .title-art::after {
+    content: '';
     position: absolute;
-    inset: 0;
-    box-shadow: inset 0 0 0 2px oklch(0.82 0.13 85 / 0.28);
-    background:
-      linear-gradient(oklch(0.82 0.13 85 / 0.3), oklch(0.82 0.13 85 / 0.3)) left top / 24px 2px no-repeat,
-      linear-gradient(oklch(0.82 0.13 85 / 0.3), oklch(0.82 0.13 85 / 0.3)) left top / 2px 24px no-repeat,
-      linear-gradient(oklch(0.82 0.13 85 / 0.3), oklch(0.82 0.13 85 / 0.3)) right top / 24px 2px no-repeat,
-      linear-gradient(oklch(0.82 0.13 85 / 0.3), oklch(0.82 0.13 85 / 0.3)) right top / 2px 24px no-repeat,
-      linear-gradient(oklch(0.82 0.13 85 / 0.3), oklch(0.82 0.13 85 / 0.3)) left bottom / 24px 2px no-repeat,
-      linear-gradient(oklch(0.82 0.13 85 / 0.3), oklch(0.82 0.13 85 / 0.3)) left bottom / 2px 24px no-repeat,
-      linear-gradient(oklch(0.82 0.13 85 / 0.3), oklch(0.82 0.13 85 / 0.3)) right bottom / 24px 2px no-repeat,
-      linear-gradient(oklch(0.82 0.13 85 / 0.3), oklch(0.82 0.13 85 / 0.3)) right bottom / 2px 24px no-repeat;
-  }
-  .title-art-guide > span {
-    position: absolute;
-    left: 50%;
-    bottom: 10px;
-    transform: translateX(-50%);
-    font-family: 'Galmuri9';
-    font-size: 11px;
-    color: oklch(0.82 0.13 85 / 0.55);
-    white-space: nowrap;
-  }
-
-  .lantern-glow {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: radial-gradient(46% 36% at 50% 28%, oklch(0.82 0.13 85 / 0.22), transparent 72%);
-    animation: lantern-breathe 7s ease-in-out infinite;
-  }
-
-  .mine-beam {
-    position: absolute;
-    background: linear-gradient(90deg, var(--mine-wood), var(--mine-wood-dark));
-    box-shadow: 0 0 0 3px var(--line-hard);
-  }
-  .mine-beam-l { left: 5%; top: 9%; bottom: -4px; width: 20px; }
-  .mine-beam-r { right: 5%; top: 9%; bottom: -4px; width: 20px; }
-  .mine-beam-top {
-    left: calc(5% - 12px);
-    right: calc(5% - 12px);
-    top: 9%;
-    height: 18px;
-    background: linear-gradient(180deg, var(--mine-wood), var(--mine-wood-dark));
+    left: 322px;
+    top: 60px;
+    width: 240px;
+    height: 200px;
+    transform: translate(-50%, -50%);
+    background: radial-gradient(closest-side, oklch(0.82 0.13 85 / 0.4), transparent 70%);
+    mix-blend-mode: screen;
+    animation: lantern-breathe 6.5s ease-in-out infinite;
   }
 
   .dust {
@@ -258,6 +230,14 @@
     font-family: 'Galmuri9';
     color: var(--lantern);
     letter-spacing: 0.08em;
+  }
+
+  /* 삽화 위 소형 텍스트용 픽셀 외곽선 (4방향 하드 섀도) */
+  .text-outlined {
+    text-shadow:
+      2px 0 0 var(--line-hard), -2px 0 0 var(--line-hard),
+      0 2px 0 var(--line-hard), 0 -2px 0 var(--line-hard),
+      2px 2px 0 var(--line-hard), -2px 2px 0 var(--line-hard);
   }
   .title-main {
     font-family: 'Galmuri11';
@@ -350,13 +330,23 @@
       0 0 0 3px var(--line-hard);
     padding: 2.5rem 3rem;
   }
+
+  /* 최소 해상도 미만 안내 화면 (ResolutionStage) */
+  .res-block {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+    background: var(--mine-deep);
+    color: var(--ink-pale);
+  }
 }
 
 @keyframes lantern-breathe {
   0%, 100% { opacity: 1; }
-  35% { opacity: 0.82; }
-  60% { opacity: 0.92; }
-  80% { opacity: 0.78; }
+  50% { opacity: 0.55; }
 }
 @keyframes tongue-bob {
   0%, 100% { transform: translateY(0); }
@@ -368,5 +358,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lantern-glow, .pixel-tongue, .dust { animation: none; }
+  .pixel-tongue, .dust, .title-art::after { animation: none; }
 }

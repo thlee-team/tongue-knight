@@ -13,7 +13,23 @@
 
 | 파일 경로 | 생성 도구(버전) | 프롬프트 | 생성일 | 비고 |
 |---|---|---|---|---|
-| _(아직 없음)_ | | | | |
+| `src/assets/title.png` | ChatGPT (GPT 이미지 생성) | 아래 "타이틀 삽화 프롬프트" 전문 | 2026-08-03 | 원본 1672×941 → 1664×936 중앙 크롭(16:9) → 최근접 이웃 640×360 축소 |
+
+### 타이틀 삽화 프롬프트
+
+```
+640x360 pixel art, title screen key visual for a comedy dungeon crawler,
+dark fantasy abandoned mine entrance at night, cute chibi style,
+weathered wooden support beams framing the scene, a single hanging lantern
+casting warm amber glow from above, minecart rails leading into the dark tunnel,
+small goofy monster silhouettes peeking from behind rocks at the edges
+with glowing curious eyes, dark moss-green rock tones with warm lantern accents,
+center of the image kept dark and empty for game title text overlay,
+thick dark outlines, limited palette, flat shading,
+humorous lighthearted mood, no text, no letters, no logo, no watermark
+a tiny chibi knight with a confident smug grin standing at the mine entrance
+in the lower third of the frame, seen from behind, hand on hip
+```
 
 ## 폰트
 
