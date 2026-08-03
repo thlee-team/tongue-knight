@@ -51,6 +51,22 @@ describe('computeAutoMapVM — 배치 (시드 fan-out)', () => {
       }
     }
   })
+
+  it('격자 크기(cols·rows)도 안개 상태와 무관하게 전체 그래프 기준으로 고정된다', () => {
+    // 보이는 노드만으로 cols를 계산하면 탐색 중 컨테이너 폭이 늘어나
+    // mx-auto 정렬로 기존 노드가 옆으로 밀린다 (Codex 리뷰 P2)
+    for (const seed of SEEDS) {
+      const { map } = generateFloorMap(createSeededRng(seed), 1)
+      const allIds = map.nodes.map((n) => n.id)
+      const full = computeAutoMapVM(map, allIds, map.startNodeId, '테스트')
+      // 시작만 발견 → 한 노드씩 발견을 넓혀도 격자 크기는 항상 전체 기준과 같아야 한다
+      for (let count = 1; count <= allIds.length; count++) {
+        const vm = computeAutoMapVM(map, allIds.slice(0, count), map.startNodeId, '테스트')
+        expect(vm.cols, `seed=${seed} discovered=${count}`).toBe(full.cols)
+        expect(vm.rows, `seed=${seed} discovered=${count}`).toBe(full.rows)
+      }
+    }
+  })
 })
 
 describe('computeAutoMapVM — 전장의 안개 (시드 fan-out)', () => {

@@ -58,8 +58,11 @@ export function computeAutoMapVM(
     }
   }
 
-  const maxCol = Math.max(...nodes.map((n) => n.col), 0)
-  const maxRow = Math.max(...map.nodes.map((n) => position.get(n.id)!.row))
+  // 격자 크기는 보이는 노드가 아니라 전체 그래프 기준 — 안개가 걷혀도 컨테이너 폭이
+  // 변하지 않아야 기존 노드가 옆으로 밀리지 않는다 (rows와 동일한 원칙)
+  const allPositions = [...position.values()]
+  const maxCol = Math.max(...allPositions.map((p) => p.col))
+  const maxRow = Math.max(...allPositions.map((p) => p.row))
   return {
     floor: map.floor,
     floorName,
