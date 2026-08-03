@@ -302,7 +302,7 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
       const afterUse = useGameStore.getState()
       if (afterUse.ending) continue // 드물게 핸디캡 사망 — 다음 시드
       expect(afterUse.freeAction!.usesLeft).toBe(2)
-      expect(afterUse.game!.freeActionUsed[found.nodeId]).toBe(1)
+      expect(afterUse.game!.freeActionUsed[`${found.nodeId}#description`]).toBe(1) // 묘사 컨텍스트 키
 
       // 나갔다가 재진입해도 3회로 리필되지 않는다
       useGameStore.getState().move(found.neighbor)

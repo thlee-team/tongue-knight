@@ -167,7 +167,7 @@ export async function runPersuasion(args: PersuasionArgs): Promise<PersuasionRes
   if (verdictResponse.verdict === 'reject') {
     fa = applyVerdict(fa, 'reject')
     // 재시도 소진으로 사용이 확정되면 영속 기록 (재진입 리필 파밍 방지 — RULES.md 3절)
-    if (fa.usesLeft < args.freeAction.usesLeft) state = recordFreeActionUse(state, state.currentNodeId)
+    if (fa.usesLeft < args.freeAction.usesLeft) state = recordFreeActionUse(state)
     return { state, freeAction: fa, verdict: 'reject', narrations, success: false, ending: null }
   }
   fa = applyVerdict(fa, 'approve')
@@ -194,14 +194,14 @@ export async function runPersuasion(args: PersuasionArgs): Promise<PersuasionRes
     narrations.push('GM의 결과가 규칙을 벗어나 승인되지 않았다. 시도는 무효로 처리된다.')
     state = recordPersuasion(state, false)
     fa = completeDiceRoll(fa)
-    state = recordFreeActionUse(state, state.currentNodeId) // approve까지 간 사용 1회는 소비 확정
+    state = recordFreeActionUse(state) // approve까지 간 사용 1회는 소비 확정
     return { state, freeAction: fa, verdict: 'reject', narrations, check, success: false, ending: checkEnding(state) }
   }
 
   state = recordPersuasion(state, check.success)
   if (check.success) state = recordApprovedAction(state, args.userInput)
   fa = completeDiceRoll(fa)
-  state = recordFreeActionUse(state, state.currentNodeId) // 사용 1회 소비 영속 기록 (RULES.md 3절)
+  state = recordFreeActionUse(state) // 사용 1회 소비 영속 기록 (RULES.md 3절)
 
   if (check.success) {
     if (args.turnType !== 'free-action') {

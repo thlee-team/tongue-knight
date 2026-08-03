@@ -28,23 +28,35 @@ export function createFreeActionState(): FreeActionState {
   return { phase: 'idle', usesLeft: FREE_ACTION_USES, retriesLeft: null }
 }
 
-/** 노드의 남은 자유행동 사용횟수 — 소비 이력(freeActionUsed)이 영속 반영된 값 */
-export function remainingFreeActionUses(state: GameState, nodeId: string): number {
-  return Math.max(0, FREE_ACTION_USES - (state.freeActionUsed[nodeId] ?? 0))
+/**
+ * 자유행동 소비 이력 키 — 컨텍스트별로 분리한다 (RULES.md 3절: 인카운터/묘사당 각 3회).
+ * 같은 노드라도 묘사·묘사 후속 인카운터·노드 인카운터는 별개 컨텍스트다.
+ */
+export function freeActionContextKey(state: GameState): string {
+  const pending = state.pendingFollowUpEncounter
+  if (pending) return `${pending.nodeId}#follow-up`
+  const node = state.map[state.currentFloor - 1].nodes.find((n) => n.id === state.currentNodeId)!
+  return node.content.type === 'description' ? `${node.id}#description` : node.id
+}
+
+/** 현재 컨텍스트의 남은 자유행동 사용횟수 — 소비 이력(freeActionUsed)이 영속 반영된 값 */
+export function remainingFreeActionUses(state: GameState): number {
+  return Math.max(0, FREE_ACTION_USES - (state.freeActionUsed[freeActionContextKey(state)] ?? 0))
 }
 
 /**
- * 노드 진입 시 자유행동 세션 생성 — 재진입해도 소비 이력만큼 차감된 채 시작한다
+ * 현재 컨텍스트의 자유행동 세션 생성 — 재진입해도 소비 이력만큼 차감된 채 시작한다
  * (왕복 이동 리필 파밍 방지, 세이브/로드 일관)
  */
-export function createFreeActionStateFor(state: GameState, nodeId: string): FreeActionState {
-  return { phase: 'idle', usesLeft: remainingFreeActionUses(state, nodeId), retriesLeft: null }
+export function createFreeActionStateFor(state: GameState): FreeActionState {
+  return { phase: 'idle', usesLeft: remainingFreeActionUses(state), retriesLeft: null }
 }
 
 /** 사용 1회 소비를 상태에 영속 기록 (사용 확정 시점: approve 완료 또는 재시도 소진) */
-export function recordFreeActionUse(state: GameState, nodeId: string): GameState {
+export function recordFreeActionUse(state: GameState): GameState {
   const next = structuredClone(state)
-  next.freeActionUsed[nodeId] = (next.freeActionUsed[nodeId] ?? 0) + 1
+  const key = freeActionContextKey(state)
+  next.freeActionUsed[key] = (next.freeActionUsed[key] ?? 0) + 1
   return next
 }
 

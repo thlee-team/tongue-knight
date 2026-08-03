@@ -93,7 +93,7 @@ export const useGameStore = create<GameStore>((set, get) => {
 
   /** 인카운터 발동 공통 처리 — 자유행동 초기화(소비 이력 반영), 전투/함정이면 세션 시작 */
   const onTriggered = (triggered: TriggeredEncounter) => {
-    set({ freeAction: createFreeActionStateFor(get().game!, triggered.nodeId) })
+    set({ freeAction: createFreeActionStateFor(get().game!) })
     const intro = get().narrative?.encounterDetails[triggered.nodeId]?.intro
     if (intro) pushLog(intro)
     if ((triggered.kind === 'combat' || triggered.kind === 'boss') && triggered.monsterId) {
@@ -158,7 +158,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         // 자유행동은 인카운터/묘사당 별도 3회 (RULES.md 3절) — 묘사 진입 시 소비 이력 반영해
         // 초기화(재진입 리필 파밍 방지), 그 외 제거
         const node = currentFloorMap(result.state).nodes.find((n) => n.id === result.state.currentNodeId)!
-        set({ freeAction: node.content.type === 'description' ? createFreeActionStateFor(result.state, node.id) : null })
+        set({ freeAction: node.content.type === 'description' ? createFreeActionStateFor(result.state) : null })
       }
     },
 
@@ -318,7 +318,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       // 진입 시맨틱대로 재발동해 세션을 복구한다 (안 하면 로드 직후 갇힘)
       const node = currentFloorMap(loaded).nodes.find((n) => n.id === loaded.currentNodeId)!
       if (node.content.type === 'description') {
-        set({ freeAction: createFreeActionStateFor(loaded, node.id) }) // 묘사당 3회, 소비 이력 반영
+        set({ freeAction: createFreeActionStateFor(loaded) }) // 묘사당 3회, 소비 이력 반영
         return
       }
       if (loaded.resolvedNodeIds.includes(node.id)) return

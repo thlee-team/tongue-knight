@@ -82,22 +82,49 @@ describe('자유행동 상태기계 (RULES.md 3절)', () => {
     expect(() => submitAttempt(fa)).toThrow()
   })
 
-  it('사용횟수는 노드별로 상태에 영속된다 — 재진입 리필 파밍 방지 (RULES.md 3절)', () => {
+  it('사용횟수는 상태에 영속된다 — 재진입 리필 파밍 방지 (RULES.md 3절)', () => {
     let state = initializeGame({ rng: createSeededRng(42), log: () => {} })
-    const nodeId = state.currentNodeId
-    expect(remainingFreeActionUses(state, nodeId)).toBe(FREE_ACTION_USES)
-    expect(createFreeActionStateFor(state, nodeId).usesLeft).toBe(FREE_ACTION_USES)
+    expect(remainingFreeActionUses(state)).toBe(FREE_ACTION_USES)
 
-    state = recordFreeActionUse(state, nodeId)
-    state = recordFreeActionUse(state, nodeId)
+    state = recordFreeActionUse(state)
+    state = recordFreeActionUse(state)
     // 재진입 세션은 소비 이력만큼 차감된 채 시작한다
-    expect(createFreeActionStateFor(state, nodeId)).toEqual({ phase: 'idle', usesLeft: 1, retriesLeft: null })
+    expect(createFreeActionStateFor(state)).toEqual({ phase: 'idle', usesLeft: 1, retriesLeft: null })
     // 소진 후에는 0 미만으로 내려가지 않는다
-    state = recordFreeActionUse(state, nodeId)
-    state = recordFreeActionUse(state, nodeId)
-    expect(remainingFreeActionUses(state, nodeId)).toBe(0)
-    // 다른 노드는 독립 (인카운터/묘사당 별도 3회)
-    expect(remainingFreeActionUses(state, 'other-node')).toBe(FREE_ACTION_USES)
+    state = recordFreeActionUse(state)
+    state = recordFreeActionUse(state)
+    expect(remainingFreeActionUses(state)).toBe(0)
+  })
+
+  it('같은 노드라도 인카운터/묘사/후속 인카운터는 사용횟수가 분리된다 (RULES.md 3절 — 각 3회)', () => {
+    // 시작 노드(비묘사) 컨텍스트 소진
+    let state = initializeGame({ rng: createSeededRng(42), log: () => {} })
+    for (let i = 0; i < FREE_ACTION_USES; i++) state = recordFreeActionUse(state)
+    expect(remainingFreeActionUses(state)).toBe(0)
+
+    // 같은 노드의 후속 인카운터 컨텍스트는 독립 3회
+    const withPending = structuredClone(state)
+    withPending.pendingFollowUpEncounter = { kind: 'negotiation', nodeId: state.currentNodeId, monsterId: 'm-x' }
+    expect(remainingFreeActionUses(withPending)).toBe(FREE_ACTION_USES)
+
+    // 묘사 노드: 묘사에서 3회를 다 써도 후속 인카운터는 3회로 시작한다
+    for (let seed = 0; seed < 100; seed++) {
+      const game = initializeGame({ rng: createSeededRng(seed), log: () => {} })
+      for (const floor of game.map) {
+        const node = floor.nodes.find((n) => n.content.type === 'description')
+        if (!node) continue
+        let atDescription = { ...game, currentFloor: floor.floor, currentNodeId: node.id }
+        for (let i = 0; i < FREE_ACTION_USES; i++) atDescription = recordFreeActionUse(atDescription)
+        expect(remainingFreeActionUses(atDescription)).toBe(0) // 묘사 소진
+
+        const followUp = structuredClone(atDescription)
+        followUp.pendingFollowUpEncounter = { kind: 'negotiation', nodeId: node.id, monsterId: 'm-x' }
+        expect(remainingFreeActionUses(followUp)).toBe(FREE_ACTION_USES) // 후속은 별도 3회
+        expect(createFreeActionStateFor(followUp).usesLeft).toBe(FREE_ACTION_USES)
+        return
+      }
+    }
+    throw new Error('묘사 노드 시드를 찾지 못함')
   })
 
   it('잘못된 phase 전이는 던진다', () => {
