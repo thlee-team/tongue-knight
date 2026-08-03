@@ -494,3 +494,43 @@ export function d20RichValidators(ruleset: D20Ruleset): Validator<RichAdjudicati
     leverageSane(),
   ]
 }
+
+/**
+ * 요청한 항목을 빠짐없이 채웠는가.
+ *
+ * 배치 생성에서 모델이 일부만 만들고 끝내는 일이 실제로 일어난다(실호출로 확인).
+ * 누락은 조용히 지나가면 게임에 구멍이 남으므로 재요청 대상으로 잡는다.
+ *
+ * @param listKey 응답에서 배열이 담긴 키 (예: 'details')
+ * @param idKey   배열 항목의 식별자 키 (예: 'nodeId')
+ * @param auxKey  요청한 id 목록이 담긴 aux 키
+ */
+export function completeCoverage(listKey: string, idKey: string, auxKey = 'ids'): Validator<unknown> {
+  return {
+    name: `completeCoverage:${listKey}`,
+    check(value, ctx) {
+      const want = ctx.aux?.[auxKey]
+      if (!Array.isArray(want) || want.length === 0) return []
+      const list = isRecord(value) ? value[listKey] : undefined
+      if (!Array.isArray(list)) {
+        return [{
+          code: 'CRAFT_MISSING_ITEMS',
+          field: listKey,
+          detail: `${listKey} 배열이 없음`,
+          fix: `${listKey}에 요청한 ${want.length}개 항목을 모두 담아라.`,
+        }]
+      }
+      const got = new Set(
+        list.map((item) => (isRecord(item) ? item[idKey] : undefined)).filter((v): v is string => typeof v === 'string'),
+      )
+      const missing = (want as unknown[]).filter((id) => typeof id === 'string' && !got.has(id))
+      if (missing.length === 0) return []
+      return [{
+        code: 'CRAFT_MISSING_ITEMS',
+        field: listKey,
+        detail: `요청 ${want.length}개 중 ${missing.length}개 누락: ${missing.join(', ')}`,
+        fix: `누락된 항목을 반드시 포함해 다시 만들어라: ${missing.join(', ')}. 요청한 것은 하나도 빠뜨리지 않는다.`,
+      }]
+    },
+  }
+}

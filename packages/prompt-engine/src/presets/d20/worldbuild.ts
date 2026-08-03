@@ -21,7 +21,7 @@ import {
   personaSchema,
   scenarioBriefSchema,
 } from './schemas'
-import { d20RichValidators } from './validators'
+import { completeCoverage, countSentences, d20RichValidators } from './validators'
 
 // ── 입력: core가 주는 뼈대 ──────────────────────────────────────────────────
 
@@ -38,8 +38,8 @@ export interface WorldSkeleton {
 
 export interface ScenarioBrief {
   title: string
-  premise: string
-  tone: string
+  premise?: string
+  tone?: string
   goal: string
   factions?: { name: string; want: string }[]
   floors: { floor: number; theme: string; mood: string; monsterTrend: string }[]
@@ -111,7 +111,7 @@ export interface WorldBuildOptions {
   onProgress?: (stage: string, detail: string) => void
 }
 
-const CHUNK = 4
+const CHUNK = 2
 
 function chunk<T>(items: readonly T[], size: number): T[][] {
   const out: T[][] = []
@@ -160,13 +160,16 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
     remember: false,
   })
   track(briefRes)
+  const briefMs = Date.now() - started
   const brief = briefRes.ok ? briefRes.value : null
-  progress('scenario', brief ? `해석 완료: ${brief.title}` : '해석 실패 — 폴백 없이 진행')
+  progress('scenario', `${briefMs}ms · ` + (brief ? `해석 완료: ${brief.title}` : '해석 실패'))
 
   // 해석 결과를 안정 구간에 얹은 세션 — 이후 생성물이 같은 세계를 공유하고 캐시도 먹는다
   const stable = [
     ...d20StableSections(ruleset),
     ...(options.extraStable ?? []),
+    // 원문을 그대로 넣는다 — 해석이 다시 쓰지 않아도 세계관이 전달된다
+    { id: 'scenario-raw', title: '시나리오', body: scenario.trim() },
     ...(brief ? scenarioSections(brief) : []),
   ]
   const craft = (id: string): PromptSession => engine.session({ sessionId: id, stable })
@@ -185,72 +188,124 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
 
   const session = craft('wb-craft')
 
-  const personaResults = await session.batch<{ personas: PersonaOut[] }>(
-    monsterChunks.map((group) => ({
-      kind: 'world' as const,
-      prompt: `아래 몬스터들의 페르소나를 만들어라.\n${group.map((m) => `- ${m.id} (${m.floor}층${m.id === skeleton.boss.id ? ', 보스' : ''})`).join('\n')}`,
-      schema: personaSchema(),
-      aux: { task: 'persona', ids: group.map((m) => m.id) },
-      remember: false,
-    })),
-  )
+  // 페르소나·인카운터·묘사·단서는 서로 의존하지 않는다. 단계마다 배리어를 걸면
+  // 각 단계의 가장 느린 호출을 전부 더한 시간이 되므로, 한꺼번에 던지고 함께 기다린다.
+  // (해석만 선행 — 나머지 전부가 그 결과 위에 선다)
+  const [personaResults, encounterResults, descriptionResults, clueResult] = await Promise.all([
+    session.batch<{ personas: PersonaOut[] }>(
+      monsterChunks.map((group) => ({
+        kind: 'world' as const,
+        prompt: `아래 몬스터들의 페르소나를 만들어라.\n${group.map((m) => `- ${m.id} (${m.floor}층${m.id === skeleton.boss.id ? ', 보스' : ''})`).join('\n')}`,
+        schema: personaSchema(),
+        aux: { task: 'persona', ids: group.map((m) => m.id) },
+        validators: [completeCoverage('personas', 'monsterId')],
+        remember: false,
+      })),
+    ),
+    session.batch<{ details: EncounterOut[] }>(
+      encounterChunks.map((group) => ({
+        kind: 'world' as const,
+        prompt: `아래 인카운터의 상황 디테일과 폴백 응답을 만들어라.\n${group.map((e) => `- ${e.nodeId} (${e.floor}층, ${e.kind})`).join('\n')}`,
+        schema: encounterDetailSchema(),
+        aux: { task: 'encounter', ids: group.map((e) => e.nodeId) },
+        // 폴백은 장애 시 실제로 게임에 나가는 텍스트다. 생성 시점에 규칙을 지키게 해야
+        // 나중에 정합성 검사에서 걸려도 고칠 방법이 없다.
+        validators: [
+          completeCoverage('details', 'nodeId'),
+          {
+            name: 'fallbackNarrationLength',
+            check: (v: unknown) => {
+              const details = (v as { details?: EncounterOut[] })?.details ?? []
+              return details.flatMap((d) => {
+                const text = (d.fallback as { narration?: string } | undefined)?.narration ?? ''
+                const n = countSentences(text)
+                return n > ruleset.narration.maxSentences
+                  ? [{
+                      code: 'TONE_TOO_LONG',
+                      field: `${d.nodeId}.fallback.narration`,
+                      detail: `${n}문장 — 상한 ${ruleset.narration.maxSentences}문장`,
+                      fix: `${d.nodeId}의 fallback.narration을 ${ruleset.narration.maxSentences}문장 이내로 줄여라.`,
+                    }]
+                  : []
+              })
+            },
+          },
+        ],
+        remember: false,
+        transform: (v) => {
+          const val = v as { details?: EncounterOut[] }
+          if (Array.isArray(val?.details)) {
+            for (const d of val.details) d.fallback = normalizeAdjudication(d.fallback) as Record<string, unknown>
+          }
+          return val as { details: EncounterOut[] }
+        },
+      })),
+    ),
+    session.batch<{ nodes: DescriptionOut[] }>(
+      descriptionChunks.map((group) => ({
+        kind: 'world' as const,
+        prompt: `아래 묘사 노드의 서술을 만들어라. 각 노드는 요청한 단계 수만큼 만든다.\n${group.map((d) => `- ${d.nodeId} (${d.floor}층, ${d.steps}단계)`).join('\n')}`,
+        schema: descriptionSchema(),
+        aux: { task: 'description', ids: group.map((d) => d.nodeId) },
+        validators: [
+          completeCoverage('nodes', 'nodeId'),
+          {
+            // 묘사 체인은 core가 만든 후속 구조와 길이가 정확히 맞아야 한다 (RULES 0절)
+            name: 'descriptionStepCount',
+            check: (v: unknown) => {
+              const nodes = (v as { nodes?: DescriptionOut[] })?.nodes ?? []
+              return nodes.flatMap((n) => {
+                const want = group.find((g) => g.nodeId === n.nodeId)?.steps
+                return want !== undefined && n.steps.length !== want
+                  ? [{
+                      code: 'WB_STEP_COUNT',
+                      field: n.nodeId,
+                      detail: `${n.steps.length}단계 — 요청은 ${want}단계`,
+                      fix: `${n.nodeId}은 정확히 ${want}단계로 만들어라. 더도 덜도 아니다.`,
+                    }]
+                  : []
+              })
+            },
+          },
+        ],
+        remember: false,
+      })),
+    ),
+    skeleton.clues.length > 0 && brief
+      ? session.ask<{ clues: ClueOut[] }>({
+          kind: 'world',
+          prompt: [
+            '아래 단서들의 문구를 만들어라. 각 단서를 보스의 균열 중 하나에 연결한다.',
+            ...skeleton.clues.map((c) => `- ${c.id} (${c.floor}층)`),
+            '',
+            `균열: ${brief.boss.cracks.map((c) => c.id).join(', ')}`,
+          ].join('\n'),
+          schema: clueSchema(),
+          aux: { task: 'clue', ids: skeleton.clues.map((c) => c.id), crackIds: brief.boss.cracks.map((c) => c.id) },
+          validators: [completeCoverage('clues', 'clueId')],
+          remember: false,
+        })
+      : null,
+  ])
+
   for (const r of personaResults) {
     track(r)
     if (r.ok && Array.isArray(r.value?.personas)) personas.push(...r.value.personas)
   }
-
-  const encounterResults = await session.batch<{ details: EncounterOut[] }>(
-    encounterChunks.map((group) => ({
-      kind: 'world' as const,
-      prompt: `아래 인카운터의 상황 디테일과 폴백 응답을 만들어라.\n${group.map((e) => `- ${e.nodeId} (${e.floor}층, ${e.kind})`).join('\n')}`,
-      schema: encounterDetailSchema(ruleset),
-      aux: { task: 'encounter', ids: group.map((e) => e.nodeId) },
-      remember: false,
-      transform: (v) => {
-        const val = v as { details?: EncounterOut[] }
-        if (Array.isArray(val?.details)) {
-          for (const d of val.details) d.fallback = normalizeAdjudication(d.fallback) as Record<string, unknown>
-        }
-        return val as { details: EncounterOut[] }
-      },
-    })),
-  )
   for (const r of encounterResults) {
     track(r)
     if (r.ok && Array.isArray(r.value?.details)) encounters.push(...r.value.details)
   }
-
-  const descriptionResults = await session.batch<{ nodes: DescriptionOut[] }>(
-    descriptionChunks.map((group) => ({
-      kind: 'world' as const,
-      prompt: `아래 묘사 노드의 서술을 만들어라. 각 노드는 요청한 단계 수만큼 만든다.\n${group.map((d) => `- ${d.nodeId} (${d.floor}층, ${d.steps}단계)`).join('\n')}`,
-      schema: descriptionSchema(),
-      aux: { task: 'description', ids: group.map((d) => d.nodeId) },
-      remember: false,
-    })),
-  )
   for (const r of descriptionResults) {
     track(r)
     if (r.ok && Array.isArray(r.value?.nodes)) descriptions.push(...r.value.nodes)
   }
-
-  if (skeleton.clues.length > 0 && brief) {
-    const clueRes = await session.ask<{ clues: ClueOut[] }>({
-      kind: 'world',
-      prompt: [
-        '아래 단서들의 문구를 만들어라. 각 단서를 보스의 균열 중 하나에 연결한다.',
-        ...skeleton.clues.map((c) => `- ${c.id} (${c.floor}층)`),
-        '',
-        `균열: ${brief.boss.cracks.map((c) => c.id).join(', ')}`,
-      ].join('\n'),
-      schema: clueSchema(),
-      aux: { task: 'clue', crackIds: brief.boss.cracks.map((c) => c.id) },
-      remember: false,
-    })
-    track(clueRes)
-    if (clueRes.ok && Array.isArray(clueRes.value?.clues)) clues.push(...clueRes.value.clues)
+  if (clueResult) {
+    track(clueResult)
+    if (clueResult.ok && Array.isArray(clueResult.value?.clues)) clues.push(...clueResult.value.clues)
   }
 
+  progress('craft', `생성 ${Date.now() - started - briefMs}ms`)
   stats.elapsedMs = Date.now() - started
   const issues = checkWorldConsistency({ brief, personas, encounters, descriptions, clues }, skeleton, ruleset)
   progress('done', `완료 ${stats.elapsedMs}ms · 호출 ${stats.calls} · 정합성 문제 ${issues.length}`)

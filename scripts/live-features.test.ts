@@ -112,7 +112,7 @@ async function makeEngine(stable: PromptSection[]) {
       kindRule('craft', ['world'], { effort: 'medium', maxTokens: 8000 }),
       kindRule('turn', ['turn'], { effort: 'low', maxTokens: 2000 }),
     ],
-    policy: { maxRetries: 1, concurrency: 3 },
+    policy: { maxRetries: 1, concurrency: 8 },
     onUnstable: 'throw',
   })
 }
@@ -336,7 +336,7 @@ describe.runIf(wants('world'))('월드빌드 파이프라인', () => {
       scenario: SCENARIO,
       skeleton: SKELETON,
       extraStable: WORLD_SECTIONS,
-      chunkSize: 3,
+      chunkSize: 1,
       onProgress: (stage, detail) => console.log(`  [${stage}] ${detail}`),
     })
 

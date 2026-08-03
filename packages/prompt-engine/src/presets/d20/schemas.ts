@@ -130,24 +130,20 @@ export function normalizeAdjudication(raw: unknown): unknown {
  * 이 결과가 이후 모든 호출의 **안정 구간**에 들어가므로 한 판에 한 번만 만든다.
  */
 export function scenarioBriefSchema(floors: number): JsonSchema {
-  return obj(['title', 'premise', 'tone', 'goal', 'floors', 'boss', 'forbidden', 'props'], {
-    title: str('이 모험의 제목'),
-    premise: str('한두 문장 배경'),
-    tone: str('서술이 유지할 분위기'),
+  // 시나리오 **원문은 안정 구간에 그대로 들어간다.** 여기서는 원문만으로는 얻을 수 없는,
+  // 게임이 구조적으로 요구하는 것만 뽑는다 — 층별 테마·보스 균열·세계의 경계·활용 요소.
+  // 제목/배경/톤까지 다시 쓰게 하면 해석 호출이 길어지고, 원문에 이미 있는 것을 반복하게 된다.
+  return obj(['title', 'goal', 'floors', 'boss', 'forbidden', 'props'], {
+    title: str('이 모험의 제목. 짧게'),
     goal: str('플레이어의 클리어 목표 한 줄'),
-    factions: {
-      type: 'array',
-      description: '등장 세력',
-      items: obj(['name', 'want'], { name: str('세력 이름'), want: str('원하는 것') }),
-    },
     floors: {
       type: 'array',
       description: `층별 설계. 정확히 ${floors}개`,
       items: obj(['floor', 'theme', 'mood', 'monsterTrend'], {
         floor: { type: 'integer', description: '층 번호' },
-        theme: str('이 층의 공간 컨셉'),
-        mood: str('분위기'),
-        monsterTrend: str('서식 몬스터 경향'),
+        theme: str('공간 컨셉 한 구절'),
+        mood: str('분위기 한 구절'),
+        monsterTrend: str('서식 몬스터 경향 한 구절'),
       }),
     },
     boss: obj(['name', 'role', 'belief', 'cracks'], {
@@ -160,12 +156,12 @@ export function scenarioBriefSchema(floors: number): JsonSchema {
         items: obj(['id', 'label', 'hint'], {
           id: str('균열 식별자. 영문 소문자와 하이픈'),
           label: str('균열 이름'),
-          hint: str('이 균열을 찌르려면 무엇을 알아야 하는가'),
+          hint: str('이 균열을 찌르려면 무엇을 알아야 하는가. 한 문장'),
         }),
       },
     }),
-    forbidden: strArray('이 세계에 존재하지 않는 것. 플레이어가 시도해도 불가능한 행위'),
-    props: strArray('던전 곳곳에서 활용 가능한 환경 요소'),
+    forbidden: strArray('이 세계에 없는 것. 3~5개, 각각 짧게'),
+    props: strArray('활용 가능한 환경 요소. 5~8개, 각각 단어나 짧은 구'),
   })
 }
 
@@ -202,7 +198,7 @@ export function encounterDetailSchema(_ruleset?: D20Ruleset): JsonSchema {
       type: 'array',
       items: obj(['nodeId', 'intro', 'hotspots', 'choices', 'leverage', 'fallback'], {
         nodeId: str('요청받은 노드 식별자 그대로'),
-        intro: str('인카운터 돌입 서술'),
+        intro: str('인카운터 돌입 서술. 3문장 이내'),
         hotspots: strArray('살펴볼 수 있는 지점'),
         choices: strArray('플레이어에게 제시할 선택지'),
         leverage: strArray('이 자리에서 활용 가능한 환경 요소'),
@@ -210,7 +206,7 @@ export function encounterDetailSchema(_ruleset?: D20Ruleset): JsonSchema {
         // 응답이 비대해져 잘린다(실호출로 확인). reject + 서술이면 충분하다.
         fallback: obj(['verdict', 'narration'], {
           verdict: { type: 'string', enum: ['reject'], description: '항상 reject' },
-          narration: str('이 인카운터에서 자연스러운 안전한 서술'),
+          narration: str('이 인카운터에서 자연스러운 안전한 서술. 2문장 이내'),
         }),
       }),
     },

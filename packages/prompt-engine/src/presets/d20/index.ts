@@ -40,6 +40,7 @@ export {
   noForbiddenConcepts,
   stateChangesWithinRuleset,
   verdictRollConsistency,
+  completeCoverage,
   d20RichValidators,
   difficultyMatchesDc,
   leverageSane,
