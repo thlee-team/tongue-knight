@@ -384,11 +384,15 @@
     color: var(--ink-pale);
   }
 
+  /* 단축키 힌트 — 키캡 박스 (픽셀 폰트에서 [I]가 세로줄처럼 읽히는 문제 방지) */
   .key-hint {
     font-family: 'Galmuri9';
-    font-size: 0.72em;
-    opacity: 0.65;
+    font-size: 0.68em;
     margin-left: 0.6em;
+    padding: 1px 5px 2px;
+    opacity: 0.85;
+    background: oklch(0 0 0 / 0.3);
+    box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.28), inset 0 -2px 0 oklch(0 0 0 / 0.35);
   }
 
   .panel-pixel {
@@ -606,6 +610,28 @@
     display: flex;
     flex-direction: column;
     z-index: 20;
+  }
+  /* 모달 뒤 씬 딤 — 무엇이 떠 있는지 첫눈에 보이게 */
+  .overlay-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    background: oklch(0 0 0 / 0.55);
+  }
+  /* 모달별 전용 색 — 노트=랜턴 호박, 인벤토리=이끼 초록 (브래킷·제목·아이콘 연동) */
+  .overlay-note {
+    --modal-accent: var(--lantern);
+    --frame-accent: oklch(0.72 0.11 88 / 0.9);
+  }
+  .overlay-inventory {
+    --modal-accent: oklch(0.76 0.1 145);
+    --frame-accent: oklch(0.62 0.09 145 / 0.9);
+  }
+  .overlay-title {
+    font-family: 'Galmuri11';
+    font-size: 1.05rem;
+    letter-spacing: 0.04em;
+    color: var(--modal-accent, var(--lantern));
   }
 
   .inv-slot {

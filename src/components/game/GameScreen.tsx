@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AnimatePresence } from 'framer-motion'
+import { AnimatePresence, motion } from 'framer-motion'
 import AutoMapPanel from './AutoMapPanel'
 import ChoicePanel from './ChoicePanel'
 import FreeActionPanel from './FreeActionPanel'
@@ -29,16 +29,12 @@ export default function GameScreen({ vm, onBack }: GameScreenProps) {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return // 자유행동 입력 중에는 단축키 무시
       if (e.key === 'n' || e.key === 'N') toggleOverlay('note')
       else if (e.key === 'i' || e.key === 'I') toggleOverlay('inventory')
-      else if (e.key === 'Escape') {
-        setOverlay((prev) => {
-          if (prev === null) onBack()
-          return null
-        })
-      }
+      // Esc는 모달 닫기 전용 — 타이틀 복귀까지 겸하면 연타로 게임을 이탈하게 된다
+      else if (e.key === 'Escape') setOverlay(null)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onBack])
+  }, [])
 
   return (
     <div className="game-stage-wrap">
@@ -49,8 +45,23 @@ export default function GameScreen({ vm, onBack }: GameScreenProps) {
         scene={vm.scene}
         overlay={
           <AnimatePresence>
-            {overlay === 'note' && <NoteOverlay notes={vm.notes} />}
-            {overlay === 'inventory' && <InventoryOverlay inventory={vm.inventory} />}
+            {overlay !== null && (
+              <motion.div
+                key="overlay-backdrop"
+                className="overlay-backdrop"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.15 }}
+                onClick={() => setOverlay(null)}
+              />
+            )}
+            {overlay === 'note' && (
+              <NoteOverlay notes={vm.notes} onClose={() => setOverlay(null)} />
+            )}
+            {overlay === 'inventory' && (
+              <InventoryOverlay inventory={vm.inventory} onClose={() => setOverlay(null)} />
+            )}
           </AnimatePresence>
         }
       />

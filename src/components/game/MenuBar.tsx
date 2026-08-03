@@ -24,7 +24,7 @@ export default function MenuBar({
     <footer className="game-menubar">
       <button type="button" className="btn-pixel btn-pixel-sm btn-pixel-ghost" onClick={onBack}>
         <DoorOpen size={13} className="mr-1.5 inline-block align-[-2px]" aria-hidden />
-        타이틀로<span className="key-hint">[Esc]</span>
+        타이틀로
       </button>
 
       <span className="font-pixel text-xs text-[--ink-dim]">
@@ -41,7 +41,7 @@ export default function MenuBar({
         onClick={() => onToggleOverlay('note')}
       >
         <NotebookPen size={13} className="mr-1.5 inline-block align-[-2px]" aria-hidden />
-        노트<span className="key-hint">[N]</span>
+        노트<span className="key-hint">N</span>
       </button>
       <button
         type="button"
@@ -51,7 +51,7 @@ export default function MenuBar({
       >
         <Backpack size={13} className="mr-1.5 inline-block align-[-2px]" aria-hidden />
         인벤토리 {itemCount}/{inventory.length}
-        <span className="key-hint">[I]</span>
+        <span className="key-hint">I</span>
       </button>
     </footer>
   )
