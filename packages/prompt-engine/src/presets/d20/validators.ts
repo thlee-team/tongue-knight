@@ -373,3 +373,124 @@ export function d20GmValidators(ruleset: D20Ruleset): Validator<AdjudicationLike
     narrationDiscipline(ruleset),
   ]
 }
+
+// ── 확장 필드 검증 (schemas.ts의 리치 포맷) ─────────────────────────────────
+
+import { DIFFICULTY_RANGE, type DifficultyLevel } from './schemas'
+
+interface RichAdjudication extends AdjudicationLike {
+  difficulty?: unknown
+  outcomes?: unknown
+  leverage?: unknown
+  rationale?: unknown
+}
+
+/**
+ * GM이 말한 난이도 등급과 실제 DC가 어긋나지 않는가.
+ * "쉬움"이라 해놓고 DC 25를 주는 것은 판단의 내적 모순이다.
+ */
+export function difficultyMatchesDc(): Validator<RichAdjudication> {
+  return {
+    name: 'difficultyMatchesDc',
+    check(value) {
+      if (!isRecord(value.diceRoll) || typeof value.difficulty !== 'string') return []
+      const level = value.difficulty as DifficultyLevel
+      const range = DIFFICULTY_RANGE[level]
+      if (!range) {
+        return [{
+          code: 'RULE_UNKNOWN_DIFFICULTY',
+          field: 'difficulty',
+          detail: `알 수 없는 난이도 등급: ${value.difficulty}`,
+          fix: `difficulty는 ${Object.keys(DIFFICULTY_RANGE).join(', ')} 중 하나여야 한다.`,
+        }]
+      }
+      const dc = value.diceRoll.dc
+      if (typeof dc !== 'number') return []
+      const [lo, hi] = range
+      if (dc < lo || dc > hi) {
+        return [{
+          code: 'ROLE_DIFFICULTY_MISMATCH',
+          field: 'difficulty',
+          detail: `난이도 ${level}인데 dc=${dc} (기대 ${lo}~${hi})`,
+          fix: `난이도를 ${level}로 판단했다면 dc는 ${lo}~${hi} 사이여야 한다. 둘 중 하나를 고쳐라.`,
+        }]
+      }
+      return []
+    },
+  }
+}
+
+/**
+ * 승인했으면 성공/실패 결과를 미리 정했는가.
+ * d20 GM은 굴리기 전에 양쪽 결과를 정한다. 이게 있으면 결과 통보용 재호출이 필요 없다.
+ */
+export function outcomesDeclared(): Validator<RichAdjudication> {
+  return {
+    name: 'outcomesDeclared',
+    check(value) {
+      if (value.verdict !== 'approve') return []
+      const o = value.outcomes
+      if (!isRecord(o)) {
+        return [{
+          code: 'ROLE_NO_OUTCOMES',
+          field: 'outcomes',
+          detail: '승인했는데 성공/실패 결과를 정하지 않음',
+          fix: '굴리기 전에 outcomes.success와 outcomes.failure를 모두 정하라. 주사위 결과는 그중 하나를 고를 뿐이다.',
+        }]
+      }
+      const out: Violation[] = []
+      for (const key of ['success', 'failure'] as const) {
+        const v = (o as Record<string, unknown>)[key]
+        if (typeof v !== 'string' || v.trim().length === 0) {
+          out.push({
+            code: 'ROLE_NO_OUTCOMES',
+            field: `outcomes.${key}`,
+            detail: `${key} 결과가 비어 있음`,
+            fix: `outcomes.${key}에 그 경우 무엇이 벌어지는지 쓰라.`,
+          })
+        }
+      }
+      return out
+    },
+  }
+}
+
+/** 환경 활용 보정이 과하지 않은가 — 지렛대 하나로 난이도를 무력화하면 안 된다 */
+export function leverageSane(maxAdjustment = 6): Validator<RichAdjudication> {
+  return {
+    name: 'leverageSane',
+    check(value) {
+      if (!isRecord(value.leverage)) return []
+      const adj = value.leverage.dcAdjustment
+      if (typeof adj !== 'number') return []
+      if (Math.abs(adj) > maxAdjustment) {
+        return [{
+          code: 'RULE_LEVERAGE_EXCESSIVE',
+          field: 'leverage.dcAdjustment',
+          detail: `보정 ${adj}이 상한 ±${maxAdjustment}를 넘음`,
+          fix: `환경 활용 보정은 ±${maxAdjustment} 이내여야 한다. 아무리 기발해도 판정을 없애지는 않는다.`,
+        }]
+      }
+      const impact = value.leverage.impact
+      if (impact === 'none' && adj !== 0) {
+        return [{
+          code: 'RULE_LEVERAGE_EXCESSIVE',
+          field: 'leverage',
+          detail: `impact가 none인데 보정 ${adj}`,
+          fix: '활용을 인정하지 않았다면 dcAdjustment는 0이어야 한다.',
+        }]
+      }
+      return []
+    },
+  }
+}
+
+/** 리치 포맷 판정용 전체 검증기 세트 */
+export function d20RichValidators(ruleset: D20Ruleset): Validator<RichAdjudication>[] {
+  return [
+    ...(d20GmValidators(ruleset) as Validator<RichAdjudication>[]),
+    difficultyMatchesDc(),
+    outcomesDeclared(),
+    leverageSane(),
+  ]
+}

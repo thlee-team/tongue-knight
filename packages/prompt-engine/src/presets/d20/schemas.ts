@@ -1,0 +1,252 @@
+// task별 응답 스키마 — 게임 한 판을 만들고 굴리는 데 필요한 전부.
+//
+// ⚠ 구조화 출력 제약 (실호출로 확인한 것들):
+//   - `additionalProperties`는 false만. 스키마 객체를 넣으면 400
+//     → Record<string, X> 표현 불가. 임의 키 맵은 [{key, value}] 배열로 받는다
+//   - `minimum`/`maximum`/`multipleOf`/`minLength` 등 제약 키워드 금지 → description으로 알린다
+//   - `format.name` 금지 (드라이버가 처리)
+// 강제는 검증기가 한다 — 어차피 모델을 믿지 않는 게 원칙이다.
+
+import type { JsonSchema } from '../../provider/driver'
+import type { D20Ruleset } from './ruleset'
+import { abilityKeys } from './ruleset'
+
+const str = (description: string) => ({ type: 'string', description })
+const strArray = (description: string) => ({ type: 'array', items: { type: 'string' }, description })
+
+function obj(required: string[], properties: Record<string, unknown>): JsonSchema {
+  return { type: 'object', additionalProperties: false, required, properties }
+}
+
+// ── 판정 (adjudicate) ───────────────────────────────────────────────────────
+
+/** 난이도 등급 — dc와의 정합성을 검증기가 대조한다 */
+export const DIFFICULTY_LEVELS = ['trivial', 'easy', 'medium', 'hard', 'extreme'] as const
+export type DifficultyLevel = (typeof DIFFICULTY_LEVELS)[number]
+
+/** 등급별 허용 DC 폭 (SRD 난이도 표 · DOS2 GM 모드 관행 기준, 인접 밴드까지 허용) */
+export const DIFFICULTY_RANGE: Record<DifficultyLevel, [number, number]> = {
+  trivial: [1, 8],
+  easy: [5, 13],
+  medium: [10, 18],
+  hard: [16, 25],
+  extreme: [22, 30],
+}
+
+export function stateChangesSchema(ruleset: D20Ruleset): JsonSchema {
+  const clamp = ruleset.stateChange.clamp
+  const numeric = Object.fromEntries(
+    ruleset.stateChange.numericKeys.map((k) => [
+      k,
+      { type: 'integer', description: `${k} 변화량. -${clamp} 이상 ${clamp} 이하의 정수` },
+    ]),
+  )
+  return {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      ...numeric,
+      items: obj([], {
+        add: strArray('지급할 아이템 이름'),
+        remove: strArray('회수할 아이템 이름'),
+      }),
+      // 임의 키 맵을 표현할 수 없어 배열로 받는다. normalizeAdjudication()이 Record로 되돌린다.
+      flags: {
+        type: 'array',
+        description: '기록할 플래그',
+        items: obj(['key', 'value'], { key: { type: 'string' }, value: { type: 'boolean' } }),
+      },
+    },
+  }
+}
+
+export function adjudicationSchema(ruleset: D20Ruleset): JsonSchema {
+  return obj(['verdict', 'narration'], {
+    verdict: {
+      type: 'string',
+      enum: ['approve', 'reject'],
+      description: '시도할 만한 행동이면 approve. 이 세계에서 물리적으로 불가능할 때만 reject',
+    },
+    narration: str('상황 서술. 성패를 확정하지 말 것'),
+    diceRoll: obj(['required', 'stat', 'dc'], {
+      required: { type: 'boolean', description: 'approve면 반드시 true' },
+      stat: { type: 'string', enum: abilityKeys(ruleset) },
+      dc: { type: 'integer', description: `난이도. ${ruleset.dc.min} 이상 ${ruleset.dc.max} 이하의 정수` },
+    }),
+    difficulty: {
+      type: 'string',
+      enum: [...DIFFICULTY_LEVELS],
+      description: '이 판정의 난이도 등급. dc와 어긋나면 승인되지 않는다',
+    },
+    rationale: str('왜 이 능력치와 난이도인지 한 문장. 플레이어에게 보이지 않는다'),
+    leverage: obj(['impact'], {
+      used: strArray('플레이어가 활용한 환경·맥락 요소'),
+      impact: {
+        type: 'string',
+        enum: ['none', 'minor', 'major'],
+        description: '활용이 판정을 얼마나 유리하게 만들었는가',
+      },
+      dcAdjustment: { type: 'integer', description: '활용으로 조정한 난이도 폭. 유리하면 음수' },
+    }),
+    outcomes: obj(['success', 'failure'], {
+      success: str('주사위가 성공했을 때의 서술. 여기서는 결과를 확정해도 된다'),
+      failure: str('실패했을 때의 서술. 막다른 길이 아니라 상황이 달라지게 쓸 것'),
+    }),
+    attitudeDelta: { type: 'integer', description: '상대의 태도 변화. -3~+3 정도' },
+    stateChanges: stateChangesSchema(ruleset),
+  })
+}
+
+export function narrationOnlySchema(): JsonSchema {
+  return obj(['narration'], { narration: str('서술') })
+}
+
+/**
+ * 모델 응답을 게임 쪽 형태로 되돌린다.
+ * `flags`는 스키마 제약 때문에 `[{key,value}]`로 받지만 게임은 Record를 기대한다.
+ */
+export function normalizeAdjudication(raw: unknown): unknown {
+  if (typeof raw !== 'object' || raw === null) return raw
+  const value = raw as Record<string, unknown>
+  const sc = value.stateChanges
+  if (typeof sc !== 'object' || sc === null) return value
+  const changes = sc as Record<string, unknown>
+  if (!Array.isArray(changes.flags)) return value
+
+  const flags: Record<string, boolean> = {}
+  for (const entry of changes.flags) {
+    if (typeof entry === 'object' && entry !== null) {
+      const e = entry as { key?: unknown; value?: unknown }
+      if (typeof e.key === 'string' && typeof e.value === 'boolean') flags[e.key] = e.value
+    }
+  }
+  return { ...value, stateChanges: { ...changes, flags } }
+}
+
+// ── 시나리오 해석 (월드빌드 1단계) ──────────────────────────────────────────
+
+/**
+ * 자유 형식 시나리오 텍스트 → 구조화된 세계 정의.
+ * 이 결과가 이후 모든 호출의 **안정 구간**에 들어가므로 한 판에 한 번만 만든다.
+ */
+export function scenarioBriefSchema(floors: number): JsonSchema {
+  return obj(['title', 'premise', 'tone', 'goal', 'floors', 'boss', 'forbidden', 'props'], {
+    title: str('이 모험의 제목'),
+    premise: str('한두 문장 배경'),
+    tone: str('서술이 유지할 분위기'),
+    goal: str('플레이어의 클리어 목표 한 줄'),
+    factions: {
+      type: 'array',
+      description: '등장 세력',
+      items: obj(['name', 'want'], { name: str('세력 이름'), want: str('원하는 것') }),
+    },
+    floors: {
+      type: 'array',
+      description: `층별 설계. 정확히 ${floors}개`,
+      items: obj(['floor', 'theme', 'mood', 'monsterTrend'], {
+        floor: { type: 'integer', description: '층 번호' },
+        theme: str('이 층의 공간 컨셉'),
+        mood: str('분위기'),
+        monsterTrend: str('서식 몬스터 경향'),
+      }),
+    },
+    boss: obj(['name', 'role', 'belief', 'cracks'], {
+      name: str('보스 이름'),
+      role: str('보스의 위치와 역할'),
+      belief: str('보스가 스스로 옳다고 믿는 것'),
+      cracks: {
+        type: 'array',
+        description: '설득의 실마리가 되는 균열(약점)',
+        items: obj(['id', 'label', 'hint'], {
+          id: str('균열 식별자. 영문 소문자와 하이픈'),
+          label: str('균열 이름'),
+          hint: str('이 균열을 찌르려면 무엇을 알아야 하는가'),
+        }),
+      },
+    }),
+    forbidden: strArray('이 세계에 존재하지 않는 것. 플레이어가 시도해도 불가능한 행위'),
+    props: strArray('던전 곳곳에서 활용 가능한 환경 요소'),
+  })
+}
+
+// ── 생성물 ──────────────────────────────────────────────────────────────────
+
+/** 몬스터 페르소나 — 스탯은 절차 생성 몫이라 포함하지 않는다 (RULES 4절) */
+export function personaSchema(): JsonSchema {
+  return obj(['personas'], {
+    personas: {
+      type: 'array',
+      items: obj(
+        ['monsterId', 'name', 'role', 'personality', 'want', 'weakness', 'quirk', 'flaw', 'talkable'],
+        {
+          monsterId: str('요청받은 식별자 그대로'),
+          name: str('이름'),
+          role: str('광산에서 맡은 역할'),
+          personality: str('성격'),
+          want: str('지금 원하는 것'),
+          weakness: str('설득이나 행동의 실마리가 되는 약점 하나'),
+          quirk: str('말버릇이나 행동 습관 하나'),
+          flaw: str('코믹한 결함 하나'),
+          talkable: { type: 'boolean', description: '대화가 통하는가. false여도 전투 외 해결 여지는 남긴다' },
+        },
+      ),
+    },
+  })
+}
+
+/** 인카운터 상황 디테일 + 폴백 (RULES 10절 — 생성 시점에 폴백을 함께 만든다) */
+export function encounterDetailSchema(_ruleset?: D20Ruleset): JsonSchema {
+  void _ruleset
+  return obj(['details'], {
+    details: {
+      type: 'array',
+      items: obj(['nodeId', 'intro', 'hotspots', 'choices', 'leverage', 'fallback'], {
+        nodeId: str('요청받은 노드 식별자 그대로'),
+        intro: str('인카운터 돌입 서술'),
+        hotspots: strArray('살펴볼 수 있는 지점'),
+        choices: strArray('플레이어에게 제시할 선택지'),
+        leverage: strArray('이 자리에서 활용 가능한 환경 요소'),
+        // 폴백은 장애 시 대신 나가는 안전한 기본값이다. 판정 스키마 전체를 중첩하면
+        // 응답이 비대해져 잘린다(실호출로 확인). reject + 서술이면 충분하다.
+        fallback: obj(['verdict', 'narration'], {
+          verdict: { type: 'string', enum: ['reject'], description: '항상 reject' },
+          narration: str('이 인카운터에서 자연스러운 안전한 서술'),
+        }),
+      }),
+    },
+  })
+}
+
+/** 묘사 노드 서술 — 후속 체인 길이만큼 (RULES 0절) */
+export function descriptionSchema(): JsonSchema {
+  return obj(['nodes'], {
+    nodes: {
+      type: 'array',
+      items: obj(['nodeId', 'steps'], {
+        nodeId: str('요청받은 노드 식별자 그대로'),
+        steps: strArray('체인 순서대로의 서술. 요청받은 개수와 같아야 한다'),
+      }),
+    },
+  })
+}
+
+/** 균열 단서 — 노트에 기록될 문구 (RULES 9절) */
+export function clueSchema(): JsonSchema {
+  return obj(['clues'], {
+    clues: {
+      type: 'array',
+      items: obj(['clueId', 'crackId', 'text'], {
+        clueId: str('요청받은 단서 식별자 그대로'),
+        crackId: str('연결된 균열 식별자'),
+        text: str('노트에 남을 한 문장. 균열을 짐작하게 하되 답을 그대로 알려주지 않는다'),
+      }),
+    },
+  })
+}
+
+/** 엔딩 에필로그 (decisions/0003) */
+export function epilogueSchema(): JsonSchema {
+  return obj(['epilogue'], {
+    epilogue: str('플레이 결과를 반영한 짧은 마무리'),
+  })
+}

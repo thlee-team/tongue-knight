@@ -155,8 +155,8 @@ describe('룰셋 주입 — 프롬프트 본문에 반영된다', () => {
   })
 
   it('판정 절차에 역할 경계가 명시된다', () => {
-    expect(tkText).toContain('성공과 실패를 서술로 확정하지 않는다')
-    expect(tkText).toContain('주사위는 시스템이 굴린다')
+    expect(tkText).toContain('성공과 실패를 확정하지 않는다')
+    expect(tkText).toContain('물리적으로 불가능할 때만')
   })
 
   it('다른 룰셋은 다른 프롬프트를 만든다', () => {
@@ -198,16 +198,28 @@ describe('룰셋 주입 — 구조화 출력 스키마에 반영된다', () => {
     )
   })
 
-  it('dc 범위가 룰셋을 따른다', () => {
+  // 구조화 출력은 minimum/maximum을 지원하지 않으므로(400) 범위는 description으로 전달하고
+  // 강제는 검증기가 한다. 스키마에 수치 제약이 들어가면 실호출이 깨진다 — 그것까지 확인한다.
+  it('dc 범위가 description으로 전달되고 수치 제약은 들어가지 않는다', () => {
     const schema = adjudicationSchema(TK)
-    expect(at(schema, 'properties', 'diceRoll', 'properties', 'dc', 'minimum')).toBe(TK.dc.min)
-    expect(at(schema, 'properties', 'diceRoll', 'properties', 'dc', 'maximum')).toBe(TK.dc.max)
+    const desc = at(schema, 'properties', 'diceRoll', 'properties', 'dc', 'description')
+    expect(String(desc)).toContain(`${TK.dc.min} 이상 ${TK.dc.max} 이하`)
+    expect(at(schema, 'properties', 'diceRoll', 'properties', 'dc', 'minimum')).toBeUndefined()
+    expect(at(schema, 'properties', 'diceRoll', 'properties', 'dc', 'maximum')).toBeUndefined()
   })
 
-  it('상태 변화 범위가 클램프를 따른다', () => {
+  it('상태 변화 클램프가 description으로 전달되고 수치 제약은 들어가지 않는다', () => {
     const schema = adjudicationSchema(TK)
-    expect(at(schema, 'properties', 'stateChanges', 'properties', 'hp', 'minimum')).toBe(-TK.stateChange.clamp)
-    expect(at(schema, 'properties', 'stateChanges', 'properties', 'hp', 'maximum')).toBe(TK.stateChange.clamp)
+    const desc = at(schema, 'properties', 'stateChanges', 'properties', 'hp', 'description')
+    expect(String(desc)).toContain(`${TK.stateChange.clamp} 이하`)
+    expect(at(schema, 'properties', 'stateChanges', 'properties', 'hp', 'minimum')).toBeUndefined()
+  })
+
+  it('스키마 전체에 구조화 출력 미지원 키워드가 없다', () => {
+    const json = JSON.stringify(adjudicationSchema(TK))
+    for (const banned of ['minimum', 'maximum', 'multipleOf', 'minLength', 'maxLength']) {
+      expect(json, `${banned}가 스키마에 있으면 실호출이 400으로 깨진다`).not.toContain(`"${banned}"`)
+    }
   })
 
   it('스키마가 추가 필드를 막는다 — GM 엔진이 요구한 포맷 준수', () => {

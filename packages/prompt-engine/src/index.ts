@@ -31,8 +31,19 @@ export type {
 } from './provider/driver'
 export { DriverError } from './provider/driver'
 
-export { createAnthropicDriver } from './provider/anthropic'
+export { createAnthropicDriver, supportsAdaptiveThinking } from './provider/anthropic'
 export type { AnthropicDriverOptions, AnthropicLike } from './provider/anthropic'
+export {
+  OAUTH_BETA_HEADER,
+  detectAuthMode,
+  maskCredential,
+  resolveAnthropicAuth,
+} from './provider/anthropic-auth'
+export type {
+  AnthropicAuthMode,
+  AnthropicClientOptions,
+  ResolvedAnthropicAuth,
+} from './provider/anthropic-auth'
 export { createMockDriver, failingScript, sequenceScript } from './provider/mock'
 export type { MockDriver, MockDriverOptions, MockScript } from './provider/mock'
 export { createGoogleDriver, createOpenAIDriver } from './provider/stubs'

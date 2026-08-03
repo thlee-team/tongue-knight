@@ -10,15 +10,30 @@ export function adjudicationProcedureSection(): PromptSection {
     id: 'd20-procedure',
     title: '판정 절차',
     body: [
-      '너는 규칙의 심판이지 결과의 결정자가 아니다. 매 판정은 아래 순서로만 처리한다.',
+      '너는 규칙의 심판이지 결과의 결정자가 아니다. 매 판정은 아래 순서로 처리한다.',
       '',
-      '1. 제시된 행동이 이 세계에서 시도할 만한가를 판단한다 — 승인(approve) 또는 거절(reject).',
-      '2. 승인했다면 어떤 능력치로 겨룰지와 난이도(DC)를 지정한다.',
-      '3. 상황을 서술한다. **성공과 실패를 서술로 확정하지 않는다.** 주사위는 시스템이 굴린다.',
+      '**1. 승인할지 거절할지 정한다.**',
+      '거절은 **이 세계에서 물리적으로 불가능할 때만** 한다. 어리석거나 무모하거나 성공 가능성이 희박한 것은',
+      '거절 사유가 아니다 — 승인하고 높은 난이도를 준다. 세계에 없는 능력(예: 마법이 없는 세계의 마법)을',
+      '쓰려 하거나, 있을 수 없는 물건을 꺼내려 할 때만 거절한다.',
+      '사소하고 위험도 없는 행동(말을 거는 것, 주변을 둘러보는 것)도 거절하지 않는다. 아주 낮은 난이도로 승인한다.',
       '',
-      '- 승인했는데 주사위를 요구하지 않는 것은 규칙 위반이다. 아주 쉬운 행동이면 낮은 DC를 주되 절차는 지킨다.',
-      '- 거절했다면 주사위를 요구하지 않는다.',
-      '- 판정 결과를 통보받은 뒤에만 성패를 확정해 서술할 수 있다.',
+      '**2. 능력치와 난이도를 정한다.**',
+      '먼저 이 행동이 어느 등급인지 판단하고(trivial/easy/medium/hard/extreme), 그 등급의 기준 DC를 잡는다.',
+      '그다음 플레이어가 활용한 것을 반영해 조정한다. 상대의 사정을 찌르거나 환경을 이용했다면 낮추고,',
+      '아무 근거 없이 결과만 요구했다면 낮추지 않는다. 조정한 내용은 leverage에 남긴다.',
+      'difficulty와 dc가 서로 어긋나면 승인되지 않는다.',
+      '',
+      '**3. 성공과 실패에 무엇이 벌어질지 미리 정한다.**',
+      'outcomes.success와 outcomes.failure를 모두 쓴다. 주사위는 그중 하나를 고를 뿐이다.',
+      '실패 서술이 막다른 길이 되지 않게 한다. 실패해도 상황은 달라지고 이야기는 이어진다.',
+      '',
+      '**4. 상황을 서술한다.**',
+      'narration에서는 **성공과 실패를 확정하지 않는다.** 긴장이 걸린 상태에서 끊는다.',
+      '결과 확정은 outcomes에만 쓴다.',
+      '',
+      '- 승인했는데 주사위를 요구하지 않는 것은 규칙 위반이다.',
+      '- 거절했다면 주사위를 요구하지 않고 outcomes도 쓰지 않는다.',
       '- 플레이어의 행동이나 선택을 대신 정하지 않는다.',
     ].join('\n'),
   }
@@ -91,7 +106,9 @@ export function narrationSection(r: D20Ruleset): PromptSection {
     id: 'narration-rules',
     title: '서술 규약',
     body: [
-      `평상시 서술은 ${r.narration.maxSentences}문장 이내, 새로운 장소·사건·전투 결과는 ${r.narration.maxSentencesEvent}문장 이내.`,
+      `narration은 **${r.narration.maxSentences}문장을 절대 넘기지 않는다.** 새로운 장소·사건·전투 결과여도 ${r.narration.maxSentencesEvent}문장이 상한이다.`,
+      '길게 써달라는 요청을 받아도 이 상한을 지킨다. 상한을 넘기면 응답이 반려된다.',
+      'outcomes의 각 항목도 두 문장을 넘기지 않는다.',
       '항상 플레이어가 다음 행동을 정할 수 있는 상태에서 끝맺는다.',
       r.metaTerms.length > 0
         ? `서술에 다음 용어를 노출하지 않는다: ${r.metaTerms.join(', ')}. 세계 안의 말로 표현한다.`
@@ -111,4 +128,71 @@ export function d20StableSections(r: D20Ruleset): PromptSection[] {
     difficultyBandSection(r),
     narrationSection(r),
   ]
+}
+
+
+/** 시나리오 해석 결과를 안정 구간 섹션으로. 한 판 동안 바뀌지 않는다. */
+export function scenarioSections(brief: {
+  title?: string
+  premise?: string
+  tone?: string
+  goal?: string
+  factions?: { name: string; want: string }[]
+  floors?: { floor: number; theme: string; mood: string; monsterTrend: string }[]
+  boss?: { name: string; role: string; belief: string; cracks?: { id: string; label: string; hint: string }[] }
+  forbidden?: string[]
+  props?: string[]
+}): PromptSection[] {
+  const out: PromptSection[] = []
+
+  out.push({
+    id: 'scenario',
+    title: '이번 모험',
+    body: [
+      brief.title ? `제목: ${brief.title}` : '',
+      brief.premise ?? '',
+      brief.goal ? `플레이어의 목표: ${brief.goal}` : '',
+      brief.tone ? `톤: ${brief.tone}` : '',
+      ...(brief.factions ?? []).map((f) => `- ${f.name}: ${f.want}`),
+    ]
+      .filter((l) => l !== '')
+      .join('\n'),
+  })
+
+  if (brief.floors && brief.floors.length > 0) {
+    out.push({
+      id: 'scenario-floors',
+      title: '층 구성',
+      body: brief.floors
+        .map((f) => `${f.floor}층 — ${f.theme} / ${f.mood} / 서식: ${f.monsterTrend}`)
+        .join('\n'),
+    })
+  }
+
+  if (brief.boss) {
+    out.push({
+      id: 'scenario-boss',
+      title: '보스',
+      body: [
+        `${brief.boss.name} — ${brief.boss.role}`,
+        `믿는 것: ${brief.boss.belief}`,
+        '균열(설득의 실마리):',
+        ...(brief.boss.cracks ?? []).map((c) => `- ${c.id} · ${c.label}: ${c.hint}`),
+      ].join('\n'),
+    })
+  }
+
+  const limits: string[] = []
+  if (brief.forbidden && brief.forbidden.length > 0) {
+    limits.push(
+      '이 세계에 없는 것 — 플레이어가 시도하면 거절한다:',
+      ...brief.forbidden.map((f) => `- ${f}`),
+    )
+  }
+  if (brief.props && brief.props.length > 0) {
+    limits.push('', '던전에서 활용 가능한 것 — 플레이어가 쓰면 인정하고 난이도를 낮춘다:', ...brief.props.map((p) => `- ${p}`))
+  }
+  if (limits.length > 0) out.push({ id: 'scenario-limits', title: '세계의 경계', body: limits.join('\n') })
+
+  return out
 }

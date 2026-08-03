@@ -39,6 +39,25 @@ export interface AnthropicDriverOptions {
 const DEFAULT_MODEL = 'claude-opus-5'
 const DEFAULT_MAX_TOKENS = 16000
 
+/**
+ * 적응형 사고(`thinking: adaptive`)와 `output_config.effort`를 받는 모델.
+ * Haiku 4.5·Sonnet 4.5 같은 이전 세대에 이 파라미터를 보내면 400이 난다.
+ */
+const ADAPTIVE_MODELS = [
+  'claude-fable-5',
+  'claude-mythos-5',
+  'claude-opus-5',
+  'claude-opus-4-8',
+  'claude-opus-4-7',
+  'claude-opus-4-6',
+  'claude-sonnet-5',
+  'claude-sonnet-4-6',
+]
+
+export function supportsAdaptiveThinking(model: string): boolean {
+  return ADAPTIVE_MODELS.some((m) => model.startsWith(m))
+}
+
 export function createAnthropicDriver(options: AnthropicDriverOptions): Driver {
   const { client } = options
 
@@ -53,8 +72,10 @@ export function createAnthropicDriver(options: AnthropicDriverOptions): Driver {
     },
 
     async send(req: DriverRequest): Promise<DriverResponse> {
+      const model = req.model ?? options.model ?? DEFAULT_MODEL
+      const adaptive = supportsAdaptiveThinking(model)
       const params: Record<string, unknown> = {
-        model: req.model ?? options.model ?? DEFAULT_MODEL,
+        model,
         max_tokens: req.maxTokens ?? options.maxTokens ?? DEFAULT_MAX_TOKENS,
         system:
           req.cache === false
@@ -63,12 +84,15 @@ export function createAnthropicDriver(options: AnthropicDriverOptions): Driver {
         messages: req.messages.map((m) => ({ role: m.role, content: m.content })),
       }
 
-      if (options.thinking !== false) params.thinking = { type: 'adaptive' }
-      if (req.effort) params.output_config = { effort: req.effort }
+      // 이전 세대 모델에 adaptive/effort를 보내면 400이 난다 — 모델 능력에 맞춰 생략한다
+      if (adaptive && options.thinking !== false) params.thinking = { type: 'adaptive' }
+      if (adaptive && req.effort) params.output_config = { effort: req.effort }
       if (req.schema) {
+        // `format`은 type과 schema만 받는다. name을 넣으면 400 (Extra inputs are not permitted).
+        // req.schemaName은 다른 프로바이더용이라 계약에는 남기고 여기서만 무시한다.
         params.output_config = {
           ...(params.output_config as object | undefined),
-          format: { type: 'json_schema', schema: req.schema, name: req.schemaName ?? 'response' },
+          format: { type: 'json_schema', schema: req.schema },
         }
       }
       if (req.signal) params.signal = req.signal
