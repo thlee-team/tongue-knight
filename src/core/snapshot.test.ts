@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { captureState, loadSave } from './snapshot'
-import { advanceFloor, currentFloorMap, moveToNode } from './exploration'
+import { advanceFloor, currentFloorMap, markEncounterResolved, moveToNode } from './exploration'
 import { initializeGame } from './initializeGame'
 import { createSeededRng } from './rng'
 import type { GameState } from './types'
@@ -29,7 +29,12 @@ function walkToEndNode(state: GameState): GameState {
   const path: string[] = []
   for (let id = floor.endNodeId; id !== state.currentNodeId; id = prev.get(id)!) path.unshift(id)
   let current = state
-  for (const nodeId of path) current = moveToNode(current, nodeId).state
+  for (const nodeId of path) {
+    const result = moveToNode(current, nodeId)
+    current = result.state
+    // 경로상 인카운터는 해소하고 진행 (미해결 인카운터 위에서는 이동 차단)
+    if (result.triggered) current = markEncounterResolved(current, nodeId)
+  }
   return current
 }
 
@@ -120,6 +125,27 @@ describe('loadSave — 스펙 게이트 (시드 fan-out, RULES.md 9절)', () => 
       expect(gameStart.player.hp, ctx).toBe(30)
       expect(gameStart.discoveredNodeIds, ctx).toEqual([startId])
     }
+  })
+})
+
+describe('로드 후 층 재진입 시 floorStart 갱신 (RULES.md 9절)', () => {
+  it('이전 타임라인의 층 시작 스냅샷이 남지 않는다', () => {
+    // 1차 타임라인: HP를 깎은 채 2층 진입 → floorStart[2]에 낮은 HP가 저장됨
+    let state = walkToEndNode(newGame())
+    state = structuredClone(state)
+    state.player.hp = 20
+    state = advanceFloor(state)
+    expect(state.saves.floorStart[2]!.player.hp).toBe(20)
+
+    // 사망 → 처음부터 로드 → 2차 타임라인: 만피로 다시 2층 진입
+    state = structuredClone(state)
+    state.player.hp = 0
+    let reborn = loadSave(state, 'game-start')
+    reborn = advanceFloor(walkToEndNode(reborn))
+
+    // floorStart[2]는 현재 타임라인(만피)으로 덮어써져야 한다
+    expect(reborn.saves.floorStart[2]!.player.hp).toBe(30)
+    expect(loadSave(reborn, 'floor-start').player.hp).toBe(30)
   })
 })
 

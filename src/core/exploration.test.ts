@@ -41,6 +41,8 @@ function walkToEndNode(state: GameState): GameState {
     const result = moveToNode(current, nodeId)
     expect(result.ok).toBe(true)
     current = result.state
+    // 경로상 인카운터는 해소하고 진행 (미해결 인카운터 위에서는 이동 차단)
+    if (result.triggered) current = markEncounterResolved(current, nodeId)
   }
   return current
 }
@@ -104,6 +106,29 @@ describe('moveToNode', () => {
       expect(isEncounterResolved(resolved, encounterNode.id)).toBe(true)
       const again = moveToNode({ ...resolved, currentNodeId: neighborId }, encounterNode.id)
       expect(again.triggered).toBeUndefined()
+      return
+    }
+    throw new Error('인카운터 노드가 있는 시드를 찾지 못함')
+  })
+
+  it('미해결 인카운터 위에서는 이동이 차단되고, 해소 후 이동할 수 있다', () => {
+    for (let seed = 0; seed < 50; seed++) {
+      const state = newGame(seed)
+      const floor = currentFloorMap(state)
+      const encounterNode = floor.nodes.find((n) => n.content.type === 'encounter')
+      if (!encounterNode) continue
+      const ctx = `seed=${seed} node=${encounterNode.id}`
+      const neighborId = encounterNode.adjacent[0]
+      const entered = moveToNode({ ...state, currentNodeId: neighborId }, encounterNode.id)
+      expect(entered.triggered, ctx).toBeDefined()
+
+      // 해소 없이 벗어나려는 시도는 거부된다 (인카운터 스킵 방지)
+      const escape = moveToNode(entered.state, neighborId)
+      expect(escape, ctx).toMatchObject({ ok: false, error: 'encounter-unresolved' })
+
+      // 해소하면 이동 가능
+      const resolved = markEncounterResolved(entered.state, encounterNode.id)
+      expect(moveToNode(resolved, neighborId).ok, ctx).toBe(true)
       return
     }
     throw new Error('인카운터 노드가 있는 시드를 찾지 못함')

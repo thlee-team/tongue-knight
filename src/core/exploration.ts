@@ -7,7 +7,7 @@
 import type { EncounterKind, FloorMap, GameState } from './types'
 import { captureState } from './snapshot'
 
-export type MoveError = 'unknown-node' | 'not-adjacent'
+export type MoveError = 'unknown-node' | 'not-adjacent' | 'encounter-unresolved'
 
 export type TriggeredEncounter =
   | { kind: EncounterKind; nodeId: string; monsterId?: string }
@@ -40,10 +40,18 @@ export function markEncounterResolved(state: GameState, nodeId: string): GameSta
 /** 현재 노드에서 인접 노드로 이동. 진입 처리(발견·스냅샷·인카운터 발동)까지 수행 */
 export function moveToNode(state: GameState, nodeId: string): MoveResult {
   const floor = currentFloorMap(state)
+  const current = floor.nodes.find((n) => n.id === state.currentNodeId)!
+  // 미해결 인카운터 위에서는 이동 불가 — 해소 경로(전투 종결·도망, 함정 적용, 교섭 종결)를
+  // 거쳐야 한다. UI가 아니라 core 전이에서 강제한다.
+  if (
+    (current.content.type === 'encounter' || current.content.type === 'boss') &&
+    !isEncounterResolved(state, current.id)
+  ) {
+    return { ok: false, error: 'encounter-unresolved', state }
+  }
+
   const target = floor.nodes.find((n) => n.id === nodeId)
   if (!target) return { ok: false, error: 'unknown-node', state }
-
-  const current = floor.nodes.find((n) => n.id === state.currentNodeId)!
   if (!current.adjacent.includes(nodeId)) return { ok: false, error: 'not-adjacent', state }
 
   return { ok: true, ...enterNode(state, nodeId) }
@@ -64,8 +72,9 @@ export function advanceFloor(state: GameState): GameState {
   next.playHistory.reachedFloor = Math.max(next.playHistory.reachedFloor, next.currentFloor)
   const startNodeId = currentFloorMap(next).startNodeId
   const entered = enterNode(next, startNodeId).state
-  // 층 최초 진입 시점 저장 — "해당 층 처음" 로드 지점 (RULES.md 9절)
-  entered.saves.floorStart[entered.currentFloor] ??= captureState(entered)
+  // 층 진입 시점 저장 — "해당 층 처음" 로드 지점 (RULES.md 9절).
+  // 로드 후 재진입 시 이전 타임라인 스냅샷이 남지 않도록 항상 덮어쓴다.
+  entered.saves.floorStart[entered.currentFloor] = captureState(entered)
   return entered
 }
 

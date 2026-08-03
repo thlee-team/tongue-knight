@@ -10,6 +10,7 @@
 import type { GameState } from './types'
 import { modifier, rollD20 } from './dice'
 import { markEncounterResolved } from './exploration'
+import { captureState } from './snapshot'
 import type { Rng } from './rng'
 
 export type CombatSide = 'player' | 'monster'
@@ -108,8 +109,23 @@ export function performAttack(
   return { state: next, combat: nextCombat, result }
 }
 
-/** 도망 — 전투에서 벗어나면 해당 인카운터는 해소된 것으로 판정 (4절) */
+/**
+ * 도망 — 일반 전투는 벗어나면 해당 인카운터가 해소된 것으로 판정 (4절).
+ * 보스전은 해소하면 클리어 수단이 사라지므로(9절) 해소하지 않고 직전 노드로 후퇴한다
+ * (재진입 시 재발동).
+ */
 export function fleeCombat(state: GameState, combat: CombatSession): { state: GameState; combat: CombatSession } {
   if (combat.status !== 'ongoing') throw new Error(`종결된 전투에서 도망 시도: ${combat.status}`)
-  return { state: markEncounterResolved(state, combat.nodeId), combat: { ...combat, status: 'fled' } }
+  const fled: CombatSession = { ...combat, status: 'fled' }
+
+  if (combat.monsterId !== state.boss.monsterId) {
+    return { state: markEncounterResolved(state, combat.nodeId), combat: fled }
+  }
+
+  // 보스전 후퇴 — 미해소 인카운터 위에서는 이동이 차단되므로 core가 직접 물린다
+  const next = structuredClone(state)
+  const bossNode = next.map.flatMap((f) => f.nodes).find((n) => n.id === combat.nodeId)!
+  next.currentNodeId = bossNode.adjacent[0] // 3층은 시작→보스 2칸 — 인접은 시작 노드뿐 (8절)
+  next.saves.lastNodeEntry = captureState(next)
+  return { state: next, combat: fled }
 }

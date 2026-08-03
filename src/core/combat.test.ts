@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fleeCombat, performAttack, resolveAttack, rollInitiative, startCombat } from './combat'
-import { isEncounterResolved } from './exploration'
+import { isEncounterResolved, moveToNode } from './exploration'
 import { initializeGame } from './initializeGame'
 import { modifier } from './dice'
 import { createSeededRng } from './rng'
@@ -123,6 +123,29 @@ describe('전투 진행 — 스펙 게이트 (시드 fan-out, RULES.md 4절)', (
     expect(fled.combat.status).toBe('fled')
     expect(isEncounterResolved(fled.state, nodeId)).toBe(true)
     expect(fled.state.monsters[monsterId].hp).toBe(state.monsters[monsterId].hp)
+  })
+
+  it('보스전 도망은 보스 노드를 해소하지 않고 직전 노드로 후퇴한다 (RULES.md 9절 — 소프트락 방지)', () => {
+    const base = initializeGame({ rng: createSeededRng(42), log: () => {} })
+    const floor3 = base.map[2]
+    const bossNodeId = floor3.endNodeId
+    // 3층 시작 노드에서 보스 노드로 진입한 상황을 구성
+    const staged: GameState = { ...base, currentFloor: 3, currentNodeId: floor3.startNodeId }
+    const entered = isEncounterResolved(staged, bossNodeId)
+    expect(entered).toBe(false)
+
+    const rng = createSeededRng(11)
+    const { combat } = startCombat(rng, bossNodeId, base.boss.monsterId)
+    const moved = { ...staged, currentNodeId: bossNodeId }
+    const fled = fleeCombat(moved, combat)
+
+    expect(fled.combat.status).toBe('fled')
+    expect(isEncounterResolved(fled.state, bossNodeId)).toBe(false) // 해소 안 됨
+    expect(fled.state.currentNodeId).toBe(floor3.startNodeId) // 직전(시작) 노드로 후퇴
+    // 재진입하면 보스전이 다시 발동한다 — 클리어 수단 유지
+    const reentered = moveToNode(fled.state, bossNodeId)
+    expect(reentered.ok).toBe(true)
+    expect(reentered.triggered).toMatchObject({ kind: 'boss', monsterId: base.boss.monsterId })
   })
 
   it('종결된 전투에는 공격/도망을 시도할 수 없다', () => {
