@@ -79,6 +79,8 @@ session-state/ # 세션 인수인계 스냅샷 (STATE-<user>.md)
 - AI 작성 커밋에는 해당 도구의 Co-authored-by 명시
 - AI 산출물 반려 시 사유·수정 과정을 `decisions/`에 기록
 - 커밋 전 사용자에게 확인 필수
+- PR·이슈·리뷰 코멘트에서 팀원 지칭 시 `@` 멘션 금지 — 팀 핸들(ali·khai)은
+  GitHub 계정이 아니라서 외부 동명 사용자가 태그된다. 이름만 표기
 
 ## Code Review Rules
 
