@@ -1,0 +1,112 @@
+// 전투 (RULES.md 4절)
+// - 턴제 교환, 몬스터도 주사위를 굴린다 (몬스터 스탯 적용)
+// - 공격치 A = d20 + ⌊(공격자 공격력 − 10) / 2⌋
+// - 피해 B = A − 피격자 방어력 (방어력은 수정치 공식을 타지 않고 원값 감산)
+// - B ≤ 0 → 회피, B > 0 → B만큼 피해
+// - 선공: 동시 굴림, 큰 쪽 선공, 동점 재굴림
+// - 도망 등으로 한번 벗어나면 해당 인카운터는 해소 (재발동 없음)
+// 전투 중 설득(자유행동)은 GM 영역 — core는 freeAction 모듈로 별도 처리.
+
+import type { GameState } from './types'
+import { modifier, rollD20 } from './dice'
+import { markEncounterResolved } from './exploration'
+import type { Rng } from './rng'
+
+export type CombatSide = 'player' | 'monster'
+export type CombatStatus = 'ongoing' | 'player-won' | 'player-dead' | 'fled'
+
+export interface CombatSession {
+  nodeId: string
+  monsterId: string
+  turn: CombatSide
+  status: CombatStatus
+}
+
+export interface InitiativeResult {
+  playerRoll: number
+  monsterRoll: number
+  first: CombatSide
+  /** 동점으로 재굴림한 횟수 */
+  rerolls: number
+}
+
+export interface AttackResult {
+  attacker: CombatSide
+  roll: number
+  /** A = d20 + 공격 수정치 */
+  attackValue: number
+  /** B = A − 방어력 (0 미만은 0으로 절사) */
+  damage: number
+  evaded: boolean
+}
+
+/** 선공 결정 — 동시 굴림, 동점이면 차이가 날 때까지 재굴림 */
+export function rollInitiative(rng: Rng): InitiativeResult {
+  let rerolls = 0
+  for (;;) {
+    const playerRoll = rollD20(rng)
+    const monsterRoll = rollD20(rng)
+    if (playerRoll !== monsterRoll) {
+      return { playerRoll, monsterRoll, first: playerRoll > monsterRoll ? 'player' : 'monster', rerolls }
+    }
+    rerolls++
+  }
+}
+
+/** 전투 세션 시작 (인카운터 발동 시) */
+export function startCombat(rng: Rng, nodeId: string, monsterId: string): {
+  combat: CombatSession
+  initiative: InitiativeResult
+} {
+  const initiative = rollInitiative(rng)
+  return { combat: { nodeId, monsterId, turn: initiative.first, status: 'ongoing' }, initiative }
+}
+
+/** 단일 공격 해소 — 명중 판정 없이 한 굴림으로 피해까지 확정 (플레이어·몬스터 동일 공식) */
+export function resolveAttack(rng: Rng, attackerAttack: number, defenderDefense: number): Omit<AttackResult, 'attacker'> {
+  const roll = rollD20(rng)
+  const attackValue = roll + modifier(attackerAttack)
+  const damage = Math.max(0, attackValue - defenderDefense)
+  return { roll, attackValue, damage, evaded: damage === 0 }
+}
+
+/** 현재 턴 주체의 공격 1회 수행 후 턴 교대. 사망/처치 시 상태 종결 */
+export function performAttack(
+  state: GameState,
+  combat: CombatSession,
+  rng: Rng,
+): { state: GameState; combat: CombatSession; result: AttackResult } {
+  if (combat.status !== 'ongoing') throw new Error(`종결된 전투에 공격 시도: ${combat.status}`)
+
+  let next = structuredClone(state)
+  const monster = next.monsters[combat.monsterId]
+  const nextCombat: CombatSession = { ...combat }
+
+  if (combat.turn === 'player') {
+    const result = { attacker: 'player' as const, ...resolveAttack(rng, next.player.stats.attack, monster.stats.defense) }
+    monster.hp = Math.max(0, monster.hp - result.damage)
+    if (monster.hp === 0) {
+      nextCombat.status = 'player-won'
+      next.playHistory.defeatedMonsterIds.push(monster.id)
+      next = markEncounterResolved(next, combat.nodeId)
+    } else {
+      nextCombat.turn = 'monster'
+    }
+    return { state: next, combat: nextCombat, result }
+  }
+
+  const result = { attacker: 'monster' as const, ...resolveAttack(rng, monster.stats.attack, next.player.stats.defense) }
+  next.player.hp = Math.max(0, next.player.hp - result.damage)
+  if (next.player.hp === 0) {
+    nextCombat.status = 'player-dead' // 엔딩 처리는 ending 모듈 몫
+  } else {
+    nextCombat.turn = 'player'
+  }
+  return { state: next, combat: nextCombat, result }
+}
+
+/** 도망 — 전투에서 벗어나면 해당 인카운터는 해소된 것으로 판정 (4절) */
+export function fleeCombat(state: GameState, combat: CombatSession): { state: GameState; combat: CombatSession } {
+  if (combat.status !== 'ongoing') throw new Error(`종결된 전투에서 도망 시도: ${combat.status}`)
+  return { state: markEncounterResolved(state, combat.nodeId), combat: { ...combat, status: 'fled' } }
+}
