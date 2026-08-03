@@ -1,30 +1,29 @@
 import { describe, expect, it } from 'vitest'
 import { advanceFollowUp } from './followUp'
+import { markEncounterResolved, moveToNode } from './exploration'
 import { addItem } from './inventory'
 import { initializeGame } from './initializeGame'
+import { loadSave } from './snapshot'
 import { createSeededRng } from './rng'
-import type { FollowUpContent, GameState, Item, MapNode } from './types'
+import type { FollowUpContent, GameState } from './types'
 
 function newGame(seed = 42): GameState {
   return initializeGame({ rng: createSeededRng(seed), log: () => {} })
 }
 
-/** 시드를 훑어 특정 타입의 후속을 가진 묘사 노드에 서 있는 상태를 찾는다 */
-function stateAtFollowUp(
-  type: FollowUpContent['type'],
-  startSeed = 0,
-): { state: GameState; followUp: FollowUpContent } {
+function chainSteps(followUp: FollowUpContent): FollowUpContent[] {
+  return followUp.type === 'description' ? [followUp, ...chainSteps(followUp.followUp)] : [followUp]
+}
+
+/** 시드를 훑어 특정 타입 스텝을 포함한 묘사 노드에 서 있는 상태를 찾는다 */
+function stateAtFollowUp(type: FollowUpContent['type'], startSeed = 0): GameState {
   for (let seed = startSeed; seed < startSeed + 100; seed++) {
     const state = newGame(seed)
     for (const floor of state.map) {
       for (const node of floor.nodes) {
         if (node.content.type !== 'description') continue
-        let followUp: FollowUpContent | null = node.content.followUp
-        while (followUp) {
-          if (followUp.type === type) {
-            return { state: { ...state, currentFloor: floor.floor, currentNodeId: node.id }, followUp }
-          }
-          followUp = followUp.type === 'description' ? followUp.followUp : null
+        if (chainSteps(node.content.followUp).some((s) => s.type === type)) {
+          return { ...state, currentFloor: floor.floor, currentNodeId: node.id }
         }
       }
     }
@@ -32,94 +31,118 @@ function stateAtFollowUp(
   throw new Error(`${type} 후속을 가진 시드를 찾지 못함`)
 }
 
+/** 체인을 끝(소진 또는 인카운터)까지 진행 */
+function drainChain(state: GameState): { state: GameState; outcomes: ReturnType<typeof advanceFollowUp>['outcome'][] } {
+  const outcomes: ReturnType<typeof advanceFollowUp>['outcome'][] = []
+  let current = state
+  for (let guard = 10; guard > 0; guard--) {
+    const result = advanceFollowUp(current)
+    current = result.state
+    outcomes.push(result.outcome)
+    if (result.outcome.type !== 'description') break
+  }
+  return { state: current, outcomes }
+}
+
 describe('advanceFollowUp — 스펙 게이트 (RULES.md 0절)', () => {
-  it('묘사 후속: 다음 리액션으로 이어진다 (상태 변화 없음)', () => {
-    const { state, followUp } = stateAtFollowUp('description')
-    const result = advanceFollowUp(state, followUp)
-    expect(result.outcome.type).toBe('description')
-    if (result.outcome.type === 'description') {
-      expect(result.outcome.next).toBeDefined()
-    }
-    expect(result.state).toBe(state) // 상태 변화 없음
+  it('이벤트 보상은 정확히 1회만 지급된다 — 재호출·소진 후 재진입 모두 (중복 방지)', () => {
+    const state = stateAtFollowUp('event')
+    const { state: after } = drainChain(state)
+    const granted = after.player.inventory.filter(Boolean).length + countNodeTreasureGain(state, after)
+    expect(granted).toBe(1) // 체인당 이벤트는 종결 스텝 1개
+
+    // 소진 후 재호출 — 추가 지급 없음
+    const again = advanceFollowUp(after)
+    expect(again.outcome.type).toBe('exhausted')
+    expect(again.state.player.inventory.filter(Boolean).length).toBe(after.player.inventory.filter(Boolean).length)
   })
 
-  it('이벤트 후속: 확정 보상이 인벤토리에 지급된다 (판정 없음)', () => {
-    const { state, followUp } = stateAtFollowUp('event')
-    const result = advanceFollowUp(state, followUp)
-    expect(result.outcome.type).toBe('event')
-    if (result.outcome.type === 'event') {
-      expect(result.outcome.delivered).toBe('inventory')
-      expect(result.state.player.inventory.filter(Boolean).map((i) => i!.id)).toContain(result.outcome.reward.id)
-    }
-    expect(state.player.inventory.every((s) => s === null)).toBe(true) // 원본 불변
-  })
-
-  it('이벤트 후속: 인벤토리가 가득 차면 보상이 현재 노드에 남는다 (7절 6칸 상한)', () => {
-    const fixture = stateAtFollowUp('event')
-    const followUp = fixture.followUp
-    let state = fixture.state
-    for (let i = 0; i < 6; i++) {
-      const filler: Item = { id: `fill${i}`, name: `채움${i}` }
-      state = addItem(state, filler).state
-    }
-    const result = advanceFollowUp(state, followUp)
-    expect(result.outcome.type).toBe('event')
-    if (result.outcome.type === 'event') {
-      expect(result.outcome.delivered).toBe('node')
-      const node = result.state.map[result.state.currentFloor - 1].nodes.find(
-        (n: MapNode) => n.id === result.state.currentNodeId,
-      )!
-      expect(node.treasure.map((t) => t.id)).toContain(result.outcome.reward.id)
+  it('인벤토리가 가득 차면 보상이 현재 노드에 남는다 (7절 6칸 상한)', () => {
+    let state = stateAtFollowUp('event')
+    for (let i = 0; i < 6; i++) state = addItem(state, { id: `fill${i}`, name: `채움${i}` }).state
+    const { state: after, outcomes } = drainChain(state)
+    const event = outcomes.find((o) => o.type === 'event')
+    expect(event).toBeDefined()
+    if (event?.type === 'event') {
+      expect(event.delivered).toBe('node')
+      const node = after.map[after.currentFloor - 1].nodes.find((n) => n.id === after.currentNodeId)!
+      expect(node.treasure.map((t) => t.id)).toContain(event.reward.id)
     }
   })
 
-  it('인카운터 후속: 현재 노드 기준 발동 정보를 반환한다 (해소는 각 모듈 몫)', () => {
-    const { state, followUp } = stateAtFollowUp('encounter')
-    const result = advanceFollowUp(state, followUp)
-    expect(result.outcome.type).toBe('encounter')
-    if (result.outcome.type === 'encounter' && followUp.type === 'encounter') {
-      const triggered = result.outcome.triggered
-      expect(triggered.nodeId).toBe(state.currentNodeId)
-      expect(triggered.kind).toBe(followUp.kind)
-      expect(triggered.kind).not.toBe('boss') // 후속 인카운터에 보스는 없다
-      if (triggered.kind === 'boss') return
-      if (followUp.kind === 'combat') {
-        expect(triggered.monsterId).toBe(followUp.monsterId)
-        expect(state.monsters[followUp.monsterId!]).toBeDefined()
-      }
-      if (followUp.kind === 'trap') {
-        expect(triggered.trapId).toBe(followUp.trapId)
-        expect(state.traps[followUp.trapId!]).toBeDefined()
-      }
-    }
+  it('세이브/로드와 일관된다 — 진행 포인터가 스냅샷에 포함되어 타임라인이 갈라지지 않는다', () => {
+    const state = stateAtFollowUp('event')
+    // 진입 스냅샷을 현재 노드 기준으로 만들기 위해 인접 노드에서 실제 진입
+    const floor = state.map[state.currentFloor - 1]
+    const target = floor.nodes.find((n) => n.id === state.currentNodeId)!
+    const staged = { ...state, currentNodeId: target.adjacent[0] }
+    const entered = moveToNode(staged, target.id)
+    expect(entered.ok).toBe(true)
+
+    const consumed = drainChain(entered.state).state
+    const loaded = loadSave(consumed, 'encounter-entry') // 진입 직전으로 로드
+    // 로드하면 보상도, 진행 포인터도 진입 시점으로 함께 되돌아간다 (복제 불가)
+    expect(loaded.followUpProgress[target.id] ?? 0).toBe(0)
+    expect(loaded.player.inventory.filter(Boolean).length).toBe(0)
   })
 
-  it('꽝 후속: 아무 일도 일어나지 않는다 (종결 분기)', () => {
-    const { state, followUp } = stateAtFollowUp('none')
-    const result = advanceFollowUp(state, followUp)
-    expect(result.outcome).toEqual({ type: 'none' })
-    expect(result.state).toBe(state)
+  it('후속 인카운터 발동 중에는 이동이 차단되고, 해소하면 풀린다', () => {
+    const state = stateAtFollowUp('encounter')
+    const { state: after, outcomes } = drainChain(state)
+    const encounter = outcomes.find((o) => o.type === 'encounter')
+    expect(encounter).toBeDefined()
+    if (encounter?.type !== 'encounter') return
+
+    expect(after.pendingFollowUpEncounter).toEqual(encounter.triggered)
+
+    // 이동 차단 (묘사 노드 위지만 후속 인카운터가 미해결)
+    const node = after.map[after.currentFloor - 1].nodes.find((n) => n.id === after.currentNodeId)!
+    const escape = moveToNode(after, node.adjacent[0])
+    expect(escape).toMatchObject({ ok: false, error: 'encounter-unresolved' })
+
+    // 발동 중에는 후속 추가 진행도 불가
+    expect(() => advanceFollowUp(after)).toThrow()
+
+    // 해소(전투 종결·도망, 함정 적용, 교섭 종결이 부르는 경로)하면 이동 가능
+    const resolved = markEncounterResolved(after, node.id)
+    expect(resolved.pendingFollowUpEncounter).toBeNull()
+    expect(moveToNode(resolved, node.adjacent[0]).ok).toBe(true)
   })
 
-  it('시드 30개: 모든 묘사 후속 체인을 끝까지 진행해도 던지지 않고 타입이 일치한다', () => {
+  it('묘사 노드가 아니면 던진다', () => {
+    const state = newGame() // 시작 노드는 start
+    expect(() => advanceFollowUp(state)).toThrow()
+  })
+
+  it('시드 30개: 모든 묘사 체인이 유한하게 소진되고 스텝 타입이 콘텐츠와 일치한다', () => {
     for (let seed = 0; seed < 30; seed++) {
       const state = newGame(seed)
       for (const floor of state.map) {
         for (const node of floor.nodes) {
           if (node.content.type !== 'description') continue
           const ctx = `seed=${seed} node=${node.id}`
+          const expected = chainSteps(node.content.followUp).map((s) => s.type)
           let current: GameState = { ...state, currentFloor: floor.floor, currentNodeId: node.id }
-          let followUp: FollowUpContent | null = node.content.followUp
-          let guard = 10
-          while (followUp && guard-- > 0) {
-            const result = advanceFollowUp(current, followUp)
-            expect(result.outcome.type, ctx).toBe(followUp.type)
+          const seen: string[] = []
+          for (let guard = 10; guard > 0; guard--) {
+            const result = advanceFollowUp(current)
+            if (result.outcome.type === 'exhausted') break
+            seen.push(result.outcome.type)
             current = result.state
-            followUp = result.outcome.type === 'description' ? result.outcome.next : null
+            // 인카운터는 해소해야 다음 진행 가능
+            if (result.outcome.type === 'encounter') current = markEncounterResolved(current, node.id)
+            if (result.outcome.type !== 'description') break
           }
-          expect(guard, ctx).toBeGreaterThan(0) // 체인 유한 종결 (0절)
+          expect(seen, ctx).toEqual(expected)
         }
       }
     }
   })
 })
+
+/** 진행 전후 현재 노드 treasure 증가량 */
+function countNodeTreasureGain(before: GameState, after: GameState): number {
+  const nodeBefore = before.map[before.currentFloor - 1].nodes.find((n) => n.id === before.currentNodeId)!
+  const nodeAfter = after.map[after.currentFloor - 1].nodes.find((n) => n.id === after.currentNodeId)!
+  return nodeAfter.treasure.length - nodeBefore.treasure.length
+}

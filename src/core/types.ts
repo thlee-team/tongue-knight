@@ -33,6 +33,11 @@ export type FollowUpContent =
   | { type: 'encounter'; kind: EncounterKind; monsterId?: string; trapId?: string }
   | { type: 'none' } // 꽝 (종결 분기)
 
+/** 진입·후속 진행으로 발동한 인카운터 정보 */
+export type TriggeredEncounter =
+  | { kind: EncounterKind; nodeId: string; monsterId?: string; trapId?: string }
+  | { kind: 'boss'; nodeId: string; monsterId: string }
+
 /** 노드 콘텐츠 (RULES.md 0절) — 이벤트는 묘사의 후속으로만 등장하므로 배치 대상 아님 */
 export type NodeContent =
   | { type: 'start' }
@@ -132,6 +137,10 @@ export interface GameState {
   discoveredNodeIds: string[]
   /** 해소된 인카운터 노드 — 재발동 없음 (전투는 이탈만 해도 해소, RULES.md 4절) */
   resolvedNodeIds: string[]
+  /** 노드별 묘사 후속 진행 포인터 — 소비한 스텝 수 (이벤트 중복 지급 방지, 세이브에 포함) */
+  followUpProgress: Record<string, number>
+  /** 후속으로 발동해 아직 해소되지 않은 인카운터 — 해소 전 이동 차단 */
+  pendingFollowUpEncounter: TriggeredEncounter | null
   /** 획득한 단서·기록이 쌓이는 노트 (RULES.md 9절) */
   notes: string[]
   /** GM stateChanges.flags 저장소 (GMResponse 초안 — PROJECT.md) */

@@ -4,14 +4,12 @@
 // - 해소된 인카운터는 재발동 없음 (전투는 이탈만 해도 해소 — 4절)
 // 상태 전이는 원본을 건드리지 않고 새 GameState를 반환한다.
 
-import type { EncounterKind, FloorMap, GameState } from './types'
+import type { FloorMap, GameState, TriggeredEncounter } from './types'
 import { captureState } from './snapshot'
 
-export type MoveError = 'unknown-node' | 'not-adjacent' | 'encounter-unresolved'
+export type { TriggeredEncounter } from './types'
 
-export type TriggeredEncounter =
-  | { kind: EncounterKind; nodeId: string; monsterId?: string; trapId?: string }
-  | { kind: 'boss'; nodeId: string; monsterId: string }
+export type MoveError = 'unknown-node' | 'not-adjacent' | 'encounter-unresolved'
 
 export interface MoveResult {
   ok: boolean
@@ -29,11 +27,14 @@ export function isEncounterResolved(state: GameState, nodeId: string): boolean {
   return state.resolvedNodeIds.includes(nodeId)
 }
 
-/** 인카운터 해소 표시 (전투 승리·도망, 함정 통과, 교섭 종결 등) */
+/** 인카운터 해소 표시 (전투 승리·도망, 함정 통과, 교섭 종결 등). 후속 인카운터 대기도 푼다 */
 export function markEncounterResolved(state: GameState, nodeId: string): GameState {
-  if (state.resolvedNodeIds.includes(nodeId)) return state
+  const alreadyResolved = state.resolvedNodeIds.includes(nodeId)
+  const pendingHere = state.pendingFollowUpEncounter?.nodeId === nodeId
+  if (alreadyResolved && !pendingHere) return state
   const next = structuredClone(state)
-  next.resolvedNodeIds.push(nodeId)
+  if (!alreadyResolved) next.resolvedNodeIds.push(nodeId)
+  if (pendingHere) next.pendingFollowUpEncounter = null
   return next
 }
 
@@ -42,10 +43,11 @@ export function moveToNode(state: GameState, nodeId: string): MoveResult {
   const floor = currentFloorMap(state)
   const current = floor.nodes.find((n) => n.id === state.currentNodeId)!
   // 미해결 인카운터 위에서는 이동 불가 — 해소 경로(전투 종결·도망, 함정 적용, 교섭 종결)를
-  // 거쳐야 한다. UI가 아니라 core 전이에서 강제한다.
+  // 거쳐야 한다. 묘사 후속으로 발동한 인카운터(pending)도 동일. UI가 아니라 core가 강제한다.
   if (
-    (current.content.type === 'encounter' || current.content.type === 'boss') &&
-    !isEncounterResolved(state, current.id)
+    state.pendingFollowUpEncounter !== null ||
+    ((current.content.type === 'encounter' || current.content.type === 'boss') &&
+      !isEncounterResolved(state, current.id))
   ) {
     return { ok: false, error: 'encounter-unresolved', state }
   }

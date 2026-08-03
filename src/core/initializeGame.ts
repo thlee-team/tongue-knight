@@ -59,6 +59,8 @@ export function initializeGame({ rng, log = console.log }: InitializeOptions): G
     clues,
     discoveredNodeIds: [startNodeId],
     resolvedNodeIds: [],
+    followUpProgress: {},
+    pendingFollowUpEncounter: null,
     notes: [],
     flags: {},
     playHistory: {
