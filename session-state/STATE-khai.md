@@ -8,10 +8,15 @@ core-init 브랜치 — 게임 코어(A 목록 11개) 전부 구현 완료, 커�
 inventory / snapshot / notes / stateChanges / ending (+ mapGenerator, initializeGame)
 
 ## 다음 할 일
+- [ ] 몬테카를로 밸런싱 목표 밴드(생존율·전투 턴 수) 결정 — 밸런싱 시점에, decisions/ 기록
 - [ ] 게임 시작 시 생성 항목 정리 (GM 연동으로 새 게임 생성 진행하며 하나씩 확정)
 - [ ] GMResponse 타입 + mock GM (src/gm/) — 인터페이스 확정은 사전 승인 필요
 - [ ] 폴백 응답 세트 (인카운터 생성 시 fallback + 하드코딩 최종 안전망)
-- [ ] core-init 브랜치 PR 검토·머지
+- [ ] core-init 브랜치 PR #9 검토·머지
+
+## ali에게 전달
+- ali-0803a 해결 — src/core 테스트 스펙 게이트 보강(절 번호 인용 + 시드 fan-out +
+  실패 시드 컨텍스트 메시지), 커밋 ce5e277. 몬테카를로 목표 밴드는 밸런싱 시점에 결정 예정
 
 ## 최근 결정 사항 (최근 5개)
 - 함정은 1회 발동 후 해소 처리 (재발동 규칙 미정 — trap.ts에 명시, 변경 시 한 곳 수정)
