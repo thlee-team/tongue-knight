@@ -1,0 +1,105 @@
+// 노드 콘텐츠 배치 (RULES.md 0·8절)
+// - 시작/끝 제외 노드의 20~60% 묘사, 30~40% 인카운터(전투/함정/교섭), 나머지 꽝
+// - 배치 위치는 셔플로 결정
+// - 묘사에는 후속(묘사/이벤트/인카운터/꽝)이 반드시 붙는다. 묘사→묘사는 깊이 제한으로 유한 종결.
+// - 이벤트(확정 보상)는 묘사의 후속으로만 등장한다.
+
+import type { EncounterKind, FollowUpContent, Item, MapNode, Monster, Stats } from './types'
+import { randomInt, type Rng } from './rng'
+
+/** 묘사→묘사 중첩 최대 깊이 (루트 묘사 제외) — 사이클 불가·유한 종결 보장 */
+export const MAX_DESCRIPTION_DEPTH = 2
+
+const ENCOUNTER_KINDS: EncounterKind[] = ['combat', 'trap', 'negotiation']
+
+export interface PlacementSummary {
+  description: number
+  encounter: Record<EncounterKind, number>
+  none: number
+}
+
+/** 층의 시작/끝 제외 노드에 콘텐츠를 배치한다. 전투 몬스터는 monsters에 등록된다. */
+export function placeNodeContents(
+  rng: Rng,
+  nodes: MapNode[],
+  monsters: Record<string, Monster>,
+): PlacementSummary {
+  const middle = shuffle(rng, nodes.filter((n) => n.content.type === 'none'))
+  const descriptionCount = Math.round(middle.length * (0.2 + rng() * 0.4)) // 20~60%
+  const encounterCount = Math.round(middle.length * (0.3 + rng() * 0.1)) // 30~40%
+
+  const summary: PlacementSummary = {
+    description: descriptionCount,
+    encounter: { combat: 0, trap: 0, negotiation: 0 },
+    none: middle.length - descriptionCount - encounterCount,
+  }
+
+  for (let i = 0; i < middle.length; i++) {
+    const node = middle[i]
+    if (i < descriptionCount) {
+      node.content = { type: 'description', followUp: generateFollowUp(rng, monsters, node.id, 0) }
+    } else if (i < descriptionCount + encounterCount) {
+      const encounter = generateEncounter(rng, monsters, node.id)
+      summary.encounter[encounter.kind]++
+      node.content = { type: 'encounter', ...encounter }
+    }
+    // 나머지는 'none' — 특이사항 없는 노드 허용 (8절)
+  }
+  return summary
+}
+
+/** 묘사의 후속 콘텐츠 생성 — 묘사 25% / 이벤트 25% / 인카운터 25% / 꽝 25% (mock 비율) */
+function generateFollowUp(
+  rng: Rng,
+  monsters: Record<string, Monster>,
+  nodeId: string,
+  depth: number,
+): FollowUpContent {
+  const roll = rng()
+  if (depth < MAX_DESCRIPTION_DEPTH && roll < 0.25) {
+    return { type: 'description', followUp: generateFollowUp(rng, monsters, nodeId, depth + 1) }
+  }
+  if (roll < 0.5) {
+    // 이벤트 — 판정 없는 확정 보상 (디테일 서술은 GM 몫, mock 아이템)
+    const reward: Item = { id: `item-event-${nodeId}-d${depth}`, name: '이벤트 보상(mock)' }
+    return { type: 'event', reward }
+  }
+  if (roll < 0.75) {
+    return { type: 'encounter', ...generateEncounter(rng, monsters, `${nodeId}-d${depth}`) }
+  }
+  return { type: 'none' }
+}
+
+function generateEncounter(
+  rng: Rng,
+  monsters: Record<string, Monster>,
+  idBase: string,
+): { kind: EncounterKind; monsterId?: string } {
+  const kind = ENCOUNTER_KINDS[randomInt(rng, 0, ENCOUNTER_KINDS.length - 1)]
+  if (kind !== 'combat') return { kind }
+  const monster = createBalancedMonster(rng, `m-${idBase}`)
+  monsters[monster.id] = monster
+  return { kind, monsterId: monster.id }
+}
+
+/** 몬스터 밸런싱 (절차 생성 몫) — mock: 기준치 ± 소폭 랜덤. 페르소나는 LLM 몫이라 null. */
+export function createBalancedMonster(rng: Rng, id: string): Monster {
+  const stats: Stats = {
+    vitality: randomInt(rng, 8, 15),
+    attack: randomInt(rng, 8, 12),
+    defense: randomInt(rng, 0, 2),
+    tongue: randomInt(rng, 6, 14),
+    luck: randomInt(rng, 6, 14),
+  }
+  return { id, stats, hp: stats.vitality, persona: null }
+}
+
+/** Fisher–Yates 셔플 (원본 보존, 새 배열 반환) */
+function shuffle<T>(rng: Rng, items: T[]): T[] {
+  const result = [...items]
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = randomInt(rng, 0, i)
+    ;[result[i], result[j]] = [result[j], result[i]]
+  }
+  return result
+}

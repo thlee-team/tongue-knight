@@ -19,11 +19,22 @@ export interface Item {
 
 export type EncounterKind = 'combat' | 'trap' | 'negotiation'
 
+/**
+ * 묘사의 후속 콘텐츠 (RULES.md 0절)
+ * - 묘사에는 후속이 반드시 따라온다. 묘사→묘사 연쇄는 트리 구조라 유한하게 종결된다.
+ * - 이벤트는 판정 없이 결과 확정(확정 보상) — 묘사의 후속으로만 존재한다.
+ */
+export type FollowUpContent =
+  | { type: 'description'; followUp: FollowUpContent }
+  | { type: 'event'; reward: Item }
+  | { type: 'encounter'; kind: EncounterKind; monsterId?: string }
+  | { type: 'none' } // 꽝 (종결 분기)
+
 /** 노드 콘텐츠 (RULES.md 0절) — 이벤트는 묘사의 후속으로만 등장하므로 배치 대상 아님 */
 export type NodeContent =
   | { type: 'start' }
   | { type: 'end' }
-  | { type: 'description' }
+  | { type: 'description'; followUp: FollowUpContent }
   | { type: 'encounter'; kind: EncounterKind; monsterId?: string }
   | { type: 'boss'; monsterId: string }
   | { type: 'none' } // 특이사항 없는 노드 (허용 — 8절)

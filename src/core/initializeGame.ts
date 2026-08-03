@@ -3,20 +3,10 @@
 // AI 생성(LLM) 몫(몬스터 페르소나, 인카운터 디테일)은 여기서 만들지 않는다 — persona: null.
 // 대부분 mock이며, 각 단계가 무엇을 생성했는지 로그로 남긴다.
 
-import type {
-  BossCrack,
-  Clue,
-  EncounterKind,
-  FloorMap,
-  GameState,
-  Item,
-  MapNode,
-  Monster,
-  PlayerState,
-  Stats,
-} from './types'
+import type { BossCrack, Clue, FloorMap, GameState, Item, Monster, PlayerState, Stats } from './types'
 import { randomInt, type Rng } from './rng'
 import { generateFloorMap } from './mapGenerator'
+import { placeNodeContents } from './contentPlacement'
 
 export type InitLogger = (message: string) => void
 
@@ -101,64 +91,17 @@ function createDungeonMap(rng: Rng, monsters: Record<string, Monster>, log: Init
       `[init] ${floor}층 맵 생성 — 노드 ${map.nodes.length}칸, 브랜치 ${meta.branchCount}개, ` +
         `사이클 간선 ${meta.cycleEdgeCount}개, 시작→끝 최단 경유 ${meta.intermediateNodeCount}칸`,
     )
-    if (floor !== 3) placeNodeContents(rng, map.nodes, monsters, log, floor)
+    if (floor !== 3) {
+      const s = placeNodeContents(rng, map.nodes, monsters)
+      log(
+        `[init] ${floor}층 콘텐츠 배치 — 묘사 ${s.description}, ` +
+          `인카운터 ${s.encounter.combat + s.encounter.trap + s.encounter.negotiation}` +
+          ` (전투 ${s.encounter.combat}/함정 ${s.encounter.trap}/교섭 ${s.encounter.negotiation}), 꽝 ${s.none}`,
+      )
+    }
     floors.push(map)
   }
   return floors
-}
-
-/**
- * 노드 콘텐츠 배치 (RULES.md 8절): 시작/끝 제외 노드의 20~60% 묘사, 30~40% 인카운터.
- * 전투 인카운터에는 몬스터 밸런싱(절차 생성)까지 붙인다.
- */
-function placeNodeContents(
-  rng: Rng,
-  nodes: MapNode[],
-  monsters: Record<string, Monster>,
-  log: InitLogger,
-  floor: number,
-): void {
-  const middle = nodes.filter((n) => n.content.type === 'none') // 시작/끝 제외
-  const descriptionCount = Math.round(middle.length * (0.2 + rng() * 0.4)) // 20~60%
-  const encounterCount = Math.round(middle.length * (0.3 + rng() * 0.1)) // 30~40%
-
-  // mock: 앞에서부터 순서대로 배치 (본 구현에서 셔플)
-  const encounterKinds: EncounterKind[] = ['combat', 'trap', 'negotiation']
-  const counts: Record<EncounterKind, number> = { combat: 0, trap: 0, negotiation: 0 }
-  for (let i = 0; i < middle.length; i++) {
-    const node = middle[i]
-    if (i < descriptionCount) {
-      node.content = { type: 'description' }
-    } else if (i < descriptionCount + encounterCount) {
-      const kind = encounterKinds[randomInt(rng, 0, encounterKinds.length - 1)]
-      counts[kind]++
-      if (kind === 'combat') {
-        const monster = createBalancedMonster(rng, `m-${node.id}`)
-        monsters[monster.id] = monster
-        node.content = { type: 'encounter', kind, monsterId: monster.id }
-      } else {
-        node.content = { type: 'encounter', kind }
-      }
-    }
-    // 나머지는 'none' — 특이사항 없는 노드 허용 (8절)
-  }
-  log(
-    `[init] ${floor}층 콘텐츠 배치 — 묘사 ${descriptionCount}, 인카운터 ${encounterCount}` +
-      ` (전투 ${counts.combat}/함정 ${counts.trap}/교섭 ${counts.negotiation}),` +
-      ` 꽝 ${middle.length - descriptionCount - encounterCount}`,
-  )
-}
-
-/** 몬스터 밸런싱 (절차 생성 몫) — mock: 기준치 ± 소폭 랜덤. 페르소나는 LLM 몫이라 null. */
-function createBalancedMonster(rng: Rng, id: string): Monster {
-  const stats: Stats = {
-    vitality: randomInt(rng, 8, 15),
-    attack: randomInt(rng, 8, 12),
-    defense: randomInt(rng, 0, 2),
-    tongue: randomInt(rng, 6, 14),
-    luck: randomInt(rng, 6, 14),
-  }
-  return { id, stats, hp: stats.vitality, persona: null }
 }
 
 /** 보물상자·드랍 아이템 사전 배치 (RULES.md 7절) — mock: 층당 1개 회복 아이템 */
