@@ -20,3 +20,5 @@
 | 폰트 | 출처 | 라이선스 | 용도 |
 |---|---|---|---|
 | Geist Variable | @fontsource-variable/geist (shadcn 기본) | SIL OFL 1.1 | UI 본문 |
+| Galmuri11 (`src/assets/fonts/Galmuri11.woff2`) | [quiple/galmuri](https://github.com/quiple/galmuri) dist, 2026-08-03 다운로드 | SIL OFL 1.1 — 사본 동봉(`src/assets/fonts/OFL.txt`), 예약 폰트 이름 "Galmuri" (변형·서브셋 시 이름 변경 필요) | 타이틀·화면 제목 |
+| Galmuri9 (`src/assets/fonts/Galmuri9.woff2`) | 상동 | 상동 | 버튼·라벨·수치·키 힌트 |
