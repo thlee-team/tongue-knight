@@ -3,12 +3,16 @@
 마지막 갱신: 2026-08-03
 
 ## 지금 하는 일
-판정·연출 시스템 (judgement-fx 브랜치) — FxEvent 계약 + 연출 전종(주사위 롤·팝인/떨림·
-verdict 리액션·피해/회복·층 전환·보스) + 화면 3종(로딩·프롤로그·엔딩+로드 선택) 구현 완료,
-DEV 데모 트리거로 검증. 스토어 FxEvent 방출 연동은 khai 조율 대기
+판정·연출 시스템 (judgement-fx 브랜치) — 구현·피드백 반영 완료, PR #17 제출.
+병합 후 core 연동(수직 슬라이스) 브랜치 시작 예정
 
 ## 다음 할 일 (우선순위순)
-- [ ] judgement-fx 커밋 → PR → main 병합
+- [ ] judgement-fx PR #17 → main 병합
+- [ ] **core 연동 수직 슬라이스** (새 브랜치) — GameState → GameScreenVM 유도 +
+      App 화면 플로우(title→loading→prologue→game→ending) + 스토어 액션 연결
+      (+ 개체 살펴보기 UI, 인벤토리 사용 동선 포함)
+- [ ] 에셋 파일럿 병렬 트랙 — 몬스터 회색조 1종·씬 배경 1종 프롬프트 준비(ali 생성) →
+      틴트 시스템·2× 크롭 실측 검증 후 양산
 - [ ] **스토어 FxEvent 방출** — khai와 조율 후 (ali-0803c 참조), 화면 플로우 연결
       (App: title→loading→prologue→game→ending, useGameStore 기반 — UI-STORE-GUIDE)
 - [ ] **개체 살펴보기 UI** — 몬스터 클릭 → 이름/성격/말버릇/생명력/공격/방어 (RULES.md 3절)
