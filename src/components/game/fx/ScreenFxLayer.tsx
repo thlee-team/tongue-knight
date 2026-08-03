@@ -10,10 +10,13 @@ interface ScreenFxLayerProps {
 export default function ScreenFxLayer({ event }: ScreenFxLayerProps) {
   return (
     <AnimatePresence>
-      {event?.type === 'damage' && (
+      {(event?.type === 'damage' || event?.type === 'heal') && (
+        // 피해=붉은/회복=녹색 — 구조 동일한 전체 화면 비네트 (HP 바만으로는 시인성 부족)
         <motion.div
-          key="vignette"
-          className="fx-vignette"
+          key={`vignette-${event.type}`}
+          className={
+            event.type === 'damage' ? 'fx-vignette fx-vignette--damage' : 'fx-vignette fx-vignette--heal'
+          }
           initial={{ opacity: 0 }}
           animate={{ opacity: [0, 1, 0.4, 0.9, 0] }}
           exit={{ opacity: 0 }}

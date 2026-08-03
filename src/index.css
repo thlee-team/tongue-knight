@@ -773,14 +773,23 @@
     color: var(--tongue-light);
     box-shadow: inset 0 0 0 3px oklch(0.66 0.2 12 / 0.8);
   }
+  .fx-stamp--approve {
+    color: var(--lantern);
+    box-shadow: inset 0 0 0 3px oklch(0.82 0.13 85 / 0.8);
+  }
 
-  /* 피해 비네트 — 화면 가장자리 붉은 플래시 */
+  /* 피해·회복 비네트 — 화면 가장자리 플래시 (구조 동일, 색만 다름) */
   .fx-vignette {
     position: absolute;
     inset: 0;
     z-index: 40;
     pointer-events: none;
+  }
+  .fx-vignette--damage {
     background: radial-gradient(75% 75% at 50% 50%, transparent 55%, oklch(0.45 0.19 20 / 0.55) 100%);
+  }
+  .fx-vignette--heal {
+    background: radial-gradient(75% 75% at 50% 50%, transparent 55%, oklch(0.6 0.16 145 / 0.45) 100%);
   }
 
   /* 층 전환 암전 + 타이틀 카드 */
@@ -811,6 +820,14 @@
   .fx-input-pulse {
     animation: fx-input-pulse 0.8s ease-out 2;
   }
+
+  /* verdict 초상화 리액션 — 승인=랜턴 글로우 / 거절=붉은 펄스 (표정 에셋 전 가시화) */
+  .fx-portrait-approve {
+    animation: fx-portrait-approve 1s ease-out;
+  }
+  .fx-portrait-reject {
+    animation: fx-portrait-reject 1s ease-out;
+  }
 }
 
 @keyframes fx-shake {
@@ -829,9 +846,18 @@
   0%, 100% { box-shadow: inset 0 0 0 2px oklch(0.34 0.03 110); }
   50% { box-shadow: inset 0 0 0 3px var(--lantern); }
 }
+@keyframes fx-portrait-approve {
+  0%, 100% { box-shadow: inset 0 0 0 2px var(--line-hard); }
+  35% { box-shadow: inset 0 0 0 2px var(--line-hard), 0 0 0 4px oklch(0.82 0.13 85 / 0.85); }
+}
+@keyframes fx-portrait-reject {
+  0%, 100% { box-shadow: inset 0 0 0 2px var(--line-hard); }
+  35% { box-shadow: inset 0 0 0 2px var(--line-hard), 0 0 0 4px oklch(0.66 0.2 12 / 0.8); }
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .fx-shake-scene, .fx-shake-screen, .fx-heal-glow, .fx-input-pulse { animation: none; }
+  .fx-shake-scene, .fx-shake-screen, .fx-heal-glow, .fx-input-pulse,
+  .fx-portrait-approve, .fx-portrait-reject { animation: none; }
 }
 
 @keyframes lantern-breathe {

@@ -26,6 +26,11 @@ DEV 데모 트리거로 검증. 스토어 FxEvent 방출 연동은 khai 조율 �
   컨셉·스토리를 보여주는 프롤로그 화면을 만들었는데(PrologueContent: title/paragraphs/
   objective — screens/PrologueScreen.tsx) GM 시작 생성물에 해당 필드가 없음.
   GM 인터페이스 변경(사전 승인 대상)이라 khai 승인 + ray 프롬프트 반영 필요
+- ali-0803e **설득 플로우에 '주사위 대기' 국면 필요 (ali 기획 결정)** — 승인 후 주사위를
+  자동으로 굴리지 않는다: 승인 → 굴릴 수 있음 상태로 전이하고 **굴림 확정은 유저의 결정**
+  (거절 → 굴림 불가). 현재 runPersuasion은 verdict→주사위→결과를 한 호출에 자동 진행하므로
+  세션 분리 + 스토어 rollDice() 액션 필요. "승인 후 안 굴리면 사용횟수 차감?"은 규칙 보완
+  필요 — RULES.md 3절 갱신도 함께 논의
 
 ## 최근 결정 사항 (최근 5개)
 - 연출은 **FxEvent 계약 + 순차 재생 큐**(fx/fxQueue, 순수 로직+게이트 테스트)로 구동 —

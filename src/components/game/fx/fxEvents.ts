@@ -50,7 +50,7 @@ export function fxDuration(event: FxEvent, reducedMotion: boolean): number {
     case 'encounter-start':
       return reducedMotion ? 400 : 800
     case 'verdict':
-      return reducedMotion ? 400 : 700
+      return reducedMotion ? 500 : 1100
     case 'damage':
       return reducedMotion ? 300 : 600
     case 'heal':

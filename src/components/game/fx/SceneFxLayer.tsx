@@ -25,6 +25,29 @@ export default function SceneFxLayer({ event }: SceneFxLayerProps) {
         </motion.div>
       )}
 
+      {event?.type === 'verdict' && (
+        // verdict 스탬프 — 씬 중앙 (초상화 리액션은 좌하단이라 시선에서 멀어 부가 요소로만)
+        <motion.div
+          key="verdict-stamp"
+          className="absolute inset-0 z-30 flex items-center justify-center"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.1 }}
+        >
+          <motion.span
+            className={
+              event.verdict === 'approve' ? 'fx-stamp fx-stamp--approve' : 'fx-stamp fx-stamp--fail'
+            }
+            initial={{ opacity: 0, scale: 2.2 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.18, ease: 'easeIn' }}
+          >
+            {event.verdict === 'approve' ? '승인' : '거절'}
+          </motion.span>
+        </motion.div>
+      )}
+
       {event?.type === 'encounter-start' && event.kind !== 'trap' && (
         // 몬스터 팝인 — 아래에서 위로 (ART.md). 스프라이트 에셋 전까지 플레이스홀더
         <motion.div
