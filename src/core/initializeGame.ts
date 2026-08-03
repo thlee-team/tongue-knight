@@ -16,6 +16,7 @@ import type {
   Stats,
 } from './types'
 import { randomInt, type Rng } from './rng'
+import { generateFloorMap } from './mapGenerator'
 
 export type InitLogger = (message: string) => void
 
@@ -89,35 +90,17 @@ function createPlayer(log: InitLogger): PlayerState {
   return player
 }
 
-/**
- * 던전 맵 생성 (RULES.md 8절) — 골격 단계 mock:
- * 노드 수·콘텐츠 비율만 규칙대로 뽑고, 그래프는 일렬 연결로 대체한다.
- * (Branch 1~3개·사이클·최소 5칸 경로는 본 구현에서)
- */
+/** 던전 맵 생성 (RULES.md 8절) — 그래프 생성은 mapGenerator, 콘텐츠 배치는 여기서 */
 function createDungeonMap(rng: Rng, monsters: Record<string, Monster>, log: InitLogger): FloorMap[] {
   const floors: FloorMap[] = []
   for (const floor of [1, 2, 3] as const) {
-    const nodeCount = floor === 3 ? 2 : randomInt(rng, 10, 15)
-    const nodes: MapNode[] = []
-    for (let i = 0; i < nodeCount; i++) {
-      const id = `f${floor}-n${i}`
-      nodes.push({
-        id,
-        // mock: 일렬 연결 (양방향)
-        adjacent: [i > 0 ? `f${floor}-n${i - 1}` : null, i < nodeCount - 1 ? `f${floor}-n${i + 1}` : null].filter(
-          (v): v is string => v !== null,
-        ),
-        content: { type: 'none' },
-        treasure: [],
-      })
-    }
-    nodes[0].content = { type: 'start' }
-    nodes[nodeCount - 1].content = { type: 'end' }
-
-    if (floor !== 3) placeNodeContents(rng, nodes, monsters, log, floor)
-
-    floors.push({ floor, nodes, startNodeId: nodes[0].id, endNodeId: nodes[nodeCount - 1].id })
-    log(`[init] ${floor}층 맵 생성 — 노드 ${nodeCount}칸 (mock: 일렬 연결)`)
+    const { map, meta } = generateFloorMap(rng, floor)
+    log(
+      `[init] ${floor}층 맵 생성 — 노드 ${map.nodes.length}칸, 브랜치 ${meta.branchCount}개, ` +
+        `사이클 간선 ${meta.cycleEdgeCount}개, 시작→끝 최단 경유 ${meta.intermediateNodeCount}칸`,
+    )
+    if (floor !== 3) placeNodeContents(rng, map.nodes, monsters, log, floor)
+    floors.push(map)
   }
   return floors
 }
@@ -133,7 +116,7 @@ function placeNodeContents(
   log: InitLogger,
   floor: number,
 ): void {
-  const middle = nodes.slice(1, -1)
+  const middle = nodes.filter((n) => n.content.type === 'none') // 시작/끝 제외
   const descriptionCount = Math.round(middle.length * (0.2 + rng() * 0.4)) // 20~60%
   const encounterCount = Math.round(middle.length * (0.3 + rng() * 0.1)) // 30~40%
 
@@ -181,7 +164,7 @@ function placeTreasure(rng: Rng, floors: FloorMap[], log: InitLogger): void {
   let placed = 0
   for (const floor of floors) {
     if (floor.floor === 3) continue
-    const middle = floor.nodes.slice(1, -1)
+    const middle = floor.nodes.filter((n) => n.id !== floor.startNodeId && n.id !== floor.endNodeId)
     const node = middle[randomInt(rng, 0, middle.length - 1)]
     node.treasure.push({ id: `item-potion-f${floor.floor}`, name: '회복 물약', heal: 10 })
     placed++
