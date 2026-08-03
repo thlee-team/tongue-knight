@@ -9,7 +9,8 @@ export type LoadPoint = 'encounter-entry' | 'floor-start' | 'game-start'
 
 /** 현재 상태를 저장용으로 캡처 (saves 제외 깊은 복사) */
 export function captureState(state: GameState): SavedState {
-  const { saves: _saves, ...rest } = state
+  const rest: SavedState & { saves?: undefined } = { ...state, saves: undefined }
+  delete rest.saves
   return structuredClone(rest)
 }
 
