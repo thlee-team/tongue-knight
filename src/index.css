@@ -411,18 +411,16 @@
     color: var(--ink-pale);
   }
   .game-menubar {
+    position: relative;
     grid-column: 1 / -1;
     display: flex;
     align-items: center;
     gap: 1rem;
-    background: oklch(0.17 0.015 130);
-    box-shadow: inset 0 0 0 2px oklch(0.3 0.025 110);
     padding: 6px 0.75rem;
   }
 
   .panel-game {
-    background: oklch(0.17 0.015 130);
-    box-shadow: inset 0 0 0 2px oklch(0.3 0.025 110);
+    position: relative;
     padding: 0.9rem;
     min-height: 0;
     display: flex;
@@ -439,11 +437,10 @@
 
   /* 씬 패널 — 헤더(장소) / 정수배 스테이지 / 묘사 텍스트 3단 */
   .scene-panel {
+    position: relative;
     display: flex;
     flex-direction: column;
     min-height: 0;
-    background: oklch(0.17 0.015 130);
-    box-shadow: inset 0 0 0 2px oklch(0.3 0.025 110);
   }
   .scene-header {
     font-family: 'Galmuri9';
@@ -560,10 +557,6 @@
   .overlay-panel {
     position: absolute;
     inset: 1rem 1.5rem;
-    background: oklch(0.17 0.015 130 / 0.97);
-    box-shadow:
-      inset 0 0 0 2px oklch(0.34 0.03 110),
-      0 0 0 3px var(--line-hard);
     padding: 1.1rem 1.3rem;
     display: flex;
     flex-direction: column;
@@ -583,6 +576,87 @@
   .inv-slot--empty {
     background: var(--mine-deep);
     box-shadow: inset 0 0 0 1px oklch(0.24 0.02 110);
+  }
+
+  /* ─── 픽셀 프레임 (패널·모달 공통) — 버튼과 같은 계단 폴리곤 2겹 기법.
+     ::before = 바깥 계단(테두리색), ::after = 3px 축소 계단(바탕색) + 모서리 랜턴 브래킷.
+     clip-path가 스태킹 컨텍스트를 만들어 음수 z-index 레이어가 내용 아래에 깔린다 ─── */
+  .panel-game,
+  .scene-panel,
+  .game-menubar,
+  .overlay-panel {
+    --frame-border: oklch(0.3 0.025 110);
+    --frame-fill: oklch(0.17 0.015 130);
+    --frame-accent: oklch(0.55 0.07 95 / 0.75);
+    clip-path: polygon(
+      6px 0, calc(100% - 6px) 0,
+      calc(100% - 6px) 3px, calc(100% - 3px) 3px, calc(100% - 3px) 6px, 100% 6px,
+      100% calc(100% - 6px),
+      calc(100% - 3px) calc(100% - 6px), calc(100% - 3px) calc(100% - 3px),
+      calc(100% - 6px) calc(100% - 3px), calc(100% - 6px) 100%,
+      6px 100%,
+      6px calc(100% - 3px), 3px calc(100% - 3px), 3px calc(100% - 6px), 0 calc(100% - 6px),
+      0 6px,
+      3px 6px, 3px 3px, 6px 3px);
+  }
+  .overlay-panel {
+    --frame-border: oklch(0.36 0.03 110);
+    --frame-fill: oklch(0.16 0.015 130 / 0.97);
+    --frame-accent: oklch(0.62 0.09 92 / 0.9);
+  }
+  .panel-game::before,
+  .scene-panel::before,
+  .game-menubar::before,
+  .overlay-panel::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    background: var(--frame-border);
+    clip-path: inherit;
+  }
+  .panel-game::after,
+  .scene-panel::after,
+  .game-menubar::after,
+  .overlay-panel::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-color: var(--frame-fill);
+    clip-path: polygon(
+      9px 3px, calc(100% - 9px) 3px,
+      calc(100% - 9px) 6px, calc(100% - 6px) 6px, calc(100% - 6px) 9px, calc(100% - 3px) 9px,
+      calc(100% - 3px) calc(100% - 9px),
+      calc(100% - 6px) calc(100% - 9px), calc(100% - 6px) calc(100% - 6px),
+      calc(100% - 9px) calc(100% - 6px), calc(100% - 9px) calc(100% - 3px),
+      9px calc(100% - 3px),
+      9px calc(100% - 6px), 6px calc(100% - 6px), 6px calc(100% - 9px), 3px calc(100% - 9px),
+      3px 9px,
+      6px 9px, 6px 6px, 9px 6px);
+  }
+  /* 모서리 랜턴 브래킷은 모달(떠 있는 층위)에만 — 일반 패널마다 반복하면 시선 노이즈 */
+  .overlay-panel::after {
+    background-image:
+      linear-gradient(var(--frame-accent), var(--frame-accent)),
+      linear-gradient(var(--frame-accent), var(--frame-accent)),
+      linear-gradient(var(--frame-accent), var(--frame-accent)),
+      linear-gradient(var(--frame-accent), var(--frame-accent)),
+      linear-gradient(var(--frame-accent), var(--frame-accent)),
+      linear-gradient(var(--frame-accent), var(--frame-accent)),
+      linear-gradient(var(--frame-accent), var(--frame-accent)),
+      linear-gradient(var(--frame-accent), var(--frame-accent));
+    background-repeat: no-repeat;
+    background-size:
+      12px 3px, 3px 12px,
+      12px 3px, 3px 12px,
+      12px 3px, 3px 12px,
+      12px 3px, 3px 12px;
+    background-position:
+      left 6px top 6px, left 6px top 6px,
+      right 6px top 6px, right 6px top 6px,
+      left 6px bottom 6px, left 6px bottom 6px,
+      right 6px bottom 6px, right 6px bottom 6px;
   }
 }
 
