@@ -4,7 +4,7 @@
 // - 묘사에는 후속(묘사/이벤트/인카운터/꽝)이 반드시 붙는다. 묘사→묘사는 깊이 제한으로 유한 종결.
 // - 이벤트(확정 보상)는 묘사의 후속으로만 등장한다.
 
-import type { EncounterKind, FollowUpContent, Item, MapNode, Monster, Stats } from './types'
+import type { EncounterKind, FollowUpContent, Item, MapNode, Monster, Stats, TrapDef } from './types'
 import { randomInt, type Rng } from './rng'
 
 /** 묘사→묘사 중첩 최대 깊이 (루트 묘사 제외) — 사이클 불가·유한 종결 보장 */
@@ -18,12 +18,13 @@ export interface PlacementSummary {
   none: number
 }
 
-/** 층의 시작/끝 제외 노드에 콘텐츠를 배치한다. 전투 몬스터는 monsters에 등록된다. */
-export function placeNodeContents(
-  rng: Rng,
-  nodes: MapNode[],
-  monsters: Record<string, Monster>,
-): PlacementSummary {
+interface Registries {
+  monsters: Record<string, Monster>
+  traps: Record<string, TrapDef>
+}
+
+/** 층의 시작/끝 제외 노드에 콘텐츠를 배치한다. 전투 몬스터·함정 정의는 레지스트리에 등록된다. */
+export function placeNodeContents(rng: Rng, nodes: MapNode[], registries: Registries): PlacementSummary {
   const middle = shuffle(rng, nodes.filter((n) => n.content.type === 'none'))
   const descriptionCount = Math.round(middle.length * (0.2 + rng() * 0.4)) // 20~60%
   const encounterCount = Math.round(middle.length * (0.3 + rng() * 0.1)) // 30~40%
@@ -37,9 +38,9 @@ export function placeNodeContents(
   for (let i = 0; i < middle.length; i++) {
     const node = middle[i]
     if (i < descriptionCount) {
-      node.content = { type: 'description', followUp: generateFollowUp(rng, monsters, node.id, 0) }
+      node.content = { type: 'description', followUp: generateFollowUp(rng, registries, node.id, 0) }
     } else if (i < descriptionCount + encounterCount) {
-      const encounter = generateEncounter(rng, monsters, node.id)
+      const encounter = generateEncounter(rng, registries, node.id)
       summary.encounter[encounter.kind]++
       node.content = { type: 'encounter', ...encounter }
     }
@@ -49,15 +50,10 @@ export function placeNodeContents(
 }
 
 /** 묘사의 후속 콘텐츠 생성 — 묘사 25% / 이벤트 25% / 인카운터 25% / 꽝 25% (mock 비율) */
-function generateFollowUp(
-  rng: Rng,
-  monsters: Record<string, Monster>,
-  nodeId: string,
-  depth: number,
-): FollowUpContent {
+function generateFollowUp(rng: Rng, registries: Registries, nodeId: string, depth: number): FollowUpContent {
   const roll = rng()
   if (depth < MAX_DESCRIPTION_DEPTH && roll < 0.25) {
-    return { type: 'description', followUp: generateFollowUp(rng, monsters, nodeId, depth + 1) }
+    return { type: 'description', followUp: generateFollowUp(rng, registries, nodeId, depth + 1) }
   }
   if (roll < 0.5) {
     // 이벤트 — 판정 없는 확정 보상 (디테일 서술은 GM 몫, mock 아이템)
@@ -65,21 +61,39 @@ function generateFollowUp(
     return { type: 'event', reward }
   }
   if (roll < 0.75) {
-    return { type: 'encounter', ...generateEncounter(rng, monsters, `${nodeId}-d${depth}`) }
+    return { type: 'encounter', ...generateEncounter(rng, registries, `${nodeId}-d${depth}`) }
   }
   return { type: 'none' }
 }
 
 function generateEncounter(
   rng: Rng,
-  monsters: Record<string, Monster>,
+  registries: Registries,
   idBase: string,
-): { kind: EncounterKind; monsterId?: string } {
+): { kind: EncounterKind; monsterId?: string; trapId?: string } {
   const kind = ENCOUNTER_KINDS[randomInt(rng, 0, ENCOUNTER_KINDS.length - 1)]
-  if (kind !== 'combat') return { kind }
-  const monster = createBalancedMonster(rng, `m-${idBase}`)
-  monsters[monster.id] = monster
-  return { kind, monsterId: monster.id }
+  if (kind === 'combat') {
+    const monster = createBalancedMonster(rng, `m-${idBase}`)
+    registries.monsters[monster.id] = monster
+    return { kind, monsterId: monster.id }
+  }
+  if (kind === 'trap') {
+    const trap = createBalancedTrap(rng, `t-${idBase}`)
+    registries.traps[trap.id] = trap
+    return { kind, trapId: trap.id }
+  }
+  return { kind }
+}
+
+/** 함정 밸런싱 (절차 생성 몫) — mock: DC·피해 소폭 랜덤 */
+export function createBalancedTrap(rng: Rng, id: string): TrapDef {
+  return {
+    id,
+    perceptionDc: randomInt(rng, 8, 15),
+    disarmDc: randomInt(rng, 8, 15),
+    evadeDc: randomInt(rng, 8, 15),
+    damage: randomInt(rng, 3, 8),
+  }
 }
 
 /** 몬스터 밸런싱 (절차 생성 몫) — mock: 기준치 ± 소폭 랜덤. 페르소나는 LLM 몫이라 null. */

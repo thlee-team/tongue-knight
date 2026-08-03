@@ -27,7 +27,7 @@ export type EncounterKind = 'combat' | 'trap' | 'negotiation'
 export type FollowUpContent =
   | { type: 'description'; followUp: FollowUpContent }
   | { type: 'event'; reward: Item }
-  | { type: 'encounter'; kind: EncounterKind; monsterId?: string }
+  | { type: 'encounter'; kind: EncounterKind; monsterId?: string; trapId?: string }
   | { type: 'none' } // 꽝 (종결 분기)
 
 /** 노드 콘텐츠 (RULES.md 0절) — 이벤트는 묘사의 후속으로만 등장하므로 배치 대상 아님 */
@@ -35,7 +35,7 @@ export type NodeContent =
   | { type: 'start' }
   | { type: 'end' }
   | { type: 'description'; followUp: FollowUpContent }
-  | { type: 'encounter'; kind: EncounterKind; monsterId?: string }
+  | { type: 'encounter'; kind: EncounterKind; monsterId?: string; trapId?: string }
   | { type: 'boss'; monsterId: string }
   | { type: 'none' } // 특이사항 없는 노드 (허용 — 8절)
 
@@ -54,6 +54,15 @@ export interface FloorMap {
   nodes: MapNode[]
   startNodeId: string
   endNodeId: string
+}
+
+/** 함정 정의 (RULES.md 5절) — DC·피해는 함정별 고유, 절차 생성 */
+export interface TrapDef {
+  id: string
+  perceptionDc: number
+  disarmDc: number
+  evadeDc: number
+  damage: number
 }
 
 /** 몬스터 — 스탯은 절차 생성, 페르소나는 LLM 생성(이니셜라이즈 시점엔 null) */
@@ -101,6 +110,7 @@ export interface GameState {
   player: PlayerState
   map: FloorMap[]
   monsters: Record<string, Monster>
+  traps: Record<string, TrapDef>
   boss: { monsterId: string; cracks: BossCrack[] }
   clues: Clue[]
   /** 오토맵 표시용 — 발견(방문)한 노드 (마커는 발견 후 표시) */

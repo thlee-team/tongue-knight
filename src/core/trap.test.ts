@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest'
+import { applyTrapOutcome, resolveTrap } from './trap'
+import { isEncounterResolved } from './exploration'
+import { initializeGame } from './initializeGame'
+import { createSeededRng } from './rng'
+import type { GameState, TrapDef } from './types'
+
+function newGame(seed = 42): GameState {
+  return initializeGame({ rng: createSeededRng(seed), log: () => {} })
+}
+
+const EASY = 1
+const IMPOSSIBLE = 30 // 말빨/운 10(수정치 0)이면 d20 최대 20 < 30 — 항상 실패
+
+function trapDef(overrides: Partial<TrapDef>): TrapDef {
+  return { id: 't-test', perceptionDc: 10, disarmDc: 10, evadeDc: 10, damage: 5, ...overrides }
+}
+
+describe('resolveTrap — 발동 순서 (RULES.md 5절)', () => {
+  it('지각 성공 → 해제 성공: 무피해, 회피 판정 없음', () => {
+    const outcome = resolveTrap(createSeededRng(1), newGame(), trapDef({ perceptionDc: EASY, disarmDc: EASY }), {
+      attemptDisarm: true,
+    })
+    expect(outcome.perception.success).toBe(true)
+    expect(outcome.disarm!.success).toBe(true)
+    expect(outcome.evade).toBeUndefined()
+    expect(outcome.result).toBe('disarmed')
+    expect(outcome.damage).toBe(0)
+  })
+
+  it('지각 성공 → 해제 실패 → 회피 판정으로 진행', () => {
+    const outcome = resolveTrap(
+      createSeededRng(2),
+      newGame(),
+      trapDef({ perceptionDc: EASY, disarmDc: IMPOSSIBLE, evadeDc: EASY }),
+      { attemptDisarm: true },
+    )
+    expect(outcome.disarm!.success).toBe(false)
+    expect(outcome.evade).toBeDefined()
+    expect(outcome.result).toBe('evaded')
+    expect(outcome.damage).toBe(0)
+  })
+
+  it('지각 실패 → 해제 시도 없이 바로 회피 판정', () => {
+    const outcome = resolveTrap(
+      createSeededRng(3),
+      newGame(),
+      trapDef({ perceptionDc: IMPOSSIBLE, evadeDc: IMPOSSIBLE, damage: 7 }),
+      { attemptDisarm: true },
+    )
+    expect(outcome.perception.success).toBe(false)
+    expect(outcome.disarm).toBeUndefined()
+    expect(outcome.evade!.success).toBe(false)
+    expect(outcome.result).toBe('hit')
+    expect(outcome.damage).toBe(7)
+  })
+
+  it('지각 성공 후 해제를 시도하지 않으면 회피 판정으로 진행', () => {
+    const outcome = resolveTrap(createSeededRng(4), newGame(), trapDef({ perceptionDc: EASY, evadeDc: EASY }), {
+      attemptDisarm: false,
+    })
+    expect(outcome.perception.success).toBe(true)
+    expect(outcome.disarm).toBeUndefined()
+    expect(outcome.evade).toBeDefined()
+    expect(outcome.result).toBe('evaded')
+  })
+
+  it('판정 스탯: 지각·해제 = 말빨, 회피 = 운', () => {
+    const outcome = resolveTrap(createSeededRng(5), newGame(), trapDef({ disarmDc: IMPOSSIBLE }), {
+      attemptDisarm: true,
+    })
+    expect(outcome.perception.kind).toBe('perception')
+    if (outcome.disarm) expect(outcome.disarm.kind).toBe('trapDisarm')
+    if (outcome.evade) expect(outcome.evade.kind).toBe('trapEvade')
+  })
+})
+
+describe('applyTrapOutcome', () => {
+  it('피해를 반영하고(HP 0 하한) 인카운터를 해소한다', () => {
+    const state = newGame()
+    const nodeId = state.map[0].nodes[1].id
+    const outcome = resolveTrap(
+      createSeededRng(6),
+      state,
+      trapDef({ perceptionDc: IMPOSSIBLE, evadeDc: IMPOSSIBLE, damage: 999 }),
+      { attemptDisarm: false },
+    )
+    const after = applyTrapOutcome(state, nodeId, outcome)
+    expect(after.player.hp).toBe(0) // 999 피해 → 0 하한
+    expect(isEncounterResolved(after, nodeId)).toBe(true)
+    expect(state.player.hp).toBe(30) // 원본 불변
+  })
+
+  it('무피해 결과는 HP를 유지한다', () => {
+    const state = newGame()
+    const nodeId = state.map[0].nodes[1].id
+    const outcome = resolveTrap(createSeededRng(7), state, trapDef({ perceptionDc: EASY, disarmDc: EASY }), {
+      attemptDisarm: true,
+    })
+    const after = applyTrapOutcome(state, nodeId, outcome)
+    expect(after.player.hp).toBe(30)
+  })
+})
+
+describe('이니셜라이즈 연동', () => {
+  it('함정 인카운터에는 trapId가 있고 traps 레지스트리에 정의가 등록된다', () => {
+    let found = false
+    for (let seed = 0; seed < 50 && !found; seed++) {
+      const state = newGame(seed)
+      for (const floor of state.map) {
+        for (const node of floor.nodes) {
+          if (node.content.type === 'encounter' && node.content.kind === 'trap') {
+            expect(node.content.trapId).toBeDefined()
+            const trap = state.traps[node.content.trapId!]
+            expect(trap).toBeDefined()
+            expect(trap.damage).toBeGreaterThan(0)
+            found = true
+          }
+        }
+      }
+    }
+    expect(found).toBe(true)
+  })
+})

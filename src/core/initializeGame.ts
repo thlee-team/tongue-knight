@@ -3,7 +3,7 @@
 // AI 생성(LLM) 몫(몬스터 페르소나, 인카운터 디테일)은 여기서 만들지 않는다 — persona: null.
 // 대부분 mock이며, 각 단계가 무엇을 생성했는지 로그로 남긴다.
 
-import type { BossCrack, Clue, FloorMap, GameState, Item, Monster, PlayerState, Stats } from './types'
+import type { BossCrack, Clue, FloorMap, GameState, Item, Monster, PlayerState, Stats, TrapDef } from './types'
 import { randomInt, type Rng } from './rng'
 import { generateFloorMap } from './mapGenerator'
 import { placeNodeContents } from './contentPlacement'
@@ -32,7 +32,8 @@ export function initializeGame({ rng, log = console.log }: InitializeOptions): G
 
   const player = createPlayer(log)
   const monsters: Record<string, Monster> = {}
-  const map = createDungeonMap(rng, monsters, log)
+  const traps: Record<string, TrapDef> = {}
+  const map = createDungeonMap(rng, { monsters, traps }, log)
   placeTreasure(rng, map, log)
   const boss = createBoss(rng, monsters, map, log)
   const clues = placeClues(rng, map, boss.cracks, log)
@@ -42,6 +43,7 @@ export function initializeGame({ rng, log = console.log }: InitializeOptions): G
     player,
     map,
     monsters,
+    traps,
     boss,
     clues,
     discoveredNodeIds: [startNodeId],
@@ -83,7 +85,11 @@ function createPlayer(log: InitLogger): PlayerState {
 }
 
 /** 던전 맵 생성 (RULES.md 8절) — 그래프 생성은 mapGenerator, 콘텐츠 배치는 여기서 */
-function createDungeonMap(rng: Rng, monsters: Record<string, Monster>, log: InitLogger): FloorMap[] {
+function createDungeonMap(
+  rng: Rng,
+  registries: { monsters: Record<string, Monster>; traps: Record<string, TrapDef> },
+  log: InitLogger,
+): FloorMap[] {
   const floors: FloorMap[] = []
   for (const floor of [1, 2, 3] as const) {
     const { map, meta } = generateFloorMap(rng, floor)
@@ -92,7 +98,7 @@ function createDungeonMap(rng: Rng, monsters: Record<string, Monster>, log: Init
         `사이클 간선 ${meta.cycleEdgeCount}개, 시작→끝 최단 경유 ${meta.intermediateNodeCount}칸`,
     )
     if (floor !== 3) {
-      const s = placeNodeContents(rng, map.nodes, monsters)
+      const s = placeNodeContents(rng, map.nodes, registries)
       log(
         `[init] ${floor}층 콘텐츠 배치 — 묘사 ${s.description}, ` +
           `인카운터 ${s.encounter.combat + s.encounter.trap + s.encounter.negotiation}` +

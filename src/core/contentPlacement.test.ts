@@ -9,7 +9,7 @@ function placedFloor(seed: number): { nodes: MapNode[]; monsters: Record<string,
   const rng: Rng = createSeededRng(seed)
   const { map } = generateFloorMap(rng, 1)
   const monsters: Record<string, Monster> = {}
-  placeNodeContents(rng, map.nodes, monsters)
+  placeNodeContents(rng, map.nodes, { monsters, traps: {} })
   return { nodes: map.nodes, monsters }
 }
 
