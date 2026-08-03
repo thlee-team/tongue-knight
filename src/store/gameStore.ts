@@ -14,7 +14,7 @@ import {
   moveToNode,
 } from '@/core/exploration'
 import { fleeCombat, performAttack, startCombat, type CombatSession } from '@/core/combat'
-import { applyTrapOutcome, resolveTrap } from '@/core/trap'
+import { resolveActiveTrap } from '@/core/trap'
 import { canAttempt, createFreeActionState, type FreeActionState } from '@/core/freeAction'
 import { advanceFollowUp } from '@/core/followUp'
 import { collectClueAtCurrentNode } from '@/core/notes'
@@ -155,7 +155,8 @@ export const useGameStore = create<GameStore>((set, get) => {
       )
       if (step.combat.status === 'player-won') {
         pushLog('몬스터를 쓰러뜨렸다!')
-        set({ freeAction: null }) // 종결된 전투에 자유행동을 제출할 수 없도록 세션 정리
+        // 종결된 전투 세션은 즉시 정리 — 잔존 세션이 설득 제출·교섭 이탈 차단을 일으키지 않도록
+        set({ combat: null, freeAction: null })
       }
       commit(step.state)
     },
@@ -173,14 +174,9 @@ export const useGameStore = create<GameStore>((set, get) => {
     resolveTrapHere(attemptDisarm) {
       const game = get().game
       if (!game || get().busy || get().ending) return
-      const node = currentFloorMap(game).nodes.find((n) => n.id === game.currentNodeId)!
-      const pending = game.pendingFollowUpEncounter
-      const trapId =
-        (pending && pending.kind !== 'boss' ? pending.trapId : undefined) ??
-        (node.content.type === 'encounter' ? node.content.trapId : undefined)
-      if (!trapId) return
-      const outcome = resolveTrap(get().rng, game, game.traps[trapId], { attemptDisarm })
-      const applied = applyTrapOutcome(game, game.currentNodeId, outcome)
+      const result = resolveActiveTrap(get().rng, game, { attemptDisarm }) // 활성 함정 판정·해소는 core 소유
+      if (!result.ok) return // 활성 함정 없음 (이미 해소 포함 — 재호출 피해 반복 방지)
+      const outcome = result.outcome!
       set({ freeAction: null })
       pushLog(
         `함정! 지각 ${outcome.perception.success ? '성공' : '실패'}` +
@@ -188,7 +184,7 @@ export const useGameStore = create<GameStore>((set, get) => {
           (outcome.evade ? ` → 회피 ${outcome.evade.success ? '성공' : '실패'}` : '') +
           (outcome.damage > 0 ? ` — 피해 ${outcome.damage}` : ' — 무사히 지나갔다'),
       )
-      commit(applied)
+      commit(result.state)
     },
 
     async persuade(userInput) {
@@ -230,7 +226,7 @@ export const useGameStore = create<GameStore>((set, get) => {
 
     leaveEncounter() {
       const game = get().game
-      if (!game || get().busy || get().ending || get().combat) return
+      if (!game || get().busy || get().ending || get().combat?.status === 'ongoing') return
       const result = abandonNegotiation(game) // 이탈 가능 판정·해소는 core 소유
       if (!result.ok) return
       set({ freeAction: null })

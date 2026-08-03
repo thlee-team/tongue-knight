@@ -71,9 +71,9 @@ export function selectCanMove(s: GameStore): boolean {
   return (phase === 'explore' || phase === 'description') && !s.busy
 }
 
-/** 교섭 물러서기(leaveEncounter) 가능 여부 — 결렬 종결. 전투 중 이탈은 flee 사용 */
+/** 교섭 물러서기(leaveEncounter) 가능 여부 — 결렬 종결. 진행 중 전투의 이탈은 flee 사용 */
 export function selectCanLeave(s: GameStore): boolean {
-  if (!s.game || s.busy || s.ending !== null || s.combat) return false
+  if (!s.game || s.busy || s.ending !== null || s.combat?.status === 'ongoing') return false
   return canAbandonNegotiation(s.game) // 판정은 core 소유
 }
 

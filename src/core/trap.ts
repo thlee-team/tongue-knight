@@ -72,3 +72,35 @@ export function applyTrapOutcome(state: GameState, nodeId: string, outcome: Trap
   next.player.hp = Math.max(0, next.player.hp - outcome.damage)
   return markEncounterResolved(next, nodeId)
 }
+
+/** 지금 발동 중인 함정 — pending 후속 함정 우선, 없으면 현재 노드의 미해결 함정. 없으면 null */
+export function activeTrap(state: GameState): TrapDef | null {
+  const pending = state.pendingFollowUpEncounter
+  if (pending && pending.kind === 'trap') return pending.trapId ? (state.traps[pending.trapId] ?? null) : null
+  if (pending) return null // 함정 아닌 후속 인카운터 진행 중
+  const node = state.map[state.currentFloor - 1].nodes.find((n) => n.id === state.currentNodeId)!
+  if (
+    node.content.type === 'encounter' &&
+    node.content.kind === 'trap' &&
+    node.content.trapId &&
+    !state.resolvedNodeIds.includes(node.id)
+  ) {
+    return state.traps[node.content.trapId] ?? null
+  }
+  return null
+}
+
+/**
+ * 발동 중인 함정을 판정·적용까지 한 번에 해소한다.
+ * 활성 함정이 없으면(이미 해소 포함) 아무것도 하지 않는다 — 재호출 피해 반복 방지.
+ */
+export function resolveActiveTrap(
+  rng: Rng,
+  state: GameState,
+  options: { attemptDisarm: boolean },
+): { ok: boolean; state: GameState; outcome?: TrapOutcome } {
+  const trap = activeTrap(state)
+  if (!trap) return { ok: false, state }
+  const outcome = resolveTrap(rng, state, trap, options)
+  return { ok: true, state: applyTrapOutcome(state, state.currentNodeId, outcome), outcome }
+}

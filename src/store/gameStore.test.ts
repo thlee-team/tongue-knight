@@ -236,16 +236,16 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     useGameStore.setState({ busy: false, combat: null }) // 다음 테스트를 위한 원상 복구
   })
 
-  it('전투 승리 시 자유행동 세션도 함께 정리된다 (종결된 전투에 설득 불가)', async () => {
+  it('전투 승리 시 전투·자유행동 세션이 함께 정리된다 (잔존 세션 부작용 방지)', async () => {
     // 시드를 훑어 전투 승리가 나오는 경우를 찾는다 (사망 시 다음 시드)
     for (let seed = 0; seed < 30; seed++) {
       await useGameStore.getState().newGame(seed)
       const game = useGameStore.getState().game!
-      let stagedAt: { floor: number; nodeId: string; neighbor: string } | null = null
+      let stagedAt: { floor: number; nodeId: string; neighbor: string; monsterId: string } | null = null
       for (const floor of game.map) {
         const node = floor.nodes.find((n) => n.content.type === 'encounter' && n.content.kind === 'combat')
-        if (node) {
-          stagedAt = { floor: floor.floor, nodeId: node.id, neighbor: node.adjacent[0] }
+        if (node && node.content.type === 'encounter' && node.content.monsterId) {
+          stagedAt = { floor: floor.floor, nodeId: node.id, neighbor: node.adjacent[0], monsterId: node.content.monsterId }
           break
         }
       }
@@ -262,8 +262,10 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
       while (useGameStore.getState().combat?.status === 'ongoing' && guard-- > 0) {
         useGameStore.getState().attack()
       }
-      if (useGameStore.getState().combat?.status === 'player-won') {
-        expect(useGameStore.getState().freeAction).toBeNull() // 승리 — 자유행동 세션 정리
+      const s = useGameStore.getState()
+      if (s.game!.playHistory.defeatedMonsterIds.includes(stagedAt.monsterId)) {
+        expect(s.combat).toBeNull() // 승리 — 전투 세션 정리 (잔존 시 교섭 이탈 차단 부작용)
+        expect(s.freeAction).toBeNull() // 자유행동 세션도 정리
         return
       }
       // 사망이면 다음 시드에서 재시도

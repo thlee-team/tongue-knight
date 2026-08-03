@@ -308,8 +308,13 @@ async function applyChangesWithRejudge(
     return { state, rejected: true } // 재판단 호출 실패·시간 초과 → reject
   }
   // 재판단 응답도 turnId 에코를 검증한다 — 늦은/오배송 응답의 stateChanges 반영 방지
-  if (retry.turnId === turnId && retry.stateChanges && validateStateChanges(retry.stateChanges).ok) {
+  if (retry.turnId !== turnId) return { state, rejected: true }
+  // GM이 재판단에서 명시적으로 reject하면 최종 거절이다 (stateChanges 유효 여부와 무관)
+  if (retry.verdict === 'reject') return { state, rejected: true }
+  // approve + 변화 철회(stateChanges 없음) = 변화 없이 승인 유지
+  if (!retry.stateChanges) return { state, rejected: false }
+  if (validateStateChanges(retry.stateChanges).ok) {
     return { state: applyStateChanges(state, retry.stateChanges), rejected: false }
   }
-  return { state, rejected: true } // 재판단조차 위반·불일치 → reject
+  return { state, rejected: true } // 재판단조차 위반 → reject
 }

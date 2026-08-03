@@ -12,6 +12,7 @@ import { createMockGm } from './mockGm'
 import type { GmClient, GMTurnRequest, GMTurnResponse } from './types'
 import { createFreeActionState } from '@/core/freeAction'
 import { isEncounterResolved } from '@/core/exploration'
+import { loadSave } from '@/core/snapshot'
 import { initializeGame } from '@/core/initializeGame'
 import { createSeededRng } from '@/core/rng'
 import type { GameState } from '@/core/types'
@@ -63,6 +64,14 @@ describe('startNewGame', () => {
     expect(Object.keys(narrative.encounterDetails).length).toBeGreaterThan(0)
     expect(Object.keys(narrative.descriptionDetails).length).toBeGreaterThan(0)
     expect(Object.keys(narrative.clueTexts)).toHaveLength(state.clues.length)
+  })
+
+  it('페르소나는 세이브 슬롯에도 반영된다 — 처음부터/층 처음 로드 후에도 유지 (RULES.md 9절)', async () => {
+    const { state } = await startNewGame(createMockGm(), createSeededRng(42))
+    const fromStart = loadSave(state, 'game-start')
+    expect(Object.values(fromStart.monsters).every((m) => m.persona !== null)).toBe(true)
+    const fromFloor = loadSave(state, 'floor-start')
+    expect(Object.values(fromFloor.monsters).every((m) => m.persona !== null)).toBe(true)
   })
 
   it('generateWorld 실패 시 mock GM이 최종 안전망이 된다 (RULES.md 10절)', async () => {
@@ -266,6 +275,52 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
     expect(rejectedTwice.state.playHistory.persuasionFail).toBe(1)
     expect(isEncounterResolved(rejectedTwice.state, state.currentNodeId)).toBe(false)
     expect(rejectedTwice.freeAction.usesLeft).toBe(2) // 사용은 소비됨
+  })
+
+  it('재판단에서 GM이 명시적으로 reject하면 stateChanges가 유효해도 최종 거절이다', async () => {
+    const { state, monsterId } = negotiationFixture()
+    const result = await runPersuasion({
+      gm: stubGm({
+        negotiation: APPROVE_DC1,
+        'dice-result': (req) => ({ turnId: req.turnId, verdict: 'approve', narration: '됐다!', stateChanges: { hp: -10 } }),
+        rejudge: (req) => ({ turnId: req.turnId, verdict: 'reject', narration: '다시 보니 무리다.', stateChanges: { hp: -3 } }),
+      }),
+      rng: createSeededRng(1),
+      state,
+      narrative: null,
+      freeAction: createFreeActionState(),
+      turnType: 'negotiation',
+      userInput: '아주 그럴듯한 조건을 제시한다',
+      turnId: 't1',
+      monsterId,
+    })
+    expect(result.state.player.hp).toBe(state.player.hp) // 유효 범위여도 미적용
+    expect(result.verdict).toBe('reject')
+    expect(result.success).toBe(false)
+    expect(isEncounterResolved(result.state, state.currentNodeId)).toBe(false)
+  })
+
+  it('재판단에서 변화를 철회(approve + stateChanges 없음)하면 변화 없이 승인이 유지된다', async () => {
+    const { state, monsterId } = negotiationFixture()
+    const result = await runPersuasion({
+      gm: stubGm({
+        negotiation: APPROVE_DC1,
+        'dice-result': (req) => ({ turnId: req.turnId, verdict: 'approve', narration: '됐다!', stateChanges: { hp: -10 } }),
+        rejudge: (req) => ({ turnId: req.turnId, verdict: 'approve', narration: '피해는 없던 것으로 하자.' }),
+      }),
+      rng: createSeededRng(1),
+      state,
+      narrative: null,
+      freeAction: createFreeActionState(),
+      turnType: 'negotiation',
+      userInput: '아주 그럴듯한 조건을 제시한다',
+      turnId: 't1',
+      monsterId,
+    })
+    expect(result.state.player.hp).toBe(state.player.hp) // 변화 철회
+    expect(result.verdict).toBe('approve') // 승인 유지 (DC 1 — 주사위 성공)
+    expect(result.success).toBe(true)
+    expect(isEncounterResolved(result.state, state.currentNodeId)).toBe(true)
   })
 
   it('재판단 응답의 turnId 불일치는 폐기하고 최종 reject 처리한다', async () => {
