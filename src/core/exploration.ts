@@ -5,6 +5,7 @@
 // 상태 전이는 원본을 건드리지 않고 새 GameState를 반환한다.
 
 import type { EncounterKind, FloorMap, GameState } from './types'
+import { captureState } from './snapshot'
 
 export type MoveError = 'unknown-node' | 'not-adjacent'
 
@@ -62,7 +63,10 @@ export function advanceFloor(state: GameState): GameState {
   next.currentFloor = (state.currentFloor + 1) as GameState['currentFloor']
   next.playHistory.reachedFloor = Math.max(next.playHistory.reachedFloor, next.currentFloor)
   const startNodeId = currentFloorMap(next).startNodeId
-  return enterNode(next, startNodeId).state
+  const entered = enterNode(next, startNodeId).state
+  // 층 최초 진입 시점 저장 — "해당 층 처음" 로드 지점 (RULES.md 9절)
+  entered.saves.floorStart[entered.currentFloor] ??= captureState(entered)
+  return entered
 }
 
 /** 노드 진입 공통 처리 — 발견 표시, 스냅샷 저장, 인카운터 발동 판단 */
@@ -70,8 +74,8 @@ function enterNode(state: GameState, nodeId: string): { state: GameState; trigge
   const next = structuredClone(state)
   next.currentNodeId = nodeId
   if (!next.discoveredNodeIds.includes(nodeId)) next.discoveredNodeIds.push(nodeId)
-  // 진입 스냅샷 (RULES.md 9절) — 직렬화 실체화는 세이브/로드 단계에서 (현재 placeholder)
-  next.snapshots.push({ nodeId, state: 'mock-snapshot' })
+  // 진입 스냅샷 (RULES.md 9절) — "인카운터 진입 직전" 로드 지점 (발동 전 상태)
+  next.saves.lastNodeEntry = captureState(next)
 
   const node = currentFloorMap(next).nodes.find((n) => n.id === nodeId)!
   if (isEncounterResolved(next, nodeId)) return { state: next }

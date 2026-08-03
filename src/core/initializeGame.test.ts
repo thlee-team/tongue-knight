@@ -46,10 +46,12 @@ describe('initializeGame', () => {
     // 몬스터 — 페르소나는 LLM 몫이라 이니셜라이즈 시점엔 null
     expect(Object.values(state.monsters).every((m) => m.persona === null)).toBe(true)
 
-    // 노트·이력 빈 상태, 시작 노드 스냅샷 1개
+    // 노트·이력 빈 상태, 세이브 슬롯 3종 초기화
     expect(state.notes).toEqual([])
     expect(state.playHistory.approvedActions).toEqual([])
-    expect(state.snapshots).toHaveLength(1)
+    expect(state.saves.gameStart.currentNodeId).toBe(state.map[0].startNodeId)
+    expect(state.saves.floorStart[1]).toBeDefined()
+    expect(state.saves.lastNodeEntry.currentNodeId).toBe(state.map[0].startNodeId)
     expect(state.currentNodeId).toBe(state.map[0].startNodeId)
 
     // 생성 로그가 남았는지 (어떤 항목을 만드는지 확인 목적)

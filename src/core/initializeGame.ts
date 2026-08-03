@@ -3,7 +3,18 @@
 // AI 생성(LLM) 몫(몬스터 페르소나, 인카운터 디테일)은 여기서 만들지 않는다 — persona: null.
 // 대부분 mock이며, 각 단계가 무엇을 생성했는지 로그로 남긴다.
 
-import type { BossCrack, Clue, FloorMap, GameState, Item, Monster, PlayerState, Stats, TrapDef } from './types'
+import type {
+  BossCrack,
+  Clue,
+  FloorMap,
+  GameState,
+  Item,
+  Monster,
+  PlayerState,
+  SavedState,
+  Stats,
+  TrapDef,
+} from './types'
 import { randomInt, type Rng } from './rng'
 import { generateFloorMap } from './mapGenerator'
 import { placeNodeContents } from './contentPlacement'
@@ -39,7 +50,7 @@ export function initializeGame({ rng, log = console.log }: InitializeOptions): G
   const clues = placeClues(rng, map, boss.cracks, log)
 
   const startNodeId = map[0].startNodeId
-  const state: GameState = {
+  const base: SavedState = {
     player,
     map,
     monsters,
@@ -56,15 +67,21 @@ export function initializeGame({ rng, log = console.log }: InitializeOptions): G
       reachedFloor: 1,
       defeatedMonsterIds: [],
     },
-    snapshots: [],
     currentFloor: 1,
     currentNodeId: startNodeId,
   }
   log('[init] 노트·플레이 이력 초기화 (빈 상태)')
 
-  // 첫 노드 진입 스냅샷 (세이브/로드 — RULES.md 9절). 직렬화 형태는 mock.
-  state.snapshots.push({ nodeId: startNodeId, state: 'mock-snapshot' })
-  log(`[init] 시작 노드(${startNodeId}) 진입 스냅샷 저장`)
+  // 세이브 슬롯 초기화 (RULES.md 9절) — 시작 시점이 곧 처음부터/1층 처음/마지막 진입 지점
+  const state: GameState = {
+    ...base,
+    saves: {
+      gameStart: structuredClone(base),
+      floorStart: { 1: structuredClone(base) },
+      lastNodeEntry: structuredClone(base),
+    },
+  }
+  log(`[init] 시작 노드(${startNodeId}) 세이브 슬롯 저장 (처음부터/1층 처음/마지막 진입)`)
 
   log('[init] 게임 이니셜라이즈 완료')
   return state

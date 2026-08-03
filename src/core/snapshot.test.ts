@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest'
+import { captureState, loadSave } from './snapshot'
+import { advanceFloor, currentFloorMap, moveToNode } from './exploration'
+import { initializeGame } from './initializeGame'
+import { createSeededRng } from './rng'
+import type { GameState } from './types'
+
+function newGame(seed = 42): GameState {
+  return initializeGame({ rng: createSeededRng(seed), log: () => {} })
+}
+
+/** 시작 노드에서 endNode까지 BFS 경로대로 실제 이동 */
+function walkToEndNode(state: GameState): GameState {
+  const floor = currentFloorMap(state)
+  const prev = new Map<string, string>()
+  const queue = [state.currentNodeId]
+  const seen = new Set(queue)
+  while (queue.length > 0) {
+    const id = queue.shift()!
+    if (id === floor.endNodeId) break
+    for (const next of floor.nodes.find((n) => n.id === id)!.adjacent) {
+      if (!seen.has(next)) {
+        seen.add(next)
+        prev.set(next, id)
+        queue.push(next)
+      }
+    }
+  }
+  const path: string[] = []
+  for (let id = floor.endNodeId; id !== state.currentNodeId; id = prev.get(id)!) path.unshift(id)
+  let current = state
+  for (const nodeId of path) current = moveToNode(current, nodeId).state
+  return current
+}
+
+describe('captureState', () => {
+  it('saves를 제외한 깊은 복사를 만든다', () => {
+    const state = newGame()
+    const captured = captureState(state)
+    expect('saves' in captured).toBe(false)
+    expect(captured.player).toEqual(state.player)
+    expect(captured.player).not.toBe(state.player) // 깊은 복사
+  })
+})
+
+describe('loadSave — 사망 후 로드 지점 3종 (RULES.md 9절)', () => {
+  function damagedAtFloor2(): { state: GameState; entryNodeId: string } {
+    let state = newGame()
+    state = advanceFloor(walkToEndNode(state)) // 2층 진입
+    const nextId = currentFloorMap(state).nodes.find((n) => n.id === state.currentNodeId)!.adjacent[0]
+    state = moveToNode(state, nextId).state // 2층 두 번째 노드 진입 (여기서 사망했다 치자)
+    const entryNodeId = state.currentNodeId
+    state = structuredClone(state)
+    state.player.hp = 0
+    return { state, entryNodeId }
+  }
+
+  it('인카운터 진입 직전 — 진입 시점 상태(HP 포함)로 복원된다', () => {
+    const { state, entryNodeId } = damagedAtFloor2()
+    const loaded = loadSave(state, 'encounter-entry')
+    expect(loaded.currentNodeId).toBe(entryNodeId)
+    expect(loaded.player.hp).toBe(30) // 진입 시점 HP
+    expect(loaded.currentFloor).toBe(2)
+  })
+
+  it('해당 층 처음 — 층 시작 노드 최초 진입 시점으로 복원된다', () => {
+    const { state } = damagedAtFloor2()
+    const loaded = loadSave(state, 'floor-start')
+    expect(loaded.currentFloor).toBe(2)
+    expect(loaded.currentNodeId).toBe(state.map[1].startNodeId)
+    expect(loaded.player.hp).toBe(30)
+  })
+
+  it('처음부터 — 게임 시작 시점으로 복원된다', () => {
+    const { state } = damagedAtFloor2()
+    const loaded = loadSave(state, 'game-start')
+    expect(loaded.currentFloor).toBe(1)
+    expect(loaded.currentNodeId).toBe(state.map[0].startNodeId)
+    expect(loaded.discoveredNodeIds).toEqual([state.map[0].startNodeId])
+    expect(loaded.playHistory.reachedFloor).toBe(1)
+  })
+
+  it('로드 후에도 세이브 슬롯이 유지되어 재로드가 가능하다', () => {
+    const { state } = damagedAtFloor2()
+    const loaded = loadSave(state, 'encounter-entry')
+    expect(loaded.saves.gameStart).toBeDefined()
+    const reloaded = loadSave(loaded, 'game-start')
+    expect(reloaded.currentFloor).toBe(1)
+  })
+
+  it('저장이 없는 로드 지점은 던진다', () => {
+    const state = newGame()
+    const broken = structuredClone(state)
+    delete broken.saves.floorStart[1]
+    expect(() => loadSave(broken, 'floor-start')).toThrow()
+  })
+})
+
+describe('진입 스냅샷은 인카운터 발동 전 상태를 담는다', () => {
+  it('전투 피해 후에도 lastNodeEntry는 진입 시 HP를 유지한다', () => {
+    let state = newGame()
+    const nextId = currentFloorMap(state).nodes.find((n) => n.id === state.currentNodeId)!.adjacent[0]
+    state = moveToNode(state, nextId).state
+    const damaged = structuredClone(state)
+    damaged.player.hp = 3 // 인카운터에서 피해를 입었다 치자
+    expect(damaged.saves.lastNodeEntry.player.hp).toBe(30)
+  })
+})

@@ -103,10 +103,17 @@ export interface PlayHistory {
   defeatedMonsterIds: string[]
 }
 
-/** 노드 진입 시 저장하는 스냅샷 (세이브/로드 — RULES.md 9절) */
-export interface Snapshot {
-  nodeId: string
-  state: unknown // 골격 단계 — 실제 직렬화 형태는 추후 결정
+/** 저장된 게임 상태 — saves 자신은 제외 (중첩 방지) */
+export type SavedState = Omit<GameState, 'saves'>
+
+/**
+ * 세이브 슬롯 (RULES.md 9절) — 노드 진입 시 저장, 사망 엔딩 후 로드 지점 3종:
+ * 해당 인카운터 진입 직전 / 해당 층 처음 / 처음부터
+ */
+export interface SaveSlots {
+  gameStart: SavedState
+  floorStart: Partial<Record<1 | 2 | 3, SavedState>>
+  lastNodeEntry: SavedState
 }
 
 export interface GameState {
@@ -123,7 +130,7 @@ export interface GameState {
   /** 획득한 단서·기록이 쌓이는 노트 (RULES.md 9절) */
   notes: string[]
   playHistory: PlayHistory
-  snapshots: Snapshot[]
+  saves: SaveSlots
   currentFloor: 1 | 2 | 3
   currentNodeId: string
 }

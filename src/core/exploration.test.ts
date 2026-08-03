@@ -67,13 +67,12 @@ describe('moveToNode', () => {
     expect(state).toEqual(before)
   })
 
-  it('진입 시 발견 표시와 스냅샷이 쌓인다', () => {
+  it('진입 시 발견 표시와 진입 스냅샷이 저장된다', () => {
     const state = newGame()
     const nextId = currentFloorMap(state).nodes.find((n) => n.id === state.currentNodeId)!.adjacent[0]
     const { state: after } = moveToNode(state, nextId)
     expect(after.discoveredNodeIds).toContain(nextId)
-    expect(after.snapshots.length).toBe(state.snapshots.length + 1)
-    expect(after.snapshots.at(-1)!.nodeId).toBe(nextId)
+    expect(after.saves.lastNodeEntry.currentNodeId).toBe(nextId)
   })
 
   it('역방향 이동이 가능하다 (양방향 그래프)', () => {
