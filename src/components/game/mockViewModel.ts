@@ -48,6 +48,9 @@ const DISCOVERED = ['n0', 'n1', 'n6', 'n2']
 export const MOCK_GAME_SCREEN_VM: GameScreenVM = {
   map: computeAutoMapVM(MOCK_FLOOR, DISCOVERED, 'n2', '입구 갱도'),
   scene: {
+    locationLabel: '1층 입구 갱도',
+    description:
+      '낡은 갱도가 어둠 속으로 이어진다. 무너진 광차 옆에서 고블린이 곤봉을 만지작거리며 당신을 노려본다. 왼쪽에는 낡은 문이 보인다.',
     backgroundHint: '갱도 (1층 입구 갱도 배경 640×360)',
     monster: { monsterId: 'm-goblin', name: '고블린', spriteHint: '몬스터 스프라이트 128×128' },
     hotspots: [{ id: 'h-door', label: '낡은 문' }],
@@ -72,8 +75,8 @@ export const MOCK_GAME_SCREEN_VM: GameScreenVM = {
     hp: 21,
     maxHp: 30,
     portrait: 'flustered',
+    // 설득은 선택지가 아니라 자유행동 프롬프트로만 진행한다 (RULES.md 3·6절)
     choices: [
-      { id: 'c-persuade', label: '설득을 시도한다' },
       { id: 'c-attack', label: '공격한다' },
       { id: 'c-flee', label: '도망친다' },
     ],

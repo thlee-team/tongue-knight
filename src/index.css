@@ -347,15 +347,43 @@
 /* ─── 게임 화면 (ART.md 인터페이스 절 — 좌 지도 / 중앙 씬 / 우 로그 / 하단 상태) ─── */
 
 @layer components {
+  /* 게임 UI는 FHD(1920×1080)가 디자인 상한 — 초과 해상도에선 전체를 중앙 배치하고
+     외곽을 레터박스로 남긴다 (씬 내부가 아니라 화면 전체에 레터박스) */
+  .game-stage-wrap {
+    height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    /* 레터박스가 휑하지 않게 타이틀 삽화를 어두운 오버레이 아래 깔아둔다 (FHD 이하에선 안 보임) */
+    background:
+      linear-gradient(oklch(0.07 0.005 130 / 0.7), oklch(0.07 0.005 130 / 0.7)),
+      url('./assets/title.png') center / cover no-repeat;
+    image-rendering: pixelated;
+  }
+  /* 단일 3×3 그리드 — 상·하단 열 경계가 정확히 일치한다 (지도=상태, 씬=자유행동, 로그=행동 선택).
+     하단 행 고정 높이가 행동 UI의 위상을 보장하고, 씬은 정수배 스테이지라 과확대되지 않는다.
+     clamp 상한 = FHD에서의 값 — FHD 이상에선 전부 상한에 붙어 동일 레이아웃이 된다 */
   .game-screen {
     display: grid;
-    grid-template-columns: 240px minmax(0, 1fr) 280px;
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-columns: clamp(240px, 16vw, 308px) minmax(0, 1fr) clamp(280px, 20vw, 384px);
+    grid-template-rows: minmax(0, 1fr) clamp(176px, 24vh, 260px) 48px;
     gap: 6px;
-    height: 100dvh;
+    width: 100%;
+    max-width: 1920px;
+    height: 100%;
+    max-height: 1080px;
     padding: 6px;
     background: var(--line-hard);
     color: var(--ink-pale);
+  }
+  .game-menubar {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    background: oklch(0.17 0.015 130);
+    box-shadow: inset 0 0 0 2px oklch(0.3 0.025 110);
+    padding: 6px 0.75rem;
   }
 
   .panel-game {
@@ -375,14 +403,55 @@
     flex-shrink: 0;
   }
 
-  /* 씬 — 배경 에셋 도입 전 플레이스홀더 (배경은 640×360 정수배 확대 예정) */
-  .scene-viewport {
+  /* 씬 패널 — 헤더(장소) / 정수배 스테이지 / 묘사 텍스트 3단 */
+  .scene-panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: oklch(0.17 0.015 130);
+    box-shadow: inset 0 0 0 2px oklch(0.3 0.025 110);
+  }
+  .scene-header {
+    font-family: 'Galmuri9';
+    font-size: 0.82rem;
+    color: var(--lantern);
+    letter-spacing: 0.06em;
+    padding: 0.55rem 0.9rem;
+    border-bottom: 2px solid oklch(0.26 0.02 120);
+    flex-shrink: 0;
+  }
+  /* 스테이지 영역 — 비주얼(640×360 정수배)을 중앙 배치, 남는 공간은 암부 레터박스 */
+  .scene-stage-area {
     position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: oklch(0.1 0.008 130);
+  }
+  /* 씬 비주얼 원본 프레임 — 배경 에셋 도입 전 플레이스홀더. 확대는 transform 정수배로만 */
+  .scene-stage {
+    width: 640px;
+    height: 360px;
+    flex-shrink: 0;
+    position: relative;
+    transform: scale(var(--scene-scale, 1));
+    image-rendering: pixelated;
     background:
       radial-gradient(60% 50% at 50% 42%, oklch(0.22 0.025 125), transparent 75%),
       var(--mine-deep);
-    box-shadow: inset 0 0 0 2px oklch(0.3 0.025 110);
-    overflow: hidden;
+  }
+  .scene-description {
+    flex-shrink: 0;
+    height: clamp(76px, 9vh, 98px);
+    overflow-y: auto;
+    padding: 0.6rem 0.9rem;
+    border-top: 2px solid oklch(0.26 0.02 120);
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--ink-pale);
   }
 
   /* 오토맵 노드 3단계 (전장의 안개) */

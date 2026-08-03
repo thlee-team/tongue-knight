@@ -2,7 +2,9 @@ import { motion } from 'framer-motion'
 import { Backpack, NotebookPen } from 'lucide-react'
 import type { Item } from '@/core/types'
 
-// 노트·인벤토리 — 하단 버튼(N/I)으로 여닫는 씬 위 토글 오버레이 (배치 확정: 상시 표시 안 함)
+// 노트·인벤토리 — 메뉴바 버튼(N/I)으로 여닫는 씬 위 토글 오버레이 (배치 확정: 상시 표시 안 함)
+
+export type OverlayKind = 'note' | 'inventory'
 
 const overlayMotion = {
   initial: { opacity: 0, y: 8 },

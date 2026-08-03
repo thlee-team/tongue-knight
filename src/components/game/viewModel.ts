@@ -57,6 +57,10 @@ export interface MonsterSpriteVM {
 }
 
 export interface SceneVM {
+  /** 씬 패널 헤더의 현재 장소 표기 (예: "1층 — 입구 갱도") */
+  locationLabel: string
+  /** 씬 비주얼 아래 고정 영역에 표시되는 GM 묘사 텍스트 */
+  description: string
   /** 배경 에셋 도입 전까지 플레이스홀더 표기용 (갱도/광차 선로/계단/거대 공동) */
   backgroundHint: string
   monster: MonsterSpriteVM | null
