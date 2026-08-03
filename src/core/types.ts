@@ -1,0 +1,152 @@
+// 게임 코어 타입 — RULES.md 기준. 이니셜라이즈 골격 단계라 최소 정의만 둔다.
+
+/** 스탯 5종 (RULES.md 1절). tongue = 말빨 (지각 판정 겸용) */
+export interface Stats {
+  vitality: number
+  attack: number
+  defense: number
+  tongue: number
+  luck: number
+}
+
+/** 아이템 (RULES.md 7절) — 회복 아이템만 구조화 필드(heal) 보유 */
+export interface Item {
+  id: string
+  name: string
+  description?: string
+  heal?: number
+}
+
+export type EncounterKind = 'combat' | 'trap' | 'negotiation'
+
+/** GM 판정 결과 2종 — tell_me_more는 삭제 확정 (RULES.md 3절) */
+export type Verdict = 'approve' | 'reject'
+
+/**
+ * 묘사의 후속 콘텐츠 (RULES.md 0절)
+ * - 묘사에는 후속이 반드시 따라온다. 묘사→묘사 연쇄는 트리 구조라 유한하게 종결된다.
+ * - 이벤트는 판정 없이 결과 확정(확정 보상) — 묘사의 후속으로만 존재한다.
+ */
+export type FollowUpContent =
+  | { type: 'description'; followUp: FollowUpContent }
+  | { type: 'event'; reward: Item }
+  | { type: 'encounter'; kind: EncounterKind; monsterId?: string; trapId?: string }
+  | { type: 'none' } // 꽝 (종결 분기)
+
+/** 진입·후속 진행으로 발동한 인카운터 정보 */
+export type TriggeredEncounter =
+  | { kind: EncounterKind; nodeId: string; monsterId?: string; trapId?: string }
+  | { kind: 'boss'; nodeId: string; monsterId: string }
+
+/** 노드 콘텐츠 (RULES.md 0절) — 이벤트는 묘사의 후속으로만 등장하므로 배치 대상 아님 */
+export type NodeContent =
+  | { type: 'start' }
+  | { type: 'end' }
+  | { type: 'description'; followUp: FollowUpContent }
+  | { type: 'encounter'; kind: EncounterKind; monsterId?: string; trapId?: string }
+  | { type: 'boss'; monsterId: string }
+  | { type: 'none' } // 특이사항 없는 노드 (허용 — 8절)
+
+export interface MapNode {
+  id: string
+  adjacent: string[]
+  content: NodeContent
+  /** 드랍·보물 사전 배치 (7절) */
+  treasure: Item[]
+  /** 보스 균열 단서 사전 배치 (9절) */
+  clueId?: string
+}
+
+export interface FloorMap {
+  floor: 1 | 2 | 3
+  nodes: MapNode[]
+  startNodeId: string
+  endNodeId: string
+}
+
+/** 함정 정의 (RULES.md 5절) — DC·피해는 함정별 고유, 절차 생성 */
+export interface TrapDef {
+  id: string
+  perceptionDc: number
+  disarmDc: number
+  evadeDc: number
+  damage: number
+}
+
+/** 몬스터 — 스탯은 절차 생성, 페르소나는 LLM 생성(이니셜라이즈 시점엔 null) */
+export interface Monster {
+  id: string
+  stats: Stats
+  hp: number
+  persona: string | null
+  /** 처치 드랍 — 시작 시 절차 생성으로 사전 배치 (RULES.md 7절), 승리 시 노드에 남는다 */
+  drops: Item[]
+}
+
+/** 보스 균열(약점) — 매 판 2~3개 활성화 (RULES.md 9절) */
+export interface BossCrack {
+  id: string
+}
+
+/** 균열 단서 — 1·2층에 사전 배치, 획득 시 노트에 기록 */
+export interface Clue {
+  id: string
+  crackId: string
+  collected: boolean
+}
+
+export interface PlayerState {
+  stats: Stats
+  hp: number
+  /** 6칸 고정, 빈 칸은 null (RULES.md 7절) */
+  inventory: (Item | null)[]
+}
+
+/** 엔딩 에필로그 입력용 플레이 이력 (RULES.md 10절) */
+export interface PlayHistory {
+  persuasionSuccess: number
+  persuasionFail: number
+  /** 승인된 자유행동 요약 */
+  approvedActions: string[]
+  reachedFloor: number
+  defeatedMonsterIds: string[]
+  persuadedMonsterIds: string[]
+}
+
+/** 저장된 게임 상태 — saves 자신은 제외 (중첩 방지) */
+export type SavedState = Omit<GameState, 'saves'>
+
+/**
+ * 세이브 슬롯 (RULES.md 9절) — 노드 진입 시 저장, 사망 엔딩 후 로드 지점 3종:
+ * 해당 인카운터 진입 직전 / 해당 층 처음 / 처음부터
+ */
+export interface SaveSlots {
+  gameStart: SavedState
+  floorStart: Partial<Record<1 | 2 | 3, SavedState>>
+  lastNodeEntry: SavedState
+}
+
+export interface GameState {
+  player: PlayerState
+  map: FloorMap[]
+  monsters: Record<string, Monster>
+  traps: Record<string, TrapDef>
+  boss: { monsterId: string; cracks: BossCrack[] }
+  clues: Clue[]
+  /** 오토맵 표시용 — 발견(방문)한 노드 (마커는 발견 후 표시) */
+  discoveredNodeIds: string[]
+  /** 해소된 인카운터 노드 — 재발동 없음 (전투는 이탈만 해도 해소, RULES.md 4절) */
+  resolvedNodeIds: string[]
+  /** 노드별 묘사 후속 진행 포인터 — 소비한 스텝 수 (이벤트 중복 지급 방지, 세이브에 포함) */
+  followUpProgress: Record<string, number>
+  /** 후속으로 발동해 아직 해소되지 않은 인카운터 — 해소 전 이동 차단 */
+  pendingFollowUpEncounter: TriggeredEncounter | null
+  /** 획득한 단서·기록이 쌓이는 노트 (RULES.md 9절) */
+  notes: string[]
+  /** GM stateChanges.flags 저장소 (GMResponse 초안 — PROJECT.md) */
+  flags: Record<string, boolean>
+  playHistory: PlayHistory
+  saves: SaveSlots
+  currentFloor: 1 | 2 | 3
+  currentNodeId: string
+}

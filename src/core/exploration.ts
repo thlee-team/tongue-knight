@@ -1,0 +1,103 @@
+// 이동·탐사 상태 전이 (RULES.md 8절)
+// - 그래프 인접 기반 양방향 이동, 역방향 허용
+// - 노드 진입 시: 발견 표시 + 스냅샷 저장 (9절 세이브/로드)
+// - 해소된 인카운터는 재발동 없음 (전투는 이탈만 해도 해소 — 4절)
+// 상태 전이는 원본을 건드리지 않고 새 GameState를 반환한다.
+
+import type { FloorMap, GameState, TriggeredEncounter } from './types'
+import { captureState } from './snapshot'
+
+export type { TriggeredEncounter } from './types'
+
+export type MoveError = 'unknown-node' | 'not-adjacent' | 'encounter-unresolved'
+
+export interface MoveResult {
+  ok: boolean
+  error?: MoveError
+  state: GameState
+  /** 이번 진입으로 발동한 인카운터 (해소된 노드는 재발동 없음) */
+  triggered?: TriggeredEncounter
+}
+
+export function currentFloorMap(state: GameState): FloorMap {
+  return state.map[state.currentFloor - 1]
+}
+
+export function isEncounterResolved(state: GameState, nodeId: string): boolean {
+  return state.resolvedNodeIds.includes(nodeId)
+}
+
+/** 인카운터 해소 표시 (전투 승리·도망, 함정 통과, 교섭 종결 등). 후속 인카운터 대기도 푼다 */
+export function markEncounterResolved(state: GameState, nodeId: string): GameState {
+  const alreadyResolved = state.resolvedNodeIds.includes(nodeId)
+  const pendingHere = state.pendingFollowUpEncounter?.nodeId === nodeId
+  if (alreadyResolved && !pendingHere) return state
+  const next = structuredClone(state)
+  if (!alreadyResolved) next.resolvedNodeIds.push(nodeId)
+  if (pendingHere) next.pendingFollowUpEncounter = null
+  return next
+}
+
+/** 현재 노드에서 인접 노드로 이동. 진입 처리(발견·스냅샷·인카운터 발동)까지 수행 */
+export function moveToNode(state: GameState, nodeId: string): MoveResult {
+  const floor = currentFloorMap(state)
+  const current = floor.nodes.find((n) => n.id === state.currentNodeId)!
+  // 미해결 인카운터 위에서는 이동 불가 — 해소 경로(전투 종결·도망, 함정 적용, 교섭 종결)를
+  // 거쳐야 한다. 묘사 후속으로 발동한 인카운터(pending)도 동일. UI가 아니라 core가 강제한다.
+  if (
+    state.pendingFollowUpEncounter !== null ||
+    ((current.content.type === 'encounter' || current.content.type === 'boss') &&
+      !isEncounterResolved(state, current.id))
+  ) {
+    return { ok: false, error: 'encounter-unresolved', state }
+  }
+
+  const target = floor.nodes.find((n) => n.id === nodeId)
+  if (!target) return { ok: false, error: 'unknown-node', state }
+  if (!current.adjacent.includes(nodeId)) return { ok: false, error: 'not-adjacent', state }
+
+  return { ok: true, ...enterNode(state, nodeId) }
+}
+
+/** 현재 노드가 층의 End Node인가 (다음 층 이동 가능 여부) */
+export function canAdvanceFloor(state: GameState): boolean {
+  return state.currentNodeId === currentFloorMap(state).endNodeId && state.currentFloor < 3
+}
+
+/** End Node에서 다음 층 시작 노드로 이동 */
+export function advanceFloor(state: GameState): GameState {
+  if (!canAdvanceFloor(state)) {
+    throw new Error(`층 이동 불가: ${state.currentFloor}층 ${state.currentNodeId} (End Node 아님 또는 최상층)`)
+  }
+  const next = structuredClone(state)
+  next.currentFloor = (state.currentFloor + 1) as GameState['currentFloor']
+  next.playHistory.reachedFloor = Math.max(next.playHistory.reachedFloor, next.currentFloor)
+  const startNodeId = currentFloorMap(next).startNodeId
+  const entered = enterNode(next, startNodeId).state
+  // 층 진입 시점 저장 — "해당 층 처음" 로드 지점 (RULES.md 9절).
+  // 로드 후 재진입 시 이전 타임라인 스냅샷이 남지 않도록 항상 덮어쓴다.
+  entered.saves.floorStart[entered.currentFloor] = captureState(entered)
+  return entered
+}
+
+/** 노드 진입 공통 처리 — 발견 표시, 스냅샷 저장, 인카운터 발동 판단 */
+function enterNode(state: GameState, nodeId: string): { state: GameState; triggered?: TriggeredEncounter } {
+  const next = structuredClone(state)
+  next.currentNodeId = nodeId
+  if (!next.discoveredNodeIds.includes(nodeId)) next.discoveredNodeIds.push(nodeId)
+  // 진입 스냅샷 (RULES.md 9절) — "인카운터 진입 직전" 로드 지점 (발동 전 상태)
+  next.saves.lastNodeEntry = captureState(next)
+
+  const node = currentFloorMap(next).nodes.find((n) => n.id === nodeId)!
+  if (isEncounterResolved(next, nodeId)) return { state: next }
+  if (node.content.type === 'encounter') {
+    return {
+      state: next,
+      triggered: { kind: node.content.kind, nodeId, monsterId: node.content.monsterId, trapId: node.content.trapId },
+    }
+  }
+  if (node.content.type === 'boss') {
+    return { state: next, triggered: { kind: 'boss', nodeId, monsterId: node.content.monsterId } }
+  }
+  return { state: next }
+}
