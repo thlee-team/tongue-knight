@@ -21,7 +21,7 @@ const phase = useGameStore(selectPhase)
 | `description` | 묘사 | 서술 로그·리액션 | `advanceDescription()` (+ explore 액션) |
 | `combat` | 전투 | 몬스터·HP | `attack()`, `flee()`, `persuade(text)` |
 | `trap-choice` | 함정 | 해제 시도 여부 선택지 2개 | `resolveTrapHere(true/false)` |
-| `persuasion` | 교섭/보스 설득 | 대화 로그·입력창 | `persuade(text)` |
+| `persuasion` | 교섭 | 대화 로그·입력창·물러서기 | `persuade(text)`, `leaveEncounter()` |
 | `ending` | 엔딩 | 에필로그(`epilogue`) | 사망 시 `loadFrom(point)` 3종 |
 
 - 국면 판별을 직접 하지 말 것: `combat !== null`·`node.content.type` 조합 해석은 스토어/셀렉터 몫.
@@ -53,6 +53,9 @@ function GameScreen() {
   `selectCanMove`+`selectAdjacentNodeIds`로 제한하면 실패 UX가 없다.
 - `resolveTrapHere(attemptDisarm)`: 함정 국면에서 "해제를 시도한다 / 조심히 지나간다"
   두 버튼에 true/false로 연결.
+- `leaveEncounter()`: 교섭에서 물러선다 — **결렬 종결**(해소, 재발동 없음, 전투 도망과 동형).
+  활성 조건은 `selectCanLeave`. 자유행동 3회를 소진해도 이 경로로 항상 빠져나갈 수 있다.
+  전투 이탈은 `flee()`, 보스 설득은 전투 세션 안의 `persuade`라 물러서기가 없다.
 - `loadFrom('encounter-entry' | 'floor-start' | 'game-start')`: 사망 엔딩 화면의
   로드 선택 3종. 로드 직후 해당 노드 인카운터는 자동 재발동된다 (별도 처리 불필요).
 - 진행 텍스트는 전부 `log: string[]`에 순서대로 쌓인다 (append-only) — 대화·서술 로그는

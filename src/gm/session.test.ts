@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { FALLBACK_DC, FIXED_EPILOGUE, runEpilogue, runPersuasion, startNewGame, type WorldNarrative } from './session'
+import {
+  FALLBACK_DC,
+  FIXED_EPILOGUE,
+  derivePersuasionTurn,
+  runEpilogue,
+  runPersuasion,
+  startNewGame,
+  type WorldNarrative,
+} from './session'
 import { createMockGm } from './mockGm'
 import type { GmClient, GMTurnRequest, GMTurnResponse } from './types'
 import { createFreeActionState } from '@/core/freeAction'
@@ -229,7 +237,7 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
       monsterId,
     }
 
-    // 재판단이 유효값을 주는 경우 — 반영
+    // 재판단이 유효값을 주는 경우 — 반영, 정상 approve 흐름 유지
     const rejudged = await runPersuasion({
       ...base,
       gm: stubGm({
@@ -239,8 +247,10 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
       }),
     })
     expect(rejudged.state.player.hp).toBe(state.player.hp - 3)
+    expect(rejudged.verdict).toBe('approve')
+    expect(rejudged.success).toBe(true)
 
-    // 재판단조차 위반 — 미적용 (reject 처리)
+    // 재판단조차 위반 — 최종 reject: 미적용 + 성공 기록·해소 취소 (RULES.md 10절)
     const rejectedTwice = await runPersuasion({
       ...base,
       gm: stubGm({
@@ -250,6 +260,90 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
       }),
     })
     expect(rejectedTwice.state.player.hp).toBe(state.player.hp)
+    expect(rejectedTwice.verdict).toBe('reject')
+    expect(rejectedTwice.success).toBe(false)
+    expect(rejectedTwice.state.playHistory.persuasionSuccess).toBe(0)
+    expect(rejectedTwice.state.playHistory.persuasionFail).toBe(1)
+    expect(isEncounterResolved(rejectedTwice.state, state.currentNodeId)).toBe(false)
+    expect(rejectedTwice.freeAction.usesLeft).toBe(2) // 사용은 소비됨
+  })
+
+  it('재판단 응답의 turnId 불일치는 폐기하고 최종 reject 처리한다', async () => {
+    const { state, monsterId } = negotiationFixture()
+    const result = await runPersuasion({
+      gm: stubGm({
+        negotiation: APPROVE_DC1,
+        'dice-result': (req) => ({ turnId: req.turnId, verdict: 'approve', narration: '됐다!', stateChanges: { hp: -10 } }),
+        rejudge: () => ({ turnId: 'stale-rejudge', verdict: 'approve', narration: '늦은 응답', stateChanges: { hp: -3 } }),
+      }),
+      rng: createSeededRng(1),
+      state,
+      narrative: null,
+      freeAction: createFreeActionState(),
+      turnType: 'negotiation',
+      userInput: '아주 그럴듯한 조건을 제시한다',
+      turnId: 't1',
+      monsterId,
+    })
+    expect(result.state.player.hp).toBe(state.player.hp) // 늦은 응답의 stateChanges 미반영
+    expect(result.verdict).toBe('reject')
+    expect(result.success).toBe(false)
+  })
+
+  it('판정 스탯은 GM 제안과 무관하게 말빨로 고정된다 (RULES.md 2·6절)', async () => {
+    const { state, monsterId } = negotiationFixture()
+    const tuned = structuredClone(state)
+    tuned.player.stats.tongue = 20 // 수정치 +5
+    tuned.player.stats.luck = 1 // 수정치 -5 — GM이 luck을 시켜도 쓰이면 안 된다
+    const result = await runPersuasion({
+      gm: stubGm({
+        negotiation: (req) => ({
+          turnId: req.turnId,
+          verdict: 'approve',
+          narration: '운에 맡겨보아라.',
+          diceRoll: { required: true, stat: 'luck', dc: 10 },
+        }),
+      }),
+      rng: createSeededRng(5),
+      state: tuned,
+      narrative: null,
+      freeAction: createFreeActionState(),
+      turnType: 'negotiation',
+      userInput: '상대의 약점을 짚으며 조건을 제시한다',
+      turnId: 't1',
+      monsterId,
+    })
+    expect(result.check!.kind).toBe('negotiation')
+    expect(result.check!.modifier).toBe(5) // 말빨 20 기준 — luck(-5)이 아니다
+  })
+})
+
+describe('derivePersuasionTurn — 턴 유형 판정 (pending 우선)', () => {
+  it('묘사 후속 교섭 대기 중에는 negotiation으로 분류된다 (노드 유형보다 우선)', () => {
+    const state = structuredClone(newGame())
+    state.pendingFollowUpEncounter = { kind: 'negotiation', nodeId: state.currentNodeId, monsterId: 'm-x' }
+    expect(derivePersuasionTurn(state, null)).toEqual({ turnType: 'negotiation', monsterId: 'm-x' })
+  })
+
+  it('전투 중이면 combat-persuasion이 최우선이다', () => {
+    const state = structuredClone(newGame())
+    state.pendingFollowUpEncounter = { kind: 'negotiation', nodeId: state.currentNodeId, monsterId: 'm-x' }
+    expect(derivePersuasionTurn(state, 'm-y')).toEqual({ turnType: 'combat-persuasion', monsterId: 'm-y' })
+  })
+
+  it('교섭 노드 → negotiation, 보스 노드 → negotiation, 그 외 → free-action', () => {
+    const { state, monsterId } = negotiationFixture()
+    void monsterId
+    expect(derivePersuasionTurn(state, null).turnType).toBe('negotiation')
+
+    const atBoss = structuredClone(state)
+    atBoss.currentFloor = 3
+    atBoss.currentNodeId = atBoss.map[2].endNodeId
+    expect(derivePersuasionTurn(atBoss, null)).toEqual({ turnType: 'negotiation', monsterId: atBoss.boss.monsterId })
+
+    const atStart = structuredClone(state)
+    atStart.currentNodeId = atStart.map[atStart.currentFloor - 1].startNodeId
+    expect(derivePersuasionTurn(atStart, null).turnType).toBe('free-action')
   })
 })
 

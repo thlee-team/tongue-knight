@@ -71,6 +71,19 @@ export function selectCanMove(s: GameStore): boolean {
   return (phase === 'explore' || phase === 'description') && !s.busy
 }
 
+/** 교섭 물러서기(leaveEncounter) 가능 여부 — 결렬 종결. 전투 중 이탈은 flee 사용 */
+export function selectCanLeave(s: GameStore): boolean {
+  if (!s.game || s.busy || s.ending !== null || s.combat) return false
+  const pending = s.game.pendingFollowUpEncounter
+  if (pending) return pending.kind === 'negotiation'
+  const node = nodeOf(s)!
+  return (
+    node.content.type === 'encounter' &&
+    node.content.kind === 'negotiation' &&
+    !s.game.resolvedNodeIds.includes(node.id)
+  )
+}
+
 function nodeOf(s: GameStore): MapNode | null {
   if (!s.game) return null
   return currentFloorMap(s.game).nodes.find((n) => n.id === s.game!.currentNodeId) ?? null

@@ -6,7 +6,7 @@
 import { create } from 'zustand'
 import type { GameState, TriggeredEncounter } from '@/core/types'
 import { createSeededRng, type Rng } from '@/core/rng'
-import { advanceFloor, canAdvanceFloor, currentFloorMap, moveToNode } from '@/core/exploration'
+import { advanceFloor, canAdvanceFloor, currentFloorMap, markEncounterResolved, moveToNode } from '@/core/exploration'
 import { fleeCombat, performAttack, startCombat, type CombatSession } from '@/core/combat'
 import { applyTrapOutcome, resolveTrap } from '@/core/trap'
 import { canAttempt, createFreeActionState, type FreeActionState } from '@/core/freeAction'
@@ -16,13 +16,7 @@ import { pickupTreasure, consumeItem } from '@/core/inventory'
 import { loadSave, type LoadPoint } from '@/core/snapshot'
 import { checkEnding, type Ending } from '@/core/ending'
 import { createMockGm } from '@/gm/mockGm'
-import {
-  runEpilogue,
-  runPersuasion,
-  startNewGame,
-  type PersuasionTurnType,
-  type WorldNarrative,
-} from '@/gm/session'
+import { derivePersuasionTurn, runEpilogue, runPersuasion, startNewGame, type WorldNarrative } from '@/gm/session'
 import type { GmClient } from '@/gm/types'
 
 export interface GameStore {
@@ -47,6 +41,8 @@ export interface GameStore {
   flee(): void
   resolveTrapHere(attemptDisarm: boolean): void
   persuade(userInput: string): Promise<void>
+  /** 교섭에서 물러선다 — 결렬 종결(해소, 재발동 없음). 전투 이탈은 flee */
+  leaveEncounter(): void
   advanceDescription(): void
   collectClue(): void
   pickup(): void
@@ -120,13 +116,20 @@ export const useGameStore = create<GameStore>((set, get) => {
         return
       }
       commit(result.state)
-      if (result.triggered) onTriggered(result.triggered)
+      if (result.triggered) {
+        onTriggered(result.triggered)
+      } else {
+        // 자유행동은 인카운터/묘사당 별도 3회 (RULES.md 3절) — 묘사 진입 시 초기화, 그 외 제거
+        const node = currentFloorMap(result.state).nodes.find((n) => n.id === result.state.currentNodeId)!
+        set({ freeAction: node.content.type === 'description' ? createFreeActionState() : null })
+      }
     },
 
     goNextFloor() {
       const game = get().game
       if (!game || get().busy || get().ending || !canAdvanceFloor(game)) return
       const next = advanceFloor(game)
+      set({ freeAction: null }) // 층 시작 노드는 인카운터/묘사가 아니다
       commit(next)
       pushLog(`${next.currentFloor}층으로 내려간다.`)
     },
@@ -185,19 +188,11 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (!canAttempt(freeAction) && freeAction.phase !== 'rejected') return
 
       const combat = get().combat
-      const node = currentFloorMap(game).nodes.find((n) => n.id === game.currentNodeId)!
-      const turnType: PersuasionTurnType =
-        combat && combat.status === 'ongoing'
-          ? 'combat-persuasion'
-          : node.content.type === 'encounter' && node.content.kind === 'negotiation'
-            ? 'negotiation'
-            : node.content.type === 'boss'
-              ? 'negotiation'
-              : 'free-action'
-      const monsterId =
-        combat?.monsterId ??
-        (node.content.type === 'encounter' || node.content.type === 'boss' ? node.content.monsterId : undefined) ??
-        game.pendingFollowUpEncounter?.monsterId
+      // 턴 유형·대상 판정은 session 계층 소유 — pending 후속 인카운터가 노드 유형보다 우선
+      const { turnType, monsterId } = derivePersuasionTurn(
+        game,
+        combat && combat.status === 'ongoing' ? combat.monsterId : null,
+      )
 
       const seq = get().turnSeq + 1
       set({ busy: true, turnSeq: seq })
@@ -221,6 +216,23 @@ export const useGameStore = create<GameStore>((set, get) => {
         pushLog('설득이 통했다 — 인카운터 해소.')
       }
       commit(result.state)
+    },
+
+    leaveEncounter() {
+      const game = get().game
+      if (!game || get().busy || get().ending || get().combat) return
+      const node = currentFloorMap(game).nodes.find((n) => n.id === game.currentNodeId)!
+      const pending = game.pendingFollowUpEncounter
+      const isNegotiation =
+        (pending && pending.kind === 'negotiation') ||
+        (!pending &&
+          node.content.type === 'encounter' &&
+          node.content.kind === 'negotiation' &&
+          !game.resolvedNodeIds.includes(node.id))
+      if (!isNegotiation) return
+      set({ freeAction: null })
+      pushLog('말을 거두고 물러선다 — 교섭 결렬.')
+      commit(markEncounterResolved(game, game.currentNodeId))
     },
 
     advanceDescription() {
@@ -275,6 +287,10 @@ export const useGameStore = create<GameStore>((set, get) => {
       // 진입 직전 스냅샷은 인카운터 발동 전 상태 — 미해결 노드 위에서는 이동이 차단되므로
       // 진입 시맨틱대로 재발동해 세션을 복구한다 (안 하면 로드 직후 갇힘)
       const node = currentFloorMap(loaded).nodes.find((n) => n.id === loaded.currentNodeId)!
+      if (node.content.type === 'description') {
+        set({ freeAction: createFreeActionState() }) // 묘사당 자유행동 3회 (RULES.md 3절)
+        return
+      }
       if (loaded.resolvedNodeIds.includes(node.id)) return
       if (node.content.type === 'encounter') {
         onTriggered({ kind: node.content.kind, nodeId: node.id, monsterId: node.content.monsterId, trapId: node.content.trapId })

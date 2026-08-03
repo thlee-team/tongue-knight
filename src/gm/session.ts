@@ -8,7 +8,7 @@
 
 import type { GameState, Verdict } from '@/core/types'
 import type { Rng } from '@/core/rng'
-import { isValidDc, modifier, rollD20, type CheckResult } from '@/core/dice'
+import { isValidDc, performCheck, type CheckResult } from '@/core/dice'
 import { initializeGame, type InitLogger } from '@/core/initializeGame'
 import { markEncounterResolved } from '@/core/exploration'
 import { applyStateChanges, validateStateChanges } from '@/core/stateChanges'
@@ -63,6 +63,29 @@ export async function startNewGame(gm: GmClient, rng: Rng, log?: InitLogger): Pr
 
 export type PersuasionTurnType = 'free-action' | 'negotiation' | 'combat-persuasion'
 
+/**
+ * 설득 턴 유형·대상 결정 — UI/스토어가 아니라 여기서 판정한다.
+ * 우선순위: 전투 중 > 후속 인카운터 대기(pending) > 현재 노드 콘텐츠.
+ * (묘사 후속 교섭은 노드 유형이 description이라 pending을 먼저 봐야 한다)
+ */
+export function derivePersuasionTurn(
+  state: GameState,
+  combatMonsterId: string | null,
+): { turnType: PersuasionTurnType; monsterId?: string } {
+  if (combatMonsterId) return { turnType: 'combat-persuasion', monsterId: combatMonsterId }
+  const pending = state.pendingFollowUpEncounter
+  if (pending) {
+    if (pending.kind === 'negotiation') return { turnType: 'negotiation', monsterId: pending.monsterId }
+    return { turnType: 'free-action', monsterId: pending.monsterId }
+  }
+  const node = state.map[state.currentFloor - 1].nodes.find((n) => n.id === state.currentNodeId)!
+  if (node.content.type === 'encounter' && node.content.kind === 'negotiation') {
+    return { turnType: 'negotiation', monsterId: node.content.monsterId }
+  }
+  if (node.content.type === 'boss') return { turnType: 'negotiation', monsterId: node.content.monsterId }
+  return { turnType: 'free-action' }
+}
+
 export interface PersuasionArgs {
   gm: GmClient
   rng: Rng
@@ -113,20 +136,11 @@ export async function runPersuasion(args: PersuasionArgs): Promise<PersuasionRes
   }
   fa = applyVerdict(fa, 'approve')
 
-  // approve → diceRoll 필수 (RULES.md 3절). 누락·범위 밖 DC는 폴백 DC로 보정
+  // approve → diceRoll 필수 (RULES.md 3절). 누락·범위 밖 DC는 폴백 DC로 보정.
+  // 스탯은 GM 제안과 무관하게 core가 판정 종류로 결정한다 — 설득 판정 = 말빨 (RULES.md 2·6절)
   const dice = verdictResponse.diceRoll
   const dc = dice && isValidDc(dice.dc) ? dice.dc : FALLBACK_DC
-  const statKey = dice?.stat ?? 'tongue'
-  const roll = rollD20(rng)
-  const mod = modifier(state.player.stats[statKey])
-  const check: CheckResult = {
-    kind: 'negotiation',
-    roll,
-    modifier: mod,
-    total: roll + mod,
-    dc,
-    success: roll + mod >= dc,
-  }
+  const check: CheckResult = performCheck(rng, 'negotiation', state.player.stats, dc)
 
   // 주사위는 core가 굴리고 GM에는 결과만 통보 (조작 불가 보장 — 10절)
   const resultResponse = await turnWithFallback(
@@ -136,7 +150,15 @@ export async function runPersuasion(args: PersuasionArgs): Promise<PersuasionRes
   )
   narrations.push(resultResponse.narration)
 
-  state = await applyChangesWithRejudge(gm, state, resultResponse, base, `${args.turnId}:rejudge`)
+  const applied = await applyChangesWithRejudge(gm, state, resultResponse, base, `${args.turnId}:rejudge`)
+  state = applied.state
+  if (applied.rejected) {
+    // 재판단조차 실패 → 최종 reject (RULES.md 10절) — 결과 미적용·성공 기록·해소 없음
+    narrations.push('GM의 결과가 규칙을 벗어나 승인되지 않았다. 시도는 무효로 처리된다.')
+    state = recordPersuasion(state, false)
+    fa = completeDiceRoll(fa)
+    return { state, freeAction: fa, verdict: 'reject', narrations, check, success: false, ending: checkEnding(state) }
+  }
 
   state = recordPersuasion(state, check.success)
   if (check.success) state = recordApprovedAction(state, args.userInput)
@@ -222,18 +244,21 @@ function fallbackTurn(request: GMTurnRequest, narrative: WorldNarrative | null):
   }
 }
 
-/** stateChanges 검증 → 위반 시 재판단 1회 → 재실패 시 미적용 (RULES.md 10절) */
+/**
+ * stateChanges 검증 → 위반 시 재판단 1회 → 재실패 시 미적용 + rejected 플래그 (RULES.md 10절).
+ * rejected는 호출자가 최종 reject 흐름(성공 기록·해소 취소)으로 처리한다.
+ */
 async function applyChangesWithRejudge(
   gm: GmClient,
   state: GameState,
   response: GMTurnResponse,
   base: ReturnType<typeof buildTurnBase>,
   turnId: string,
-): Promise<GameState> {
+): Promise<{ state: GameState; rejected: boolean }> {
   const changes = response.stateChanges
-  if (!changes) return state
+  if (!changes) return { state, rejected: false }
   const validation = validateStateChanges(changes)
-  if (validation.ok) return applyStateChanges(state, changes)
+  if (validation.ok) return { state: applyStateChanges(state, changes), rejected: false }
 
   let retry: GMTurnResponse
   try {
@@ -244,10 +269,11 @@ async function applyChangesWithRejudge(
       rejudge: { reason: validation.rejudgeReason, previous: response },
     })
   } catch {
-    return state // 재판단 호출 실패 → 미적용
+    return { state, rejected: true } // 재판단 호출 실패 → reject
   }
-  if (retry.stateChanges && validateStateChanges(retry.stateChanges).ok) {
-    return applyStateChanges(state, retry.stateChanges)
+  // 재판단 응답도 turnId 에코를 검증한다 — 늦은/오배송 응답의 stateChanges 반영 방지
+  if (retry.turnId === turnId && retry.stateChanges && validateStateChanges(retry.stateChanges).ok) {
+    return { state: applyStateChanges(state, retry.stateChanges), rejected: false }
   }
-  return state // 재판단조차 위반 → reject (미적용)
+  return { state, rejected: true } // 재판단조차 위반·불일치 → reject
 }

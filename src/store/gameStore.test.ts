@@ -68,25 +68,29 @@ async function autoPlay(seed: number): Promise<boolean> {
     const game = s.game
     const node = currentFloorMap(game).nodes.find((n) => n.id === game.currentNodeId)!
 
-    // 2. 후속 인카운터 대기 중 — 종류별 해소
+    // 2. 후속 인카운터 대기 중 — 종류별 해소 (교섭 소진 시 물러서기)
     if (game.pendingFollowUpEncounter) {
       const pending = game.pendingFollowUpEncounter
       if (pending.kind === 'trap') {
         s.resolveTrapHere(true)
+      } else if (!s.freeAction || (s.freeAction.usesLeft === 0 && s.freeAction.phase === 'idle')) {
+        s.leaveEncounter() // 자유행동 소진 — 결렬 종결로 진행
       } else {
-        if (!s.freeAction || (s.freeAction.usesLeft === 0 && s.freeAction.phase === 'idle')) return false // 막힘
         await s.persuade(PERSUADE_INPUT)
       }
       continue
     }
 
-    // 3. 현재 노드의 미해결 인카운터 — 종류별 해소
+    // 3. 현재 노드의 미해결 인카운터 — 종류별 해소 (교섭 소진 시 물러서기)
     if (node.content.type === 'encounter' && !game.resolvedNodeIds.includes(node.id)) {
       if (node.content.kind === 'trap') {
         s.resolveTrapHere(true)
       } else if (node.content.kind === 'negotiation') {
-        if (!s.freeAction || (s.freeAction.usesLeft === 0 && s.freeAction.phase === 'idle')) return false // 막힘
-        await s.persuade(PERSUADE_INPUT)
+        if (!s.freeAction || (s.freeAction.usesLeft === 0 && s.freeAction.phase === 'idle')) {
+          s.leaveEncounter()
+        } else {
+          await s.persuade(PERSUADE_INPUT)
+        }
       }
       // combat은 위 1번에서 처리 (트리거 시 세션이 이미 시작됨)
       continue
@@ -156,6 +160,62 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     expect(s.ending).toBeNull()
     expect(s.epilogue).toBeNull()
     expect(s.game!.player.hp).toBe(30)
+  })
+
+  it('묘사 노드 진입 시 자유행동이 초기화되고, 일반 노드 진입 시 제거된다 (RULES.md 3절)', async () => {
+    // 시드를 훑어 묘사 노드와 일반(none) 노드에 인접한 상황을 각각 검증
+    let checkedDescription = false
+    let checkedPlain = false
+    for (let seed = 0; seed < 50 && !(checkedDescription && checkedPlain); seed++) {
+      await useGameStore.getState().newGame(seed)
+      const game = useGameStore.getState().game!
+      for (const floor of game.map) {
+        for (const node of floor.nodes) {
+          if (node.content.type !== 'description' && node.content.type !== 'none') continue
+          const staged = structuredClone(game)
+          staged.currentFloor = floor.floor
+          staged.currentNodeId = node.adjacent[0]
+          // 직전 인카운터의 자유행동이 남아 있는 상황을 재현
+          useGameStore.setState({ game: staged, freeAction: { phase: 'idle', usesLeft: 1, retriesLeft: null }, ending: null, combat: null })
+          useGameStore.getState().move(node.id)
+          const after = useGameStore.getState()
+          if (after.game!.currentNodeId !== node.id) continue // 진입 노드가 인카운터였던 경우 등
+          if (node.content.type === 'description') {
+            expect(after.freeAction, `seed=${seed} node=${node.id}`).toEqual({ phase: 'idle', usesLeft: 3, retriesLeft: null })
+            checkedDescription = true
+          } else {
+            expect(after.freeAction, `seed=${seed} node=${node.id}`).toBeNull()
+            checkedPlain = true
+          }
+        }
+        if (checkedDescription && checkedPlain) break
+      }
+    }
+    expect(checkedDescription && checkedPlain).toBe(true)
+  })
+
+  it('교섭에서 물러서면 결렬 종결(해소)되고 이동이 풀린다', async () => {
+    await useGameStore.getState().newGame(42)
+    const game = useGameStore.getState().game!
+    // 교섭 노드에 서 있고 자유행동을 소진한 상황을 구성
+    let staged: GameState | null = null
+    for (const floor of game.map) {
+      const node = floor.nodes.find((n) => n.content.type === 'encounter' && n.content.kind === 'negotiation')
+      if (node) {
+        staged = structuredClone(game)
+        staged.currentFloor = floor.floor
+        staged.currentNodeId = node.id
+        break
+      }
+    }
+    if (!staged) return // 이 시드에 교섭이 없으면 스킵 (스모크에서 커버)
+    useGameStore.setState({ game: staged, freeAction: { phase: 'idle', usesLeft: 0, retriesLeft: null }, combat: null, ending: null })
+
+    useGameStore.getState().leaveEncounter()
+    const s = useGameStore.getState()
+    expect(s.game!.resolvedNodeIds).toContain(staged.currentNodeId)
+    expect(s.freeAction).toBeNull()
+    expect(s.log.at(-1)).toContain('교섭 결렬')
   })
 
   it('늦게 온 설득 응답은 새 게임 상태를 덮어쓰지 않는다 (turnSeq 검증)', async () => {
