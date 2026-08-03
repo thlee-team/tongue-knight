@@ -1,14 +1,32 @@
-import { Button } from '@/components/ui/button'
+import { useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
+import TitleScreen from '@/components/TitleScreen'
+import GameStub from '@/components/GameStub'
+import ResolutionStage from '@/components/ResolutionStage'
+
+type Screen = 'title' | 'game'
 
 function App() {
+  const [screen, setScreen] = useState<Screen>('title')
+
   return (
-    <main className="mx-auto flex min-h-dvh max-w-3xl flex-col items-center justify-center gap-4 px-4 text-center">
-      <h1 className="text-4xl font-bold tracking-tight">혓바닥 전사</h1>
-      <p className="text-muted-foreground">
-        AI 게임마스터를 설득해 던전을 돌파하는 인터랙티브 픽션 RPG
-      </p>
-      <Button disabled>모험 시작 (준비 중)</Button>
-    </main>
+    <ResolutionStage>
+      <AnimatePresence mode="wait">
+      <motion.div
+        key={screen}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: 0.35 }}
+      >
+        {screen === 'title' ? (
+          <TitleScreen onStart={() => setScreen('game')} />
+        ) : (
+          <GameStub onBack={() => setScreen('title')} />
+        )}
+      </motion.div>
+      </AnimatePresence>
+    </ResolutionStage>
   )
 }
 

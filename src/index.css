@@ -8,6 +8,8 @@
 @theme inline {
     --font-heading: var(--font-sans);
     --font-sans: 'Geist Variable', sans-serif;
+    --font-pixel: 'Galmuri9', 'Geist Variable', sans-serif;
+    --font-pixel-display: 'Galmuri11', 'Geist Variable', sans-serif;
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -127,4 +129,234 @@
   html {
     @apply font-sans;
     }
+}
+
+/* ─── Galmuri 픽셀 폰트 (OFL-1.1 — 사본: src/assets/fonts/OFL.txt, ASSETS.md 기재) ─── */
+
+@font-face {
+  font-family: 'Galmuri11';
+  src: url('./assets/fonts/Galmuri11.woff2') format('woff2');
+  font-weight: 400;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Galmuri9';
+  src: url('./assets/fonts/Galmuri9.woff2') format('woff2');
+  font-weight: 400;
+  font-display: block;
+}
+
+/* ─── 폐광산 팔레트 (타이틀·게임 씬 — 다크 고정, 라이트 테마 무관) ─── */
+
+:root {
+  --mine-deep: oklch(0.13 0.015 140);
+  --mine-rock: oklch(0.2 0.02 130);
+  --mine-wood: oklch(0.35 0.07 65);
+  --mine-wood-dark: oklch(0.24 0.05 60);
+  --lantern: oklch(0.82 0.13 85);
+  --tongue: oklch(0.66 0.2 12);
+  --tongue-light: oklch(0.78 0.15 8);
+  --tongue-dark: oklch(0.5 0.18 15);
+  --ink-pale: oklch(0.93 0.015 95);
+  --ink-dim: oklch(0.66 0.02 110);
+  --line-hard: oklch(0.09 0.01 130);
+}
+
+/* ─── 시작 화면 ─── */
+
+@layer components {
+  .title-scene {
+    position: relative;
+    min-height: 100dvh;
+    overflow: hidden;
+    background: linear-gradient(180deg, var(--mine-rock), var(--mine-deep) 62%);
+    color: var(--ink-pale);
+  }
+  .title-scene::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 1;
+    /* 모서리 전용 비네트 — 네 꼭짓점에서만 어둠이 번지고, 중앙·상단 중앙(랜턴)은 건드리지 않는다 */
+    background:
+      radial-gradient(50% 55% at 0% 0%, oklch(0 0 0 / 0.85), transparent 72%),
+      radial-gradient(50% 55% at 100% 0%, oklch(0 0 0 / 0.85), transparent 72%),
+      radial-gradient(55% 62% at 0% 100%, oklch(0 0 0 / 0.9), transparent 72%),
+      radial-gradient(55% 62% at 100% 100%, oklch(0 0 0 / 0.9), transparent 72%);
+  }
+
+  /* 타이틀 삽화 — ART.md 에셋 #1 (640×360 원본). 화면을 덮는 최소 정수배(2×, 3×…)로
+     확대해 풀블리드 표시 — 배율은 TitleScreen이 --title-art-scale로 주입 (정수배 규칙 준수).
+     출처: ASSETS.md */
+  .title-art {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%) scale(var(--title-art-scale, 2));
+    width: 640px;
+    height: 360px;
+    z-index: 0;
+    pointer-events: none;
+    image-rendering: pixelated;
+    background: url('./assets/title.png') center / 640px 360px no-repeat;
+    /* 문구 가독성: 살짝 어둡게 */
+    filter: brightness(0.85);
+  }
+  /* 랜턴 글로우 — 삽화 속 랜턴 위치(이미지 좌표 기준)에 고정되어 함께 스케일된다 */
+  .title-art::after {
+    content: '';
+    position: absolute;
+    left: 322px;
+    top: 60px;
+    width: 240px;
+    height: 200px;
+    transform: translate(-50%, -50%);
+    background: radial-gradient(closest-side, oklch(0.82 0.13 85 / 0.4), transparent 70%);
+    mix-blend-mode: screen;
+    animation: lantern-breathe 6.5s ease-in-out infinite;
+  }
+
+  .dust {
+    position: absolute;
+    top: 0;
+    width: 3px;
+    height: 3px;
+    background: oklch(0.85 0.05 95 / 0.45);
+    animation: dust-fall linear infinite;
+  }
+
+  .title-tagline {
+    font-family: 'Galmuri9';
+    color: var(--lantern);
+    letter-spacing: 0.08em;
+  }
+
+  /* 삽화 위 소형 텍스트용 픽셀 외곽선 (4방향 하드 섀도) */
+  .text-outlined {
+    text-shadow:
+      2px 0 0 var(--line-hard), -2px 0 0 var(--line-hard),
+      0 2px 0 var(--line-hard), 0 -2px 0 var(--line-hard),
+      2px 2px 0 var(--line-hard), -2px 2px 0 var(--line-hard);
+  }
+  .title-main {
+    font-family: 'Galmuri11';
+    line-height: 1.08;
+    text-shadow: 0 4px 0 var(--line-hard), 0 8px 0 oklch(0 0 0 / 0.45);
+  }
+  .title-accent {
+    color: var(--tongue);
+    text-shadow: 0 4px 0 var(--tongue-dark), 0 8px 0 oklch(0 0 0 / 0.45);
+  }
+
+  /* 픽셀 혓바닥 (7×6, 4px 격자 — 코드 드로잉, 외부 에셋 아님) */
+  .pixel-tongue {
+    width: 4px;
+    height: 4px;
+    background: transparent;
+    animation: tongue-bob 1.4s steps(1, end) infinite;
+    box-shadow:
+      4px 0 var(--line-hard), 8px 0 var(--line-hard), 12px 0 var(--line-hard),
+      16px 0 var(--line-hard), 20px 0 var(--line-hard),
+      0 4px var(--line-hard), 4px 4px var(--tongue), 8px 4px var(--tongue),
+      12px 4px var(--tongue-dark), 16px 4px var(--tongue), 20px 4px var(--tongue), 24px 4px var(--line-hard),
+      0 8px var(--line-hard), 4px 8px var(--tongue), 8px 8px var(--tongue),
+      12px 8px var(--tongue-dark), 16px 8px var(--tongue), 20px 8px var(--tongue), 24px 8px var(--line-hard),
+      0 12px var(--line-hard), 4px 12px var(--tongue-light), 8px 12px var(--tongue),
+      12px 12px var(--tongue-dark), 16px 12px var(--tongue), 20px 12px var(--tongue-light), 24px 12px var(--line-hard),
+      4px 16px var(--line-hard), 8px 16px var(--tongue), 12px 16px var(--tongue),
+      16px 16px var(--tongue), 20px 16px var(--line-hard),
+      8px 20px var(--line-hard), 12px 20px var(--line-hard), 16px 20px var(--line-hard);
+  }
+
+  .btn-pixel {
+    font-family: 'Galmuri9';
+    font-size: 1.1rem;
+    color: var(--ink-pale);
+    background: oklch(0.23 0.02 125);
+    padding: 0.8rem 2.4rem;
+    border: 0;
+    border-radius: 0;
+    cursor: pointer;
+    clip-path: polygon(
+      6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px),
+      calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
+    box-shadow:
+      inset 0 0 0 2px oklch(0.38 0.03 110),
+      inset 0 -6px 0 0 oklch(0 0 0 / 0.35);
+  }
+  .btn-pixel:hover:not(:disabled) { color: var(--lantern); }
+  .btn-pixel:active:not(:disabled) {
+    transform: translateY(3px);
+    box-shadow: inset 0 0 0 2px oklch(0.38 0.03 110);
+  }
+  .btn-pixel:focus-visible {
+    outline: 3px solid var(--lantern);
+    outline-offset: 3px;
+  }
+  .btn-pixel:disabled {
+    color: var(--ink-dim);
+    background: oklch(0.185 0.012 125);
+    box-shadow: inset 0 0 0 2px oklch(0.27 0.02 110);
+    cursor: not-allowed;
+  }
+
+  .btn-pixel-primary {
+    background: var(--tongue);
+    color: oklch(0.15 0.03 20);
+    box-shadow:
+      inset 0 0 0 2px var(--tongue-light),
+      inset 0 -6px 0 0 var(--tongue-dark);
+  }
+  .btn-pixel-primary:hover:not(:disabled) {
+    background: var(--tongue-light);
+    color: oklch(0.15 0.03 20);
+  }
+  .btn-pixel-primary:active:not(:disabled) {
+    box-shadow: inset 0 0 0 2px var(--tongue-light);
+  }
+
+  .key-hint {
+    font-family: 'Galmuri9';
+    font-size: 0.72em;
+    opacity: 0.65;
+    margin-left: 0.6em;
+  }
+
+  .panel-pixel {
+    background: oklch(0.18 0.015 130);
+    box-shadow:
+      inset 0 0 0 2px oklch(0.34 0.03 110),
+      0 0 0 3px var(--line-hard);
+    padding: 2.5rem 3rem;
+  }
+
+  /* 최소 해상도 미만 안내 화면 (ResolutionStage) */
+  .res-block {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+    background: var(--mine-deep);
+    color: var(--ink-pale);
+  }
+}
+
+@keyframes lantern-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+@keyframes tongue-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(3px); }
+}
+@keyframes dust-fall {
+  from { transform: translateY(-8vh); }
+  to { transform: translateY(108vh); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pixel-tongue, .dust, .title-art::after { animation: none; }
 }
