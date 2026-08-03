@@ -3,6 +3,13 @@
 외부 에셋 또는 AI 생성 에셋을 추가할 때 **즉시** 이 파일에 기재한다.
 스타일 규칙은 [docs/ART.md](docs/ART.md) 참조.
 
+## 자체 제작 에셋
+
+| 파일 경로 | 제작 방식 | 라이선스 | 추가일 | 비고 |
+|---|---|---|---|---|
+| `public/favicon.svg` | 자체 제작 — TitleScreen `.pixel-tongue`(src/index.css) 7×6 도트맵을 SVG `<rect>`로 옮겨 작성 (Claude Code 세션에서 작성, 이미지 생성 모델 미사용) | 프로젝트 자체 저작물 (리포 라이선스 따름) | 2026-08-03 | crispEdges, 팔레트는 도트맵과 동일 |
+| `public/favicon.png` | `favicon.svg`를 32×32로 래스터화한 Safari 폴백 | 상동 | 2026-08-03 | |
+
 ## 외부 에셋
 
 | 파일 경로 | 이름/출처(링크) | 라이선스 | 추가일 | 비고 |
