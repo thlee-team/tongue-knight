@@ -92,7 +92,7 @@ export default function TitleScreen({ onStart }: TitleScreenProps) {
 
         <motion.div variants={item} className="mt-4 flex flex-col items-center gap-4">
           <button type="button" className="btn-pixel btn-pixel-primary" onClick={onStart} autoFocus>
-            모험 시작<span className="key-hint">[Enter]</span>
+            모험 시작<span className="key-hint">Enter</span>
           </button>
           <div className="flex flex-col items-center gap-1.5">
             <button type="button" className="btn-pixel" disabled>

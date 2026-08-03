@@ -269,58 +269,130 @@
       8px 20px var(--line-hard), 12px 20px var(--line-hard), 16px 20px var(--line-hard);
   }
 
+  /* 픽셀 버튼 — 테두리·배경을 의사 요소 2겹의 계단 폴리곤으로 그린다.
+     (box-shadow 테두리는 사각형 윤곽이라 clip-path 계단을 따라가지 못함)
+     ::before = 바깥 계단(테두리색), ::after = 3px(픽셀 1칸) 축소한 계단(바탕색+베벨) */
   .btn-pixel {
+    --px-border: oklch(0.38 0.03 110);
+    --px-fill: oklch(0.23 0.02 125);
+    --px-bevel: oklch(0 0 0 / 0.35);
+    position: relative;
     font-family: 'Galmuri9';
     font-size: 1.1rem;
     color: var(--ink-pale);
-    background: oklch(0.23 0.02 125);
+    background: none;
     padding: 0.8rem 2.4rem;
     border: 0;
     border-radius: 0;
     cursor: pointer;
+    /* clip-path가 스태킹 컨텍스트를 만들어 음수 z-index 의사 요소가 텍스트 아래에 깔린다 */
     clip-path: polygon(
-      6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px),
-      calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
-    box-shadow:
-      inset 0 0 0 2px oklch(0.38 0.03 110),
-      inset 0 -6px 0 0 oklch(0 0 0 / 0.35);
+      6px 0, calc(100% - 6px) 0,
+      calc(100% - 6px) 3px, calc(100% - 3px) 3px, calc(100% - 3px) 6px, 100% 6px,
+      100% calc(100% - 6px),
+      calc(100% - 3px) calc(100% - 6px), calc(100% - 3px) calc(100% - 3px),
+      calc(100% - 6px) calc(100% - 3px), calc(100% - 6px) 100%,
+      6px 100%,
+      6px calc(100% - 3px), 3px calc(100% - 3px), 3px calc(100% - 6px), 0 calc(100% - 6px),
+      0 6px,
+      3px 6px, 3px 3px, 6px 3px);
+  }
+  .btn-pixel::before,
+  .btn-pixel::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+  .btn-pixel::before {
+    z-index: -2;
+    background: var(--px-border);
+    clip-path: inherit;
+  }
+  .btn-pixel::after {
+    z-index: -1;
+    background: var(--px-fill);
+    box-shadow: inset 0 -6px 0 0 var(--px-bevel);
+    /* 바깥 계단을 3px(픽셀 1칸) 안쪽으로 평행 이동한 동일 형상 — 남는 링이 계단 테두리 */
+    clip-path: polygon(
+      9px 3px, calc(100% - 9px) 3px,
+      calc(100% - 9px) 6px, calc(100% - 6px) 6px, calc(100% - 6px) 9px, calc(100% - 3px) 9px,
+      calc(100% - 3px) calc(100% - 9px),
+      calc(100% - 6px) calc(100% - 9px), calc(100% - 6px) calc(100% - 6px),
+      calc(100% - 9px) calc(100% - 6px), calc(100% - 9px) calc(100% - 3px),
+      9px calc(100% - 3px),
+      9px calc(100% - 6px), 6px calc(100% - 6px), 6px calc(100% - 9px), 3px calc(100% - 9px),
+      3px 9px,
+      6px 9px, 6px 6px, 9px 6px);
   }
   .btn-pixel:hover:not(:disabled) { color: var(--lantern); }
-  .btn-pixel:active:not(:disabled) {
-    transform: translateY(3px);
-    box-shadow: inset 0 0 0 2px oklch(0.38 0.03 110);
-  }
+  .btn-pixel:active:not(:disabled) { transform: translateY(3px); }
+  .btn-pixel:active:not(:disabled)::after { box-shadow: none; }
   .btn-pixel:focus-visible {
     outline: 3px solid var(--lantern);
     outline-offset: 3px;
   }
   .btn-pixel:disabled {
+    --px-border: oklch(0.27 0.02 110);
+    --px-fill: oklch(0.185 0.012 125);
+    --px-bevel: transparent;
     color: var(--ink-dim);
-    background: oklch(0.185 0.012 125);
-    box-shadow: inset 0 0 0 2px oklch(0.27 0.02 110);
     cursor: not-allowed;
   }
 
   .btn-pixel-primary {
-    background: var(--tongue);
+    --px-border: var(--tongue-light);
+    --px-fill: var(--tongue);
+    --px-bevel: var(--tongue-dark);
     color: oklch(0.15 0.03 20);
-    box-shadow:
-      inset 0 0 0 2px var(--tongue-light),
-      inset 0 -6px 0 0 var(--tongue-dark);
   }
   .btn-pixel-primary:hover:not(:disabled) {
-    background: var(--tongue-light);
+    --px-fill: var(--tongue-light);
     color: oklch(0.15 0.03 20);
   }
-  .btn-pixel-primary:active:not(:disabled) {
-    box-shadow: inset 0 0 0 2px var(--tongue-light);
+
+  /* 위상 변형 — strong(인게임 핵심) > accent(선택지) > 기본 > ghost(씬·메뉴 유틸).
+     primary(레드)는 타이틀 등 특별한 순간 전용 — 매 턴 누르는 버튼엔 과하다 */
+  .btn-pixel-strong {
+    --px-border: oklch(0.9 0.09 88);
+    --px-fill: var(--lantern);
+    --px-bevel: oklch(0.6 0.11 82);
+    color: oklch(0.18 0.04 80);
+  }
+  .btn-pixel-strong:hover:not(:disabled) {
+    --px-fill: oklch(0.87 0.11 88);
+    color: oklch(0.18 0.04 80);
   }
 
+  .btn-pixel-accent {
+    --px-border: oklch(0.5 0.07 92);
+    --px-fill: oklch(0.27 0.04 95);
+    color: oklch(0.9 0.05 95);
+  }
+  .btn-pixel-accent:hover:not(:disabled) {
+    --px-fill: oklch(0.32 0.05 95);
+    color: var(--lantern);
+  }
+
+  .btn-pixel-ghost {
+    --px-border: oklch(0.28 0.02 110);
+    --px-fill: oklch(0.15 0.012 130 / 0.9);
+    --px-bevel: transparent;
+    color: var(--ink-dim);
+  }
+  .btn-pixel-ghost:hover:not(:disabled) {
+    --px-border: oklch(0.38 0.03 110);
+    color: var(--ink-pale);
+  }
+
+  /* 단축키 힌트 — 키캡 박스 (픽셀 폰트에서 [I]가 세로줄처럼 읽히는 문제 방지) */
   .key-hint {
     font-family: 'Galmuri9';
-    font-size: 0.72em;
-    opacity: 0.65;
+    font-size: 0.68em;
     margin-left: 0.6em;
+    padding: 1px 5px 2px;
+    opacity: 0.85;
+    background: oklch(0 0 0 / 0.3);
+    box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.28), inset 0 -2px 0 oklch(0 0 0 / 0.35);
   }
 
   .panel-pixel {
@@ -341,6 +413,321 @@
     padding: 1.5rem;
     background: var(--mine-deep);
     color: var(--ink-pale);
+  }
+}
+
+/* ─── 게임 화면 (ART.md 인터페이스 절 — 좌 지도 / 중앙 씬 / 우 로그 / 하단 상태) ─── */
+
+@layer components {
+  /* 게임 UI는 FHD(1920×1080)가 디자인 상한 — 초과 해상도에선 전체를 중앙 배치하고
+     외곽을 레터박스로 남긴다 (씬 내부가 아니라 화면 전체에 레터박스) */
+  .game-stage-wrap {
+    height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    /* 레터박스가 휑하지 않게 타이틀 삽화를 어두운 오버레이 아래 깔아둔다 (FHD 이하에선 안 보임) */
+    background:
+      linear-gradient(oklch(0.07 0.005 130 / 0.7), oklch(0.07 0.005 130 / 0.7)),
+      url('./assets/title.png') center / cover no-repeat;
+    image-rendering: pixelated;
+  }
+  /* 단일 3×3 그리드 — 상·하단 열 경계가 정확히 일치한다 (지도=상태, 씬=자유행동, 로그=행동 선택).
+     하단 행 고정 높이가 행동 UI의 위상을 보장하고, 씬은 정수배 스테이지라 과확대되지 않는다.
+     clamp 상한 = FHD에서의 값 — FHD 이상에선 전부 상한에 붙어 동일 레이아웃이 된다 */
+  .game-screen {
+    display: grid;
+    grid-template-columns: clamp(240px, 16vw, 308px) minmax(0, 1fr) clamp(280px, 20vw, 384px);
+    grid-template-rows: minmax(0, 1fr) clamp(176px, 24vh, 260px) 48px;
+    gap: 6px;
+    width: 100%;
+    max-width: 1920px;
+    height: 100%;
+    max-height: 1080px;
+    padding: 6px;
+    background: var(--line-hard);
+    color: var(--ink-pale);
+  }
+  .game-menubar {
+    position: relative;
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 6px 0.75rem;
+  }
+
+  .panel-game {
+    position: relative;
+    padding: 0.9rem;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .panel-game-title {
+    font-family: 'Galmuri9';
+    font-size: 0.82rem;
+    color: var(--lantern);
+    letter-spacing: 0.06em;
+    margin-bottom: 0.6rem;
+    flex-shrink: 0;
+  }
+
+  /* 씬 패널 — 헤더(장소) / 정수배 스테이지 / 묘사 텍스트 3단 */
+  .scene-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .scene-header {
+    font-family: 'Galmuri9';
+    font-size: 0.82rem;
+    color: var(--lantern);
+    letter-spacing: 0.06em;
+    padding: 0.55rem 0.9rem;
+    border-bottom: 2px solid oklch(0.26 0.02 120);
+    flex-shrink: 0;
+  }
+  /* 스테이지 영역 — 비주얼(640×360 정수배)을 중앙 배치, 남는 공간은 암부 레터박스 */
+  .scene-stage-area {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: oklch(0.1 0.008 130);
+  }
+  /* 씬 비주얼 원본 프레임 — 배경 에셋 도입 전 플레이스홀더. 확대는 transform 정수배로만 */
+  .scene-stage {
+    width: 640px;
+    height: 360px;
+    flex-shrink: 0;
+    position: relative;
+    transform: scale(var(--scene-scale, 1));
+    image-rendering: pixelated;
+    background:
+      radial-gradient(60% 50% at 50% 42%, oklch(0.22 0.025 125), transparent 75%),
+      var(--mine-deep);
+  }
+  .scene-description {
+    flex-shrink: 0;
+    height: clamp(76px, 9vh, 98px);
+    overflow-y: auto;
+    padding: 0.6rem 0.9rem;
+    border-top: 2px solid oklch(0.26 0.02 120);
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--ink-pale);
+  }
+
+  /* 패널 속 '파인 우물' — 지도·로그처럼 내용이 담기는 영역의 깊이감 (상·좌 그림자 + 하단 미광) */
+  .well-pixel {
+    background: oklch(0.135 0.012 130);
+    box-shadow:
+      inset 0 3px 0 oklch(0 0 0 / 0.45),
+      inset 3px 0 0 oklch(0 0 0 / 0.28),
+      inset -3px 0 0 oklch(0 0 0 / 0.28),
+      inset 0 -3px 0 oklch(0.3 0.028 110 / 0.3);
+    padding: 0.5rem;
+  }
+
+  /* 오토맵 노드 3단계 (전장의 안개) */
+  .map-node {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    font-family: 'Galmuri9';
+  }
+  .map-node--current {
+    background: oklch(0.4 0.06 125);
+    box-shadow: inset 0 0 0 2px var(--lantern);
+    color: var(--ink-pale);
+  }
+  .map-node--visited {
+    background: oklch(0.26 0.025 125);
+    color: var(--ink-dim);
+  }
+  .map-node--frontier {
+    background: oklch(0.15 0.012 130);
+    border: 1px dashed oklch(0.36 0.03 110);
+    color: oklch(0.45 0.02 110);
+    cursor: default;
+  }
+
+  /* 로그 항목 — 판정 결과는 색상 강조 (ART.md) */
+  .log-narration { color: var(--ink-dim); }
+  .log-event { color: var(--ink-pale); }
+  .log-check-success { color: oklch(0.75 0.13 130); }
+  .log-check-fail { color: var(--tongue-light); }
+
+  .hp-bar {
+    height: 10px;
+    background: var(--mine-deep);
+    box-shadow: inset 0 0 0 1px oklch(0.3 0.025 110);
+  }
+  .hp-bar-fill {
+    height: 100%;
+    background: var(--tongue);
+  }
+
+  .btn-pixel-sm {
+    font-size: 0.85rem;
+    padding: 0.45rem 1rem;
+  }
+
+  .input-pixel {
+    font-family: 'Galmuri9';
+    font-size: 0.9rem;
+    color: var(--ink-pale);
+    background: var(--mine-deep);
+    border: 0;
+    padding: 0.55rem 0.8rem;
+    box-shadow: inset 0 0 0 2px oklch(0.34 0.03 110);
+    min-width: 0;
+  }
+  .input-pixel::placeholder { color: var(--ink-dim); opacity: 0.7; }
+  .input-pixel:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--lantern);
+  }
+  .input-pixel:disabled {
+    color: var(--ink-dim);
+    background: oklch(0.155 0.012 130);
+    box-shadow: inset 0 0 0 2px oklch(0.24 0.02 110);
+    cursor: not-allowed;
+  }
+
+  /* 노트·인벤토리 토글 오버레이 — 중앙 씬 위에 뜬다 */
+  .overlay-panel {
+    position: absolute;
+    inset: 1rem 1.5rem;
+    padding: 1.1rem 1.3rem;
+    display: flex;
+    flex-direction: column;
+    z-index: 20;
+  }
+  /* 모달 뒤 씬 딤 — 무엇이 떠 있는지 첫눈에 보이게 */
+  .overlay-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    background: oklch(0 0 0 / 0.55);
+  }
+  /* 모달별 전용 색 — 노트=랜턴 호박, 인벤토리=이끼 초록 (브래킷·제목·아이콘 연동) */
+  .overlay-note {
+    --modal-accent: var(--lantern);
+    --frame-accent: oklch(0.72 0.11 88 / 0.9);
+  }
+  .overlay-inventory {
+    --modal-accent: oklch(0.76 0.1 145);
+    --frame-accent: oklch(0.62 0.09 145 / 0.9);
+  }
+  .overlay-title {
+    font-family: 'Galmuri11';
+    font-size: 1.05rem;
+    letter-spacing: 0.04em;
+    color: var(--modal-accent, var(--lantern));
+  }
+
+  .inv-slot {
+    aspect-ratio: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    background: oklch(0.21 0.02 125);
+    box-shadow: inset 0 0 0 2px oklch(0.3 0.025 110);
+  }
+  .inv-slot--empty {
+    background: var(--mine-deep);
+    box-shadow: inset 0 0 0 1px oklch(0.24 0.02 110);
+  }
+
+  /* ─── 픽셀 프레임 (패널·모달 공통) — 버튼과 같은 계단 폴리곤 2겹 기법.
+     ::before = 바깥 계단(테두리색), ::after = 3px 축소 계단(바탕색) + 모서리 랜턴 브래킷.
+     clip-path가 스태킹 컨텍스트를 만들어 음수 z-index 레이어가 내용 아래에 깔린다 ─── */
+  .panel-game,
+  .scene-panel,
+  .game-menubar,
+  .overlay-panel {
+    --frame-border: oklch(0.3 0.025 110);
+    --frame-fill: oklch(0.17 0.015 130);
+    --frame-accent: oklch(0.55 0.07 95 / 0.75);
+    clip-path: polygon(
+      6px 0, calc(100% - 6px) 0,
+      calc(100% - 6px) 3px, calc(100% - 3px) 3px, calc(100% - 3px) 6px, 100% 6px,
+      100% calc(100% - 6px),
+      calc(100% - 3px) calc(100% - 6px), calc(100% - 3px) calc(100% - 3px),
+      calc(100% - 6px) calc(100% - 3px), calc(100% - 6px) 100%,
+      6px 100%,
+      6px calc(100% - 3px), 3px calc(100% - 3px), 3px calc(100% - 6px), 0 calc(100% - 6px),
+      0 6px,
+      3px 6px, 3px 3px, 6px 3px);
+  }
+  .overlay-panel {
+    --frame-border: oklch(0.36 0.03 110);
+    --frame-fill: oklch(0.16 0.015 130 / 0.97);
+    --frame-accent: oklch(0.62 0.09 92 / 0.9);
+  }
+  .panel-game::before,
+  .scene-panel::before,
+  .game-menubar::before,
+  .overlay-panel::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    background: var(--frame-border);
+    clip-path: inherit;
+  }
+  .panel-game::after,
+  .scene-panel::after,
+  .game-menubar::after,
+  .overlay-panel::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-color: var(--frame-fill);
+    clip-path: polygon(
+      9px 3px, calc(100% - 9px) 3px,
+      calc(100% - 9px) 6px, calc(100% - 6px) 6px, calc(100% - 6px) 9px, calc(100% - 3px) 9px,
+      calc(100% - 3px) calc(100% - 9px),
+      calc(100% - 6px) calc(100% - 9px), calc(100% - 6px) calc(100% - 6px),
+      calc(100% - 9px) calc(100% - 6px), calc(100% - 9px) calc(100% - 3px),
+      9px calc(100% - 3px),
+      9px calc(100% - 6px), 6px calc(100% - 6px), 6px calc(100% - 9px), 3px calc(100% - 9px),
+      3px 9px,
+      6px 9px, 6px 6px, 9px 6px);
+  }
+  /* 모서리 랜턴 브래킷은 모달(떠 있는 층위)에만 — 일반 패널마다 반복하면 시선 노이즈 */
+  .overlay-panel::after {
+    background-image:
+      linear-gradient(var(--frame-accent), var(--frame-accent)),
+      linear-gradient(var(--frame-accent), var(--frame-accent)),
+      linear-gradient(var(--frame-accent), var(--frame-accent)),
+      linear-gradient(var(--frame-accent), var(--frame-accent)),
+      linear-gradient(var(--frame-accent), var(--frame-accent)),
+      linear-gradient(var(--frame-accent), var(--frame-accent)),
+      linear-gradient(var(--frame-accent), var(--frame-accent)),
+      linear-gradient(var(--frame-accent), var(--frame-accent));
+    background-repeat: no-repeat;
+    background-size:
+      12px 3px, 3px 12px,
+      12px 3px, 3px 12px,
+      12px 3px, 3px 12px,
+      12px 3px, 3px 12px;
+    background-position:
+      left 6px top 6px, left 6px top 6px,
+      right 6px top 6px, right 6px top 6px,
+      left 6px bottom 6px, left 6px bottom 6px,
+      right 6px bottom 6px, right 6px bottom 6px;
   }
 }
 

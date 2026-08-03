@@ -1,0 +1,119 @@
+// 게임 화면 뷰모델 — 화면이 소비하는 순수 데이터 타입 (ART.md 인터페이스 절).
+// core GameState에서 유도 가능한 형태로 설계하되, React·core 어느 쪽에도 의존하지 않는다.
+// (Item만 core 타입을 그대로 쓴다 — 인벤토리 6칸 구조가 RULES.md 7절과 동일하므로)
+
+import type { Item } from '@/core/types'
+
+/** 오토맵 노드의 안개 3단계 — 이 외의 노드는 뷰모델에 아예 포함되지 않는다 (완전한 어둠) */
+export type MapNodeVisibility = 'current' | 'visited' | 'frontier'
+
+/** 방문한 노드에 표시되는 마커 (발견 후 표시 — ART.md) */
+export type MapMarker = 'start' | 'end' | 'encounter' | 'treasure' | 'boss'
+
+export interface MapNodeVM {
+  id: string
+  /** 격자 좌표 — col은 층 내 가로 배치, row 0이 시작(아래), 커질수록 위 */
+  col: number
+  row: number
+  visibility: MapNodeVisibility
+  /** frontier 노드는 마커를 갖지 않는다 (?로만 보임) */
+  marker?: MapMarker
+}
+
+export interface MapEdgeVM {
+  fromId: string
+  toId: string
+  /** solid = 양끝 방문, dashed = 한쪽이 frontier */
+  style: 'solid' | 'dashed'
+}
+
+export interface AutoMapVM {
+  floor: 1 | 2 | 3
+  floorName: string
+  nodes: MapNodeVM[]
+  edges: MapEdgeVM[]
+  /** 격자 크기 (렌더링 좌표 계산용) */
+  cols: number
+  rows: number
+}
+
+/** 씬의 상호작용 핫스팟 — 묘사의 리액션 진입점 (RULES.md 8절) */
+export interface HotspotVM {
+  id: string
+  label: string
+}
+
+/** 씬 하단 이동 버튼 — 인접 노드로의 이동 */
+export interface MoveTargetVM {
+  nodeId: string
+  label: string
+}
+
+export interface MonsterSpriteVM {
+  monsterId: string
+  name: string
+  /** 스프라이트 에셋 도입 전까지 플레이스홀더 표기용 */
+  spriteHint: string
+}
+
+export interface SceneVM {
+  /** 씬 패널 헤더의 현재 장소 표기 (예: "1층 — 입구 갱도") */
+  locationLabel: string
+  /** 씬 비주얼 아래 고정 영역에 표시되는 GM 묘사 텍스트 */
+  description: string
+  /** 배경 에셋 도입 전까지 플레이스홀더 표기용 (갱도/광차 선로/계단/거대 공동) */
+  backgroundHint: string
+  monster: MonsterSpriteVM | null
+  hotspots: HotspotVM[]
+  moveTargets: MoveTargetVM[]
+}
+
+export type LogEntryKind = 'narration' | 'event' | 'check-success' | 'check-fail'
+
+export interface LogEntryVM {
+  id: string
+  kind: LogEntryKind
+  text: string
+}
+
+export interface LogVM {
+  entries: LogEntryVM[]
+  objective: string
+}
+
+/** 인카운터 선택지 버튼 */
+export interface ChoiceVM {
+  id: string
+  label: string
+}
+
+/** 자유행동 입력창 상태 — 평상시 비활성, 가능 국면에서만 활성 (RULES.md 3절) */
+export interface FreeActionVM {
+  enabled: boolean
+  /** 잔여 사용 횟수 (최대 3) */
+  remainingUses: number
+  /** 현재 사용 횟수 내 잔여 재시도 (최대 2) — 사용 중이 아니면 null */
+  remainingRetries: number | null
+  placeholder: string
+}
+
+export interface StatusVM {
+  name: string
+  hp: number
+  maxHp: number
+  /** 초상화 표정 — 에셋 도입 전까지 플레이스홀더 (ART.md 표정 변형 2~3종) */
+  portrait: 'neutral' | 'pleased' | 'flustered'
+  choices: ChoiceVM[]
+  freeAction: FreeActionVM
+}
+
+export interface GameScreenVM {
+  map: AutoMapVM
+  scene: SceneVM
+  log: LogVM
+  status: StatusVM
+  /** 노트 — 획득한 단서·기록 (RULES.md 9절) */
+  notes: string[]
+  /** 인벤토리 6칸 고정, 빈 칸은 null (RULES.md 7절) */
+  inventory: (Item | null)[]
+}
