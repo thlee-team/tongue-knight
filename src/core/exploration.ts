@@ -10,7 +10,7 @@ import { captureState } from './snapshot'
 export type MoveError = 'unknown-node' | 'not-adjacent' | 'encounter-unresolved'
 
 export type TriggeredEncounter =
-  | { kind: EncounterKind; nodeId: string; monsterId?: string }
+  | { kind: EncounterKind; nodeId: string; monsterId?: string; trapId?: string }
   | { kind: 'boss'; nodeId: string; monsterId: string }
 
 export interface MoveResult {
@@ -89,7 +89,10 @@ function enterNode(state: GameState, nodeId: string): { state: GameState; trigge
   const node = currentFloorMap(next).nodes.find((n) => n.id === nodeId)!
   if (isEncounterResolved(next, nodeId)) return { state: next }
   if (node.content.type === 'encounter') {
-    return { state: next, triggered: { kind: node.content.kind, nodeId, monsterId: node.content.monsterId } }
+    return {
+      state: next,
+      triggered: { kind: node.content.kind, nodeId, monsterId: node.content.monsterId, trapId: node.content.trapId },
+    }
   }
   if (node.content.type === 'boss') {
     return { state: next, triggered: { kind: 'boss', nodeId, monsterId: node.content.monsterId } }
