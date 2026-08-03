@@ -18,7 +18,9 @@ gm-flow 브랜치 — mock GM 게임 플로우 연결 완료: GM 세션 오케�
 ## ali에게 전달
 - ali-0803a 해결 — src/core 테스트 스펙 게이트 보강(절 번호 인용 + 시드 fan-out +
   실패 시드 컨텍스트 메시지), 커밋 ce5e277. 몬테카를로 목표 밴드는 밸런싱 시점에 결정 예정
-- khai-0803b 게임 화면 작업용 스토어 준비됨 — src/store/gameStore.ts (useGameStore).
+- khai-0803b 게임 화면 작업용 스토어 + 연결 가이드 준비됨 — **docs/UI-STORE-GUIDE.md 필독**
+  (AGENTS.md 확정 명세 인덱스에 등록). 화면 국면은 selectPhase(src/store/selectors.ts)
+  하나로 전환 — 국면 판별을 UI에서 직접 하지 말 것. 셀렉터는 안정 참조만 반환(P1 함정 차단).
   액션: newGame/move/goNextFloor/attack/flee/resolveTrapHere/persuade/advanceDescription/
   collectClue/pickup/useInventoryItem/loadFrom. 서사 텍스트는 narrative, 진행 로그는 log.
   참고: core `useItem`은 `consumeItem`으로 개명 (react-hooks 린트가 훅으로 오인)

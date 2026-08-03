@@ -25,7 +25,7 @@ import {
 } from '@/gm/session'
 import type { GmClient } from '@/gm/types'
 
-interface GameStore {
+export interface GameStore {
   gm: GmClient
   rng: Rng
   game: GameState | null
@@ -272,6 +272,15 @@ export const useGameStore = create<GameStore>((set, get) => {
       const loaded = loadSave(game, point)
       set({ game: loaded, ending: null, epilogue: null, combat: null, freeAction: null, turnSeq: get().turnSeq + 1, busy: false })
       pushLog(`저장 지점에서 다시 시작한다 (${point}).`)
+      // 진입 직전 스냅샷은 인카운터 발동 전 상태 — 미해결 노드 위에서는 이동이 차단되므로
+      // 진입 시맨틱대로 재발동해 세션을 복구한다 (안 하면 로드 직후 갇힘)
+      const node = currentFloorMap(loaded).nodes.find((n) => n.id === loaded.currentNodeId)!
+      if (loaded.resolvedNodeIds.includes(node.id)) return
+      if (node.content.type === 'encounter') {
+        onTriggered({ kind: node.content.kind, nodeId: node.id, monsterId: node.content.monsterId, trapId: node.content.trapId })
+      } else if (node.content.type === 'boss') {
+        onTriggered({ kind: 'boss', nodeId: node.id, monsterId: node.content.monsterId })
+      }
     },
   }
 })

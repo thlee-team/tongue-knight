@@ -1,0 +1,74 @@
+# UI-STORE-GUIDE — 게임 화면 ↔ 스토어 연결 가이드
+
+대상: `src/components/` 게임 화면 작업. 스토어는 `src/store/gameStore.ts`(`useGameStore`),
+셀렉터는 `src/store/selectors.ts`.
+
+**원칙: 화면은 스토어를 읽고(셀렉터), 액션만 호출한다.**
+"지금 어떤 국면인가 / 무엇이 가능한가" 같은 게임 규칙 판단을 UI에서 구현하지 않는다 —
+전부 셀렉터가 제공한다 (AGENTS.md 아키텍처 경계: 컴포넌트에 게임 로직 금지).
+
+## 1. 화면 국면 — selectPhase 하나로 전환한다
+
+```tsx
+const phase = useGameStore(selectPhase)
+```
+
+| phase | 화면 | 주요 표시 | 가능한 액션 |
+|---|---|---|---|
+| `title` | 타이틀 | 시작 버튼 | `newGame(seed)` |
+| `loading` | 로딩 | GM 시작 생성 대기 | — |
+| `explore` | 탐사 | 맵·인접 노드 | `move(id)`, `goNextFloor()`, `pickup()`, `collectClue()` |
+| `description` | 묘사 | 서술 로그·리액션 | `advanceDescription()` (+ explore 액션) |
+| `combat` | 전투 | 몬스터·HP | `attack()`, `flee()`, `persuade(text)` |
+| `trap-choice` | 함정 | 해제 시도 여부 선택지 2개 | `resolveTrapHere(true/false)` |
+| `persuasion` | 교섭/보스 설득 | 대화 로그·입력창 | `persuade(text)` |
+| `ending` | 엔딩 | 에필로그(`epilogue`) | 사망 시 `loadFrom(point)` 3종 |
+
+- 국면 판별을 직접 하지 말 것: `combat !== null`·`node.content.type` 조합 해석은 스토어/셀렉터 몫.
+- 세부 데이터 셀렉터: `selectCurrentNode`, `selectAdjacentNodeIds`, `selectPlayer`,
+  `selectCanPersuade`, `selectCanMove`.
+
+## 2. 연결 예시
+
+```tsx
+import { useGameStore } from '@/store/gameStore'
+import { selectAdjacentNodeIds, selectCanPersuade, selectPhase } from '@/store/selectors'
+
+function GameScreen() {
+  const phase = useGameStore(selectPhase)
+  const hp = useGameStore((s) => s.game?.player.hp ?? 0) // 프리미티브 구독 OK
+  const adjacent = useGameStore(selectAdjacentNodeIds) // 안정 참조 — 그대로 구독 OK
+  const move = useGameStore((s) => s.move)
+  // phase로 화면 분기...
+}
+```
+
+## 3. 액션 규약
+
+- **비동기 액션은 `newGame`·`persuade` 둘.** 진행 중엔 `busy`가 true — 입력을 잠근다.
+  늦게 온 GM 응답은 스토어가 turnSeq로 알아서 폐기하므로 UI는 신경 쓰지 않는다.
+- **자유행동 입력창은 상시 노출 + 비활성화 제어** (STATE-ali 결정): 활성 조건은
+  `selectCanPersuade` 하나만 본다 (사용 3회·재시도 소진·busy·국면을 모두 반영).
+- `move`는 인접 노드만 성공한다. 실패 사유는 `log`에 쌓인다 — 버튼 자체를
+  `selectCanMove`+`selectAdjacentNodeIds`로 제한하면 실패 UX가 없다.
+- `resolveTrapHere(attemptDisarm)`: 함정 국면에서 "해제를 시도한다 / 조심히 지나간다"
+  두 버튼에 true/false로 연결.
+- `loadFrom('encounter-entry' | 'floor-start' | 'game-start')`: 사망 엔딩 화면의
+  로드 선택 3종. 로드 직후 해당 노드 인카운터는 자동 재발동된다 (별도 처리 불필요).
+- 진행 텍스트는 전부 `log: string[]`에 순서대로 쌓인다 (append-only) — 대화·서술 로그는
+  이것만 렌더하면 된다. GM 서술 원문을 UI에서 조립하지 않는다.
+
+## 4. 렌더 함정 (AGENTS.md 리뷰 규칙 P1·P2)
+
+- **셀렉터가 매 호출 새 객체/배열을 반환하면 무한 리렌더** (P1). 제공 셀렉터는 전부
+  프리미티브 또는 안정 참조를 반환한다. 여러 값을 묶어 새 객체로 만들고 싶으면
+  `useShallow`를 쓰거나 개별 구독으로 쪼갠다.
+- 파생 값은 렌더 중 계산한다 — `useEffect`+`setState` 동기화 금지 (P2).
+
+## 5. 하지 말 것
+
+- core 함수를 직접 호출해 상태를 바꾸는 것 (`moveToNode`, `performAttack` 등) —
+  상태 변경은 반드시 스토어 액션 경유. 읽기 전용 유틸(`currentFloorMap` 등)은 사용 가능
+- `useGameStore.setState`로 `game`을 직접 교체하는 것
+- 오토맵 표시 판단에 내부 콘텐츠를 직접 읽는 것 — 발견 후 표시 규칙은
+  `game.discoveredNodeIds` 기준 (RULES.md 8절, STATE-ali 마커 결정)
