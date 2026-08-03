@@ -85,17 +85,16 @@ function generateEncounter(
   idBase: string,
 ): { kind: EncounterKind; monsterId?: string; trapId?: string } {
   const kind = ENCOUNTER_KINDS[randomInt(rng, 0, ENCOUNTER_KINDS.length - 1)]
-  if (kind === 'combat') {
-    const monster = createBalancedMonster(rng, `m-${idBase}`)
-    registries.monsters[monster.id] = monster
-    return { kind, monsterId: monster.id }
-  }
   if (kind === 'trap') {
     const trap = createBalancedTrap(rng, `t-${idBase}`)
     registries.traps[trap.id] = trap
     return { kind, trapId: trap.id }
   }
-  return { kind }
+  // 전투·교섭 모두 상대 몬스터를 배정한다 — 교섭 상대도 살펴보기·페르소나·결렬 후
+  // 전투 전환의 대상이 되는 동일한 엔티티다 (RULES.md 3절 살펴보기·6절)
+  const monster = createBalancedMonster(rng, `m-${idBase}`)
+  registries.monsters[monster.id] = monster
+  return { kind, monsterId: monster.id }
 }
 
 /** 함정 밸런싱 (절차 생성 몫) — mock: DC·피해 소폭 랜덤 */
