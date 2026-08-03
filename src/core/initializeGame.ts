@@ -54,6 +54,8 @@ export function initializeGame({ rng, log = console.log }: InitializeOptions): G
     monsters,
     boss,
     clues,
+    discoveredNodeIds: [startNodeId],
+    resolvedNodeIds: [],
     notes: [],
     playHistory: {
       persuasionSuccess: 0,

@@ -1,0 +1,85 @@
+// 이동·탐사 상태 전이 (RULES.md 8절)
+// - 그래프 인접 기반 양방향 이동, 역방향 허용
+// - 노드 진입 시: 발견 표시 + 스냅샷 저장 (9절 세이브/로드)
+// - 해소된 인카운터는 재발동 없음 (전투는 이탈만 해도 해소 — 4절)
+// 상태 전이는 원본을 건드리지 않고 새 GameState를 반환한다.
+
+import type { EncounterKind, FloorMap, GameState } from './types'
+
+export type MoveError = 'unknown-node' | 'not-adjacent'
+
+export type TriggeredEncounter =
+  | { kind: EncounterKind; nodeId: string; monsterId?: string }
+  | { kind: 'boss'; nodeId: string; monsterId: string }
+
+export interface MoveResult {
+  ok: boolean
+  error?: MoveError
+  state: GameState
+  /** 이번 진입으로 발동한 인카운터 (해소된 노드는 재발동 없음) */
+  triggered?: TriggeredEncounter
+}
+
+export function currentFloorMap(state: GameState): FloorMap {
+  return state.map[state.currentFloor - 1]
+}
+
+export function isEncounterResolved(state: GameState, nodeId: string): boolean {
+  return state.resolvedNodeIds.includes(nodeId)
+}
+
+/** 인카운터 해소 표시 (전투 승리·도망, 함정 통과, 교섭 종결 등) */
+export function markEncounterResolved(state: GameState, nodeId: string): GameState {
+  if (state.resolvedNodeIds.includes(nodeId)) return state
+  const next = structuredClone(state)
+  next.resolvedNodeIds.push(nodeId)
+  return next
+}
+
+/** 현재 노드에서 인접 노드로 이동. 진입 처리(발견·스냅샷·인카운터 발동)까지 수행 */
+export function moveToNode(state: GameState, nodeId: string): MoveResult {
+  const floor = currentFloorMap(state)
+  const target = floor.nodes.find((n) => n.id === nodeId)
+  if (!target) return { ok: false, error: 'unknown-node', state }
+
+  const current = floor.nodes.find((n) => n.id === state.currentNodeId)!
+  if (!current.adjacent.includes(nodeId)) return { ok: false, error: 'not-adjacent', state }
+
+  return { ok: true, ...enterNode(state, nodeId) }
+}
+
+/** 현재 노드가 층의 End Node인가 (다음 층 이동 가능 여부) */
+export function canAdvanceFloor(state: GameState): boolean {
+  return state.currentNodeId === currentFloorMap(state).endNodeId && state.currentFloor < 3
+}
+
+/** End Node에서 다음 층 시작 노드로 이동 */
+export function advanceFloor(state: GameState): GameState {
+  if (!canAdvanceFloor(state)) {
+    throw new Error(`층 이동 불가: ${state.currentFloor}층 ${state.currentNodeId} (End Node 아님 또는 최상층)`)
+  }
+  const next = structuredClone(state)
+  next.currentFloor = (state.currentFloor + 1) as GameState['currentFloor']
+  next.playHistory.reachedFloor = Math.max(next.playHistory.reachedFloor, next.currentFloor)
+  const startNodeId = currentFloorMap(next).startNodeId
+  return enterNode(next, startNodeId).state
+}
+
+/** 노드 진입 공통 처리 — 발견 표시, 스냅샷 저장, 인카운터 발동 판단 */
+function enterNode(state: GameState, nodeId: string): { state: GameState; triggered?: TriggeredEncounter } {
+  const next = structuredClone(state)
+  next.currentNodeId = nodeId
+  if (!next.discoveredNodeIds.includes(nodeId)) next.discoveredNodeIds.push(nodeId)
+  // 진입 스냅샷 (RULES.md 9절) — 직렬화 실체화는 세이브/로드 단계에서 (현재 placeholder)
+  next.snapshots.push({ nodeId, state: 'mock-snapshot' })
+
+  const node = currentFloorMap(next).nodes.find((n) => n.id === nodeId)!
+  if (isEncounterResolved(next, nodeId)) return { state: next }
+  if (node.content.type === 'encounter') {
+    return { state: next, triggered: { kind: node.content.kind, nodeId, monsterId: node.content.monsterId } }
+  }
+  if (node.content.type === 'boss') {
+    return { state: next, triggered: { kind: 'boss', nodeId, monsterId: node.content.monsterId } }
+  }
+  return { state: next }
+}

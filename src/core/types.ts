@@ -92,6 +92,10 @@ export interface GameState {
   monsters: Record<string, Monster>
   boss: { monsterId: string; cracks: BossCrack[] }
   clues: Clue[]
+  /** 오토맵 표시용 — 발견(방문)한 노드 (마커는 발견 후 표시) */
+  discoveredNodeIds: string[]
+  /** 해소된 인카운터 노드 — 재발동 없음 (전투는 이탈만 해도 해소, RULES.md 4절) */
+  resolvedNodeIds: string[]
   /** 획득한 단서·기록이 쌓이는 노트 (RULES.md 9절) */
   notes: string[]
   playHistory: PlayHistory
