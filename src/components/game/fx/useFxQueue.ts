@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useReducedMotion } from 'framer-motion'
 import { fxDuration, type FxEvent } from './fxEvents'
-import { advanceFx, clearFx, EMPTY_FX_QUEUE, enqueueFx, type FxQueueState } from './fxQueue'
+import { advanceFx, clearFx, EMPTY_FX_QUEUE, enqueueFx, replaceFx, type FxQueueState } from './fxQueue'
 
 export interface FxController {
   /** 현재 재생 중인 이벤트 (null = 유휴) */
@@ -10,6 +10,8 @@ export interface FxController {
   seq: number
   /** 이벤트 재생 요청 — 재생 중이면 뒤에 순차 대기 */
   play: (...events: FxEvent[]) => void
+  /** 즉시 교체 재생 — 재생 중·대기 전부 버리고 바로 재생 (데모 트리거용) */
+  playNow: (...events: FxEvent[]) => void
   /** 전부 중단 (화면 전환 등) */
   clear: () => void
 }
@@ -35,7 +37,11 @@ export function useFxQueue(): FxController {
     setQueue((q) => enqueueFx(q, events))
   }, [])
 
+  const playNow = useCallback((...events: FxEvent[]) => {
+    setQueue((q) => replaceFx(q, events))
+  }, [])
+
   const clear = useCallback(() => setQueue(clearFx), [])
 
-  return { current: queue.current, seq: queue.seq, play, clear }
+  return { current: queue.current, seq: queue.seq, play, playNow, clear }
 }

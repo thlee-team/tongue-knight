@@ -36,3 +36,10 @@ export function advanceFx(queue: FxQueueState): FxQueueState {
 export function clearFx(queue: FxQueueState): FxQueueState {
   return { current: null, pending: [], seq: queue.seq }
 }
+
+/** 즉시 교체 재생 — 재생 중·대기 전부 버리고 새 이벤트를 바로 재생 (데모 트리거용) */
+export function replaceFx(queue: FxQueueState, events: FxEvent[]): FxQueueState {
+  if (events.length === 0) return clearFx(queue)
+  const [first, ...rest] = events
+  return { current: first, pending: rest, seq: queue.seq + 1 }
+}

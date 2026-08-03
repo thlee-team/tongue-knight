@@ -15,17 +15,18 @@ interface FxDemoBarProps {
 export default function FxDemoBar({ fx, onPreview }: FxDemoBarProps) {
   const [open, setOpen] = useState(false)
 
+  // 데모는 큐를 무시하고 마지막 클릭을 즉시 재생한다 (playNow — 실게임 방출은 play로 순차 큐)
   const demos: [string, () => void][] = [
-    ['주사위 성공', () => fx.play({ type: 'dice-roll', label: '말빨', roll: 14, modifier: 2, dc: 12, success: true })],
-    ['주사위 실패', () => fx.play({ type: 'dice-roll', label: '운', roll: 4, modifier: -1, dc: 10, success: false })],
-    ['전투 팝인', () => fx.play({ type: 'encounter-start', kind: 'combat', monsterName: '고블린' })],
-    ['함정 떨림', () => fx.play({ type: 'encounter-start', kind: 'trap' })],
-    ['승인', () => fx.play({ type: 'verdict', verdict: 'approve' })],
-    ['거절', () => fx.play({ type: 'verdict', verdict: 'reject' })],
-    ['피해', () => fx.play({ type: 'damage', amount: 5 })],
-    ['회복', () => fx.play({ type: 'heal', amount: 8 })],
-    ['층 전환', () => fx.play({ type: 'floor-transition', floor: 2, floorName: '중앙 갱도' })],
-    ['보스', () => fx.play({ type: 'boss-intro', monsterName: '두목', line: '겁도 없이 여기까지 기어들어 왔군.' })],
+    ['주사위 성공', () => fx.playNow({ type: 'dice-roll', label: '말빨', roll: 14, modifier: 2, dc: 12, success: true })],
+    ['주사위 실패', () => fx.playNow({ type: 'dice-roll', label: '운', roll: 4, modifier: -1, dc: 10, success: false })],
+    ['전투 팝인', () => fx.playNow({ type: 'encounter-start', kind: 'combat', monsterName: '고블린' })],
+    ['함정 떨림', () => fx.playNow({ type: 'encounter-start', kind: 'trap' })],
+    ['승인', () => fx.playNow({ type: 'verdict', verdict: 'approve' })],
+    ['거절', () => fx.playNow({ type: 'verdict', verdict: 'reject' })],
+    ['피해', () => fx.playNow({ type: 'damage', amount: 5 })],
+    ['회복', () => fx.playNow({ type: 'heal', amount: 8 })],
+    ['층 전환', () => fx.playNow({ type: 'floor-transition', floor: 2, floorName: '중앙 갱도' })],
+    ['보스', () => fx.playNow({ type: 'boss-intro', monsterName: '두목', line: '겁도 없이 여기까지 기어들어 왔군.' })],
     // '설득 시퀀스' 데모 제거 — 승인과 주사위는 한 세트가 아니다: 승인 후 굴림 여부는
     // 유저가 확정한다 (주사위 대기 국면 — STATE ali-0803e, khai 조율)
     ['로딩 화면', () => onPreview('loading')],

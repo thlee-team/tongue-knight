@@ -1,7 +1,7 @@
 // FX 큐 게이트 테스트 — 연출 순서 보장 (ART.md 연출 절: 판정 → 결과 → 피해 순 재생)
 
 import { describe, expect, it } from 'vitest'
-import { EMPTY_FX_QUEUE, advanceFx, clearFx, enqueueFx } from './fxQueue'
+import { EMPTY_FX_QUEUE, advanceFx, clearFx, enqueueFx, replaceFx } from './fxQueue'
 import { fxDuration, type FxEvent } from './fxEvents'
 
 const dice: FxEvent = { type: 'dice-roll', label: '말빨', roll: 14, modifier: 0, dc: 12, success: true }
@@ -39,6 +39,16 @@ describe('fxQueue', () => {
     q = advanceFx(q)
     expect(q.current).toEqual(dice) // 내용은 같지만
     expect(q.seq).toBe(firstSeq + 1) // key는 달라진다
+  })
+
+  it('replace는 재생 중·대기 전부 버리고 새 이벤트를 즉시 재생한다 (데모 트리거)', () => {
+    let q = enqueueFx(EMPTY_FX_QUEUE, [dice, verdict])
+    const before = q.seq
+    q = replaceFx(q, [damage])
+    expect(q.current).toEqual(damage)
+    expect(q.pending).toEqual([])
+    expect(q.seq).toBe(before + 1) // 리마운트 보장
+    expect(replaceFx(q, []).current).toBeNull() // 빈 교체 = clear
   })
 
   it('clear는 재생·대기 전부 버리되 seq는 보존한다 (다음 재생 key 충돌 방지)', () => {
