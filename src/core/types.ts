@@ -64,6 +64,24 @@ export interface FloorMap {
   endNodeId: string
 }
 
+/**
+ * 몬스터 페르소나 (LLM 생성 — LORE.md 4절 구조).
+ * 살펴보기(RULES.md 3절)는 이름/성격/말버릇만 공개 (스탯 공개는 별도: 생명력/공격력/방어력)
+ */
+export interface Persona {
+  name: string
+  role: string
+  personality: string
+  /** 현재 원하는 것 */
+  want: string
+  /** 약점 하나 — 설득 또는 행동의 실마리 */
+  weakness: string
+  /** 말버릇이나 행동 습관 하나 */
+  habit: string
+  /** 코믹한 결함 하나 */
+  flaw: string
+}
+
 /** 함정 정의 (RULES.md 5절) — DC·피해는 함정별 고유, 절차 생성 */
 export interface TrapDef {
   id: string
@@ -78,7 +96,7 @@ export interface Monster {
   id: string
   stats: Stats
   hp: number
-  persona: string | null
+  persona: Persona | null
   /** 처치 드랍 — 시작 시 절차 생성으로 사전 배치 (RULES.md 7절), 승리 시 노드에 남는다 */
   drops: Item[]
 }
