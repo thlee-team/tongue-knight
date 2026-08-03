@@ -269,51 +269,85 @@
       8px 20px var(--line-hard), 12px 20px var(--line-hard), 16px 20px var(--line-hard);
   }
 
+  /* 픽셀 버튼 — 테두리·배경을 의사 요소 2겹의 계단 폴리곤으로 그린다.
+     (box-shadow 테두리는 사각형 윤곽이라 clip-path 계단을 따라가지 못함)
+     ::before = 바깥 계단(테두리색), ::after = 3px(픽셀 1칸) 축소한 계단(바탕색+베벨) */
   .btn-pixel {
+    --px-border: oklch(0.38 0.03 110);
+    --px-fill: oklch(0.23 0.02 125);
+    --px-bevel: oklch(0 0 0 / 0.35);
+    position: relative;
     font-family: 'Galmuri9';
     font-size: 1.1rem;
     color: var(--ink-pale);
-    background: oklch(0.23 0.02 125);
+    background: none;
     padding: 0.8rem 2.4rem;
     border: 0;
     border-radius: 0;
     cursor: pointer;
+    /* clip-path가 스태킹 컨텍스트를 만들어 음수 z-index 의사 요소가 텍스트 아래에 깔린다 */
     clip-path: polygon(
-      6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px),
-      calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
-    box-shadow:
-      inset 0 0 0 2px oklch(0.38 0.03 110),
-      inset 0 -6px 0 0 oklch(0 0 0 / 0.35);
+      6px 0, calc(100% - 6px) 0,
+      calc(100% - 6px) 3px, calc(100% - 3px) 3px, calc(100% - 3px) 6px, 100% 6px,
+      100% calc(100% - 6px),
+      calc(100% - 3px) calc(100% - 6px), calc(100% - 3px) calc(100% - 3px),
+      calc(100% - 6px) calc(100% - 3px), calc(100% - 6px) 100%,
+      6px 100%,
+      6px calc(100% - 3px), 3px calc(100% - 3px), 3px calc(100% - 6px), 0 calc(100% - 6px),
+      0 6px,
+      3px 6px, 3px 3px, 6px 3px);
+  }
+  .btn-pixel::before,
+  .btn-pixel::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+  .btn-pixel::before {
+    z-index: -2;
+    background: var(--px-border);
+    clip-path: inherit;
+  }
+  .btn-pixel::after {
+    z-index: -1;
+    background: var(--px-fill);
+    box-shadow: inset 0 -6px 0 0 var(--px-bevel);
+    /* 바깥 계단을 3px(픽셀 1칸) 안쪽으로 평행 이동한 동일 형상 — 남는 링이 계단 테두리 */
+    clip-path: polygon(
+      9px 3px, calc(100% - 9px) 3px,
+      calc(100% - 9px) 6px, calc(100% - 6px) 6px, calc(100% - 6px) 9px, calc(100% - 3px) 9px,
+      calc(100% - 3px) calc(100% - 9px),
+      calc(100% - 6px) calc(100% - 9px), calc(100% - 6px) calc(100% - 6px),
+      calc(100% - 9px) calc(100% - 6px), calc(100% - 9px) calc(100% - 3px),
+      9px calc(100% - 3px),
+      9px calc(100% - 6px), 6px calc(100% - 6px), 6px calc(100% - 9px), 3px calc(100% - 9px),
+      3px 9px,
+      6px 9px, 6px 6px, 9px 6px);
   }
   .btn-pixel:hover:not(:disabled) { color: var(--lantern); }
-  .btn-pixel:active:not(:disabled) {
-    transform: translateY(3px);
-    box-shadow: inset 0 0 0 2px oklch(0.38 0.03 110);
-  }
+  .btn-pixel:active:not(:disabled) { transform: translateY(3px); }
+  .btn-pixel:active:not(:disabled)::after { box-shadow: none; }
   .btn-pixel:focus-visible {
     outline: 3px solid var(--lantern);
     outline-offset: 3px;
   }
   .btn-pixel:disabled {
+    --px-border: oklch(0.27 0.02 110);
+    --px-fill: oklch(0.185 0.012 125);
+    --px-bevel: transparent;
     color: var(--ink-dim);
-    background: oklch(0.185 0.012 125);
-    box-shadow: inset 0 0 0 2px oklch(0.27 0.02 110);
     cursor: not-allowed;
   }
 
   .btn-pixel-primary {
-    background: var(--tongue);
+    --px-border: var(--tongue-light);
+    --px-fill: var(--tongue);
+    --px-bevel: var(--tongue-dark);
     color: oklch(0.15 0.03 20);
-    box-shadow:
-      inset 0 0 0 2px var(--tongue-light),
-      inset 0 -6px 0 0 var(--tongue-dark);
   }
   .btn-pixel-primary:hover:not(:disabled) {
-    background: var(--tongue-light);
+    --px-fill: var(--tongue-light);
     color: oklch(0.15 0.03 20);
-  }
-  .btn-pixel-primary:active:not(:disabled) {
-    box-shadow: inset 0 0 0 2px var(--tongue-light);
   }
 
   .key-hint {
