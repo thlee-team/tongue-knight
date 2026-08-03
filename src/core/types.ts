@@ -157,6 +157,11 @@ export interface GameState {
   resolvedNodeIds: string[]
   /** 노드별 묘사 후속 진행 포인터 — 소비한 스텝 수 (이벤트 중복 지급 방지, 세이브에 포함) */
   followUpProgress: Record<string, number>
+  /**
+   * 노드별 자유행동 소비 횟수 (RULES.md 3절 — 인카운터/묘사당 3회).
+   * 재진입·세이브/로드에도 영속되어 왕복 이동으로 횟수를 리필하는 파밍을 막는다
+   */
+  freeActionUsed: Record<string, number>
   /** 후속으로 발동해 아직 해소되지 않은 인카운터 — 해소 전 이동 차단 */
   pendingFollowUpEncounter: TriggeredEncounter | null
   /** 획득한 단서·기록이 쌓이는 노트 (RULES.md 9절) */

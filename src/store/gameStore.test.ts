@@ -276,6 +276,72 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     throw new Error('전투 승리 시드를 찾지 못함')
   })
 
+  it('묘사 재진입 시 자유행동이 리필되지 않는다 (소비 이력 영속 — 파밍 차단, RULES.md 3절)', async () => {
+    for (let seed = 0; seed < 50; seed++) {
+      await useGameStore.getState().newGame(seed)
+      const game = useGameStore.getState().game!
+      let found: { floor: 1 | 2 | 3; nodeId: string; neighbor: string } | null = null
+      for (const floor of game.map) {
+        const node = floor.nodes.find((n) => n.content.type === 'description')
+        if (node) {
+          found = { floor: floor.floor, nodeId: node.id, neighbor: node.adjacent[0] }
+          break
+        }
+      }
+      if (!found) continue
+      const staged = structuredClone(game)
+      staged.currentFloor = found.floor
+      staged.currentNodeId = found.neighbor
+      staged.resolvedNodeIds.push(found.neighbor)
+      useGameStore.setState({ game: staged, combat: null, trapSession: null, freeAction: null, ending: null })
+      useGameStore.getState().move(found.nodeId)
+      if (useGameStore.getState().game!.currentNodeId !== found.nodeId) continue
+      expect(useGameStore.getState().freeAction!.usesLeft).toBe(3)
+
+      await useGameStore.getState().persuade(PERSUADE_INPUT) // approve → 사용 1회 소비
+      const afterUse = useGameStore.getState()
+      if (afterUse.ending) continue // 드물게 핸디캡 사망 — 다음 시드
+      expect(afterUse.freeAction!.usesLeft).toBe(2)
+      expect(afterUse.game!.freeActionUsed[`${found.nodeId}#description`]).toBe(1) // 묘사 컨텍스트 키
+
+      // 나갔다가 재진입해도 3회로 리필되지 않는다
+      useGameStore.getState().move(found.neighbor)
+      useGameStore.getState().move(found.nodeId)
+      const back = useGameStore.getState()
+      if (back.game!.currentNodeId !== found.nodeId) continue
+      expect(back.freeAction!.usesLeft).toBe(2)
+      return
+    }
+    throw new Error('묘사 노드 시드를 찾지 못함')
+  })
+
+  it('함정 사망 시 deathContext(원인·층)가 에필로그에 반영된다', async () => {
+    await useGameStore.getState().newGame(42)
+    const game = useGameStore.getState().game!
+    let found: { floor: 1 | 2 | 3; nodeId: string; neighbor: string; trapId: string } | null = null
+    for (const floor of game.map) {
+      const node = floor.nodes.find((n) => n.content.type === 'encounter' && n.content.kind === 'trap')
+      if (node && node.content.type === 'encounter' && node.content.trapId) {
+        found = { floor: floor.floor, nodeId: node.id, neighbor: node.adjacent[0], trapId: node.content.trapId }
+        break
+      }
+    }
+    if (!found) return // 이 시드에 함정이 없으면 스킵 (스모크에서 커버)
+    const staged = structuredClone(game)
+    staged.currentFloor = found.floor
+    staged.currentNodeId = found.neighbor
+    staged.resolvedNodeIds.push(found.neighbor)
+    // 치명 함정으로 조작 — 지각·회피 불가, 즉사 피해
+    staged.traps[found.trapId] = { ...staged.traps[found.trapId], perceptionDc: 30, evadeDc: 30, damage: 99 }
+    useGameStore.setState({ game: staged, combat: null, trapSession: null, freeAction: null, ending: null })
+
+    useGameStore.getState().move(found.nodeId) // 진입 → 지각 실패 → 회피 실패 → 사망
+    expect(useGameStore.getState().ending).toBe('death')
+    for (let i = 0; i < 10 && !useGameStore.getState().epilogue; i++) await flush()
+    expect(useGameStore.getState().epilogue).toContain('함정') // cause 전달 확인
+    expect(useGameStore.getState().epilogue).toContain(`${found.floor}층`)
+  })
+
   it('늦게 온 설득 응답은 새 게임 상태를 덮어쓰지 않는다 (turnSeq 검증)', async () => {
     await useGameStore.getState().newGame(42)
     const before = useGameStore.getState().turnSeq
