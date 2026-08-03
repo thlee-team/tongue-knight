@@ -22,19 +22,31 @@ describe('fxQueue', () => {
     expect(q.pending).toEqual([verdict])
   })
 
-  it('advance는 입력 순서대로 승격하고, 마지막 이후엔 빈 큐가 된다', () => {
+  it('advance는 입력 순서대로 승격하고, 마지막 이후엔 유휴 상태가 된다', () => {
     let q = enqueueFx(EMPTY_FX_QUEUE, [dice, verdict, damage])
     q = advanceFx(q)
     expect(q.current).toEqual(verdict)
     q = advanceFx(q)
     expect(q.current).toEqual(damage)
     q = advanceFx(q)
-    expect(q).toEqual(EMPTY_FX_QUEUE)
+    expect(q.current).toBeNull()
+    expect(q.pending).toEqual([])
   })
 
-  it('clear는 재생·대기 전부 버린다', () => {
+  it('seq는 승격마다 증가한다 — 같은 유형 연속 재생도 리마운트 key가 달라진다', () => {
+    let q = enqueueFx(EMPTY_FX_QUEUE, [dice, { ...dice }])
+    const firstSeq = q.seq
+    q = advanceFx(q)
+    expect(q.current).toEqual(dice) // 내용은 같지만
+    expect(q.seq).toBe(firstSeq + 1) // key는 달라진다
+  })
+
+  it('clear는 재생·대기 전부 버리되 seq는 보존한다 (다음 재생 key 충돌 방지)', () => {
     const q = enqueueFx(EMPTY_FX_QUEUE, [dice, verdict])
-    expect(clearFx()).toEqual(EMPTY_FX_QUEUE)
+    const cleared = clearFx(q)
+    expect(cleared.current).toBeNull()
+    expect(cleared.pending).toEqual([])
+    expect(cleared.seq).toBe(q.seq)
     expect(q.current).toEqual(dice) // 원본 불변
   })
 

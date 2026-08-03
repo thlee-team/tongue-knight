@@ -5,6 +5,8 @@ import type { FxEvent } from './fxEvents'
 
 interface SceneFxLayerProps {
   event: FxEvent | null
+  /** 재생 시퀀스 — key에 반영해 같은 유형 연속 재생도 리마운트시킨다 */
+  seq: number
 }
 
 // 승인·회복 스파클 산개 위치 — 결정적 고정값 (연출에 Math.random 금지 — docs/CODING-GUIDE.md).
@@ -26,12 +28,12 @@ const SPARKS = [
 
 // 씬 영역 위에 재생되는 연출 — 주사위 롤 / 몬스터 팝인 / 보스 대사 카드.
 // 함정 떨림·비네트·층 전환은 ScreenFxLayer(화면 레벨)가 담당한다
-export default function SceneFxLayer({ event }: SceneFxLayerProps) {
+export default function SceneFxLayer({ event, seq }: SceneFxLayerProps) {
   return (
     <AnimatePresence>
       {event?.type === 'dice-roll' && (
         <motion.div
-          key="dice"
+          key={`dice-${seq}`}
           className="absolute inset-0 z-30"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -46,7 +48,7 @@ export default function SceneFxLayer({ event }: SceneFxLayerProps) {
         // verdict 스탬프 — 씬 중앙 (초상화 리액션은 좌하단이라 시선에서 멀어 부가 요소로만).
         // 승인은 랜턴 빛 버스트 + 픽셀 스파클로 보강 (피해/거절의 셰이크에 대응하는 피드백)
         <motion.div
-          key="verdict-stamp"
+          key={`verdict-${seq}`}
           className="absolute inset-0 z-30 flex items-center justify-center"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -96,7 +98,7 @@ export default function SceneFxLayer({ event }: SceneFxLayerProps) {
       {event?.type === 'heal' && (
         // 회복 보강 — 씬 중앙에서 회복량이 떠오르고 녹색 스파클 상승 (비네트는 화면 레벨)
         <motion.div
-          key="heal-float"
+          key={`heal-${seq}`}
           className="absolute inset-0 z-30 flex items-center justify-center"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -133,7 +135,7 @@ export default function SceneFxLayer({ event }: SceneFxLayerProps) {
       {event?.type === 'boss-intro' && (
         // 보스 등장 — 일러스트 줌인 + 대사 단독 카드 (ART.md). 진동은 ScreenFxLayer
         <motion.div
-          key="boss"
+          key={`boss-${seq}`}
           className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 bg-[oklch(0_0_0/0.6)]"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}

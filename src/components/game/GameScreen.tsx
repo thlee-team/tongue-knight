@@ -34,13 +34,15 @@ export default function GameScreen({ vm, onBack }: GameScreenProps) {
   const fx = useFxQueue()
 
   const fxEvent = fx.current
+  const fxSeq = fx.seq
   const verdictFx = fxEvent?.type === 'verdict' ? fxEvent.verdict : null
   // 함정 돌입 = 씬 떨림, reject·피해·보스 등장 = 화면 진동 (ART.md 연출 절 + 피드백)
   const sceneShake = fxEvent?.type === 'encounter-start' && fxEvent.kind === 'trap'
   const screenShake =
     verdictFx === 'reject' || fxEvent?.type === 'boss-intro' || fxEvent?.type === 'damage'
-  // 전투·보스 돌입 = 씬 안의 몬스터 스프라이트가 위에서 스프링 낙하로 등장
-  const monsterPopIn = fxEvent?.type === 'encounter-start' && fxEvent.kind !== 'trap'
+  // 전투·보스 돌입 = 씬 안의 몬스터 스프라이트가 위에서 스프링 낙하로 등장 (seq로 재생마다 리마운트)
+  const monsterPopInSeq =
+    fxEvent?.type === 'encounter-start' && fxEvent.kind !== 'trap' ? fxSeq : null
 
   const toggleOverlay = (kind: OverlayKind) =>
     setOverlay((prev) => (prev === kind ? null : kind))
@@ -65,10 +67,10 @@ export default function GameScreen({ vm, onBack }: GameScreenProps) {
       <ScenePanel
         scene={vm.scene}
         fxShake={sceneShake}
-        monsterPopIn={monsterPopIn}
+        monsterPopInSeq={monsterPopInSeq}
         overlay={
           <>
-            <SceneFxLayer event={fxEvent} />
+            <SceneFxLayer event={fxEvent} seq={fxSeq} />
             <AnimatePresence>
               {overlay !== null && (
                 <motion.div
@@ -96,6 +98,7 @@ export default function GameScreen({ vm, onBack }: GameScreenProps) {
         status={vm.status}
         portraitOverride={verdictFx === 'approve' ? 'pleased' : verdictFx === 'reject' ? 'flustered' : null}
         healGlow={fxEvent?.type === 'heal'}
+        fxSeq={fxSeq}
       />
       <FreeActionPanel freeAction={vm.status.freeAction} rejectPulse={verdictFx === 'reject'} />
       <ChoicePanel choices={vm.status.choices} />
@@ -106,7 +109,7 @@ export default function GameScreen({ vm, onBack }: GameScreenProps) {
         onBack={onBack}
       />
 
-      <ScreenFxLayer event={fxEvent} />
+      <ScreenFxLayer event={fxEvent} seq={fxSeq} />
 
       {/* DEV 전용 — 연출 데모 트리거 + 화면 미리보기 (스토어 연동 전 검증 장치) */}
       {IS_DEV && preview !== null && (

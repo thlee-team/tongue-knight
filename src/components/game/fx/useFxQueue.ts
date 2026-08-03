@@ -6,6 +6,8 @@ import { advanceFx, clearFx, EMPTY_FX_QUEUE, enqueueFx, type FxQueueState } from
 export interface FxController {
   /** 현재 재생 중인 이벤트 (null = 유휴) */
   current: FxEvent | null
+  /** 재생 시퀀스 — 재생 컴포넌트 key용 (연속 동일 유형 이벤트의 리마운트 보장) */
+  seq: number
   /** 이벤트 재생 요청 — 재생 중이면 뒤에 순차 대기 */
   play: (...events: FxEvent[]) => void
   /** 전부 중단 (화면 전환 등) */
@@ -33,7 +35,7 @@ export function useFxQueue(): FxController {
     setQueue((q) => enqueueFx(q, events))
   }, [])
 
-  const clear = useCallback(() => setQueue(clearFx()), [])
+  const clear = useCallback(() => setQueue(clearFx), [])
 
-  return { current: queue.current, play, clear }
+  return { current: queue.current, seq: queue.seq, play, clear }
 }

@@ -9,14 +9,14 @@ interface ScenePanelProps {
   overlay?: React.ReactNode
   /** 함정 돌입 씬 떨림 (ART.md — 함정은 몬스터 팝인 대신 중앙 화면 떨림) */
   fxShake?: boolean
-  /** 전투·보스 돌입 — 씬 안의 몬스터 스프라이트가 위에서 스프링 낙하로 팝인 */
-  monsterPopIn?: boolean
+  /** 전투·보스 돌입 팝인 — 재생 시퀀스 (null=평상시). 값이 바뀔 때마다 낙하 재생 */
+  monsterPopInSeq?: number | null
 }
 
 // 중앙 씬 패널 — 헤더(장소) / 640×360 정수배 스테이지 / GM 묘사 텍스트.
 // 비주얼은 공간에 들어가는 최대 정수배로만 확대하고 남는 공간은 레터박스로 남긴다
 // (ART.md 정수배 규칙 — 고해상도에서 비주얼이 과도하게 커지지 않는다).
-export default function ScenePanel({ scene, overlay, fxShake, monsterPopIn }: ScenePanelProps) {
+export default function ScenePanel({ scene, overlay, fxShake, monsterPopInSeq = null }: ScenePanelProps) {
   const stageAreaRef = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(1)
 
@@ -61,9 +61,9 @@ export default function ScenePanel({ scene, overlay, fxShake, monsterPopIn }: Sc
             <div className="absolute inset-x-0 bottom-10 flex justify-center">
               {/* 팝인 재생 시 리마운트되어 위에서 스프링 낙하 (씬 안의 스프라이트 자체가 등장) */}
               <motion.div
-                key={monsterPopIn ? 'pop-in' : 'idle'}
+                key={monsterPopInSeq !== null ? `pop-in-${monsterPopInSeq}` : 'idle'}
                 className="flex h-32 w-32 flex-col items-center justify-center gap-1 bg-[oklch(0.24_0.03_300)] shadow-[inset_0_0_0_2px_var(--line-hard)]"
-                initial={monsterPopIn ? { y: -200, opacity: 0 } : false}
+                initial={monsterPopInSeq !== null ? { y: -200, opacity: 0 } : false}
                 animate={{ y: 0, opacity: 1 }}
                 transition={{ type: 'spring', stiffness: 300, damping: 13 }}
               >

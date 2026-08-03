@@ -7,10 +7,12 @@ interface StatusPanelProps {
   portraitOverride?: StatusVM['portrait'] | null
   /** 회복 연출 — HP 바 녹색 글로우 (ART.md) */
   healGlow?: boolean
+  /** 재생 시퀀스 — 연속 동일 verdict에서도 초상화 글로우 애니메이션 재시작 보장 */
+  fxSeq?: number
 }
 
 // 하단 좌측 — 주인공 상태 (초상화·HP)
-export default function StatusPanel({ status, portraitOverride, healGlow }: StatusPanelProps) {
+export default function StatusPanel({ status, portraitOverride, healGlow, fxSeq = 0 }: StatusPanelProps) {
   const portrait = portraitOverride ?? status.portrait
   return (
     <section className="panel-game" aria-label="주인공 상태">
@@ -20,6 +22,7 @@ export default function StatusPanel({ status, portraitOverride, healGlow }: Stat
         <div className="flex min-h-0 w-full flex-1 items-center justify-center">
           {/* 초상화 96×96 에셋 도입 전 플레이스홀더 — 표정 변형은 portrait 값으로 전환 예정 */}
           <div
+            key={portraitOverride ? `verdict-${fxSeq}` : 'portrait'}
             className={`flex aspect-square h-full max-h-24 items-center justify-center bg-[oklch(0.3_0.04_125)] shadow-[inset_0_0_0_2px_var(--line-hard)] ${
               portraitOverride === 'pleased'
                 ? 'fx-portrait-approve'
