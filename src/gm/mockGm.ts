@@ -1,0 +1,238 @@
+// mock GM — LLM 연동 전까지 전체 플로우를 돌리는 대체 구현 (AGENTS.md 공통 규칙).
+// RULES.md 10절의 "하드코딩 폴백 세트(최종 안전망)" 겸용.
+// 결정적(입력이 같으면 응답이 같음) — 시드 테스트 가능.
+// 서술 톤: LORE.md 7절 (2~3문장, 동화풍, 메타 발언 금지). mock 문구는 최소 수준.
+
+import type { GameState, Persona } from '@/core/types'
+import { DC_MAX, DC_MIN } from '@/core/dice'
+import type {
+  EpilogueRequest,
+  EpilogueResponse,
+  GenerateWorldRequest,
+  GenerateWorldResponse,
+  GMResponse,
+  GMTurnRequest,
+  GMTurnResponse,
+  GmClient,
+} from './types'
+
+/** 자유행동 mock 승인 기준 — 이 길이 이상이면 "구체적인 시도"로 간주 */
+export const MOCK_APPROVE_MIN_LENGTH = 10
+export const MOCK_DEFAULT_DC = 12
+export const MOCK_BOSS_DC = 18
+
+// 페르소나 mock 템플릿 (LORE.md 4절 구조) — id 해시로 결정적 선택
+const PERSONA_POOL: Persona[] = [
+  {
+    name: '곡괭이 고블린 깽',
+    role: '갱도 잡부',
+    personality: '겁이 많지만 허세를 부린다',
+    want: '반짝이는 돌멩이 수집',
+    weakness: '어둠 속 큰 소리에 약하다',
+    habit: '"내 돌이야!"를 입에 달고 산다',
+    flaw: '곡괭이를 자꾸 거꾸로 든다',
+  },
+  {
+    name: '버섯지기 포자',
+    role: '버섯 농장 관리자',
+    personality: '느긋하고 수다스럽다',
+    want: '아무도 버섯을 밟지 않는 것',
+    weakness: '칭찬에 금방 마음이 풀린다',
+    habit: '말끝마다 "포옥-" 소리를 낸다',
+    flaw: '자기 버섯 이름을 자꾸 까먹는다',
+  },
+  {
+    name: '녹슨 투구 코볼트 캉',
+    role: '자칭 경비대장',
+    personality: '규칙에 집착하지만 물러터졌다',
+    want: '대장에게 인정받는 것',
+    weakness: '통행증이라는 단어에 약하다',
+    habit: '툭하면 경례를 한다',
+    flaw: '투구가 커서 앞이 잘 안 보인다',
+  },
+]
+
+function hashPick<T>(items: T[], key: string): T {
+  let hash = 0
+  for (const ch of key) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0
+  return items[hash % items.length]
+}
+
+const ENCOUNTER_INTRO: Record<string, string> = {
+  combat: '갱도 그늘에서 몬스터가 불쑥 나타난다. 눈빛이 심상치 않다.',
+  trap: '바닥의 돌 하나가 묘하게 들떠 있다. 어딘가 수상하다.',
+  negotiation: '몬스터가 길을 막고 서서 팔짱을 낀다. 말은 통할 것 같다.',
+}
+
+function fallbackResponse(kind: string): GMResponse {
+  // 폴백의 verdict는 주사위 결과로 결정된다 (RULES.md 10절) — approve + diceRoll 고정
+  return {
+    verdict: 'approve',
+    narration: ENCOUNTER_INTRO[kind] ?? '앞이 잘 보이지 않지만, 무언가 있다.',
+    diceRoll: { required: true, stat: 'tongue', dc: MOCK_DEFAULT_DC },
+  }
+}
+
+export function createMockGm(): GmClient {
+  return {
+    generateWorld(request: GenerateWorldRequest): Promise<GenerateWorldResponse> {
+      const personas: GenerateWorldResponse['personas'] = {}
+      for (const monster of request.monsters) {
+        personas[monster.id] = { ...hashPick(PERSONA_POOL, monster.id) }
+      }
+      personas[request.boss.monsterId] = {
+        name: '코볼트 대장 그르목',
+        role: '자칭 광산 주인',
+        personality: '겉은 당당하지만 속은 균열투성이',
+        want: '모두가 자신을 훌륭한 주인으로 인정하는 것',
+        weakness: '인정욕구 — 부하들의 뒷말에 크게 흔들린다',
+        habit: '"내 광산에서는!"으로 말을 시작한다',
+        flaw: '장부를 읽을 줄 모르면서 읽는 척한다',
+      }
+
+      const encounterDetails: GenerateWorldResponse['encounterDetails'] = {}
+      for (const encounter of request.encounters) {
+        encounterDetails[encounter.nodeId] = {
+          intro: ENCOUNTER_INTRO[encounter.kind],
+          fallback: fallbackResponse(encounter.kind),
+        }
+      }
+
+      const descriptionDetails: GenerateWorldResponse['descriptionDetails'] = {}
+      for (const description of request.descriptions) {
+        descriptionDetails[description.nodeId] = description.chain.map(
+          (stepType, i) => `갱도의 공기가 바뀐다. (${description.nodeId} ${i + 1}번째 장면 — ${stepType})`,
+        )
+      }
+
+      const clueTexts: GenerateWorldResponse['clueTexts'] = {}
+      for (const clue of request.clues) {
+        clueTexts[clue.id] = `부하 몬스터의 불평을 들었다 — 대장의 약점(${clue.crackId})과 닿아 있는 듯하다.`
+      }
+
+      return Promise.resolve({ personas, encounterDetails, descriptionDetails, clueTexts })
+    },
+
+    turn(request: GMTurnRequest): Promise<GMTurnResponse> {
+      return Promise.resolve({ turnId: request.turnId, ...mockTurn(request) })
+    },
+
+    epilogue(request: EpilogueRequest): Promise<EpilogueResponse> {
+      const { history } = request
+      if (request.ending === 'clear') {
+        return Promise.resolve({
+          epilogue:
+            `혓바닥 전사는 ${history.reachedFloor}층 광산의 몬스터 문제를 해결했다. ` +
+            `쓰러뜨린 몬스터 ${history.defeatedMonsterIds.length}, 말로 이긴 상대 ${history.persuadedMonsterIds.length}. ` +
+            `광산에는 다시 곡괭이 소리가 울린다.`,
+        })
+      }
+      return Promise.resolve({
+        epilogue:
+          `혓바닥 전사는 ${request.deathContext?.floor ?? history.reachedFloor}층에서 혀를 깨물고 말았다. ` +
+          `그래도 설득 ${history.persuasionSuccess}번은 통했으니, 다음 생엔 좀 낫겠지.`,
+      })
+    },
+  }
+}
+
+function mockTurn(request: GMTurnRequest): GMResponse {
+  switch (request.turnType) {
+    case 'dice-result': {
+      const result = request.diceResult
+      if (result.success) {
+        return {
+          verdict: 'approve',
+          narration: `주사위가 ${result.total}. 시도가 먹혀들었다. 상대의 태도가 눈에 띄게 누그러진다.`,
+        }
+      }
+      return {
+        verdict: 'approve',
+        narration: `주사위가 ${result.total}. 아슬아슬하게 빗나갔다. 상대의 표정이 굳는다.`,
+        stateChanges: { hp: -2 }, // mock 실패 핸디캡 (RULES.md 6절 — GM이 제시)
+      }
+    }
+    case 'rejudge': {
+      // mock 재판단: 문제가 된 stateChanges를 포기하고 서술만 유지 (안전 쪽으로)
+      const previous = request.rejudge.previous
+      return { verdict: previous.verdict, narration: previous.narration }
+    }
+    case 'free-action':
+    case 'negotiation':
+    case 'combat-persuasion': {
+      // 설득 시도 판정
+      const input = request.userInput.trim()
+      if (input.length < MOCK_APPROVE_MIN_LENGTH) {
+        return {
+          verdict: 'reject',
+          narration: '상대가 갸웃한다. 그 말만으로는 마음이 움직이지 않는 모양이다. 조금 더 구체적으로 말해보자.',
+        }
+      }
+      const dc = Math.min(DC_MAX, Math.max(DC_MIN, request.node.kind === 'boss' ? MOCK_BOSS_DC : MOCK_DEFAULT_DC))
+      return {
+        verdict: 'approve',
+        narration: '그럴듯한 말이다. 상대가 귀를 기울이기 시작한다. 이제 혀끝에 운을 실어보자.',
+        diceRoll: { required: true, stat: 'tongue', dc },
+      }
+    }
+    default: {
+      const exhaustive: never = request
+      throw new Error(`알 수 없는 turnType: ${JSON.stringify(exhaustive)}`)
+    }
+  }
+}
+
+// ── core 상태 연결 헬퍼 ──────────────────────────────────────────────────────
+
+/** 이니셜라이즈된 GameState에서 시작 생성 요청 뼈대를 만든다 */
+export function buildGenerateWorldRequest(state: GameState): GenerateWorldRequest {
+  const encounters: GenerateWorldRequest['encounters'] = []
+  const descriptions: GenerateWorldRequest['descriptions'] = []
+  const monsterFloor = new Map<string, number>()
+
+  for (const floor of state.map) {
+    for (const node of floor.nodes) {
+      if (node.content.type === 'encounter') {
+        encounters.push({ nodeId: node.id, floor: floor.floor, kind: node.content.kind })
+        if (node.content.monsterId) monsterFloor.set(node.content.monsterId, floor.floor)
+      }
+      if (node.content.type === 'description') {
+        const chain: GenerateWorldRequest['descriptions'][number]['chain'] = []
+        let step: typeof node.content.followUp | null = node.content.followUp
+        while (step) {
+          chain.push(step.type)
+          if (step.type === 'encounter') {
+            // 묘사 후속 인카운터도 intro·폴백 준비 대상 (체인당 최대 1개 — 종결 스텝)
+            encounters.push({ nodeId: node.id, floor: floor.floor, kind: step.kind })
+            if (step.monsterId) monsterFloor.set(step.monsterId, floor.floor)
+          }
+          step = step.type === 'description' ? step.followUp : null
+        }
+        descriptions.push({ nodeId: node.id, floor: floor.floor, chain })
+      }
+    }
+  }
+
+  const bossId = state.boss.monsterId
+  return {
+    monsters: Object.values(state.monsters)
+      .filter((m) => m.id !== bossId)
+      .map((m) => ({ id: m.id, stats: m.stats, floor: monsterFloor.get(m.id) ?? 3 })),
+    boss: { monsterId: bossId, stats: state.monsters[bossId].stats, cracks: state.boss.cracks },
+    clues: state.clues.map((clue) => {
+      const floor = state.map.find((f) => f.nodes.some((n) => n.clueId === clue.id))!
+      return { id: clue.id, crackId: clue.crackId, floor: floor.floor }
+    }),
+    encounters,
+    descriptions,
+  }
+}
+
+/** 시작 생성 응답의 페르소나를 상태에 반영 (누락 몬스터는 null 유지 → 폴백 대상) */
+export function applyPersonas(state: GameState, personas: GenerateWorldResponse['personas']): GameState {
+  const next = structuredClone(state)
+  for (const [monsterId, persona] of Object.entries(personas)) {
+    if (next.monsters[monsterId]) next.monsters[monsterId].persona = persona
+  }
+  return next
+}

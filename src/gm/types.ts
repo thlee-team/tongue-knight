@@ -1,0 +1,139 @@
+// GM(LLM) 인터페이스 정의 — core ↔ AI 프롬프트 경계 (담당: khai ↔ ray)
+//
+// 호출 시점 3종 (PROJECT.md 시작 시 생성 / RULES.md 3·6·9·10절 / decisions/0003):
+//   1. 시작 생성 — 페르소나·인카운터 디테일·묘사 서술·단서 텍스트·폴백 (게임 시작 시 1회)
+//   2. GM 턴 — 자유행동·교섭·전투 중 설득·주사위 결과 통보·재판단 (런타임 반복)
+//   3. 에필로그 — 플레이 이력 반영 엔딩 문구 (엔딩 시 1회)
+//
+// GMResponse는 PROJECT.md 초안을 따른다. 이 파일의 인터페이스 변경은 사전 승인 대상
+// (AGENTS.md). 미확정 항목은 [열린 결정]으로 표시.
+
+import type { BossCrack, EncounterKind, FollowUpContent, Item, Persona, Stats, Verdict } from '@/core/types'
+import type { CheckKind, CheckResult } from '@/core/dice'
+import type { StateChanges } from '@/core/stateChanges'
+
+// ── GMResponse (PROJECT.md 초안) ────────────────────────────────────────────
+
+export interface GMResponse {
+  /** GM 설득 판정 2종 — tell_me_more 없음 (RULES.md 3절) */
+  verdict: Verdict
+  /** GM 서술 — 평상시 2~3문장, 최대 5문장 (LORE.md 7절) */
+  narration: string
+  /**
+   * approve 시 GM은 diceRoll을 반드시 요구한다 (RULES.md 3절).
+   * stat은 판정별 지정 스탯(2절), DC 유효범위 1~30 — 검증은 core가 한다.
+   * [열린 결정] 초안의 stat: string을 keyof Stats로 좁힘 — ray 확인 필요
+   */
+  diceRoll?: { required: boolean; stat: keyof Stats; dc: number }
+  /**
+   * [열린 결정] 초안은 hp/items/flags만 — RULES.md 10절 "스탯(HP 포함) ±5"를 근거로
+   * 스탯 키 5종을 포함한 core StateChanges를 사용 중. khai·ray 합의 필요
+   */
+  stateChanges?: StateChanges
+}
+
+// ── 1. 시작 생성 ─────────────────────────────────────────────────────────────
+
+/** 절차 생성 결과의 서사 없는 뼈대 — 세계관·톤·페르소나 규칙은 프롬프트(ray 몫)에 고정 */
+export interface GenerateWorldRequest {
+  monsters: { id: string; stats: Stats; floor: number }[]
+  boss: { monsterId: string; stats: Stats; cracks: BossCrack[] }
+  clues: { id: string; crackId: string; floor: number }[]
+  encounters: { nodeId: string; floor: number; kind: EncounterKind }[]
+  /** 묘사 노드 — chain은 후속 스텝 타입 순서 (서술 개수 산정용) */
+  descriptions: { nodeId: string; floor: number; chain: FollowUpContent['type'][] }[]
+}
+
+export interface EncounterDetail {
+  /** 인카운터 돌입 서술 */
+  intro: string
+  /** LLM 실패·한도 소진 시 폴백 응답 — verdict는 주사위 결과로 결정 (RULES.md 10절) */
+  fallback: GMResponse
+}
+
+export interface GenerateWorldResponse {
+  personas: Record<string, Persona>
+  encounterDetails: Record<string, EncounterDetail>
+  /** 묘사 노드별 스텝 서술 — chain 길이와 일치해야 한다 (core가 검증) */
+  descriptionDetails: Record<string, string[]>
+  /** 단서 획득 시 노트에 기록될 문구 */
+  clueTexts: Record<string, string>
+}
+
+// ── 2. GM 턴 ────────────────────────────────────────────────────────────────
+
+export type GMTurnType =
+  | 'free-action' // 자유행동 (인카운터/묘사 공통)
+  | 'negotiation' // 교섭 인카운터 대화
+  | 'combat-persuasion' // 전투 중 설득 (페르소나에 따라 — RULES.md 4절)
+  | 'dice-result' // core가 굴린 주사위 결과 통보 → 결과 서술 (RULES.md 10절)
+  | 'rejudge' // stateChanges ±5 위반 재판단 요청 (RULES.md 10절)
+
+interface GMTurnRequestBase {
+  /** 늦게 온 응답 폐기용 — 응답에 에코된다 (비동기 턴 검증, AGENTS.md 리뷰 규칙) */
+  turnId: string
+  player: { stats: Stats; hp: number; inventory: (Item | null)[] }
+  node: { id: string; floor: number; kind: EncounterKind | 'boss' | 'description' }
+  /** 대상 몬스터 (전투·교섭·보스) */
+  monster?: { id: string; stats: Stats; persona: Persona | null }
+  /** 보스전 컨텍스트 — 활성 균열 + 수집한 노트 (RULES.md 9절: DC 보정 없이 GM 참고) */
+  boss?: { cracks: BossCrack[]; notes: string[] }
+  /** 자유행동 잔여 (RULES.md 3절) */
+  freeAction?: { usesLeft: number; retriesLeft: number | null }
+  /** 최근 대화·서술 이력 (연속성) */
+  history: string[]
+}
+
+/** turnType을 판별자로 하는 유니온 — 턴별 필수 payload를 타입으로 강제한다 */
+export type GMTurnRequest =
+  | (GMTurnRequestBase & {
+      turnType: 'free-action' | 'negotiation' | 'combat-persuasion'
+      /** 자유행동·교섭 유저 입력 */
+      userInput: string
+    })
+  | (GMTurnRequestBase & {
+      turnType: 'dice-result'
+      /** core가 굴린 판정 결과 (조작 불가 보장 — 10절) */
+      diceResult: CheckResult & { checkKind: CheckKind }
+    })
+  | (GMTurnRequestBase & {
+      turnType: 'rejudge'
+      /** 미승인 사유 + 직전 응답 */
+      rejudge: { reason: string; previous: GMResponse }
+    })
+
+export interface GMTurnResponse extends GMResponse {
+  /** 요청 turnId 에코 — 도착 시점 턴 검증용 */
+  turnId: string
+}
+
+// ── 3. 에필로그 ──────────────────────────────────────────────────────────────
+
+export interface EpilogueRequest {
+  ending: 'clear' | 'death'
+  /** RULES.md 10절 플레이 이력 */
+  history: {
+    persuasionSuccess: number
+    persuasionFail: number
+    approvedActions: string[]
+    reachedFloor: number
+    defeatedMonsterIds: string[]
+    persuadedMonsterIds: string[]
+  }
+  /** 사망 맥락 (death일 때) — 어디서 무엇에게 */
+  deathContext?: { floor: number; nodeId: string; cause: string }
+}
+
+export interface EpilogueResponse {
+  /** 실패·한도 소진 시 고정 문구 폴백 (PROJECT.md 엔딩 시점 생성) */
+  epilogue: string
+}
+
+// ── 클라이언트 계약 ──────────────────────────────────────────────────────────
+
+/** GM 통신 클라이언트 — 실구현은 AWS Lambda 중계, mock GM이 동일 계약 구현 */
+export interface GmClient {
+  generateWorld(request: GenerateWorldRequest): Promise<GenerateWorldResponse>
+  turn(request: GMTurnRequest): Promise<GMTurnResponse>
+  epilogue(request: EpilogueRequest): Promise<EpilogueResponse>
+}

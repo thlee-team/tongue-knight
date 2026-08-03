@@ -3,20 +3,29 @@
 마지막 갱신: 2026-08-03
 
 ## 지금 하는 일
-core-init 브랜치 — 게임 코어(A 목록 11개) 전부 구현 완료, 커밋 단위 분리 완료.
-모듈: dice / exploration / contentPlacement / combat / trap / freeAction /
-inventory / snapshot / notes / stateChanges / ending (+ mapGenerator, initializeGame)
+gm-mock 브랜치 — GM 인터페이스 3종(시작 생성/GM 턴/에필로그) 정의 + mock GM 구현.
+core-init(PR #9)은 Codex 지적 10건 검증·조치 완료, 머지 대기
 
 ## 다음 할 일
+- [ ] GM 인터페이스 열린 결정 3건 ray와 합의 (khai-0803a — 아래)
+- [ ] mock GM을 게임 플로우에 연결 (스토어 작업과 함께)
+- [ ] 게임 시작 시 생성 항목 정리 (GM 연동으로 새 게임 생성 진행하며 확정)
 - [ ] 몬테카를로 밸런싱 목표 밴드(생존율·전투 턴 수) 결정 — 밸런싱 시점에, decisions/ 기록
-- [ ] 게임 시작 시 생성 항목 정리 (GM 연동으로 새 게임 생성 진행하며 하나씩 확정)
-- [ ] GMResponse 타입 + mock GM (src/gm/) — 인터페이스 확정은 사전 승인 필요
-- [ ] 폴백 응답 세트 (인카운터 생성 시 fallback + 하드코딩 최종 안전망)
-- [ ] core-init 브랜치 PR #9 검토·머지
+- [ ] core-init PR #9 · gm-mock PR 검토·머지
 
 ## ali에게 전달
 - ali-0803a 해결 — src/core 테스트 스펙 게이트 보강(절 번호 인용 + 시드 fan-out +
   실패 시드 컨텍스트 메시지), 커밋 ce5e277. 몬테카를로 목표 밴드는 밸런싱 시점에 결정 예정
+
+## ray에게 전달
+- khai-0803a core↔AI 인터페이스 초안 완성 — src/gm/types.ts (호출 3종: 시작 생성 /
+  GM 턴 / 에필로그), mock GM(src/gm/mockGm.ts)이 같은 계약을 구현.
+  생성물 데모: `pnpm vitest run --disableConsoleIntercept -t "mock GM 데모"`.
+  프롬프트 작성 전 필독: RULES.md 10절(GM 경계), LORE.md 4·5·7절(페르소나·보스·톤).
+  **합의 필요한 열린 결정 3건** (types.ts에 [열린 결정] 표시):
+  ① GMResponse.stateChanges에 스탯 키 5종 포함 여부 (PROJECT.md 초안은 hp/items/flags뿐)
+  ② diceRoll.stat 타입을 string → keyof Stats로 좁힘
+  ③ 시작 생성을 1회 호출로 묶을지, 페르소나/디테일 분할 호출로 갈지 (토큰·실패 격리)
 
 ## 최근 결정 사항 (최근 5개)
 - 보스전 도망: 해소하지 않고 직전 노드로 후퇴, 재진입 시 재발동 (4절 도망=해소는 일반 전투만
