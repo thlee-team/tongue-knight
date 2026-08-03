@@ -4,14 +4,16 @@ import type { SceneVM } from './viewModel'
 
 interface ScenePanelProps {
   scene: SceneVM
-  /** 노트·인벤토리 오버레이가 이 영역 위에 겹쳐 렌더된다 (GameScreen이 주입) */
+  /** 노트·인벤토리 오버레이·씬 FX가 이 영역 위에 겹쳐 렌더된다 (GameScreen이 주입) */
   overlay?: React.ReactNode
+  /** 함정 돌입 씬 떨림 (ART.md — 함정은 몬스터 팝인 대신 중앙 화면 떨림) */
+  fxShake?: boolean
 }
 
 // 중앙 씬 패널 — 헤더(장소) / 640×360 정수배 스테이지 / GM 묘사 텍스트.
 // 비주얼은 공간에 들어가는 최대 정수배로만 확대하고 남는 공간은 레터박스로 남긴다
 // (ART.md 정수배 규칙 — 고해상도에서 비주얼이 과도하게 커지지 않는다).
-export default function ScenePanel({ scene, overlay }: ScenePanelProps) {
+export default function ScenePanel({ scene, overlay, fxShake }: ScenePanelProps) {
   const stageAreaRef = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(1)
 
@@ -32,7 +34,7 @@ export default function ScenePanel({ scene, overlay }: ScenePanelProps) {
   }, [])
 
   return (
-    <section className="scene-panel" aria-label="던전 씬">
+    <section className={fxShake ? 'scene-panel fx-shake-scene' : 'scene-panel'} aria-label="던전 씬">
       <h2 className="scene-header">현재 장소 — {scene.locationLabel}</h2>
 
       <div ref={stageAreaRef} className="scene-stage-area">
