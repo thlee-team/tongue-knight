@@ -3,36 +3,40 @@
 마지막 갱신: 2026-08-03
 
 ## 지금 하는 일
-게임 화면 순수 인터페이스 (game-screen-ui 브랜치) — 구현·피드백 반영 완료, PR 제출 단계.
-병합 후 연출 시스템은 새 브랜치에서 진행
+판정·연출 시스템 (judgement-fx 브랜치) — FxEvent 계약 + 연출 전종(주사위 롤·팝인/떨림·
+verdict 리액션·피해/회복·층 전환·보스) + 화면 3종(로딩·프롤로그·엔딩+로드 선택) 구현 완료,
+DEV 데모 트리거로 검증. 스토어 FxEvent 방출 연동은 khai 조율 대기
 
-## 다음 할 일 (게임 화면 UI 평가에서 도출, 우선순위순)
-- [ ] game-screen-ui PR → main 병합
-- [ ] **판정·연출 시스템** (새 브랜치) — 주사위 롤·인카운터 돌입(팝인/떨림)·verdict 리액션
-      2종·피해 비네트/회복 글로우·층 전환 카드·보스 등장·엔딩 2종 시퀀스 (ART.md 연출 절 확정)
+## 다음 할 일 (우선순위순)
+- [ ] judgement-fx 커밋 → PR → main 병합
+- [ ] **스토어 FxEvent 방출** — khai와 조율 후 (ali-0803c 참조), 화면 플로우 연결
+      (App: title→loading→prologue→game→ending, useGameStore 기반 — UI-STORE-GUIDE)
 - [ ] **개체 살펴보기 UI** — 몬스터 클릭 → 이름/성격/말버릇/생명력/공격/방어 (RULES.md 3절)
-- [ ] **core 연동** — GameState → GameScreenVM 유도 + Zustand 스토어 + 핸들러 (mock GM 이후)
-- [ ] 로드 지점 선택 화면 (사망 엔딩 후 3지점 — RULES.md 9절)
-- [ ] 인벤토리 아이템 사용 동선 (회복 물약 — core 구현은 완료됨)
+- [ ] **core 연동** — GameState → GameScreenVM 유도 함수 (스토어·mock GM은 머지됨)
+- [ ] 인벤토리 아이템 사용 동선 (회복 물약 — 스토어 useInventoryItem 연결)
 - [ ] 에셋 교체 + 몬스터 틴트 시스템 (씬 배경·회색조 스프라이트·초상화 표정 — ART.md #3~6)
 - [ ] 마이너: 모달 포커스 트랩, 자유행동 IME 조합 중 Enter 처리 검증, 씬 묘사 vs 로그 역할 규칙
 
 ## khai에게 전달
-- ali-0803b 게임 화면은 **뷰모델(GameScreenVM) 소비 구조**로 선행 구현됨
-  (src/components/game/viewModel.ts). mock GM·스토어 작업 시 GameState → VM 유도 함수만
-  붙이면 됨. 오토맵은 `computeAutoMapVM(map, discoveredNodeIds, currentNodeId, 층이름)` 사용
+- ali-0803c **연출 이벤트 계약 협의 요청** — src/components/game/fx/fxEvents.ts의 FxEvent를
+  스토어 액션이 로그와 함께 방출해 주면 연출이 구동됨 (필드는 core 반환값에 맞춰 설계).
+  방출 지점: 판정 직후(dice-roll)·인카운터 발동(encounter-start)·verdict·피해/회복·
+  층 이동·보스·엔딩. src/store 소유권이 khai라 구현 주체·방식 협의 필요
+- ali-0803d **GenerateWorldResponse에 프롤로그 필드 필요** — 새 게임 시작 시 세계관
+  컨셉·스토리를 보여주는 프롤로그 화면을 만들었는데(PrologueContent: title/paragraphs/
+  objective — screens/PrologueScreen.tsx) GM 시작 생성물에 해당 필드가 없음.
+  GM 인터페이스 변경(사전 승인 대상)이라 khai 승인 + ray 프롬프트 반영 필요
 
 ## 최근 결정 사항 (최근 5개)
+- 연출은 **FxEvent 계약 + 순차 재생 큐**(fx/fxQueue, 순수 로직+게이트 테스트)로 구동 —
+  스토어 수정 없이 계약·DEV 데모 트리거로 선행 구현, 방출은 khai 조율 (ali-0803c)
+- 새 게임 플로우에 **로딩 화면**(GM 생성 진행 라인 티커)과 **프롤로그 화면**(스토리
+  타이핑 + 의뢰 표기) 신설 — 프롤로그 데이터는 GM 계약 확장 필요 (ali-0803d)
+- 엔딩 화면이 **사망 후 로드 3지점 선택**을 겸한다 (RULES.md 9절 — 별도 화면 아님)
 - 게임 UI는 **FHD(1920×1080) 디자인 상한** — 초과 해상도에선 UI 전체 중앙 배치 +
-  화면 전체 레터박스(타이틀 삽화 + 0.7 오버레이). 씬 내부 레터박스 아님
-- 씬 비주얼 정수배: 가로 90%·세로 75% 이상 덮이면 **2× 크롭**(바닥 정렬, 천장만 잘림),
-  아니면 1×. FHD 이상 = 항상 2×
-- 단일 3×3 그리드(상·하단 열 정렬) + **자유행동이 하단 중앙**(씬·묘사와 같은 세로축).
-  설득은 선택지 없이 자유행동 프롬프트 전용
-- **버튼 위상 4단계** — strong(행동 실행, 랜턴 호박 솔리드) > accent(선택지) > 기본 >
-  ghost(씬·메뉴 유틸). 레드(primary)는 타이틀 등 특별한 순간 전용
-- **Esc는 모달 닫기 전용** (연타 시 타이틀 이탈 방지 — 타이틀 복귀는 메뉴바 버튼만).
-  모달은 딤 백드롭 + 전용 색(노트=호박/인벤토리=초록) + 닫기 버튼
+  화면 전체 레터박스. 씬 비주얼은 조건 충족 시 2× 크롭(바닥 정렬)
+- **버튼 위상 4단계**(strong/accent/기본/ghost) · **Esc는 모달 닫기 전용** ·
+  모달은 딤 백드롭 + 전용 색 + 닫기 버튼
 
 ## 막힌 것 / 주의
 - GM LLM 프로바이더 미정 — Lambda 구현 전 결정 필요 (결정 시 decisions/ 기록 대상)
