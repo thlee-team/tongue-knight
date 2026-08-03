@@ -15,7 +15,7 @@ import {
 } from '@/core/exploration'
 import { fleeCombat, performAttack, startCombat, type CombatSession } from '@/core/combat'
 import { beginTrap, continueTrap, type TrapOutcome, type TrapSession } from '@/core/trap'
-import { canAttempt, createFreeActionState, type FreeActionState } from '@/core/freeAction'
+import { canAttempt, createFreeActionStateFor, type FreeActionState } from '@/core/freeAction'
 import { advanceFollowUp } from '@/core/followUp'
 import { collectClueAtCurrentNode } from '@/core/notes'
 import { pickupTreasure, consumeItem } from '@/core/inventory'
@@ -61,8 +61,8 @@ export interface GameStore {
 export const useGameStore = create<GameStore>((set, get) => {
   const pushLog = (...lines: string[]) => set((s) => ({ log: [...s.log, ...lines] }))
 
-  /** 상태 반영 + 엔딩 검사 (사망·클리어 시 에필로그 요청) */
-  const commit = (game: GameState) => {
+  /** 상태 반영 + 엔딩 검사 (사망·클리어 시 에필로그 요청). deathCause는 사망 유발 액션이 전달 */
+  const commit = (game: GameState, deathCause?: string) => {
     set({ game })
     const ending = checkEnding(game)
     if (ending && get().ending === null) {
@@ -70,7 +70,11 @@ export const useGameStore = create<GameStore>((set, get) => {
       pushLog(ending === 'clear' ? '— 클리어! —' : '— 사망 —')
       const seq = get().turnSeq + 1
       set({ turnSeq: seq })
-      void runEpilogue(get().gm, game, ending).then((epilogue) => {
+      const deathContext =
+        ending === 'death'
+          ? { floor: game.currentFloor, nodeId: game.currentNodeId, cause: deathCause ?? '알 수 없는 위험' }
+          : undefined
+      void runEpilogue(get().gm, game, ending, deathContext).then((epilogue) => {
         if (get().turnSeq === seq) {
           set({ epilogue })
           pushLog(epilogue)
@@ -87,9 +91,9 @@ export const useGameStore = create<GameStore>((set, get) => {
         (outcome.damage > 0 ? ` — 피해 ${outcome.damage}` : ' — 무사히 지나갔다'),
     )
 
-  /** 인카운터 발동 공통 처리 — 자유행동 초기화, 전투/함정이면 세션 시작 */
+  /** 인카운터 발동 공통 처리 — 자유행동 초기화(소비 이력 반영), 전투/함정이면 세션 시작 */
   const onTriggered = (triggered: TriggeredEncounter) => {
-    set({ freeAction: createFreeActionState() })
+    set({ freeAction: createFreeActionStateFor(get().game!, triggered.nodeId) })
     const intro = get().narrative?.encounterDetails[triggered.nodeId]?.intro
     if (intro) pushLog(intro)
     if ((triggered.kind === 'combat' || triggered.kind === 'boss') && triggered.monsterId) {
@@ -109,7 +113,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       } else {
         logTrapOutcome(begin.outcome!)
         set({ freeAction: null })
-        commit(begin.state)
+        commit(begin.state, '함정')
       }
     }
   }
@@ -151,9 +155,10 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (result.triggered) {
         onTriggered(result.triggered)
       } else {
-        // 자유행동은 인카운터/묘사당 별도 3회 (RULES.md 3절) — 묘사 진입 시 초기화, 그 외 제거
+        // 자유행동은 인카운터/묘사당 별도 3회 (RULES.md 3절) — 묘사 진입 시 소비 이력 반영해
+        // 초기화(재진입 리필 파밍 방지), 그 외 제거
         const node = currentFloorMap(result.state).nodes.find((n) => n.id === result.state.currentNodeId)!
-        set({ freeAction: node.content.type === 'description' ? createFreeActionState() : null })
+        set({ freeAction: node.content.type === 'description' ? createFreeActionStateFor(result.state, node.id) : null })
       }
     },
 
@@ -184,7 +189,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         // 종결된 전투 세션은 즉시 정리 — 잔존 세션이 설득 제출·교섭 이탈 차단을 일으키지 않도록
         set({ combat: null, freeAction: null })
       }
-      commit(step.state)
+      commit(step.state, '전투')
     },
 
     flee() {
@@ -204,7 +209,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const result = continueTrap(get().rng, game, session, attemptDisarm) // 판정·해소는 core 소유
       set({ trapSession: null, freeAction: null })
       logTrapOutcome(result.outcome)
-      commit(result.state)
+      commit(result.state, '함정')
     },
 
     async persuade(userInput) {
@@ -247,7 +252,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         set({ trapSession: null, freeAction: null })
         pushLog('함정을 벗어났다.')
       }
-      commit(result.state)
+      commit(result.state, '설득 실패의 대가')
     },
 
     leaveEncounter() {
@@ -313,7 +318,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       // 진입 시맨틱대로 재발동해 세션을 복구한다 (안 하면 로드 직후 갇힘)
       const node = currentFloorMap(loaded).nodes.find((n) => n.id === loaded.currentNodeId)!
       if (node.content.type === 'description') {
-        set({ freeAction: createFreeActionState() }) // 묘사당 자유행동 3회 (RULES.md 3절)
+        set({ freeAction: createFreeActionStateFor(loaded, node.id) }) // 묘사당 3회, 소비 이력 반영
         return
       }
       if (loaded.resolvedNodeIds.includes(node.id)) return

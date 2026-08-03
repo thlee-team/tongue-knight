@@ -97,6 +97,15 @@ export function createMockGm(): GmClient {
           fallback: fallbackResponse(encounter.kind),
         }
       }
+      // 보스 노드 intro·준비 폴백 — 폴백에서도 보스 설득 난이도 유지 (RULES.md 9절)
+      encounterDetails[request.boss.nodeId] = {
+        intro: '코볼트 대장 그르목이 장부를 덮고 일어선다. "내 광산에서는!" — 목소리가 갱도를 울린다.',
+        fallback: {
+          verdict: 'approve',
+          narration: '그르목이 코웃음을 치면서도 귀는 이쪽을 향해 있다. 혀끝에 모든 것을 걸어보자.',
+          diceRoll: { required: true, stat: 'tongue', dc: MOCK_BOSS_DC },
+        },
+      }
 
       const descriptionDetails: GenerateWorldResponse['descriptionDetails'] = {}
       for (const description of request.descriptions) {
@@ -129,7 +138,8 @@ export function createMockGm(): GmClient {
       }
       return Promise.resolve({
         epilogue:
-          `혓바닥 전사는 ${request.deathContext?.floor ?? history.reachedFloor}층에서 혀를 깨물고 말았다. ` +
+          `혓바닥 전사는 ${request.deathContext?.floor ?? history.reachedFloor}층에서 ` +
+          `${request.deathContext?.cause ?? '무언가'}에 당해 혀를 깨물고 말았다. ` +
           `그래도 설득 ${history.persuasionSuccess}번은 통했으니, 다음 생엔 좀 낫겠지.`,
       })
     },
@@ -218,7 +228,12 @@ export function buildGenerateWorldRequest(state: GameState): GenerateWorldReques
     monsters: Object.values(state.monsters)
       .filter((m) => m.id !== bossId)
       .map((m) => ({ id: m.id, stats: m.stats, floor: monsterFloor.get(m.id) ?? 3 })),
-    boss: { monsterId: bossId, stats: state.monsters[bossId].stats, cracks: state.boss.cracks },
+    boss: {
+      monsterId: bossId,
+      stats: state.monsters[bossId].stats,
+      cracks: state.boss.cracks,
+      nodeId: state.map[2].endNodeId,
+    },
     clues: state.clues.map((clue) => {
       const floor = state.map.find((f) => f.nodes.some((n) => n.clueId === clue.id))!
       return { id: clue.id, crackId: clue.crackId, floor: floor.floor }

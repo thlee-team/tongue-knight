@@ -7,10 +7,15 @@ import {
   canAttempt,
   completeDiceRoll,
   createFreeActionState,
+  createFreeActionStateFor,
+  recordFreeActionUse,
+  remainingFreeActionUses,
   submitAttempt,
   submitRetry,
   type FreeActionState,
 } from './freeAction'
+import { initializeGame } from './initializeGame'
+import { createSeededRng } from './rng'
 
 describe('자유행동 상태기계 (RULES.md 3절)', () => {
   it('초기 상태: 사용 3회, 시도 가능', () => {
@@ -75,6 +80,24 @@ describe('자유행동 상태기계 (RULES.md 3절)', () => {
     }
     expect(canAttempt(fa)).toBe(false)
     expect(() => submitAttempt(fa)).toThrow()
+  })
+
+  it('사용횟수는 노드별로 상태에 영속된다 — 재진입 리필 파밍 방지 (RULES.md 3절)', () => {
+    let state = initializeGame({ rng: createSeededRng(42), log: () => {} })
+    const nodeId = state.currentNodeId
+    expect(remainingFreeActionUses(state, nodeId)).toBe(FREE_ACTION_USES)
+    expect(createFreeActionStateFor(state, nodeId).usesLeft).toBe(FREE_ACTION_USES)
+
+    state = recordFreeActionUse(state, nodeId)
+    state = recordFreeActionUse(state, nodeId)
+    // 재진입 세션은 소비 이력만큼 차감된 채 시작한다
+    expect(createFreeActionStateFor(state, nodeId)).toEqual({ phase: 'idle', usesLeft: 1, retriesLeft: null })
+    // 소진 후에는 0 미만으로 내려가지 않는다
+    state = recordFreeActionUse(state, nodeId)
+    state = recordFreeActionUse(state, nodeId)
+    expect(remainingFreeActionUses(state, nodeId)).toBe(0)
+    // 다른 노드는 독립 (인카운터/묘사당 별도 3회)
+    expect(remainingFreeActionUses(state, 'other-node')).toBe(FREE_ACTION_USES)
   })
 
   it('잘못된 phase 전이는 던진다', () => {

@@ -37,7 +37,8 @@ export interface GMResponse {
 /** 절차 생성 결과의 서사 없는 뼈대 — 세계관·톤·페르소나 규칙은 프롬프트(ray 몫)에 고정 */
 export interface GenerateWorldRequest {
   monsters: { id: string; stats: Stats; floor: number }[]
-  boss: { monsterId: string; stats: Stats; cracks: BossCrack[] }
+  /** nodeId: 보스 노드 — 보스 intro·준비 폴백 생성 대상 (encounterDetails 키) */
+  boss: { monsterId: string; stats: Stats; cracks: BossCrack[]; nodeId: string }
   clues: { id: string; crackId: string; floor: number }[]
   encounters: { nodeId: string; floor: number; kind: EncounterKind }[]
   /** 묘사 노드 — chain은 후속 스텝 타입 순서 (서술 개수 산정용) */

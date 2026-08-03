@@ -60,6 +60,7 @@ export function initializeGame({ rng, log = console.log }: InitializeOptions): G
     discoveredNodeIds: [startNodeId],
     resolvedNodeIds: [],
     followUpProgress: {},
+    freeActionUsed: {},
     pendingFollowUpEncounter: null,
     notes: [],
     flags: {},

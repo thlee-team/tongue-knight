@@ -112,6 +112,7 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
     expect(isEncounterResolved(result.state, state.currentNodeId)).toBe(true)
     expect(result.state.playHistory.persuadedMonsterIds).toContain(monsterId)
     expect(result.freeAction).toEqual({ phase: 'idle', usesLeft: 2, retriesLeft: null })
+    expect(result.state.freeActionUsed[state.currentNodeId]).toBe(1) // 소비가 상태에 영속 기록
     expect(result.narrations.length).toBeGreaterThanOrEqual(2) // verdict + dice-result 서술
   })
 
@@ -371,6 +372,31 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
     })
     expect(result.check!.kind).toBe('negotiation')
     expect(result.check!.modifier).toBe(5) // 말빨 20 기준 — luck(-5)이 아니다
+  })
+})
+
+describe('GM 턴 요청의 노드 유형 — pending 후속 인카운터 우선', () => {
+  it('묘사 후속 교섭 대기 중에는 node.kind가 negotiation으로 전달된다', async () => {
+    const state = structuredClone(newGame())
+    state.pendingFollowUpEncounter = { kind: 'negotiation', nodeId: state.currentNodeId, monsterId: 'm-x' }
+    let capturedKind: string | null = null
+    await runPersuasion({
+      gm: stubGm({
+        negotiation: (req) => {
+          capturedKind = req.node.kind
+          return { turnId: req.turnId, verdict: 'reject', narration: '어림없다.' }
+        },
+      }),
+      rng: createSeededRng(1),
+      state,
+      narrative: null,
+      freeAction: createFreeActionState(),
+      turnType: 'negotiation',
+      userInput: '길을 열어주면 좋은 정보를 주겠다고 제안한다',
+      turnId: 't1',
+      monsterId: 'm-x',
+    })
+    expect(capturedKind).toBe('negotiation') // 노드 유형(description)이 아니라 pending 우선
   })
 })
 
