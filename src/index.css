@@ -485,6 +485,17 @@
     color: var(--ink-pale);
   }
 
+  /* 패널 속 '파인 우물' — 지도·로그처럼 내용이 담기는 영역의 깊이감 (상·좌 그림자 + 하단 미광) */
+  .well-pixel {
+    background: oklch(0.135 0.012 130);
+    box-shadow:
+      inset 0 3px 0 oklch(0 0 0 / 0.45),
+      inset 3px 0 0 oklch(0 0 0 / 0.28),
+      inset -3px 0 0 oklch(0 0 0 / 0.28),
+      inset 0 -3px 0 oklch(0.3 0.028 110 / 0.3);
+    padding: 0.5rem;
+  }
+
   /* 오토맵 노드 3단계 (전장의 안개) */
   .map-node {
     position: absolute;

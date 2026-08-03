@@ -18,7 +18,7 @@ export default function LogPanel({ log }: LogPanelProps) {
   return (
     <section className="panel-game" aria-label="모험 기록">
       <h2 className="panel-game-title">모험 기록</h2>
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto text-[13px] leading-relaxed">
+      <div ref={scrollRef} className="well-pixel min-h-0 flex-1 overflow-y-auto text-[13px] leading-relaxed">
         <ul className="flex flex-col gap-1.5">
           {log.entries.map((entry) => (
             <li key={entry.id} className={`log-${entry.kind}`}>

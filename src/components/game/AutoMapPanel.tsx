@@ -20,7 +20,7 @@ export default function AutoMapPanel({ map }: AutoMapPanelProps) {
   return (
     <section className="panel-game" aria-label="던전 지도">
       <h2 className="panel-game-title">지도 — {map.floor}층 {map.floorName}</h2>
-      <div className="relative min-h-0 flex-1 overflow-auto">
+      <div className="well-pixel relative min-h-0 flex-1 overflow-auto">
         <div className="relative mx-auto" style={{ width, height }}>
           <svg width={width} height={height} className="absolute inset-0" aria-hidden>
             {map.edges.map((edge) => {
