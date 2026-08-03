@@ -21,45 +21,48 @@ function collectFollowUps(followUp: FollowUpContent): FollowUpContent[] {
   return followUp.type === 'description' ? [followUp, ...collectFollowUps(followUp.followUp)] : [followUp]
 }
 
-describe('placeNodeContents', () => {
-  it('시드 50개에서 배치 비율(묘사 20~60%, 인카운터 30~40%)을 지킨다', () => {
+describe('placeNodeContents — 스펙 게이트 (시드 fan-out, RULES.md 0·8절)', () => {
+  it('시드 50개: 배치 비율(묘사 20~60%, 인카운터 30~40%)을 지킨다 (8절)', () => {
     for (let seed = 0; seed < 50; seed++) {
       const { nodes } = placedFloor(seed)
+      const ctx = `seed=${seed}`
       const middle = nodes.filter((n) => n.content.type !== 'start' && n.content.type !== 'end')
       const descriptions = middle.filter((n) => n.content.type === 'description').length
       const encounters = middle.filter((n) => n.content.type === 'encounter').length
       // Math.round 오차 허용 (±1칸)
-      expect(descriptions).toBeGreaterThanOrEqual(Math.floor(middle.length * 0.2) - 1)
-      expect(descriptions).toBeLessThanOrEqual(Math.ceil(middle.length * 0.6) + 1)
-      expect(encounters).toBeGreaterThanOrEqual(Math.floor(middle.length * 0.3) - 1)
-      expect(encounters).toBeLessThanOrEqual(Math.ceil(middle.length * 0.4) + 1)
+      expect(descriptions, ctx).toBeGreaterThanOrEqual(Math.floor(middle.length * 0.2) - 1)
+      expect(descriptions, ctx).toBeLessThanOrEqual(Math.ceil(middle.length * 0.6) + 1)
+      expect(encounters, ctx).toBeGreaterThanOrEqual(Math.floor(middle.length * 0.3) - 1)
+      expect(encounters, ctx).toBeLessThanOrEqual(Math.ceil(middle.length * 0.4) + 1)
     }
   })
 
-  it('모든 묘사에 후속이 있고, 묘사→묘사 연쇄는 깊이 제한으로 유한 종결된다', () => {
+  it('시드 50개: 모든 묘사에 후속이 있고, 묘사→묘사 연쇄는 유한 종결된다 (0절)', () => {
     for (let seed = 0; seed < 50; seed++) {
       const { nodes } = placedFloor(seed)
       for (const node of nodes) {
         if (node.content.type !== 'description') continue
-        expect(node.content.followUp).toBeDefined()
-        expect(followUpChainDepth(node.content.followUp)).toBeLessThanOrEqual(MAX_DESCRIPTION_DEPTH)
+        const ctx = `seed=${seed} node=${node.id}`
+        expect(node.content.followUp, ctx).toBeDefined()
+        expect(followUpChainDepth(node.content.followUp), ctx).toBeLessThanOrEqual(MAX_DESCRIPTION_DEPTH)
       }
     }
   })
 
-  it('이벤트는 노드 단독 배치가 없고 묘사의 후속으로만 등장한다', () => {
+  it('시드 50개: 이벤트는 노드 단독 배치가 없고 묘사의 후속으로만 등장한다 (0절)', () => {
     for (let seed = 0; seed < 50; seed++) {
       const { nodes } = placedFloor(seed)
       // 노드 레벨 콘텐츠에 event 타입 자체가 없어야 한다 (타입으로도 막혀 있지만 데이터로 재확인)
       const topLevelTypes = new Set(nodes.map((n) => n.content.type))
-      expect(topLevelTypes.has('event' as never)).toBe(false)
+      expect(topLevelTypes.has('event' as never), `seed=${seed}`).toBe(false)
     }
   })
 
-  it('전투 인카운터(노드·후속 모두)는 밸런싱된 몬스터가 등록된다', () => {
+  it('시드 50개: 전투 인카운터(노드·후속 모두)는 밸런싱된 몬스터가 등록된다 (RULES.md 4절)', () => {
     for (let seed = 0; seed < 50; seed++) {
       const { nodes, monsters } = placedFloor(seed)
       for (const node of nodes) {
+        const ctx = `seed=${seed} node=${node.id}`
         const combats: { monsterId?: string }[] = []
         if (node.content.type === 'encounter' && node.content.kind === 'combat') combats.push(node.content)
         if (node.content.type === 'description') {
@@ -68,11 +71,11 @@ describe('placeNodeContents', () => {
           }
         }
         for (const combat of combats) {
-          expect(combat.monsterId).toBeDefined()
+          expect(combat.monsterId, ctx).toBeDefined()
           const monster = monsters[combat.monsterId!]
-          expect(monster).toBeDefined()
-          expect(monster.hp).toBe(monster.stats.vitality)
-          expect(monster.persona).toBeNull() // 페르소나는 LLM 몫
+          expect(monster, ctx).toBeDefined()
+          expect(monster.hp, ctx).toBe(monster.stats.vitality)
+          expect(monster.persona, ctx).toBeNull() // 페르소나는 LLM 몫
         }
       }
     }

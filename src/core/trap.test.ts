@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { applyTrapOutcome, resolveTrap } from './trap'
+import { createBalancedTrap } from './contentPlacement'
 import { isEncounterResolved } from './exploration'
 import { initializeGame } from './initializeGame'
 import { createSeededRng } from './rng'
@@ -99,6 +100,37 @@ describe('applyTrapOutcome', () => {
     })
     const after = applyTrapOutcome(state, nodeId, outcome)
     expect(after.player.hp).toBe(30)
+  })
+})
+
+describe('resolveTrap — 스펙 게이트 (시드 fan-out, RULES.md 5절)', () => {
+  it('시드 100개 × 랜덤 함정: 플로우·피해 불변식을 지킨다', () => {
+    const state = newGame()
+    for (let seed = 0; seed < 100; seed++) {
+      const rng = createSeededRng(seed)
+      const trap = createBalancedTrap(rng, `t-fan-${seed}`)
+      const attemptDisarm = seed % 2 === 0
+      const outcome = resolveTrap(rng, state, trap, { attemptDisarm })
+      const ctx = `seed=${seed} attemptDisarm=${attemptDisarm}`
+
+      // 판정 스탯 매핑 (2절): 지각·해제=말빨, 회피=운
+      expect(outcome.perception.kind, ctx).toBe('perception')
+
+      // 해제 시도는 지각 성공 + 선택 시에만 존재
+      if (!outcome.perception.success || !attemptDisarm) expect(outcome.disarm, ctx).toBeUndefined()
+
+      if (outcome.result === 'disarmed') {
+        // 해제 성공만이 무피해 확정 — 회피 판정 없음
+        expect(outcome.disarm?.success, ctx).toBe(true)
+        expect(outcome.evade, ctx).toBeUndefined()
+        expect(outcome.damage, ctx).toBe(0)
+      } else {
+        // 해제 성공이 아니면 항상 회피 판정을 거친다
+        expect(outcome.evade, ctx).toBeDefined()
+        expect(outcome.evade!.success, ctx).toBe(outcome.result === 'evaded')
+        expect(outcome.damage, ctx).toBe(outcome.result === 'hit' ? trap.damage : 0)
+      }
+    }
   })
 })
 

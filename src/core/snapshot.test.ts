@@ -96,7 +96,34 @@ describe('loadSave — 사망 후 로드 지점 3종 (RULES.md 9절)', () => {
   })
 })
 
-describe('진입 스냅샷은 인카운터 발동 전 상태를 담는다', () => {
+describe('loadSave — 스펙 게이트 (시드 fan-out, RULES.md 9절)', () => {
+  it('시드 10개: 1층 한 칸 이동 후 사망해도 로드 지점 3종이 모두 복원된다', () => {
+    for (let seed = 0; seed < 10; seed++) {
+      const ctx = `seed=${seed}`
+      let state = newGame(seed)
+      const startId = state.currentNodeId
+      const nextId = currentFloorMap(state).nodes.find((n) => n.id === startId)!.adjacent[0]
+      state = moveToNode(state, nextId).state
+      state = structuredClone(state)
+      state.player.hp = 0 // 사망
+
+      const entry = loadSave(state, 'encounter-entry')
+      expect(entry.currentNodeId, ctx).toBe(nextId)
+      expect(entry.player.hp, ctx).toBe(30)
+
+      const floorStart = loadSave(state, 'floor-start')
+      expect(floorStart.currentNodeId, ctx).toBe(startId)
+      expect(floorStart.player.hp, ctx).toBe(30)
+
+      const gameStart = loadSave(state, 'game-start')
+      expect(gameStart.currentNodeId, ctx).toBe(startId)
+      expect(gameStart.player.hp, ctx).toBe(30)
+      expect(gameStart.discoveredNodeIds, ctx).toEqual([startId])
+    }
+  })
+})
+
+describe('진입 스냅샷은 인카운터 발동 전 상태를 담는다 (RULES.md 9절)', () => {
   it('전투 피해 후에도 lastNodeEntry는 진입 시 HP를 유지한다', () => {
     let state = newGame()
     const nextId = currentFloorMap(state).nodes.find((n) => n.id === state.currentNodeId)!.adjacent[0]

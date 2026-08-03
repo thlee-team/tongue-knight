@@ -5,7 +5,7 @@ import type { Stats } from './types'
 
 const STATS: Stats = { vitality: 30, attack: 10, defense: 1, tongue: 10, luck: 10 }
 
-describe('modifier', () => {
+describe('modifier — RULES.md 2절 수정치 공식', () => {
   it('⌊(stat − 10) / 2⌋ — floor 처리, 음수 허용', () => {
     expect(modifier(10)).toBe(0)
     expect(modifier(11)).toBe(0)
@@ -18,27 +18,25 @@ describe('modifier', () => {
   })
 })
 
-describe('rollD20', () => {
-  it('항상 1~20 범위의 정수를 반환한다', () => {
-    const rng = createSeededRng(1)
-    for (let i = 0; i < 1000; i++) {
-      const roll = rollD20(rng)
-      expect(roll).toBeGreaterThanOrEqual(1)
-      expect(roll).toBeLessThanOrEqual(20)
-      expect(Number.isInteger(roll)).toBe(true)
-    }
-  })
-
-  it('1과 20이 실제로 나온다 (경계 포함)', () => {
-    const rng = createSeededRng(2)
+describe('rollD20 — 스펙 게이트 (시드 fan-out)', () => {
+  it('시드 30개 × 200굴림: 항상 1~20 정수, 경계값 1·20 등장', () => {
     const seen = new Set<number>()
-    for (let i = 0; i < 1000; i++) seen.add(rollD20(rng))
+    for (let seed = 0; seed < 30; seed++) {
+      const rng = createSeededRng(seed)
+      for (let i = 0; i < 200; i++) {
+        const roll = rollD20(rng)
+        expect(roll, `seed=${seed}`).toBeGreaterThanOrEqual(1)
+        expect(roll, `seed=${seed}`).toBeLessThanOrEqual(20)
+        expect(Number.isInteger(roll), `seed=${seed}`).toBe(true)
+        seen.add(roll)
+      }
+    }
     expect(seen.has(1)).toBe(true)
     expect(seen.has(20)).toBe(true)
   })
 })
 
-describe('판정별 스탯 매핑 (RULES.md 2절)', () => {
+describe('판정별 스탯 매핑 — RULES.md 2절', () => {
   it('교섭·지각·해제 = 말빨, 회피 = 운', () => {
     expect(CHECK_STAT.negotiation).toBe('tongue')
     expect(CHECK_STAT.perception).toBe('tongue') // 말빨 = 지각 간주
@@ -47,7 +45,7 @@ describe('판정별 스탯 매핑 (RULES.md 2절)', () => {
   })
 })
 
-describe('isValidDc', () => {
+describe('isValidDc — RULES.md 2절 DC 유효범위', () => {
   it('1~30 정수만 유효하다', () => {
     expect(isValidDc(1)).toBe(true)
     expect(isValidDc(30)).toBe(true)
@@ -57,30 +55,32 @@ describe('isValidDc', () => {
   })
 })
 
-describe('performCheck', () => {
-  it('total = roll + 수정치, total >= DC면 성공', () => {
-    const rng = createSeededRng(3)
-    for (let i = 0; i < 200; i++) {
-      const result = performCheck(rng, 'negotiation', STATS, 10)
-      expect(result.modifier).toBe(0) // 말빨 10 → 수정치 0
-      expect(result.total).toBe(result.roll + result.modifier)
-      expect(result.success).toBe(result.total >= 10)
+describe('performCheck — 스펙 게이트 (시드 fan-out, RULES.md 2절)', () => {
+  it('시드 100개: total = roll + 수정치, total >= DC ⇔ 성공 (DC 1~30 전 구간)', () => {
+    for (let seed = 0; seed < 100; seed++) {
+      const dc = (seed % 30) + 1
+      const result = performCheck(createSeededRng(seed), 'negotiation', STATS, dc)
+      const ctx = `seed=${seed} dc=${dc}`
+      expect(result.modifier, ctx).toBe(0) // 말빨 10 → 수정치 0
+      expect(result.total, ctx).toBe(result.roll + result.modifier)
+      expect(result.success, ctx).toBe(result.total >= dc)
     }
   })
 
-  it('DC 1은 사실상 무조건 통과다 (GM의 권한 — 낮은 DC 제시)', () => {
-    const rng = createSeededRng(4)
-    for (let i = 0; i < 200; i++) {
-      expect(performCheck(rng, 'negotiation', STATS, 1).success).toBe(true)
+  it('DC 1은 사실상 무조건 통과다 (낮은 DC 제시는 GM의 권한)', () => {
+    for (let seed = 0; seed < 100; seed++) {
+      expect(performCheck(createSeededRng(seed), 'negotiation', STATS, 1).success, `seed=${seed}`).toBe(true)
     }
   })
 
   it('음수 수정치가 반영된다', () => {
     const weak: Stats = { ...STATS, luck: 1 } // 수정치 -5
-    const rng = createSeededRng(5)
-    const result = performCheck(rng, 'trapEvade', weak, 10)
-    expect(result.modifier).toBe(-5)
-    expect(result.total).toBe(result.roll - 5)
+    for (let seed = 0; seed < 30; seed++) {
+      const result = performCheck(createSeededRng(seed), 'trapEvade', weak, 10)
+      const ctx = `seed=${seed}`
+      expect(result.modifier, ctx).toBe(-5)
+      expect(result.total, ctx).toBe(result.roll - 5)
+    }
   })
 
   it('범위 밖 DC는 던진다 (폴백은 GM 경계 책임)', () => {

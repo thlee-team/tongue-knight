@@ -6,51 +6,62 @@ import { modifier } from './dice'
 import { createSeededRng } from './rng'
 import type { GameState } from './types'
 
-/** 전투 인카운터가 있는 시드의 게임 상태와 해당 노드를 찾는다 */
-function combatFixture(startSeed = 0): { state: GameState; nodeId: string; monsterId: string } {
-  for (let seed = startSeed; seed < startSeed + 100; seed++) {
-    const state = initializeGame({ rng: createSeededRng(seed), log: () => {} })
-    for (const floor of state.map) {
-      for (const node of floor.nodes) {
-        if (node.content.type === 'encounter' && node.content.kind === 'combat') {
-          return { state, nodeId: node.id, monsterId: node.content.monsterId! }
-        }
+/** 해당 시드의 게임 상태에서 전투 인카운터 노드를 찾는다 (없으면 null) */
+function tryCombatFixture(seed: number): { state: GameState; nodeId: string; monsterId: string } | null {
+  const state = initializeGame({ rng: createSeededRng(seed), log: () => {} })
+  for (const floor of state.map) {
+    for (const node of floor.nodes) {
+      if (node.content.type === 'encounter' && node.content.kind === 'combat') {
+        return { state, nodeId: node.id, monsterId: node.content.monsterId! }
       }
     }
+  }
+  return null
+}
+
+function combatFixture(): { state: GameState; nodeId: string; monsterId: string } {
+  for (let seed = 0; seed < 100; seed++) {
+    const fixture = tryCombatFixture(seed)
+    if (fixture) return fixture
   }
   throw new Error('전투 인카운터가 있는 시드를 찾지 못함')
 }
 
-describe('resolveAttack', () => {
-  it('A = d20 + 수정치, B = A − 방어력(원값), B ≤ 0이면 회피', () => {
-    const rng = createSeededRng(1)
-    for (let i = 0; i < 300; i++) {
-      const attack = 1 + Math.floor(rng() * 20)
-      const defense = Math.floor(rng() * 25)
-      const result = resolveAttack(rng, attack, defense)
-      expect(result.attackValue).toBe(result.roll + modifier(attack))
-      expect(result.damage).toBe(Math.max(0, result.attackValue - defense))
-      expect(result.evaded).toBe(result.damage === 0)
+describe('resolveAttack — 스펙 게이트 (시드 fan-out, RULES.md 4절)', () => {
+  it('시드 50개: A = d20 + 수정치, B = A − 방어력(원값), B ≤ 0이면 회피', () => {
+    for (let seed = 0; seed < 50; seed++) {
+      const rng = createSeededRng(seed)
+      for (let i = 0; i < 20; i++) {
+        const attack = 1 + Math.floor(rng() * 20)
+        const defense = Math.floor(rng() * 25)
+        const result = resolveAttack(rng, attack, defense)
+        const ctx = `seed=${seed} attack=${attack} defense=${defense}`
+        expect(result.attackValue, ctx).toBe(result.roll + modifier(attack))
+        expect(result.damage, ctx).toBe(Math.max(0, result.attackValue - defense))
+        expect(result.evaded, ctx).toBe(result.damage === 0)
+      }
     }
   })
 
-  it('방어력은 수정치 공식 없이 원값 그대로 감산된다', () => {
+  it('방어력은 수정치 공식 없이 원값 그대로 감산된다 (4절)', () => {
     // 방어력 15: 수정치 공식이면 +2 감산이지만, 원값 감산이면 roll+0-15
-    const rng = createSeededRng(2)
-    const result = resolveAttack(rng, 10, 15)
-    expect(result.damage).toBe(Math.max(0, result.roll - 15))
+    for (let seed = 0; seed < 30; seed++) {
+      const result = resolveAttack(createSeededRng(seed), 10, 15)
+      expect(result.damage, `seed=${seed}`).toBe(Math.max(0, result.roll - 15))
+    }
   })
 })
 
-describe('rollInitiative', () => {
-  it('큰 굴림이 선공을 갖고, 동점은 재굴림된다', () => {
+describe('rollInitiative — 스펙 게이트 (시드 fan-out, RULES.md 4절)', () => {
+  it('시드 200개: 큰 굴림이 선공, 동점은 재굴림된다', () => {
     let sawPlayerFirst = false
     let sawMonsterFirst = false
     let sawReroll = false
     for (let seed = 0; seed < 200; seed++) {
       const result = rollInitiative(createSeededRng(seed))
-      expect(result.playerRoll).not.toBe(result.monsterRoll)
-      expect(result.first).toBe(result.playerRoll > result.monsterRoll ? 'player' : 'monster')
+      const ctx = `seed=${seed}`
+      expect(result.playerRoll, ctx).not.toBe(result.monsterRoll)
+      expect(result.first, ctx).toBe(result.playerRoll > result.monsterRoll ? 'player' : 'monster')
       if (result.first === 'player') sawPlayerFirst = true
       else sawMonsterFirst = true
       if (result.rerolls > 0) sawReroll = true
@@ -61,36 +72,45 @@ describe('rollInitiative', () => {
   })
 })
 
-describe('전투 진행', () => {
-  it('턴제 교환으로 종결까지 진행된다 (처치 시 해소·이력 기록)', () => {
-    const { state, nodeId, monsterId } = combatFixture()
-    const rng = createSeededRng(99)
-    let { combat } = startCombat(rng, nodeId, monsterId)
-    let current = state
+describe('전투 진행 — 스펙 게이트 (시드 fan-out, RULES.md 4절)', () => {
+  it('시드 40개: 턴제 교환으로 유한하게 종결되고 HP·해소 불변식을 지킨다', () => {
+    let exercised = 0
+    for (let seed = 0; seed < 40; seed++) {
+      const fixture = tryCombatFixture(seed)
+      if (!fixture) continue
+      exercised++
+      const ctx = `seed=${seed}`
+      const rng = createSeededRng(seed * 1000 + 1)
+      let { combat } = startCombat(rng, fixture.nodeId, fixture.monsterId)
+      let current = fixture.state
 
-    let guard = 200
-    while (combat.status === 'ongoing' && guard-- > 0) {
-      const prevTurn = combat.turn
-      const step = performAttack(current, combat, rng)
-      current = step.state
-      combat = step.combat
-      expect(step.result.attacker).toBe(prevTurn)
-      if (combat.status === 'ongoing') expect(combat.turn).not.toBe(prevTurn) // 턴 교대
-    }
-    expect(guard).toBeGreaterThan(0)
+      let guard = 300
+      while (combat.status === 'ongoing' && guard-- > 0) {
+        const prevTurn = combat.turn
+        const step = performAttack(current, combat, rng)
+        current = step.state
+        combat = step.combat
+        expect(step.result.attacker, ctx).toBe(prevTurn)
+        expect(current.player.hp, ctx).toBeGreaterThanOrEqual(0)
+        expect(current.monsters[fixture.monsterId].hp, ctx).toBeGreaterThanOrEqual(0)
+        if (combat.status === 'ongoing') expect(combat.turn, ctx).not.toBe(prevTurn) // 턴 교대
+      }
+      expect(guard, ctx).toBeGreaterThan(0) // 유한 종결
 
-    if (combat.status === 'player-won') {
-      expect(current.monsters[monsterId].hp).toBe(0)
-      expect(current.player.hp).toBeGreaterThan(0)
-      expect(isEncounterResolved(current, nodeId)).toBe(true)
-      expect(current.playHistory.defeatedMonsterIds).toContain(monsterId)
-    } else {
-      expect(combat.status).toBe('player-dead')
-      expect(current.player.hp).toBe(0)
+      if (combat.status === 'player-won') {
+        expect(current.monsters[fixture.monsterId].hp, ctx).toBe(0)
+        expect(current.player.hp, ctx).toBeGreaterThan(0)
+        expect(isEncounterResolved(current, fixture.nodeId), ctx).toBe(true) // 처치 = 해소
+        expect(current.playHistory.defeatedMonsterIds, ctx).toContain(fixture.monsterId)
+      } else {
+        expect(combat.status, ctx).toBe('player-dead')
+        expect(current.player.hp, ctx).toBe(0)
+      }
     }
+    expect(exercised).toBeGreaterThanOrEqual(10) // 전투 시드가 충분히 시행됐는지
   })
 
-  it('도망하면 인카운터가 해소되고 몬스터 HP는 유지된다', () => {
+  it('도망하면 인카운터가 해소되고(재발동 없음) 몬스터 HP는 유지된다 (4절)', () => {
     const { state, nodeId, monsterId } = combatFixture()
     const rng = createSeededRng(5)
     const { combat } = startCombat(rng, nodeId, monsterId)

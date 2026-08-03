@@ -110,7 +110,30 @@ describe('moveToNode', () => {
   })
 })
 
-describe('층 이동', () => {
+describe('이동 — 스펙 게이트 (시드 fan-out, RULES.md 8·9절)', () => {
+  it('시드 30개: 시작 노드의 모든 인접 이동에서 진입 처리 불변식을 지킨다', () => {
+    for (let seed = 0; seed < 30; seed++) {
+      const state = newGame(seed)
+      const floor = currentFloorMap(state)
+      const start = floor.nodes.find((n) => n.id === state.currentNodeId)!
+      for (const adjacentId of start.adjacent) {
+        const ctx = `seed=${seed} node=${adjacentId}`
+        const result = moveToNode(state, adjacentId)
+        expect(result.ok, ctx).toBe(true)
+        expect(result.state.currentNodeId, ctx).toBe(adjacentId)
+        expect(result.state.discoveredNodeIds, ctx).toContain(adjacentId) // 8절 오토맵 발견
+        expect(result.state.saves.lastNodeEntry.currentNodeId, ctx).toBe(adjacentId) // 9절 진입 스냅샷
+        // 인카운터 노드에서만 발동한다
+        const node = floor.nodes.find((n) => n.id === adjacentId)!
+        if (node.content.type === 'encounter') expect(result.triggered, ctx).toBeDefined()
+        else expect(result.triggered, ctx).toBeUndefined()
+      }
+      expect(moveToNode(state, 'no-such-node').ok, `seed=${seed}`).toBe(false)
+    }
+  })
+})
+
+describe('층 이동 (RULES.md 8절)', () => {
   it('End Node에서만 다음 층으로 이동할 수 있다', () => {
     const state = newGame()
     expect(canAdvanceFloor(state)).toBe(false)
