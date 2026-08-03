@@ -3,27 +3,27 @@
 마지막 갱신: 2026-08-03
 
 ## 지금 하는 일
-gm-hardening 브랜치 — PR #12(머지됨) 자체 점검 후속 5건 조치 완료:
-① 자유행동 사용횟수 노드별 영속(freeActionUsed — 재진입 리필 파밍 차단, 세이브/로드 일관)
-② 사망 에필로그 deathContext(층·원인) 전달 ③ mock 보스 intro·준비 폴백
-④ GM 턴 node.kind pending 우선 정합 ⑤ 가이드에 attack() 턴 진행 규약. PR 생성 예정
+negotiation-monster 브랜치 — 게임 시작 시 생성 항목 정리 착수.
+첫 결정: 교섭 인카운터에도 상대 몬스터 배정 (contentPlacement — 전투와 동일 엔티티,
+살펴보기·페르소나·결렬 후 전투 전환 대상). 게이트 테스트 확장 완료, PR 예정
 
 ## 다음 할 일
-- [ ] gm-hardening PR 생성·머지
+- [ ] negotiation-monster PR 생성·머지
+- [ ] 게임 시작 시 생성 항목 정리 계속 — 남은 빈칸: 아이템 종류(회복 물약뿐, RULES 7절 대조),
+      묘사 후속 비율(25×4 mock), 밸런싱 수치(몬스터·함정·보스·보물 — 밸런싱 시점으로 미룸)
 - [ ] GM 인터페이스 열린 결정 ray와 합의 (khai-0803a — ④ 추가됨)
 - [ ] 게임 화면(ali)과 useGameStore 연결 지점 조율 — khai-0803b
-- [ ] 게임 시작 시 생성 항목 정리 (GM 연동으로 새 게임 생성 진행하며 확정)
 - [ ] 몬테카를로 밸런싱 목표 밴드(생존율·전투 턴 수) 결정 — 밸런싱 시점에, decisions/ 기록
 
 ## ali에게 전달
-- ali-0803a 해결 — src/core 테스트 스펙 게이트 보강(절 번호 인용 + 시드 fan-out +
-  실패 시드 컨텍스트 메시지), 커밋 ce5e277. 몬테카를로 목표 밴드는 밸런싱 시점에 결정 예정
 - khai-0803b 게임 화면 작업용 스토어 + 연결 가이드 준비됨 — **docs/UI-STORE-GUIDE.md 필독**
   (AGENTS.md 확정 명세 인덱스에 등록). 화면 국면은 selectPhase(src/store/selectors.ts)
   하나로 전환 — 국면 판별을 UI에서 직접 하지 말 것. 셀렉터는 안정 참조만 반환(P1 함정 차단).
   액션: newGame/move/goNextFloor/attack/flee/resolveTrapHere/persuade/advanceDescription/
   collectClue/pickup/useInventoryItem/loadFrom. 서사 텍스트는 narrative, 진행 로그는 log.
   참고: core `useItem`은 `consumeItem`으로 개명 (react-hooks 린트가 훅으로 오인)
+- khai-0803c 교섭 인카운터에도 몬스터가 배정됨 — 살펴보기 UI(3절: 이름/성격/말버릇/생명력/
+  공격력/방어력 공개)가 교섭 상대에도 동작 가능해짐. 노드 `content.monsterId`로 조회
 
 ## ray에게 전달
 - khai-0803a core↔AI 인터페이스 초안 완성 — src/gm/types.ts (호출 3종: 시작 생성 /
@@ -38,8 +38,12 @@ gm-hardening 브랜치 — PR #12(머지됨) 자체 점검 후속 5건 조치 �
      하므로 계약에서 제거할지, GM 참고 정보로 남길지
   추가 참고: GM 프로토콜 런타임 흐름은 src/gm/session.ts (verdict→주사위→결과 통보→
   재판단·폴백 계층) — 프롬프트가 채워야 할 응답 조건이 여기 정리돼 있음
+- khai-0803d GenerateWorldRequest.monsters에 이제 **교섭 상대 몬스터도 포함**된다 —
+  페르소나 생성 대상이 전투+교섭 전체로 늘어남 (계약 형태는 변경 없음, 목록만 증가)
 
 ## 최근 결정 사항 (최근 5개)
+- 교섭 인카운터에도 배치 시점에 상대 몬스터 배정 (전투와 동일 밴드·드랍 — 결렬 후 전투
+  전환 대비). 교섭 판정은 6절대로 GM 제시 DC 기반 유지, 상대 스탯은 GM 참고 정보
 - 교섭은 leaveEncounter(물러서기)로 언제든 결렬 종결 — 해소·재발동 없음(전투 도망과 동형),
   자유행동 소진 소프트락 방지. 판정 스탯은 GM 제안 무관 core가 종류로 고정(설득=말빨),
   재판단 실패는 최종 reject로 전파 (Codex 리뷰 PR #12 반영)
@@ -49,12 +53,8 @@ gm-hardening 브랜치 — PR #12(머지됨) 자체 점검 후속 5건 조치 �
   — 소프트락 방지, Codex 리뷰 반영)
 - 미해결 인카운터 위에서는 core가 이동 차단 (encounter-unresolved), 층 재진입 시
   floorStart 스냅샷 덮어쓰기 (Codex 리뷰 반영)
-- stateChanges: GMResponse 초안의 items·flags 수용(형태 검증), 스탯 ±5 위반 시 미승인
-  사유 생성(재판단 요청), 스탯 하한 0, 생명력 감소 시 HP 상한 동반 하향
 
 ## 막힌 것 / 주의
 - GM LLM 프로바이더 미정 — Lambda 구현 전 결정 필요 (STATE-ali와 공통)
-- 교섭 인카운터에 대상 몬스터 미생성 (전투만 몬스터 생성) — 교섭 페르소나가 필요하면
-  콘텐츠 배치에서 교섭에도 몬스터를 붙여야 함 (게임 시작 생성 항목 정리 때 결정)
 - 교섭 물러서기(leaveEncounter)는 GM 미경유 무비용 종결 — RULES 6절 "결렬 핸디캡은
   GM 제시"와의 해석 차이는 **보류 결정** (khai, 2026-08-03). 리뷰 지적 시 보류 근거로 반박

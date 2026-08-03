@@ -28,9 +28,9 @@ function negotiationFixture(): { state: GameState; monsterId: string } {
     const state = newGame(seed)
     for (const floor of state.map) {
       const node = floor.nodes.find((n) => n.content.type === 'encounter' && n.content.kind === 'negotiation')
-      const monsterId = Object.keys(state.monsters).find((id) => id !== state.boss.monsterId)
-      if (node && monsterId) {
-        return { state: { ...state, currentFloor: floor.floor, currentNodeId: node.id }, monsterId }
+      if (node && node.content.type === 'encounter' && node.content.monsterId) {
+        // 교섭 상대는 배치 시점에 노드에 배정된 몬스터다 (contentPlacement)
+        return { state: { ...state, currentFloor: floor.floor, currentNodeId: node.id }, monsterId: node.content.monsterId }
       }
     }
   }
