@@ -69,10 +69,9 @@ export type GMTurnType =
   | 'dice-result' // core가 굴린 주사위 결과 통보 → 결과 서술 (RULES.md 10절)
   | 'rejudge' // stateChanges ±5 위반 재판단 요청 (RULES.md 10절)
 
-export interface GMTurnRequest {
+interface GMTurnRequestBase {
   /** 늦게 온 응답 폐기용 — 응답에 에코된다 (비동기 턴 검증, AGENTS.md 리뷰 규칙) */
   turnId: string
-  turnType: GMTurnType
   player: { stats: Stats; hp: number; inventory: (Item | null)[] }
   node: { id: string; floor: number; kind: EncounterKind | 'boss' | 'description' }
   /** 대상 몬스터 (전투·교섭·보스) */
@@ -83,13 +82,25 @@ export interface GMTurnRequest {
   freeAction?: { usesLeft: number; retriesLeft: number | null }
   /** 최근 대화·서술 이력 (연속성) */
   history: string[]
-  /** 자유행동·교섭 유저 입력 */
-  userInput?: string
-  /** turnType=dice-result: core가 굴린 판정 결과 (조작 불가 보장 — 10절) */
-  diceResult?: CheckResult & { checkKind: CheckKind }
-  /** turnType=rejudge: 미승인 사유 + 직전 응답 */
-  rejudge?: { reason: string; previous: GMResponse }
 }
+
+/** turnType을 판별자로 하는 유니온 — 턴별 필수 payload를 타입으로 강제한다 */
+export type GMTurnRequest =
+  | (GMTurnRequestBase & {
+      turnType: 'free-action' | 'negotiation' | 'combat-persuasion'
+      /** 자유행동·교섭 유저 입력 */
+      userInput: string
+    })
+  | (GMTurnRequestBase & {
+      turnType: 'dice-result'
+      /** core가 굴린 판정 결과 (조작 불가 보장 — 10절) */
+      diceResult: CheckResult & { checkKind: CheckKind }
+    })
+  | (GMTurnRequestBase & {
+      turnType: 'rejudge'
+      /** 미승인 사유 + 직전 응답 */
+      rejudge: { reason: string; previous: GMResponse }
+    })
 
 export interface GMTurnResponse extends GMResponse {
   /** 요청 turnId 에코 — 도착 시점 턴 검증용 */

@@ -139,7 +139,7 @@ export function createMockGm(): GmClient {
 function mockTurn(request: GMTurnRequest): GMResponse {
   switch (request.turnType) {
     case 'dice-result': {
-      const result = request.diceResult!
+      const result = request.diceResult
       if (result.success) {
         return {
           verdict: 'approve',
@@ -154,12 +154,14 @@ function mockTurn(request: GMTurnRequest): GMResponse {
     }
     case 'rejudge': {
       // mock 재판단: 문제가 된 stateChanges를 포기하고 서술만 유지 (안전 쪽으로)
-      const previous = request.rejudge!.previous
+      const previous = request.rejudge.previous
       return { verdict: previous.verdict, narration: previous.narration }
     }
-    default: {
-      // free-action / negotiation / combat-persuasion — 설득 시도 판정
-      const input = request.userInput?.trim() ?? ''
+    case 'free-action':
+    case 'negotiation':
+    case 'combat-persuasion': {
+      // 설득 시도 판정
+      const input = request.userInput.trim()
       if (input.length < MOCK_APPROVE_MIN_LENGTH) {
         return {
           verdict: 'reject',
@@ -172,6 +174,10 @@ function mockTurn(request: GMTurnRequest): GMResponse {
         narration: '그럴듯한 말이다. 상대가 귀를 기울이기 시작한다. 이제 혀끝에 운을 실어보자.',
         diceRoll: { required: true, stat: 'tongue', dc },
       }
+    }
+    default: {
+      const exhaustive: never = request
+      throw new Error(`알 수 없는 turnType: ${JSON.stringify(exhaustive)}`)
     }
   }
 }
@@ -195,7 +201,11 @@ export function buildGenerateWorldRequest(state: GameState): GenerateWorldReques
         let step: typeof node.content.followUp | null = node.content.followUp
         while (step) {
           chain.push(step.type)
-          if (step.type === 'encounter' && step.monsterId) monsterFloor.set(step.monsterId, floor.floor)
+          if (step.type === 'encounter') {
+            // 묘사 후속 인카운터도 intro·폴백 준비 대상 (체인당 최대 1개 — 종결 스텝)
+            encounters.push({ nodeId: node.id, floor: floor.floor, kind: step.kind })
+            if (step.monsterId) monsterFloor.set(step.monsterId, floor.floor)
+          }
           step = step.type === 'description' ? step.followUp : null
         }
         descriptions.push({ nodeId: node.id, floor: floor.floor, chain })
