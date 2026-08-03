@@ -19,6 +19,9 @@ export interface Item {
 
 export type EncounterKind = 'combat' | 'trap' | 'negotiation'
 
+/** GM 판정 결과 2종 — tell_me_more는 삭제 확정 (RULES.md 3절) */
+export type Verdict = 'approve' | 'reject'
+
 /**
  * 묘사의 후속 콘텐츠 (RULES.md 0절)
  * - 묘사에는 후속이 반드시 따라온다. 묘사→묘사 연쇄는 트리 구조라 유한하게 종결된다.
