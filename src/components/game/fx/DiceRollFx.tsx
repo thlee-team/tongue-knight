@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import D20Canvas from './D20Canvas'
 import type { FxEvent } from './fxEvents'
@@ -9,22 +9,32 @@ interface DiceRollFxProps {
   event: DiceEvent
 }
 
-/** 재생 단계 — 셔플 → 눈금 확정 → 수정치 합산 → 성공/실패 스탬프 (ART.md 주사위 연출) */
+/** 재생 단계 — 굴림 → 눈금 확정 → 수정치 합산 → 성공/실패 스탬프 (ART.md 주사위 연출) */
 type Stage = 'rolling' | 'settled' | 'sum' | 'stamp'
 
 export default function DiceRollFx({ event }: DiceRollFxProps) {
   const reducedMotion = useReducedMotion() ?? false
   const [stage, setStage] = useState<Stage>(reducedMotion ? 'stamp' : 'rolling')
+  const [spinning, setSpinning] = useState(!reducedMotion)
 
+  // 굴림 지속 시간만 고정 — 이후 감속·스냅은 캔버스가 물리로 진행하고,
+  // 결과 단계(눈금 확정→합산→스탬프)는 실제 안착 신호(onSettled) 이후에만 연다 (ART.md 순서)
   useEffect(() => {
     if (reducedMotion) return
+    const timer = window.setTimeout(() => setSpinning(false), 900)
+    return () => window.clearTimeout(timer)
+  }, [reducedMotion])
+
+  const onSettled = useCallback(() => setStage('settled'), [])
+
+  useEffect(() => {
+    if (stage !== 'settled') return
     const timers = [
-      window.setTimeout(() => setStage('settled'), 900),
-      window.setTimeout(() => setStage('sum'), 1300),
-      window.setTimeout(() => setStage('stamp'), 1700),
+      window.setTimeout(() => setStage('sum'), 400),
+      window.setTimeout(() => setStage('stamp'), 800),
     ]
     return () => timers.forEach((t) => window.clearTimeout(t))
-  }, [reducedMotion])
+  }, [stage])
 
   return (
     <div className="fx-dice-backdrop" role="status" aria-label="주사위 판정">
@@ -36,7 +46,7 @@ export default function DiceRollFx({ event }: DiceRollFxProps) {
         ) : (
           // 20면체가 자연 감속으로 구르다 멈추고, 결과 숫자는 정면에 팝업 (표기 분리)
           <div className="relative flex items-center justify-center">
-            <D20Canvas spinning={stage === 'rolling'} />
+            <D20Canvas spinning={spinning} onSettled={onSettled} />
             {stage !== 'rolling' && (
               <motion.span
                 className="font-pixel-display absolute text-4xl text-[--ink-pale] [text-shadow:0_3px_0_var(--line-hard),0_0_12px_oklch(0.82_0.13_85/0.6)]"

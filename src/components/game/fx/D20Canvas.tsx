@@ -40,15 +40,21 @@ function easeOutBack(p: number): number {
 interface D20CanvasProps {
   /** true면 회전, false면 자연 감속 정지 */
   spinning: boolean
+  /** 스냅 안착이 실제로 끝난 순간 1회 호출 — 결과 표기는 이 신호 이후에만 (ART.md 순서) */
+  onSettled?: () => void
 }
 
-export default function D20Canvas({ spinning }: D20CanvasProps) {
+export default function D20Canvas({ spinning, onSettled }: D20CanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const spinningRef = useRef(spinning)
+  const onSettledRef = useRef(onSettled)
 
   useEffect(() => {
     spinningRef.current = spinning
   }, [spinning])
+  useEffect(() => {
+    onSettledRef.current = onSettled
+  }, [onSettled])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -61,6 +67,7 @@ export default function D20Canvas({ spinning }: D20CanvasProps) {
     let speed = 1 // 던져진 직후 = 최고 속도, 이후 마찰로만 감속 (등속 회전 금지)
     let snap: { axis: V3; theta: number; base: M3; startedAt: number } | null = null
     let stopped = false
+    let settledNotified = false
     let last = performance.now()
     let raf = 0
 
@@ -95,6 +102,10 @@ export default function D20Canvas({ spinning }: D20CanvasProps) {
         const progress = Math.min(1, (now - snap.startedAt) / SNAP_MS)
         rotation = mulM(rotAxis(snap.axis, snap.theta * easeOutBack(progress)), snap.base)
         stopped = progress >= 1
+        if (stopped && !settledNotified) {
+          settledNotified = true
+          onSettledRef.current?.()
+        }
       }
 
       const rotated = VERTICES.map((v) => applyM(rotation, v))

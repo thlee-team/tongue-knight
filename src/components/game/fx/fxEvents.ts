@@ -46,7 +46,8 @@ export interface EndingSequenceProps {
 export function fxDuration(event: FxEvent, reducedMotion: boolean): number {
   switch (event.type) {
     case 'dice-roll':
-      return reducedMotion ? 900 : 2200
+      // 굴림 900ms + 감속·스냅(~650ms) + 눈금 확정·합산·스탬프 표시 여유
+      return reducedMotion ? 900 : 2800
     case 'encounter-start':
       return reducedMotion ? 400 : 800
     case 'verdict':
