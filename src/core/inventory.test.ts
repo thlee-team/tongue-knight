@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addItem, dropItem, pickupTreasure, useItem } from './inventory'
+import { addItem, dropItem, pickupTreasure, consumeItem } from './inventory'
 import { initializeGame } from './initializeGame'
 import { createSeededRng } from './rng'
 import type { GameState, Item } from './types'
@@ -28,12 +28,12 @@ describe('addItem', () => {
   })
 })
 
-describe('useItem', () => {
+describe('consumeItem', () => {
   it('회복 아이템은 회복량을 기계 적용하고(상한: 생명력) 슬롯을 비운다', () => {
     let state = newGame()
     state.player.hp = 15
     state = addItem(state, item('potion', 10)).state
-    const result = useItem(state, 0)
+    const result = consumeItem(state, 0)
     expect(result.ok).toBe(true)
     expect(result.healed).toBe(10)
     expect(result.state.player.hp).toBe(25)
@@ -44,18 +44,18 @@ describe('useItem', () => {
     let state = newGame()
     state.player.hp = 28
     state = addItem(state, item('potion', 10)).state
-    const result = useItem(state, 0)
+    const result = consumeItem(state, 0)
     expect(result.healed).toBe(2)
     expect(result.state.player.hp).toBe(30)
   })
 
   it('heal 필드 없는 아이템은 기계 적용 불가 (Description은 GM 참고용)', () => {
     const state = addItem(newGame(), item('scroll')).state
-    expect(useItem(state, 0)).toMatchObject({ ok: false, reason: 'not-consumable' })
+    expect(consumeItem(state, 0)).toMatchObject({ ok: false, reason: 'not-consumable' })
   })
 
   it('빈 슬롯 사용은 실패한다', () => {
-    expect(useItem(newGame(), 0)).toMatchObject({ ok: false, reason: 'empty-slot' })
+    expect(consumeItem(newGame(), 0)).toMatchObject({ ok: false, reason: 'empty-slot' })
   })
 })
 

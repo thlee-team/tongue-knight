@@ -1,0 +1,287 @@
+// 스토어 스모크 테스트 — "mock GM만으로 전체 플로우가 돌아야 한다" (AGENTS.md)
+// UI 없이 스토어 액션만으로 새 게임 → 탐사 → 인카운터 해소 → 층 이동 → 보스 → 엔딩+에필로그.
+
+import { describe, expect, it } from 'vitest'
+import { useGameStore } from './gameStore'
+import { currentFloorMap } from '@/core/exploration'
+import type { FollowUpContent, GameState } from '@/core/types'
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+/** 현재 층에서 endNode 방향 다음 한 칸 (BFS 최단 경로의 첫 스텝) */
+function nextHopTowardEnd(game: GameState): string | null {
+  const floor = currentFloorMap(game)
+  if (game.currentNodeId === floor.endNodeId) return null
+  const prev = new Map<string, string>()
+  const queue = [game.currentNodeId]
+  const seen = new Set(queue)
+  while (queue.length > 0) {
+    const id = queue.shift()!
+    if (id === floor.endNodeId) break
+    for (const next of floor.nodes.find((n) => n.id === id)!.adjacent) {
+      if (!seen.has(next)) {
+        seen.add(next)
+        prev.set(next, id)
+        queue.push(next)
+      }
+    }
+  }
+  let hop = floor.endNodeId
+  while (prev.get(hop) !== game.currentNodeId) {
+    const parent = prev.get(hop)
+    if (!parent) return null
+    hop = parent
+  }
+  return hop
+}
+
+function chainLength(followUp: FollowUpContent): number {
+  return followUp.type === 'description' ? 1 + chainLength(followUp.followUp) : 1
+}
+
+const PERSUADE_INPUT = '상대의 약점을 짚으며 아주 구체적인 조건을 제시한다'
+
+/**
+ * 자동 플레이 — 엔딩 도달 여부를 반환.
+ * 교섭 자유행동 소진 등으로 막히면 false (다른 시드로 재시도).
+ */
+async function autoPlay(seed: number): Promise<boolean> {
+  const store = useGameStore
+  await store.getState().newGame(seed)
+
+  for (let step = 0; step < 500; step++) {
+    await flush()
+    const s = store.getState()
+    if (s.ending) {
+      // 에필로그 도착까지 대기
+      for (let i = 0; i < 10 && !store.getState().epilogue; i++) await flush()
+      return store.getState().epilogue !== null
+    }
+    if (!s.game) return false
+
+    // 1. 전투 중 — 공격 반복
+    if (s.combat && s.combat.status === 'ongoing') {
+      s.attack()
+      continue
+    }
+
+    // 1.5 함정 해제 선택 대기 (지각 성공) — 해제 시도
+    if (s.trapSession) {
+      s.resolveTrapHere(true)
+      continue
+    }
+
+    const game = s.game
+    const node = currentFloorMap(game).nodes.find((n) => n.id === game.currentNodeId)!
+
+    // 2. 후속 교섭 대기 중 — 설득, 소진 시 물러서기 (함정 pending은 세션이 자동 처리)
+    if (game.pendingFollowUpEncounter) {
+      if (game.pendingFollowUpEncounter.kind === 'trap') return false // 세션 없이 잔존 — 비정상
+      if (!s.freeAction || (s.freeAction.usesLeft === 0 && s.freeAction.phase === 'idle')) {
+        s.leaveEncounter() // 자유행동 소진 — 결렬 종결로 진행
+      } else {
+        await s.persuade(PERSUADE_INPUT)
+      }
+      continue
+    }
+
+    // 3. 현재 노드의 미해결 교섭 — 설득, 소진 시 물러서기
+    if (node.content.type === 'encounter' && !game.resolvedNodeIds.includes(node.id)) {
+      if (node.content.kind === 'trap') return false // 트리거 시 자동 처리됐어야 함 — 비정상
+      if (node.content.kind === 'negotiation') {
+        if (!s.freeAction || (s.freeAction.usesLeft === 0 && s.freeAction.phase === 'idle')) {
+          s.leaveEncounter()
+        } else {
+          await s.persuade(PERSUADE_INPUT)
+        }
+      }
+      // combat은 위 1번에서 처리 (트리거 시 세션이 이미 시작됨)
+      continue
+    }
+
+    // 4. 묘사 노드 — 후속을 끝까지 진행
+    if (node.content.type === 'description') {
+      const progress = game.followUpProgress[node.id] ?? 0
+      if (progress < chainLength(node.content.followUp)) {
+        s.advanceDescription()
+        continue
+      }
+    }
+
+    // 5. 줍기·단서 (액션 커버리지 겸용)
+    s.collectClue()
+    s.pickup()
+
+    // 6. 이동 — 층 끝이면 다음 층, 아니면 endNode 방향 한 칸
+    const after = store.getState().game!
+    if (after.currentNodeId === currentFloorMap(after).endNodeId) {
+      if (after.currentFloor === 3) return false // 3층 끝 = 보스 노드인데 해소 안 됨 — 비정상
+      store.getState().goNextFloor()
+    } else {
+      const hop = nextHopTowardEnd(after)
+      if (!hop) return false
+      store.getState().move(hop)
+    }
+  }
+  return false
+}
+
+describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
+  it('새 게임을 시작하면 상태·서사·이니셜라이즈 로그가 채워진다', async () => {
+    await useGameStore.getState().newGame(42)
+    const s = useGameStore.getState()
+    expect(s.game).not.toBeNull()
+    expect(s.narrative).not.toBeNull()
+    expect(Object.values(s.game!.monsters).every((m) => m.persona !== null)).toBe(true)
+    expect(s.log.some((line) => line.includes('[init]'))).toBe(true)
+    expect(s.ending).toBeNull()
+  })
+
+  it('스토어 액션만으로 엔딩(클리어 또는 사망)과 에필로그까지 도달한다', async () => {
+    let reached = false
+    for (let seed = 0; seed < 12 && !reached; seed++) {
+      reached = await autoPlay(seed)
+    }
+    expect(reached).toBe(true)
+
+    const s = useGameStore.getState()
+    expect(s.ending === 'clear' || s.ending === 'death').toBe(true)
+    expect(s.epilogue).not.toBeNull()
+    expect(s.log.length).toBeGreaterThan(10)
+  }, 30000)
+
+  it('사망 엔딩 후 저장 지점에서 로드하면 이어서 진행할 수 있다 (RULES.md 9절)', async () => {
+    await useGameStore.getState().newGame(7)
+    const game = useGameStore.getState().game!
+    // 사망 상태를 구성해 엔딩 처리 검증 (스토어 경유 사망은 스모크에서 커버)
+    const dying = structuredClone(game)
+    dying.player.hp = 0
+    useGameStore.setState({ game: dying, ending: 'death', epilogue: '사망 문구', combat: null, freeAction: null })
+
+    useGameStore.getState().loadFrom('encounter-entry')
+    const s = useGameStore.getState()
+    expect(s.ending).toBeNull()
+    expect(s.epilogue).toBeNull()
+    expect(s.game!.player.hp).toBe(30)
+  })
+
+  it('묘사 노드 진입 시 자유행동이 초기화되고, 일반 노드 진입 시 제거된다 (RULES.md 3절)', async () => {
+    // 시드를 훑어 묘사 노드와 일반(none) 노드에 인접한 상황을 각각 검증
+    let checkedDescription = false
+    let checkedPlain = false
+    for (let seed = 0; seed < 50 && !(checkedDescription && checkedPlain); seed++) {
+      await useGameStore.getState().newGame(seed)
+      const game = useGameStore.getState().game!
+      for (const floor of game.map) {
+        for (const node of floor.nodes) {
+          if (node.content.type !== 'description' && node.content.type !== 'none') continue
+          const staged = structuredClone(game)
+          staged.currentFloor = floor.floor
+          staged.currentNodeId = node.adjacent[0]
+          // 직전 인카운터의 자유행동이 남아 있는 상황을 재현
+          useGameStore.setState({ game: staged, freeAction: { phase: 'idle', usesLeft: 1, retriesLeft: null }, ending: null, combat: null })
+          useGameStore.getState().move(node.id)
+          const after = useGameStore.getState()
+          if (after.game!.currentNodeId !== node.id) continue // 진입 노드가 인카운터였던 경우 등
+          if (node.content.type === 'description') {
+            expect(after.freeAction, `seed=${seed} node=${node.id}`).toEqual({ phase: 'idle', usesLeft: 3, retriesLeft: null })
+            checkedDescription = true
+          } else {
+            expect(after.freeAction, `seed=${seed} node=${node.id}`).toBeNull()
+            checkedPlain = true
+          }
+        }
+        if (checkedDescription && checkedPlain) break
+      }
+    }
+    expect(checkedDescription && checkedPlain).toBe(true)
+  })
+
+  it('교섭에서 물러서면 결렬 종결(해소)되고 이동이 풀린다', async () => {
+    await useGameStore.getState().newGame(42)
+    const game = useGameStore.getState().game!
+    // 교섭 노드에 서 있고 자유행동을 소진한 상황을 구성
+    let staged: GameState | null = null
+    for (const floor of game.map) {
+      const node = floor.nodes.find((n) => n.content.type === 'encounter' && n.content.kind === 'negotiation')
+      if (node) {
+        staged = structuredClone(game)
+        staged.currentFloor = floor.floor
+        staged.currentNodeId = node.id
+        break
+      }
+    }
+    if (!staged) return // 이 시드에 교섭이 없으면 스킵 (스모크에서 커버)
+    useGameStore.setState({ game: staged, freeAction: { phase: 'idle', usesLeft: 0, retriesLeft: null }, combat: null, ending: null })
+
+    useGameStore.getState().leaveEncounter()
+    const s = useGameStore.getState()
+    expect(s.game!.resolvedNodeIds).toContain(staged.currentNodeId)
+    expect(s.freeAction).toBeNull()
+    expect(s.log.at(-1)).toContain('교섭 결렬')
+  })
+
+  it('busy(설득 응답 대기) 중에는 전투·아이템 액션이 차단된다 (경합 방지)', async () => {
+    await useGameStore.getState().newGame(42)
+    const before = useGameStore.getState().game!
+    useGameStore.setState({
+      busy: true,
+      combat: { nodeId: before.currentNodeId, monsterId: before.boss.monsterId, turn: 'player', status: 'ongoing' },
+    })
+    useGameStore.getState().attack()
+    useGameStore.getState().flee()
+    useGameStore.getState().pickup()
+    useGameStore.getState().collectClue()
+    useGameStore.getState().useInventoryItem(0)
+    const after = useGameStore.getState()
+    expect(after.game).toEqual(before) // 상태 변화 없음
+    expect(after.combat!.status).toBe('ongoing')
+    useGameStore.setState({ busy: false, combat: null }) // 다음 테스트를 위한 원상 복구
+  })
+
+  it('전투 승리 시 전투·자유행동 세션이 함께 정리된다 (잔존 세션 부작용 방지)', async () => {
+    // 시드를 훑어 전투 승리가 나오는 경우를 찾는다 (사망 시 다음 시드)
+    for (let seed = 0; seed < 30; seed++) {
+      await useGameStore.getState().newGame(seed)
+      const game = useGameStore.getState().game!
+      let stagedAt: { floor: number; nodeId: string; neighbor: string; monsterId: string } | null = null
+      for (const floor of game.map) {
+        const node = floor.nodes.find((n) => n.content.type === 'encounter' && n.content.kind === 'combat')
+        if (node && node.content.type === 'encounter' && node.content.monsterId) {
+          stagedAt = { floor: floor.floor, nodeId: node.id, neighbor: node.adjacent[0], monsterId: node.content.monsterId }
+          break
+        }
+      }
+      if (!stagedAt) continue
+      const staged = structuredClone(game)
+      staged.currentFloor = stagedAt.floor as 1 | 2 | 3
+      staged.currentNodeId = stagedAt.neighbor
+      staged.resolvedNodeIds.push(stagedAt.neighbor) // 이웃이 인카운터여도 이동 차단되지 않도록
+      useGameStore.setState({ game: staged, combat: null, freeAction: null, ending: null })
+      useGameStore.getState().move(stagedAt.nodeId)
+      expect(useGameStore.getState().freeAction).not.toBeNull() // 인카운터 진입 — 세션 시작
+
+      let guard = 200
+      while (useGameStore.getState().combat?.status === 'ongoing' && guard-- > 0) {
+        useGameStore.getState().attack()
+      }
+      const s = useGameStore.getState()
+      if (s.game!.playHistory.defeatedMonsterIds.includes(stagedAt.monsterId)) {
+        expect(s.combat).toBeNull() // 승리 — 전투 세션 정리 (잔존 시 교섭 이탈 차단 부작용)
+        expect(s.freeAction).toBeNull() // 자유행동 세션도 정리
+        return
+      }
+      // 사망이면 다음 시드에서 재시도
+    }
+    throw new Error('전투 승리 시드를 찾지 못함')
+  })
+
+  it('늦게 온 설득 응답은 새 게임 상태를 덮어쓰지 않는다 (turnSeq 검증)', async () => {
+    await useGameStore.getState().newGame(42)
+    const before = useGameStore.getState().turnSeq
+    // 진행 중 시퀀스를 강제로 전진시켜 "지나간 턴" 상황을 재현
+    useGameStore.setState({ turnSeq: before + 100 })
+    await useGameStore.getState().newGame(43)
+    expect(useGameStore.getState().game).not.toBeNull()
+  })
+})

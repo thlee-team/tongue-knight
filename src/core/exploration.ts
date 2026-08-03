@@ -59,6 +59,27 @@ export function moveToNode(state: GameState, nodeId: string): MoveResult {
   return { ok: true, ...enterNode(state, nodeId) }
 }
 
+/** 교섭 물러서기 가능 여부 — pending 후속 교섭 또는 현재 노드의 미해결 교섭 (RULES.md 3·6절) */
+export function canAbandonNegotiation(state: GameState): boolean {
+  const pending = state.pendingFollowUpEncounter
+  if (pending) return pending.kind === 'negotiation'
+  const node = currentFloorMap(state).nodes.find((n) => n.id === state.currentNodeId)!
+  return (
+    node.content.type === 'encounter' &&
+    node.content.kind === 'negotiation' &&
+    !state.resolvedNodeIds.includes(node.id)
+  )
+}
+
+/**
+ * 교섭 물러서기 — 결렬 종결. 해당 인카운터는 해소되어 재발동 없다 (전투 도망과 동형).
+ * 자유행동 소진 후에도 항상 존재하는 탈출 경로 (소프트락 방지).
+ */
+export function abandonNegotiation(state: GameState): { ok: boolean; state: GameState } {
+  if (!canAbandonNegotiation(state)) return { ok: false, state }
+  return { ok: true, state: markEncounterResolved(state, state.currentNodeId) }
+}
+
 /** 현재 노드가 층의 End Node인가 (다음 층 이동 가능 여부) */
 export function canAdvanceFloor(state: GameState): boolean {
   return state.currentNodeId === currentFloorMap(state).endNodeId && state.currentFloor < 3

@@ -25,7 +25,11 @@ export interface TrapOutcome {
   damage: number
 }
 
-/** 함정 발동을 한 번에 해소한다. attemptDisarm은 지각 성공 시 해제를 시도할지 여부 (플레이어 선택) */
+/**
+ * 함정 발동을 한 번에 해소한다 (one-shot — attemptDisarm 선지정).
+ * 실플레이 흐름은 beginTrap/continueTrap 2단계를 쓴다 (선택은 지각 결과를 본 뒤 — 5절).
+ * one-shot은 시뮬레이션·밸런싱용으로 유지.
+ */
 export function resolveTrap(
   rng: Rng,
   state: GameState,
@@ -71,4 +75,79 @@ export function applyTrapOutcome(state: GameState, nodeId: string, outcome: Trap
   const next = structuredClone(state)
   next.player.hp = Math.max(0, next.player.hp - outcome.damage)
   return markEncounterResolved(next, nodeId)
+}
+
+/** 지금 발동 중인 함정 — pending 후속 함정 우선, 없으면 현재 노드의 미해결 함정. 없으면 null */
+export function activeTrap(state: GameState): TrapDef | null {
+  const pending = state.pendingFollowUpEncounter
+  if (pending && pending.kind === 'trap') return pending.trapId ? (state.traps[pending.trapId] ?? null) : null
+  if (pending) return null // 함정 아닌 후속 인카운터 진행 중
+  const node = state.map[state.currentFloor - 1].nodes.find((n) => n.id === state.currentNodeId)!
+  if (
+    node.content.type === 'encounter' &&
+    node.content.kind === 'trap' &&
+    node.content.trapId &&
+    !state.resolvedNodeIds.includes(node.id)
+  ) {
+    return state.traps[node.content.trapId] ?? null
+  }
+  return null
+}
+
+/** 지각 성공 후 해제 선택을 기다리는 함정 세션 (RULES.md 5절 — 선택은 지각 결과를 본 뒤) */
+export interface TrapSession {
+  trapId: string
+  nodeId: string
+  perception: CheckResult
+}
+
+/**
+ * 함정 발동 1단계 — 진입 시 지각 판정은 자동 수행 (5절 "진입시 자동발동").
+ * - 활성 함정 없음(해소 포함) → ok: false (재호출 피해 반복 방지)
+ * - 지각 실패 → 즉시 회피 판정까지 해소·적용 (선택 없음), outcome 반환
+ * - 지각 성공 → 해제 선택 대기 세션 반환 (상태 변화 없음, continueTrap으로 이어진다)
+ */
+export function beginTrap(
+  rng: Rng,
+  state: GameState,
+): { ok: boolean; state: GameState; outcome?: TrapOutcome; session?: TrapSession } {
+  const trap = activeTrap(state)
+  if (!trap) return { ok: false, state }
+  const perception = performCheck(rng, 'perception', state.player.stats, trap.perceptionDc)
+  if (!perception.success) {
+    const evade = performCheck(rng, 'trapEvade', state.player.stats, trap.evadeDc)
+    const outcome = finishWithEvade(trap, { perception }, evade)
+    return { ok: true, state: applyTrapOutcome(state, state.currentNodeId, outcome), outcome }
+  }
+  return { ok: true, state, session: { trapId: trap.id, nodeId: state.currentNodeId, perception } }
+}
+
+/** 함정 발동 2단계 — 지각 성공 후 해제 선택 반영 (해제 시도 / 조심히 통과=회피) */
+export function continueTrap(
+  rng: Rng,
+  state: GameState,
+  session: TrapSession,
+  attemptDisarm: boolean,
+): { state: GameState; outcome: TrapOutcome } {
+  const trap = state.traps[session.trapId]
+  const stats = state.player.stats
+  if (attemptDisarm) {
+    const disarm = performCheck(rng, 'trapDisarm', stats, trap.disarmDc)
+    if (disarm.success) {
+      const outcome: TrapOutcome = {
+        trapId: trap.id,
+        perception: session.perception,
+        disarm,
+        result: 'disarmed',
+        damage: 0,
+      }
+      return { state: applyTrapOutcome(state, session.nodeId, outcome), outcome }
+    }
+    const evade = performCheck(rng, 'trapEvade', stats, trap.evadeDc)
+    const outcome = finishWithEvade(trap, { perception: session.perception, disarm }, evade)
+    return { state: applyTrapOutcome(state, session.nodeId, outcome), outcome }
+  }
+  const evade = performCheck(rng, 'trapEvade', stats, trap.evadeDc)
+  const outcome = finishWithEvade(trap, { perception: session.perception }, evade)
+  return { state: applyTrapOutcome(state, session.nodeId, outcome), outcome }
 }

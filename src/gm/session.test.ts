@@ -1,0 +1,516 @@
+import { describe, expect, it } from 'vitest'
+import {
+  FALLBACK_BOSS_DC,
+  FALLBACK_DC,
+  FIXED_EPILOGUE,
+  derivePersuasionTurn,
+  runEpilogue,
+  runPersuasion,
+  startNewGame,
+  type WorldNarrative,
+} from './session'
+import { createMockGm } from './mockGm'
+import type { GmClient, GMTurnRequest, GMTurnResponse } from './types'
+import { createFreeActionState } from '@/core/freeAction'
+import { isEncounterResolved } from '@/core/exploration'
+import { loadSave } from '@/core/snapshot'
+import { initializeGame } from '@/core/initializeGame'
+import { createSeededRng } from '@/core/rng'
+import type { GameState } from '@/core/types'
+
+function newGame(seed = 42): GameState {
+  return initializeGame({ rng: createSeededRng(seed), log: () => {} })
+}
+
+/** 교섭 인카운터 노드에 서 있는 상태 + 대상 몬스터 id(전투 몬스터 차용) 구성 */
+function negotiationFixture(): { state: GameState; monsterId: string } {
+  for (let seed = 0; seed < 100; seed++) {
+    const state = newGame(seed)
+    for (const floor of state.map) {
+      const node = floor.nodes.find((n) => n.content.type === 'encounter' && n.content.kind === 'negotiation')
+      const monsterId = Object.keys(state.monsters).find((id) => id !== state.boss.monsterId)
+      if (node && monsterId) {
+        return { state: { ...state, currentFloor: floor.floor, currentNodeId: node.id }, monsterId }
+      }
+    }
+  }
+  throw new Error('교섭 인카운터가 있는 시드를 찾지 못함')
+}
+
+/** turnType별 응답을 지정하는 스텁 GM (지정 없는 턴은 mock GM 위임) */
+function stubGm(overrides: Partial<Record<GMTurnRequest['turnType'], (req: GMTurnRequest) => GMTurnResponse>>): GmClient {
+  const mock = createMockGm()
+  return {
+    generateWorld: (req) => mock.generateWorld(req),
+    epilogue: (req) => mock.epilogue(req),
+    turn: (req) => {
+      const handler = overrides[req.turnType]
+      if (handler) return Promise.resolve(handler(req))
+      return mock.turn(req)
+    },
+  }
+}
+
+const APPROVE_DC1 = (req: GMTurnRequest): GMTurnResponse => ({
+  turnId: req.turnId,
+  verdict: 'approve',
+  narration: '좋다, 해보아라.',
+  diceRoll: { required: true, stat: 'tongue', dc: 1 }, // 무조건 통과 (GM의 권한 — RULES.md 2절)
+})
+
+describe('startNewGame', () => {
+  it('페르소나가 반영되고 서사 데이터가 채워진다', async () => {
+    const { state, narrative } = await startNewGame(createMockGm(), createSeededRng(42))
+    expect(Object.values(state.monsters).every((m) => m.persona !== null)).toBe(true)
+    expect(Object.keys(narrative.encounterDetails).length).toBeGreaterThan(0)
+    expect(Object.keys(narrative.descriptionDetails).length).toBeGreaterThan(0)
+    expect(Object.keys(narrative.clueTexts)).toHaveLength(state.clues.length)
+  })
+
+  it('페르소나는 세이브 슬롯에도 반영된다 — 처음부터/층 처음 로드 후에도 유지 (RULES.md 9절)', async () => {
+    const { state } = await startNewGame(createMockGm(), createSeededRng(42))
+    const fromStart = loadSave(state, 'game-start')
+    expect(Object.values(fromStart.monsters).every((m) => m.persona !== null)).toBe(true)
+    const fromFloor = loadSave(state, 'floor-start')
+    expect(Object.values(fromFloor.monsters).every((m) => m.persona !== null)).toBe(true)
+  })
+
+  it('generateWorld 실패 시 mock GM이 최종 안전망이 된다 (RULES.md 10절)', async () => {
+    const broken: GmClient = {
+      ...createMockGm(),
+      generateWorld: () => Promise.reject(new Error('LLM down')),
+    }
+    const { state, narrative } = await startNewGame(broken, createSeededRng(42))
+    expect(Object.values(state.monsters).every((m) => m.persona !== null)).toBe(true)
+    expect(Object.keys(narrative.encounterDetails).length).toBeGreaterThan(0)
+  })
+})
+
+describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
+  it('approve + 주사위 성공: 이력 기록·인카운터 해소·설득 몬스터 기록·사용 1회 차감', async () => {
+    const { state, monsterId } = negotiationFixture()
+    const gm = stubGm({
+      'free-action': APPROVE_DC1,
+      negotiation: APPROVE_DC1,
+    })
+    const result = await runPersuasion({
+      gm,
+      rng: createSeededRng(1),
+      state,
+      narrative: null,
+      freeAction: createFreeActionState(),
+      turnType: 'negotiation',
+      userInput: '통행세 대신 반짝이는 돌 이야기를 들려주겠다고 제안한다',
+      turnId: 't1',
+      monsterId,
+    })
+    expect(result.verdict).toBe('approve')
+    expect(result.check!.dc).toBe(1)
+    expect(result.success).toBe(true)
+    expect(result.state.playHistory.persuasionSuccess).toBe(1)
+    expect(result.state.playHistory.approvedActions).toHaveLength(1)
+    expect(isEncounterResolved(result.state, state.currentNodeId)).toBe(true)
+    expect(result.state.playHistory.persuadedMonsterIds).toContain(monsterId)
+    expect(result.freeAction).toEqual({ phase: 'idle', usesLeft: 2, retriesLeft: null })
+    expect(result.narrations.length).toBeGreaterThanOrEqual(2) // verdict + dice-result 서술
+  })
+
+  it('reject: 재시도 가능 상태로 전환되고 상태는 변하지 않는다', async () => {
+    const { state, monsterId } = negotiationFixture()
+    const gm = stubGm({
+      negotiation: (req) => ({ turnId: req.turnId, verdict: 'reject', narration: '어림도 없다.' }),
+    })
+    const result = await runPersuasion({
+      gm,
+      rng: createSeededRng(1),
+      state,
+      narrative: null,
+      freeAction: createFreeActionState(),
+      turnType: 'negotiation',
+      userInput: '그냥 지나가게 해달라고 정중히 부탁한다',
+      turnId: 't1',
+      monsterId,
+    })
+    expect(result.verdict).toBe('reject')
+    expect(result.success).toBe(false)
+    expect(result.freeAction.phase).toBe('rejected')
+    expect(result.freeAction.retriesLeft).toBe(2)
+    expect(result.state.playHistory.persuasionSuccess).toBe(0)
+    expect(isEncounterResolved(result.state, state.currentNodeId)).toBe(false)
+  })
+
+  it('approve + 주사위 실패: 실패 이력만 기록, 인카운터 미해소', async () => {
+    const { state, monsterId } = negotiationFixture()
+    const gm = stubGm({
+      negotiation: (req) => ({
+        turnId: req.turnId,
+        verdict: 'approve',
+        narration: '해보아라.',
+        diceRoll: { required: true, stat: 'tongue', dc: 30 }, // 말빨 10(수정치 0)으론 도달 불가
+      }),
+    })
+    const result = await runPersuasion({
+      gm,
+      rng: createSeededRng(2),
+      state,
+      narrative: null,
+      freeAction: createFreeActionState(),
+      turnType: 'negotiation',
+      userInput: '아무 근거 없이 최강의 전사라고 주장해본다',
+      turnId: 't1',
+      monsterId,
+    })
+    expect(result.verdict).toBe('approve')
+    expect(result.success).toBe(false)
+    expect(result.state.playHistory.persuasionFail).toBe(1)
+    expect(isEncounterResolved(result.state, state.currentNodeId)).toBe(false)
+    expect(result.freeAction.usesLeft).toBe(2) // approve는 사용 1회 소비
+  })
+
+  it('GM 실패 시 사전 생성 fallback → 없으면 하드코딩 DC (폴백 계층)', async () => {
+    const { state, monsterId } = negotiationFixture()
+    const throwing = stubGm({
+      negotiation: () => {
+        throw new Error('LLM down')
+      },
+    })
+    // 사전 생성 fallback 있음 — 인카운터 디테일의 DC 사용
+    const narrative: WorldNarrative = {
+      encounterDetails: {
+        [state.currentNodeId]: {
+          intro: '...',
+          fallback: { verdict: 'approve', narration: '준비된 응답.', diceRoll: { required: true, stat: 'tongue', dc: 7 } },
+        },
+      },
+      descriptionDetails: {},
+      clueTexts: {},
+    }
+    const withPrepared = await runPersuasion({
+      gm: throwing,
+      rng: createSeededRng(3),
+      state,
+      narrative,
+      freeAction: createFreeActionState(),
+      turnType: 'negotiation',
+      userInput: '길을 비켜주면 좋은 일이 생길 거라고 말한다',
+      turnId: 't1',
+      monsterId,
+    })
+    expect(withPrepared.check!.dc).toBe(7)
+
+    // 사전 생성 fallback 없음 — 하드코딩 최종 안전망
+    const withoutPrepared = await runPersuasion({
+      gm: throwing,
+      rng: createSeededRng(3),
+      state,
+      narrative: null,
+      freeAction: createFreeActionState(),
+      turnType: 'negotiation',
+      userInput: '길을 비켜주면 좋은 일이 생길 거라고 말한다',
+      turnId: 't1',
+      monsterId,
+    })
+    expect(withoutPrepared.check!.dc).toBe(FALLBACK_DC)
+  })
+
+  it('turnId 불일치 응답은 폐기하고 폴백으로 진행한다', async () => {
+    const { state, monsterId } = negotiationFixture()
+    const gm = stubGm({
+      negotiation: () => ({ turnId: 'stale-turn', verdict: 'reject', narration: '지나간 턴의 응답' }),
+    })
+    const result = await runPersuasion({
+      gm,
+      rng: createSeededRng(4),
+      state,
+      narrative: null,
+      freeAction: createFreeActionState(),
+      turnType: 'negotiation',
+      userInput: '오래된 지도를 보여주며 아는 척을 한다',
+      turnId: 't1',
+      monsterId,
+    })
+    // stale reject가 아니라 폴백(approve + FALLBACK_DC)이 적용됐어야 한다
+    expect(result.verdict).toBe('approve')
+    expect(result.check!.dc).toBe(FALLBACK_DC)
+  })
+
+  it('stateChanges ±5 위반 → 재판단 1회 반영, 재위반이면 미적용 (RULES.md 10절)', async () => {
+    const { state, monsterId } = negotiationFixture()
+    const base = {
+      rng: createSeededRng(1),
+      state,
+      narrative: null,
+      freeAction: createFreeActionState(),
+      turnType: 'negotiation' as const,
+      userInput: '아주 그럴듯한 조건을 제시한다',
+      turnId: 't1',
+      monsterId,
+    }
+
+    // 재판단이 유효값을 주는 경우 — 반영, 정상 approve 흐름 유지
+    const rejudged = await runPersuasion({
+      ...base,
+      gm: stubGm({
+        negotiation: APPROVE_DC1,
+        'dice-result': (req) => ({ turnId: req.turnId, verdict: 'approve', narration: '됐다!', stateChanges: { hp: -10 } }),
+        rejudge: (req) => ({ turnId: req.turnId, verdict: 'approve', narration: '정정한다.', stateChanges: { hp: -3 } }),
+      }),
+    })
+    expect(rejudged.state.player.hp).toBe(state.player.hp - 3)
+    expect(rejudged.verdict).toBe('approve')
+    expect(rejudged.success).toBe(true)
+
+    // 재판단조차 위반 — 최종 reject: 미적용 + 성공 기록·해소 취소 (RULES.md 10절)
+    const rejectedTwice = await runPersuasion({
+      ...base,
+      gm: stubGm({
+        negotiation: APPROVE_DC1,
+        'dice-result': (req) => ({ turnId: req.turnId, verdict: 'approve', narration: '됐다!', stateChanges: { hp: -10 } }),
+        rejudge: (req) => ({ turnId: req.turnId, verdict: 'approve', narration: '고집한다.', stateChanges: { hp: -99 } }),
+      }),
+    })
+    expect(rejectedTwice.state.player.hp).toBe(state.player.hp)
+    expect(rejectedTwice.verdict).toBe('reject')
+    expect(rejectedTwice.success).toBe(false)
+    expect(rejectedTwice.state.playHistory.persuasionSuccess).toBe(0)
+    expect(rejectedTwice.state.playHistory.persuasionFail).toBe(1)
+    expect(isEncounterResolved(rejectedTwice.state, state.currentNodeId)).toBe(false)
+    expect(rejectedTwice.freeAction.usesLeft).toBe(2) // 사용은 소비됨
+  })
+
+  it('재판단에서 GM이 명시적으로 reject하면 stateChanges가 유효해도 최종 거절이다', async () => {
+    const { state, monsterId } = negotiationFixture()
+    const result = await runPersuasion({
+      gm: stubGm({
+        negotiation: APPROVE_DC1,
+        'dice-result': (req) => ({ turnId: req.turnId, verdict: 'approve', narration: '됐다!', stateChanges: { hp: -10 } }),
+        rejudge: (req) => ({ turnId: req.turnId, verdict: 'reject', narration: '다시 보니 무리다.', stateChanges: { hp: -3 } }),
+      }),
+      rng: createSeededRng(1),
+      state,
+      narrative: null,
+      freeAction: createFreeActionState(),
+      turnType: 'negotiation',
+      userInput: '아주 그럴듯한 조건을 제시한다',
+      turnId: 't1',
+      monsterId,
+    })
+    expect(result.state.player.hp).toBe(state.player.hp) // 유효 범위여도 미적용
+    expect(result.verdict).toBe('reject')
+    expect(result.success).toBe(false)
+    expect(isEncounterResolved(result.state, state.currentNodeId)).toBe(false)
+  })
+
+  it('재판단에서 변화를 철회(approve + stateChanges 없음)하면 변화 없이 승인이 유지된다', async () => {
+    const { state, monsterId } = negotiationFixture()
+    const result = await runPersuasion({
+      gm: stubGm({
+        negotiation: APPROVE_DC1,
+        'dice-result': (req) => ({ turnId: req.turnId, verdict: 'approve', narration: '됐다!', stateChanges: { hp: -10 } }),
+        rejudge: (req) => ({ turnId: req.turnId, verdict: 'approve', narration: '피해는 없던 것으로 하자.' }),
+      }),
+      rng: createSeededRng(1),
+      state,
+      narrative: null,
+      freeAction: createFreeActionState(),
+      turnType: 'negotiation',
+      userInput: '아주 그럴듯한 조건을 제시한다',
+      turnId: 't1',
+      monsterId,
+    })
+    expect(result.state.player.hp).toBe(state.player.hp) // 변화 철회
+    expect(result.verdict).toBe('approve') // 승인 유지 (DC 1 — 주사위 성공)
+    expect(result.success).toBe(true)
+    expect(isEncounterResolved(result.state, state.currentNodeId)).toBe(true)
+  })
+
+  it('재판단 응답의 turnId 불일치는 폐기하고 최종 reject 처리한다', async () => {
+    const { state, monsterId } = negotiationFixture()
+    const result = await runPersuasion({
+      gm: stubGm({
+        negotiation: APPROVE_DC1,
+        'dice-result': (req) => ({ turnId: req.turnId, verdict: 'approve', narration: '됐다!', stateChanges: { hp: -10 } }),
+        rejudge: () => ({ turnId: 'stale-rejudge', verdict: 'approve', narration: '늦은 응답', stateChanges: { hp: -3 } }),
+      }),
+      rng: createSeededRng(1),
+      state,
+      narrative: null,
+      freeAction: createFreeActionState(),
+      turnType: 'negotiation',
+      userInput: '아주 그럴듯한 조건을 제시한다',
+      turnId: 't1',
+      monsterId,
+    })
+    expect(result.state.player.hp).toBe(state.player.hp) // 늦은 응답의 stateChanges 미반영
+    expect(result.verdict).toBe('reject')
+    expect(result.success).toBe(false)
+  })
+
+  it('판정 스탯은 GM 제안과 무관하게 말빨로 고정된다 (RULES.md 2·6절)', async () => {
+    const { state, monsterId } = negotiationFixture()
+    const tuned = structuredClone(state)
+    tuned.player.stats.tongue = 20 // 수정치 +5
+    tuned.player.stats.luck = 1 // 수정치 -5 — GM이 luck을 시켜도 쓰이면 안 된다
+    const result = await runPersuasion({
+      gm: stubGm({
+        negotiation: (req) => ({
+          turnId: req.turnId,
+          verdict: 'approve',
+          narration: '운에 맡겨보아라.',
+          diceRoll: { required: true, stat: 'luck', dc: 10 },
+        }),
+      }),
+      rng: createSeededRng(5),
+      state: tuned,
+      narrative: null,
+      freeAction: createFreeActionState(),
+      turnType: 'negotiation',
+      userInput: '상대의 약점을 짚으며 조건을 제시한다',
+      turnId: 't1',
+      monsterId,
+    })
+    expect(result.check!.kind).toBe('negotiation')
+    expect(result.check!.modifier).toBe(5) // 말빨 20 기준 — luck(-5)이 아니다
+  })
+})
+
+describe('자유행동과 활성 함정·보스 컨텍스트', () => {
+  /** 함정 인카운터 노드에 서 있는 상태 */
+  function trapFixture(): GameState {
+    for (let seed = 0; seed < 100; seed++) {
+      const state = newGame(seed)
+      for (const floor of state.map) {
+        const node = floor.nodes.find((n) => n.content.type === 'encounter' && n.content.kind === 'trap')
+        if (node) return { ...state, currentFloor: floor.floor, currentNodeId: node.id }
+      }
+    }
+    throw new Error('함정 인카운터 시드를 찾지 못함')
+  }
+
+  it('활성 함정에서 자유행동 성공 시 함정이 해소된다 (RULES.md 3절 — 결과 적용)', async () => {
+    const state = trapFixture()
+    const result = await runPersuasion({
+      gm: stubGm({ 'free-action': APPROVE_DC1 }),
+      rng: createSeededRng(1),
+      state,
+      narrative: null,
+      freeAction: createFreeActionState(),
+      turnType: 'free-action',
+      userInput: '벽을 짚고 함정 위를 훌쩍 뛰어넘는다',
+      turnId: 't1',
+    })
+    expect(result.success).toBe(true)
+    expect(isEncounterResolved(result.state, state.currentNodeId)).toBe(true) // 함정 우회 성공 — 해소
+  })
+
+  it('활성 함정이 없는 자유행동 성공은 현재 노드를 해소하지 않는다', async () => {
+    const state = newGame() // 시작 노드 — 해소할 인카운터 없음
+    const result = await runPersuasion({
+      gm: stubGm({ 'free-action': APPROVE_DC1 }),
+      rng: createSeededRng(1),
+      state,
+      narrative: null,
+      freeAction: createFreeActionState(),
+      turnType: 'free-action',
+      userInput: '천장을 살펴보며 광맥의 흔적을 찾는다',
+      turnId: 't1',
+    })
+    expect(result.success).toBe(true)
+    expect(result.state.resolvedNodeIds).not.toContain(state.currentNodeId)
+  })
+
+  it('보스 설득의 하드코딩 폴백은 DC 18을 유지한다 (장애 판에서 난이도 급락 방지)', async () => {
+    const base = newGame()
+    const atBoss: GameState = { ...base, currentFloor: 3, currentNodeId: base.map[2].endNodeId }
+    const throwing = stubGm({
+      negotiation: () => {
+        throw new Error('LLM down')
+      },
+    })
+    const result = await runPersuasion({
+      gm: throwing,
+      rng: createSeededRng(2),
+      state: atBoss,
+      narrative: null,
+      freeAction: createFreeActionState(),
+      turnType: 'negotiation',
+      userInput: '부하들의 불평을 들려주며 흔든다',
+      turnId: 't1',
+      monsterId: atBoss.boss.monsterId,
+    })
+    expect(result.check!.dc).toBe(FALLBACK_BOSS_DC)
+  })
+})
+
+describe('derivePersuasionTurn — 턴 유형 판정 (pending 우선)', () => {
+  it('묘사 후속 교섭 대기 중에는 negotiation으로 분류된다 (노드 유형보다 우선)', () => {
+    const state = structuredClone(newGame())
+    state.pendingFollowUpEncounter = { kind: 'negotiation', nodeId: state.currentNodeId, monsterId: 'm-x' }
+    expect(derivePersuasionTurn(state, null)).toEqual({ turnType: 'negotiation', monsterId: 'm-x' })
+  })
+
+  it('전투 중이면 combat-persuasion이 최우선이다', () => {
+    const state = structuredClone(newGame())
+    state.pendingFollowUpEncounter = { kind: 'negotiation', nodeId: state.currentNodeId, monsterId: 'm-x' }
+    expect(derivePersuasionTurn(state, 'm-y')).toEqual({ turnType: 'combat-persuasion', monsterId: 'm-y' })
+  })
+
+  it('교섭 노드 → negotiation, 보스 노드 → negotiation, 그 외 → free-action', () => {
+    const { state, monsterId } = negotiationFixture()
+    void monsterId
+    expect(derivePersuasionTurn(state, null).turnType).toBe('negotiation')
+
+    const atBoss = structuredClone(state)
+    atBoss.currentFloor = 3
+    atBoss.currentNodeId = atBoss.map[2].endNodeId
+    expect(derivePersuasionTurn(atBoss, null)).toEqual({ turnType: 'negotiation', monsterId: atBoss.boss.monsterId })
+
+    const atStart = structuredClone(state)
+    atStart.currentNodeId = atStart.map[atStart.currentFloor - 1].startNodeId
+    expect(derivePersuasionTurn(atStart, null).turnType).toBe('free-action')
+  })
+})
+
+describe('runEpilogue', () => {
+  it('GM 실패 시 고정 문구 폴백 (PROJECT.md 엔딩 시점 생성)', async () => {
+    const broken: GmClient = { ...createMockGm(), epilogue: () => Promise.reject(new Error('LLM down')) }
+    const state = newGame()
+    expect(await runEpilogue(broken, state, 'clear')).toBe(FIXED_EPILOGUE.clear)
+    expect(await runEpilogue(broken, state, 'death')).toBe(FIXED_EPILOGUE.death)
+  })
+})
+
+describe('GM 호출 타임아웃 — pending인 채 매달리면 폴백으로 (영구 busy 방지)', () => {
+  const NEVER = () => new Promise<never>(() => {}) // 영원히 pending
+
+  it('generateWorld가 매달리면 mock GM 최종 안전망으로 시작한다', async () => {
+    const hanging: GmClient = { ...createMockGm(), generateWorld: NEVER }
+    const { state, narrative } = await startNewGame(hanging, createSeededRng(42), undefined, 20)
+    expect(Object.values(state.monsters).every((m) => m.persona !== null)).toBe(true)
+    expect(Object.keys(narrative.encounterDetails).length).toBeGreaterThan(0)
+  })
+
+  it('turn이 매달리면 폴백 응답으로 설득 사이클이 완결된다', async () => {
+    const { state, monsterId } = negotiationFixture()
+    const hanging: GmClient = { ...createMockGm(), turn: NEVER }
+    const result = await runPersuasion({
+      gm: hanging,
+      rng: createSeededRng(3),
+      state,
+      narrative: null,
+      freeAction: createFreeActionState(),
+      turnType: 'negotiation',
+      userInput: '길을 비켜주면 좋은 일이 생길 거라고 말한다',
+      turnId: 't1',
+      monsterId,
+      timeoutMs: 20,
+    })
+    expect(result.verdict).toBe('approve') // 하드코딩 폴백 (verdict는 주사위로 결정)
+    expect(result.check!.dc).toBe(FALLBACK_DC)
+  })
+
+  it('epilogue가 매달리면 고정 문구로 폴백한다', async () => {
+    const hanging: GmClient = { ...createMockGm(), epilogue: NEVER }
+    expect(await runEpilogue(hanging, newGame(), 'clear', undefined, 20)).toBe(FIXED_EPILOGUE.clear)
+  })
+})

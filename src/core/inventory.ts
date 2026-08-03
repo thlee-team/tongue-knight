@@ -21,7 +21,7 @@ export function addItem(state: GameState, item: Item): InventoryResult {
 }
 
 /** 회복 아이템 사용 — 회복량 기계 적용(HP 상한: 생명력), 슬롯 비움 */
-export function useItem(state: GameState, slot: number): InventoryResult & { healed?: number } {
+export function consumeItem(state: GameState, slot: number): InventoryResult & { healed?: number } {
   const item = state.player.inventory[slot]
   if (!item) return { ok: false, reason: 'empty-slot', state }
   if (item.heal === undefined) return { ok: false, reason: 'not-consumable', state }

@@ -228,11 +228,22 @@ export function buildGenerateWorldRequest(state: GameState): GenerateWorldReques
   }
 }
 
-/** 시작 생성 응답의 페르소나를 상태에 반영 (누락 몬스터는 null 유지 → 폴백 대상) */
+/**
+ * 시작 생성 응답의 페르소나를 상태에 반영 (누락 몬스터는 null 유지 → 폴백 대상).
+ * 세이브 슬롯의 몬스터에도 반영한다 — 처음부터/층 처음 로드 후에도 서사가 유지되도록.
+ */
 export function applyPersonas(state: GameState, personas: GenerateWorldResponse['personas']): GameState {
   const next = structuredClone(state)
-  for (const [monsterId, persona] of Object.entries(personas)) {
-    if (next.monsters[monsterId]) next.monsters[monsterId].persona = persona
+  const targets = [
+    next.monsters,
+    next.saves.gameStart.monsters,
+    next.saves.lastNodeEntry.monsters,
+    ...Object.values(next.saves.floorStart).map((saved) => saved.monsters),
+  ]
+  for (const monsters of targets) {
+    for (const [monsterId, persona] of Object.entries(personas)) {
+      if (monsters[monsterId]) monsters[monsterId].persona = structuredClone(persona)
+    }
   }
   return next
 }
