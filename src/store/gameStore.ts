@@ -6,7 +6,13 @@
 import { create } from 'zustand'
 import type { GameState, TriggeredEncounter } from '@/core/types'
 import { createSeededRng, type Rng } from '@/core/rng'
-import { advanceFloor, canAdvanceFloor, currentFloorMap, markEncounterResolved, moveToNode } from '@/core/exploration'
+import {
+  abandonNegotiation,
+  advanceFloor,
+  canAdvanceFloor,
+  currentFloorMap,
+  moveToNode,
+} from '@/core/exploration'
 import { fleeCombat, performAttack, startCombat, type CombatSession } from '@/core/combat'
 import { applyTrapOutcome, resolveTrap } from '@/core/trap'
 import { canAttempt, createFreeActionState, type FreeActionState } from '@/core/freeAction'
@@ -137,7 +143,8 @@ export const useGameStore = create<GameStore>((set, get) => {
     attack() {
       const game = get().game
       const combat = get().combat
-      if (!game || !combat || combat.status !== 'ongoing' || get().ending) return
+      // busy 중(설득 응답 대기) 전투 액션 차단 — 늦은 응답이 전투 진행을 덮어쓰는 경합 방지
+      if (!game || !combat || combat.status !== 'ongoing' || get().busy || get().ending) return
       const step = performAttack(game, combat, get().rng)
       set({ combat: step.combat })
       const attacker = step.result.attacker === 'player' ? '플레이어' : '몬스터'
@@ -146,14 +153,17 @@ export const useGameStore = create<GameStore>((set, get) => {
           ? `${attacker}의 공격 (${step.result.attackValue}) — 회피됨`
           : `${attacker}의 공격 (${step.result.attackValue}) — 피해 ${step.result.damage}`,
       )
-      if (step.combat.status === 'player-won') pushLog('몬스터를 쓰러뜨렸다!')
+      if (step.combat.status === 'player-won') {
+        pushLog('몬스터를 쓰러뜨렸다!')
+        set({ freeAction: null }) // 종결된 전투에 자유행동을 제출할 수 없도록 세션 정리
+      }
       commit(step.state)
     },
 
     flee() {
       const game = get().game
       const combat = get().combat
-      if (!game || !combat || combat.status !== 'ongoing' || get().ending) return
+      if (!game || !combat || combat.status !== 'ongoing' || get().busy || get().ending) return
       const fled = fleeCombat(game, combat)
       set({ combat: null, freeAction: null })
       pushLog('전투에서 도망쳤다.')
@@ -221,18 +231,11 @@ export const useGameStore = create<GameStore>((set, get) => {
     leaveEncounter() {
       const game = get().game
       if (!game || get().busy || get().ending || get().combat) return
-      const node = currentFloorMap(game).nodes.find((n) => n.id === game.currentNodeId)!
-      const pending = game.pendingFollowUpEncounter
-      const isNegotiation =
-        (pending && pending.kind === 'negotiation') ||
-        (!pending &&
-          node.content.type === 'encounter' &&
-          node.content.kind === 'negotiation' &&
-          !game.resolvedNodeIds.includes(node.id))
-      if (!isNegotiation) return
+      const result = abandonNegotiation(game) // 이탈 가능 판정·해소는 core 소유
+      if (!result.ok) return
       set({ freeAction: null })
       pushLog('말을 거두고 물러선다 — 교섭 결렬.')
-      commit(markEncounterResolved(game, game.currentNodeId))
+      commit(result.state)
     },
 
     advanceDescription() {
@@ -252,7 +255,7 @@ export const useGameStore = create<GameStore>((set, get) => {
 
     collectClue() {
       const game = get().game
-      if (!game || get().ending) return
+      if (!game || get().busy || get().ending) return
       const { state, collected } = collectClueAtCurrentNode(game)
       if (!collected) return
       const text = get().narrative?.clueTexts[collected.id]
@@ -262,7 +265,7 @@ export const useGameStore = create<GameStore>((set, get) => {
 
     pickup() {
       const game = get().game
-      if (!game || get().ending) return
+      if (!game || get().busy || get().ending) return
       const { state, picked } = pickupTreasure(game)
       if (picked.length > 0) pushLog(`주웠다: ${picked.map((i) => i.name).join(', ')}`)
       commit(state)
@@ -270,7 +273,7 @@ export const useGameStore = create<GameStore>((set, get) => {
 
     useInventoryItem(slot) {
       const game = get().game
-      if (!game || get().ending) return
+      if (!game || get().busy || get().ending) return
       const result = consumeItem(game, slot)
       if (result.ok) {
         pushLog(`회복 아이템 사용 — HP ${result.state.player.hp}`)

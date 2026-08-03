@@ -218,6 +218,59 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     expect(s.log.at(-1)).toContain('교섭 결렬')
   })
 
+  it('busy(설득 응답 대기) 중에는 전투·아이템 액션이 차단된다 (경합 방지)', async () => {
+    await useGameStore.getState().newGame(42)
+    const before = useGameStore.getState().game!
+    useGameStore.setState({
+      busy: true,
+      combat: { nodeId: before.currentNodeId, monsterId: before.boss.monsterId, turn: 'player', status: 'ongoing' },
+    })
+    useGameStore.getState().attack()
+    useGameStore.getState().flee()
+    useGameStore.getState().pickup()
+    useGameStore.getState().collectClue()
+    useGameStore.getState().useInventoryItem(0)
+    const after = useGameStore.getState()
+    expect(after.game).toEqual(before) // 상태 변화 없음
+    expect(after.combat!.status).toBe('ongoing')
+    useGameStore.setState({ busy: false, combat: null }) // 다음 테스트를 위한 원상 복구
+  })
+
+  it('전투 승리 시 자유행동 세션도 함께 정리된다 (종결된 전투에 설득 불가)', async () => {
+    // 시드를 훑어 전투 승리가 나오는 경우를 찾는다 (사망 시 다음 시드)
+    for (let seed = 0; seed < 30; seed++) {
+      await useGameStore.getState().newGame(seed)
+      const game = useGameStore.getState().game!
+      let stagedAt: { floor: number; nodeId: string; neighbor: string } | null = null
+      for (const floor of game.map) {
+        const node = floor.nodes.find((n) => n.content.type === 'encounter' && n.content.kind === 'combat')
+        if (node) {
+          stagedAt = { floor: floor.floor, nodeId: node.id, neighbor: node.adjacent[0] }
+          break
+        }
+      }
+      if (!stagedAt) continue
+      const staged = structuredClone(game)
+      staged.currentFloor = stagedAt.floor as 1 | 2 | 3
+      staged.currentNodeId = stagedAt.neighbor
+      staged.resolvedNodeIds.push(stagedAt.neighbor) // 이웃이 인카운터여도 이동 차단되지 않도록
+      useGameStore.setState({ game: staged, combat: null, freeAction: null, ending: null })
+      useGameStore.getState().move(stagedAt.nodeId)
+      expect(useGameStore.getState().freeAction).not.toBeNull() // 인카운터 진입 — 세션 시작
+
+      let guard = 200
+      while (useGameStore.getState().combat?.status === 'ongoing' && guard-- > 0) {
+        useGameStore.getState().attack()
+      }
+      if (useGameStore.getState().combat?.status === 'player-won') {
+        expect(useGameStore.getState().freeAction).toBeNull() // 승리 — 자유행동 세션 정리
+        return
+      }
+      // 사망이면 다음 시드에서 재시도
+    }
+    throw new Error('전투 승리 시드를 찾지 못함')
+  })
+
   it('늦게 온 설득 응답은 새 게임 상태를 덮어쓰지 않는다 (turnSeq 검증)', async () => {
     await useGameStore.getState().newGame(42)
     const before = useGameStore.getState().turnSeq

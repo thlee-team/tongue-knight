@@ -27,6 +27,26 @@ import type { EpilogueRequest, GenerateWorldResponse, GmClient, GMTurnRequest, G
 /** GM diceRoll 누락·범위 밖 DC일 때 쓰는 보정 DC (폴백) */
 export const FALLBACK_DC = 12
 
+/** GM 호출 제한 시간 — 초과 시 거절로 취급해 폴백 계층으로 넘어간다 (RULES.md 10절) */
+export const GM_TIMEOUT_MS = 10_000
+
+/** pending인 채 매달리는 GM 호출을 시간 초과로 거절시킨다 (연결 끊김 등 — 영구 busy 방지) */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`GM 응답 시간 초과 (${ms}ms)`)), ms)
+    promise.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (error: unknown) => {
+        clearTimeout(timer)
+        reject(error instanceof Error ? error : new Error(String(error)))
+      },
+    )
+  })
+}
+
 /** 에필로그 최종 안전망 — 고정 문구 (PROJECT.md 엔딩 시점 생성) */
 export const FIXED_EPILOGUE: Record<Ending, string> = {
   clear: '혓바닥 전사는 광산의 몬스터 문제를 해결했다. 광산에는 다시 곡괭이 소리가 울린다.',
@@ -41,13 +61,18 @@ export interface NewGameResult {
   narrative: WorldNarrative
 }
 
-/** 새 게임: 절차 생성 → GM 시작 생성 → 페르소나 반영. GM 실패 시 mock GM이 최종 안전망 */
-export async function startNewGame(gm: GmClient, rng: Rng, log?: InitLogger): Promise<NewGameResult> {
+/** 새 게임: 절차 생성 → GM 시작 생성 → 페르소나 반영. GM 실패·시간 초과 시 mock GM이 최종 안전망 */
+export async function startNewGame(
+  gm: GmClient,
+  rng: Rng,
+  log?: InitLogger,
+  timeoutMs: number = GM_TIMEOUT_MS,
+): Promise<NewGameResult> {
   const state = initializeGame({ rng, log: log ?? (() => {}) })
   const request = buildGenerateWorldRequest(state)
   let world: GenerateWorldResponse
   try {
-    world = await gm.generateWorld(request)
+    world = await withTimeout(gm.generateWorld(request), timeoutMs)
   } catch {
     world = await createMockGm().generateWorld(request)
   }
@@ -100,6 +125,8 @@ export interface PersuasionArgs {
   history?: string[]
   /** 대상 몬스터 (교섭·전투 설득·보스) */
   monsterId?: string
+  /** GM 호출 제한 시간 (기본 GM_TIMEOUT_MS) */
+  timeoutMs?: number
 }
 
 export interface PersuasionResult {
@@ -118,6 +145,7 @@ export interface PersuasionResult {
 /** 설득 시도 1회 전체 사이클 (자유행동 사용 1회 또는 재시도 1회 소비) */
 export async function runPersuasion(args: PersuasionArgs): Promise<PersuasionResult> {
   const { gm, rng } = args
+  const timeoutMs = args.timeoutMs ?? GM_TIMEOUT_MS
   let state = args.state
   let fa = args.freeAction.phase === 'rejected' ? submitRetry(args.freeAction) : submitAttempt(args.freeAction)
   const narrations: string[] = []
@@ -127,6 +155,7 @@ export async function runPersuasion(args: PersuasionArgs): Promise<PersuasionRes
     gm,
     { ...base, turnId: args.turnId, turnType: args.turnType, userInput: args.userInput },
     args.narrative,
+    timeoutMs,
   )
   narrations.push(verdictResponse.narration)
 
@@ -147,10 +176,11 @@ export async function runPersuasion(args: PersuasionArgs): Promise<PersuasionRes
     gm,
     { ...base, turnId: `${args.turnId}:dice`, turnType: 'dice-result', diceResult: { ...check, checkKind: 'negotiation' } },
     args.narrative,
+    timeoutMs,
   )
   narrations.push(resultResponse.narration)
 
-  const applied = await applyChangesWithRejudge(gm, state, resultResponse, base, `${args.turnId}:rejudge`)
+  const applied = await applyChangesWithRejudge(gm, state, resultResponse, base, `${args.turnId}:rejudge`, timeoutMs)
   state = applied.state
   if (applied.rejected) {
     // 재판단조차 실패 → 최종 reject (RULES.md 10절) — 결과 미적용·성공 기록·해소 없음
@@ -179,9 +209,10 @@ export async function runEpilogue(
   state: GameState,
   ending: Ending,
   deathContext?: EpilogueRequest['deathContext'],
+  timeoutMs: number = GM_TIMEOUT_MS,
 ): Promise<string> {
   try {
-    const response = await gm.epilogue({ ending, history: state.playHistory, deathContext })
+    const response = await withTimeout(gm.epilogue({ ending, history: state.playHistory, deathContext }), timeoutMs)
     return response.epilogue
   } catch {
     return FIXED_EPILOGUE[ending]
@@ -207,14 +238,15 @@ function buildTurnBase(state: GameState, args: PersuasionArgs) {
   }
 }
 
-/** GM 턴 호출 — 실패·turnId 불일치 시 폴백 계층으로 (RULES.md 10절) */
+/** GM 턴 호출 — 실패·시간 초과·turnId 불일치 시 폴백 계층으로 (RULES.md 10절) */
 async function turnWithFallback(
   gm: GmClient,
   request: GMTurnRequest,
   narrative: WorldNarrative | null,
+  timeoutMs: number,
 ): Promise<GMTurnResponse> {
   try {
-    const response = await gm.turn(request)
+    const response = await withTimeout(gm.turn(request), timeoutMs)
     if (response.turnId === request.turnId) return response
   } catch {
     // 폴백으로 진행
@@ -254,6 +286,7 @@ async function applyChangesWithRejudge(
   response: GMTurnResponse,
   base: ReturnType<typeof buildTurnBase>,
   turnId: string,
+  timeoutMs: number,
 ): Promise<{ state: GameState; rejected: boolean }> {
   const changes = response.stateChanges
   if (!changes) return { state, rejected: false }
@@ -262,14 +295,17 @@ async function applyChangesWithRejudge(
 
   let retry: GMTurnResponse
   try {
-    retry = await gm.turn({
-      ...base,
-      turnId,
-      turnType: 'rejudge',
-      rejudge: { reason: validation.rejudgeReason, previous: response },
-    })
+    retry = await withTimeout(
+      gm.turn({
+        ...base,
+        turnId,
+        turnType: 'rejudge',
+        rejudge: { reason: validation.rejudgeReason, previous: response },
+      }),
+      timeoutMs,
+    )
   } catch {
-    return { state, rejected: true } // 재판단 호출 실패 → reject
+    return { state, rejected: true } // 재판단 호출 실패·시간 초과 → reject
   }
   // 재판단 응답도 turnId 에코를 검증한다 — 늦은/오배송 응답의 stateChanges 반영 방지
   if (retry.turnId === turnId && retry.stateChanges && validateStateChanges(retry.stateChanges).ok) {

@@ -3,7 +3,7 @@
 // (매 호출 새 객체/배열 반환 금지 — AGENTS.md 리뷰 규칙 P1, 무한 리렌더 방지).
 
 import type { GameStore } from './gameStore'
-import { currentFloorMap } from '@/core/exploration'
+import { canAbandonNegotiation, currentFloorMap } from '@/core/exploration'
 import { canAttempt } from '@/core/freeAction'
 import { followUpChainLength } from '@/core/followUp'
 import type { MapNode, PlayerState } from '@/core/types'
@@ -74,14 +74,7 @@ export function selectCanMove(s: GameStore): boolean {
 /** 교섭 물러서기(leaveEncounter) 가능 여부 — 결렬 종결. 전투 중 이탈은 flee 사용 */
 export function selectCanLeave(s: GameStore): boolean {
   if (!s.game || s.busy || s.ending !== null || s.combat) return false
-  const pending = s.game.pendingFollowUpEncounter
-  if (pending) return pending.kind === 'negotiation'
-  const node = nodeOf(s)!
-  return (
-    node.content.type === 'encounter' &&
-    node.content.kind === 'negotiation' &&
-    !s.game.resolvedNodeIds.includes(node.id)
-  )
+  return canAbandonNegotiation(s.game) // 판정은 core 소유
 }
 
 function nodeOf(s: GameStore): MapNode | null {

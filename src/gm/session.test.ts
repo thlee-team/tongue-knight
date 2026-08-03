@@ -355,3 +355,38 @@ describe('runEpilogue', () => {
     expect(await runEpilogue(broken, state, 'death')).toBe(FIXED_EPILOGUE.death)
   })
 })
+
+describe('GM 호출 타임아웃 — pending인 채 매달리면 폴백으로 (영구 busy 방지)', () => {
+  const NEVER = () => new Promise<never>(() => {}) // 영원히 pending
+
+  it('generateWorld가 매달리면 mock GM 최종 안전망으로 시작한다', async () => {
+    const hanging: GmClient = { ...createMockGm(), generateWorld: NEVER }
+    const { state, narrative } = await startNewGame(hanging, createSeededRng(42), undefined, 20)
+    expect(Object.values(state.monsters).every((m) => m.persona !== null)).toBe(true)
+    expect(Object.keys(narrative.encounterDetails).length).toBeGreaterThan(0)
+  })
+
+  it('turn이 매달리면 폴백 응답으로 설득 사이클이 완결된다', async () => {
+    const { state, monsterId } = negotiationFixture()
+    const hanging: GmClient = { ...createMockGm(), turn: NEVER }
+    const result = await runPersuasion({
+      gm: hanging,
+      rng: createSeededRng(3),
+      state,
+      narrative: null,
+      freeAction: createFreeActionState(),
+      turnType: 'negotiation',
+      userInput: '길을 비켜주면 좋은 일이 생길 거라고 말한다',
+      turnId: 't1',
+      monsterId,
+      timeoutMs: 20,
+    })
+    expect(result.verdict).toBe('approve') // 하드코딩 폴백 (verdict는 주사위로 결정)
+    expect(result.check!.dc).toBe(FALLBACK_DC)
+  })
+
+  it('epilogue가 매달리면 고정 문구로 폴백한다', async () => {
+    const hanging: GmClient = { ...createMockGm(), epilogue: NEVER }
+    expect(await runEpilogue(hanging, newGame(), 'clear', undefined, 20)).toBe(FIXED_EPILOGUE.clear)
+  })
+})
