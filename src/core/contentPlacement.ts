@@ -23,11 +23,24 @@ interface Registries {
   traps: Record<string, TrapDef>
 }
 
-/** 층의 시작/끝 제외 노드에 콘텐츠를 배치한다. 전투 몬스터·함정 정의는 레지스트리에 등록된다. */
-export function placeNodeContents(rng: Rng, nodes: MapNode[], registries: Registries): PlacementSummary {
-  const middle = shuffle(rng, nodes.filter((n) => n.content.type === 'none'))
-  const descriptionCount = Math.round(middle.length * (0.2 + rng() * 0.4)) // 20~60%
-  const encounterCount = Math.round(middle.length * (0.3 + rng() * 0.1)) // 30~40%
+export interface PlacementResult {
+  nodes: MapNode[]
+  monsters: Record<string, Monster>
+  traps: Record<string, TrapDef>
+  summary: PlacementSummary
+}
+
+/**
+ * 층의 시작/끝 제외 노드에 콘텐츠를 배치한다.
+ * 입력은 변경하지 않는다 — 배치된 노드 사본과 새로 생성된 몬스터·함정 레지스트리를 반환.
+ */
+export function placeNodeContents(rng: Rng, nodes: MapNode[]): PlacementResult {
+  const placedNodes = structuredClone(nodes)
+  const registries: Registries = { monsters: {}, traps: {} }
+  const middle = shuffle(rng, placedNodes.filter((n) => n.content.type === 'none'))
+  // 비율 20~60% / 30~40%의 정수 경계: 하한 올림·상한 내림 — round로 인한 범위 이탈 방지
+  const descriptionCount = randomInt(rng, Math.ceil(middle.length * 0.2), Math.floor(middle.length * 0.6))
+  const encounterCount = randomInt(rng, Math.ceil(middle.length * 0.3), Math.floor(middle.length * 0.4))
 
   const summary: PlacementSummary = {
     description: descriptionCount,
@@ -46,7 +59,7 @@ export function placeNodeContents(rng: Rng, nodes: MapNode[], registries: Regist
     }
     // 나머지는 'none' — 특이사항 없는 노드 허용 (8절)
   }
-  return summary
+  return { nodes: placedNodes, monsters: registries.monsters, traps: registries.traps, summary }
 }
 
 /** 묘사의 후속 콘텐츠 생성 — 묘사 25% / 이벤트 25% / 인카운터 25% / 꽝 25% (mock 비율) */
@@ -105,7 +118,9 @@ export function createBalancedMonster(rng: Rng, id: string): Monster {
     tongue: randomInt(rng, 6, 14),
     luck: randomInt(rng, 6, 14),
   }
-  return { id, stats, hp: stats.vitality, persona: null }
+  // 처치 드랍 사전 생성 (RULES.md 7절 — 시작 시 절차 생성) — mock: 50% 확률 회복 물약(소)
+  const drops: Item[] = rng() < 0.5 ? [{ id: `drop-${id}`, name: '회복 물약(소)', heal: 5 }] : []
+  return { id, stats, hp: stats.vitality, persona: null, drops }
 }
 
 /** Fisher–Yates 셔플 (원본 보존, 새 배열 반환) */

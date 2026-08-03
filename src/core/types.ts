@@ -74,6 +74,8 @@ export interface Monster {
   stats: Stats
   hp: number
   persona: string | null
+  /** 처치 드랍 — 시작 시 절차 생성으로 사전 배치 (RULES.md 7절), 승리 시 노드에 남는다 */
+  drops: Item[]
 }
 
 /** 보스 균열(약점) — 매 판 2~3개 활성화 (RULES.md 9절) */
@@ -132,6 +134,8 @@ export interface GameState {
   resolvedNodeIds: string[]
   /** 획득한 단서·기록이 쌓이는 노트 (RULES.md 9절) */
   notes: string[]
+  /** GM stateChanges.flags 저장소 (GMResponse 초안 — PROJECT.md) */
+  flags: Record<string, boolean>
   playHistory: PlayHistory
   saves: SaveSlots
   currentFloor: 1 | 2 | 3

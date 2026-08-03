@@ -102,6 +102,11 @@ describe('전투 진행 — 스펙 게이트 (시드 fan-out, RULES.md 4절)', (
         expect(current.player.hp, ctx).toBeGreaterThan(0)
         expect(isEncounterResolved(current, fixture.nodeId), ctx).toBe(true) // 처치 = 해소
         expect(current.playHistory.defeatedMonsterIds, ctx).toContain(fixture.monsterId)
+        // 사전 생성된 처치 드랍이 노드에 남는다 (RULES.md 7절)
+        const node = current.map.flatMap((f) => f.nodes).find((n) => n.id === fixture.nodeId)!
+        for (const drop of current.monsters[fixture.monsterId].drops) {
+          expect(node.treasure.map((t) => t.id), ctx).toContain(drop.id)
+        }
       } else {
         expect(combat.status, ctx).toBe('player-dead')
         expect(current.player.hp, ctx).toBe(0)

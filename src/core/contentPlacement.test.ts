@@ -8,9 +8,8 @@ import type { Rng } from './rng'
 function placedFloor(seed: number): { nodes: MapNode[]; monsters: Record<string, Monster> } {
   const rng: Rng = createSeededRng(seed)
   const { map } = generateFloorMap(rng, 1)
-  const monsters: Record<string, Monster> = {}
-  placeNodeContents(rng, map.nodes, { monsters, traps: {} })
-  return { nodes: map.nodes, monsters }
+  const placed = placeNodeContents(rng, map.nodes)
+  return { nodes: placed.nodes, monsters: placed.monsters }
 }
 
 function followUpChainDepth(followUp: FollowUpContent): number {
@@ -22,18 +21,27 @@ function collectFollowUps(followUp: FollowUpContent): FollowUpContent[] {
 }
 
 describe('placeNodeContents — 스펙 게이트 (시드 fan-out, RULES.md 0·8절)', () => {
-  it('시드 50개: 배치 비율(묘사 20~60%, 인카운터 30~40%)을 지킨다 (8절)', () => {
+  it('시드 50개: 배치 비율(묘사 20~60%, 인카운터 30~40%)을 정수 경계까지 엄격히 지킨다 (8절)', () => {
     for (let seed = 0; seed < 50; seed++) {
       const { nodes } = placedFloor(seed)
       const ctx = `seed=${seed}`
       const middle = nodes.filter((n) => n.content.type !== 'start' && n.content.type !== 'end')
       const descriptions = middle.filter((n) => n.content.type === 'description').length
       const encounters = middle.filter((n) => n.content.type === 'encounter').length
-      // Math.round 오차 허용 (±1칸)
-      expect(descriptions, ctx).toBeGreaterThanOrEqual(Math.floor(middle.length * 0.2) - 1)
-      expect(descriptions, ctx).toBeLessThanOrEqual(Math.ceil(middle.length * 0.6) + 1)
-      expect(encounters, ctx).toBeGreaterThanOrEqual(Math.floor(middle.length * 0.3) - 1)
-      expect(encounters, ctx).toBeLessThanOrEqual(Math.ceil(middle.length * 0.4) + 1)
+      expect(descriptions, ctx).toBeGreaterThanOrEqual(Math.ceil(middle.length * 0.2))
+      expect(descriptions, ctx).toBeLessThanOrEqual(Math.floor(middle.length * 0.6))
+      expect(encounters, ctx).toBeGreaterThanOrEqual(Math.ceil(middle.length * 0.3))
+      expect(encounters, ctx).toBeLessThanOrEqual(Math.floor(middle.length * 0.4))
+    }
+  })
+
+  it('시드 20개: 입력 노드·레지스트리를 변경하지 않는다 (순수성)', () => {
+    for (let seed = 0; seed < 20; seed++) {
+      const rng: Rng = createSeededRng(seed)
+      const { map } = generateFloorMap(rng, 1)
+      const before = structuredClone(map.nodes)
+      placeNodeContents(rng, map.nodes)
+      expect(map.nodes, `seed=${seed}`).toEqual(before)
     }
   })
 

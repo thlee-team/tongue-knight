@@ -88,6 +88,9 @@ export function performAttack(
     if (monster.hp === 0) {
       nextCombat.status = 'player-won'
       next.playHistory.defeatedMonsterIds.push(monster.id)
+      // 사전 생성된 처치 드랍을 노드에 남긴다 (RULES.md 7절) — 회수는 pickupTreasure
+      const node = next.map.flatMap((f) => f.nodes).find((n) => n.id === combat.nodeId)
+      if (node) node.treasure.push(...monster.drops)
       next = markEncounterResolved(next, combat.nodeId)
     } else {
       nextCombat.turn = 'monster'

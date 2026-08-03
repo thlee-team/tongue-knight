@@ -60,6 +60,7 @@ export function initializeGame({ rng, log = console.log }: InitializeOptions): G
     discoveredNodeIds: [startNodeId],
     resolvedNodeIds: [],
     notes: [],
+    flags: {},
     playHistory: {
       persuasionSuccess: 0,
       persuasionFail: 0,
@@ -116,7 +117,11 @@ function createDungeonMap(
         `사이클 간선 ${meta.cycleEdgeCount}개, 시작→끝 최단 경유 ${meta.intermediateNodeCount}칸`,
     )
     if (floor !== 3) {
-      const s = placeNodeContents(rng, map.nodes, registries)
+      const placed = placeNodeContents(rng, map.nodes)
+      map.nodes = placed.nodes
+      Object.assign(registries.monsters, placed.monsters)
+      Object.assign(registries.traps, placed.traps)
+      const s = placed.summary
       log(
         `[init] ${floor}층 콘텐츠 배치 — 묘사 ${s.description}, ` +
           `인카운터 ${s.encounter.combat + s.encounter.trap + s.encounter.negotiation}` +
@@ -151,10 +156,11 @@ function createBoss(
 ): GameState['boss'] {
   const boss: Monster = {
     id: 'boss',
-    // mock: 일반 몬스터보다 높은 기준치
+    // mock: 일반 몬스터보다 높은 기준치. 처치 즉시 클리어라 드랍 없음
     stats: { vitality: 40, attack: 14, defense: 3, tongue: 16, luck: 10 },
     hp: 40,
     persona: null,
+    drops: [],
   }
   monsters[boss.id] = boss
 
