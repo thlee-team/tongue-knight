@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import TitleScreen from '@/components/TitleScreen'
-import GameStub from '@/components/GameStub'
+import GameScreen from '@/components/game/GameScreen'
+import { MOCK_GAME_SCREEN_VM } from '@/components/game/mockViewModel'
 import ResolutionStage from '@/components/ResolutionStage'
 
 type Screen = 'title' | 'game'
@@ -22,7 +23,7 @@ function App() {
         {screen === 'title' ? (
           <TitleScreen onStart={() => setScreen('game')} />
         ) : (
-          <GameStub onBack={() => setScreen('title')} />
+          <GameScreen vm={MOCK_GAME_SCREEN_VM} onBack={() => setScreen('title')} />
         )}
       </motion.div>
       </AnimatePresence>

@@ -344,6 +344,145 @@
   }
 }
 
+/* ─── 게임 화면 (ART.md 인터페이스 절 — 좌 지도 / 중앙 씬 / 우 로그 / 하단 상태) ─── */
+
+@layer components {
+  .game-screen {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr) 280px;
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: 6px;
+    height: 100dvh;
+    padding: 6px;
+    background: var(--line-hard);
+    color: var(--ink-pale);
+  }
+
+  .panel-game {
+    background: oklch(0.17 0.015 130);
+    box-shadow: inset 0 0 0 2px oklch(0.3 0.025 110);
+    padding: 0.9rem;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .panel-game-title {
+    font-family: 'Galmuri9';
+    font-size: 0.82rem;
+    color: var(--lantern);
+    letter-spacing: 0.06em;
+    margin-bottom: 0.6rem;
+    flex-shrink: 0;
+  }
+
+  /* 씬 — 배경 에셋 도입 전 플레이스홀더 (배경은 640×360 정수배 확대 예정) */
+  .scene-viewport {
+    position: relative;
+    background:
+      radial-gradient(60% 50% at 50% 42%, oklch(0.22 0.025 125), transparent 75%),
+      var(--mine-deep);
+    box-shadow: inset 0 0 0 2px oklch(0.3 0.025 110);
+    overflow: hidden;
+  }
+
+  /* 오토맵 노드 3단계 (전장의 안개) */
+  .map-node {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    font-family: 'Galmuri9';
+  }
+  .map-node--current {
+    background: oklch(0.4 0.06 125);
+    box-shadow: inset 0 0 0 2px var(--lantern);
+    color: var(--ink-pale);
+  }
+  .map-node--visited {
+    background: oklch(0.26 0.025 125);
+    color: var(--ink-dim);
+  }
+  .map-node--frontier {
+    background: oklch(0.15 0.012 130);
+    border: 1px dashed oklch(0.36 0.03 110);
+    color: oklch(0.45 0.02 110);
+    cursor: default;
+  }
+
+  /* 로그 항목 — 판정 결과는 색상 강조 (ART.md) */
+  .log-narration { color: var(--ink-dim); }
+  .log-event { color: var(--ink-pale); }
+  .log-check-success { color: oklch(0.75 0.13 130); }
+  .log-check-fail { color: var(--tongue-light); }
+
+  .hp-bar {
+    height: 10px;
+    background: var(--mine-deep);
+    box-shadow: inset 0 0 0 1px oklch(0.3 0.025 110);
+  }
+  .hp-bar-fill {
+    height: 100%;
+    background: var(--tongue);
+  }
+
+  .btn-pixel-sm {
+    font-size: 0.85rem;
+    padding: 0.45rem 1rem;
+  }
+
+  .input-pixel {
+    font-family: 'Galmuri9';
+    font-size: 0.9rem;
+    color: var(--ink-pale);
+    background: var(--mine-deep);
+    border: 0;
+    padding: 0.55rem 0.8rem;
+    box-shadow: inset 0 0 0 2px oklch(0.34 0.03 110);
+    min-width: 0;
+  }
+  .input-pixel::placeholder { color: var(--ink-dim); opacity: 0.7; }
+  .input-pixel:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--lantern);
+  }
+  .input-pixel:disabled {
+    color: var(--ink-dim);
+    background: oklch(0.155 0.012 130);
+    box-shadow: inset 0 0 0 2px oklch(0.24 0.02 110);
+    cursor: not-allowed;
+  }
+
+  /* 노트·인벤토리 토글 오버레이 — 중앙 씬 위에 뜬다 */
+  .overlay-panel {
+    position: absolute;
+    inset: 1rem 1.5rem;
+    background: oklch(0.17 0.015 130 / 0.97);
+    box-shadow:
+      inset 0 0 0 2px oklch(0.34 0.03 110),
+      0 0 0 3px var(--line-hard);
+    padding: 1.1rem 1.3rem;
+    display: flex;
+    flex-direction: column;
+    z-index: 20;
+  }
+
+  .inv-slot {
+    aspect-ratio: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    background: oklch(0.21 0.02 125);
+    box-shadow: inset 0 0 0 2px oklch(0.3 0.025 110);
+  }
+  .inv-slot--empty {
+    background: var(--mine-deep);
+    box-shadow: inset 0 0 0 1px oklch(0.24 0.02 110);
+  }
+}
+
 @keyframes lantern-breathe {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.55; }
