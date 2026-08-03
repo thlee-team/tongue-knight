@@ -34,6 +34,7 @@ function resetStore(partial: Partial<ReturnType<typeof useGameStore.getState>>) 
     game: null,
     narrative: null,
     combat: null,
+    trapSession: null,
     freeAction: null,
     log: [],
     busy: false,
@@ -70,6 +71,19 @@ describe('selectPhase — 화면 국면 판별', () => {
       combat: { nodeId: game.currentNodeId, monsterId: 'boss', turn: 'player', status: 'ongoing' },
     })
     expect(selectPhase(useGameStore.getState())).toBe('combat')
+  })
+
+  it('함정 세션(지각 성공 — 해제 선택 대기) → trap-choice', () => {
+    const game = newGame()
+    resetStore({
+      game,
+      trapSession: {
+        trapId: 't-x',
+        nodeId: game.currentNodeId,
+        perception: { kind: 'perception', roll: 15, modifier: 0, total: 15, dc: 10, success: true },
+      },
+    })
+    expect(selectPhase(useGameStore.getState())).toBe('trap-choice')
   })
 
   it('미해결 함정 노드 → trap-choice, 교섭 노드 → persuasion', () => {
@@ -166,7 +180,7 @@ describe('loadFrom — 로드 직후 인카운터 재발동 (갇힘 방지)', ()
     expect(selectPhase(s)).toBe('combat')
   })
 
-  it('함정 인카운터 진입 직전 로드 시 trap-choice 국면으로 복구된다', () => {
+  it('함정 인카운터 진입 직전 로드 시 함정이 재발동된다 (지각 자동 — RULES.md 5절)', () => {
     const game = stateAtEncounter('trap')
     const floor = game.map[game.currentFloor - 1]
     const node = floor.nodes.find((n) => n.id === game.currentNodeId)!
@@ -177,6 +191,13 @@ describe('loadFrom — 로드 직후 인카운터 재발동 (갇힘 방지)', ()
 
     const s = useGameStore.getState()
     expect(s.combat).toBeNull()
-    expect(selectPhase(s)).toBe('trap-choice')
+    if (s.trapSession) {
+      // 지각 성공 — 해제 선택 대기
+      expect(selectPhase(s)).toBe('trap-choice')
+    } else {
+      // 지각 실패 — 회피 판정까지 자동 해소 (선택 없음)
+      expect(s.game!.resolvedNodeIds).toContain(node.id)
+      expect(selectPhase(s)).toBe('explore')
+    }
   })
 })

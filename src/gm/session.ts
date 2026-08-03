@@ -21,11 +21,15 @@ import {
   type FreeActionState,
 } from '@/core/freeAction'
 import { checkEnding, type Ending } from '@/core/ending'
+import { activeTrap } from '@/core/trap'
 import { applyPersonas, buildGenerateWorldRequest, createMockGm } from './mockGm'
 import type { EpilogueRequest, GenerateWorldResponse, GmClient, GMTurnRequest, GMTurnResponse } from './types'
 
 /** GM diceRoll 누락·범위 밖 DC일 때 쓰는 보정 DC (폴백) */
 export const FALLBACK_DC = 12
+
+/** 보스 설득 하드코딩 폴백 DC — 장애 판에서만 난이도가 낮아지지 않도록 유지 (RULES.md 9절) */
+export const FALLBACK_BOSS_DC = 18
 
 /** GM 호출 제한 시간 — 초과 시 거절로 취급해 폴백 계층으로 넘어간다 (RULES.md 10절) */
 export const GM_TIMEOUT_MS = 10_000
@@ -194,10 +198,16 @@ export async function runPersuasion(args: PersuasionArgs): Promise<PersuasionRes
   if (check.success) state = recordApprovedAction(state, args.userInput)
   fa = completeDiceRoll(fa)
 
-  // 교섭·전투 설득 성공 = 해당 인카운터 해소 + 설득 몬스터 기록 (RULES.md 6절, 9절)
-  if (check.success && args.turnType !== 'free-action') {
-    state = markEncounterResolved(state, state.currentNodeId)
-    if (args.monsterId) state = recordPersuadedMonster(state, args.monsterId)
+  if (check.success) {
+    if (args.turnType !== 'free-action') {
+      // 교섭·전투 설득 성공 = 해당 인카운터 해소 + 설득 몬스터 기록 (RULES.md 6절, 9절)
+      state = markEncounterResolved(state, state.currentNodeId)
+      if (args.monsterId) state = recordPersuadedMonster(state, args.monsterId)
+    } else if (activeTrap(state) !== null) {
+      // 활성 함정에서의 자유행동 성공("함정을 뛰어넘는다" 등) = 함정 해소 —
+      // 승인 + 주사위 성공은 결과가 적용되어야 한다 (RULES.md 3절)
+      state = markEncounterResolved(state, state.currentNodeId)
+    }
   }
 
   return { state, freeAction: fa, verdict: 'approve', narrations, check, success: check.success, ending: checkEnding(state) }
@@ -267,12 +277,17 @@ function fallbackTurn(request: GMTurnRequest, narrative: WorldNarrative | null):
   // 인카운터 생성 시 만들어 둔 fallback 우선 (RULES.md 10절)
   const prepared = narrative?.encounterDetails[request.node.id]?.fallback
   if (prepared) return { turnId: request.turnId, ...structuredClone(prepared) }
-  // 최종 안전망 — 하드코딩. verdict는 주사위 결과로 결정되도록 approve + diceRoll
+  // 최종 안전망 — 하드코딩. verdict는 주사위 결과로 결정되도록 approve + diceRoll.
+  // 보스는 준비 fallback이 없으므로 여기서도 보스 난이도를 유지한다
   return {
     turnId: request.turnId,
     verdict: 'approve',
     narration: '상대가 잠시 머뭇거린다. 기회는 있어 보인다.',
-    diceRoll: { required: true, stat: 'tongue', dc: FALLBACK_DC },
+    diceRoll: {
+      required: true,
+      stat: 'tongue',
+      dc: request.node.kind === 'boss' ? FALLBACK_BOSS_DC : FALLBACK_DC,
+    },
   }
 }
 

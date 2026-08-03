@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  FALLBACK_BOSS_DC,
   FALLBACK_DC,
   FIXED_EPILOGUE,
   derivePersuasionTurn,
@@ -370,6 +371,74 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
     })
     expect(result.check!.kind).toBe('negotiation')
     expect(result.check!.modifier).toBe(5) // 말빨 20 기준 — luck(-5)이 아니다
+  })
+})
+
+describe('자유행동과 활성 함정·보스 컨텍스트', () => {
+  /** 함정 인카운터 노드에 서 있는 상태 */
+  function trapFixture(): GameState {
+    for (let seed = 0; seed < 100; seed++) {
+      const state = newGame(seed)
+      for (const floor of state.map) {
+        const node = floor.nodes.find((n) => n.content.type === 'encounter' && n.content.kind === 'trap')
+        if (node) return { ...state, currentFloor: floor.floor, currentNodeId: node.id }
+      }
+    }
+    throw new Error('함정 인카운터 시드를 찾지 못함')
+  }
+
+  it('활성 함정에서 자유행동 성공 시 함정이 해소된다 (RULES.md 3절 — 결과 적용)', async () => {
+    const state = trapFixture()
+    const result = await runPersuasion({
+      gm: stubGm({ 'free-action': APPROVE_DC1 }),
+      rng: createSeededRng(1),
+      state,
+      narrative: null,
+      freeAction: createFreeActionState(),
+      turnType: 'free-action',
+      userInput: '벽을 짚고 함정 위를 훌쩍 뛰어넘는다',
+      turnId: 't1',
+    })
+    expect(result.success).toBe(true)
+    expect(isEncounterResolved(result.state, state.currentNodeId)).toBe(true) // 함정 우회 성공 — 해소
+  })
+
+  it('활성 함정이 없는 자유행동 성공은 현재 노드를 해소하지 않는다', async () => {
+    const state = newGame() // 시작 노드 — 해소할 인카운터 없음
+    const result = await runPersuasion({
+      gm: stubGm({ 'free-action': APPROVE_DC1 }),
+      rng: createSeededRng(1),
+      state,
+      narrative: null,
+      freeAction: createFreeActionState(),
+      turnType: 'free-action',
+      userInput: '천장을 살펴보며 광맥의 흔적을 찾는다',
+      turnId: 't1',
+    })
+    expect(result.success).toBe(true)
+    expect(result.state.resolvedNodeIds).not.toContain(state.currentNodeId)
+  })
+
+  it('보스 설득의 하드코딩 폴백은 DC 18을 유지한다 (장애 판에서 난이도 급락 방지)', async () => {
+    const base = newGame()
+    const atBoss: GameState = { ...base, currentFloor: 3, currentNodeId: base.map[2].endNodeId }
+    const throwing = stubGm({
+      negotiation: () => {
+        throw new Error('LLM down')
+      },
+    })
+    const result = await runPersuasion({
+      gm: throwing,
+      rng: createSeededRng(2),
+      state: atBoss,
+      narrative: null,
+      freeAction: createFreeActionState(),
+      turnType: 'negotiation',
+      userInput: '부하들의 불평을 들려주며 흔든다',
+      turnId: 't1',
+      monsterId: atBoss.boss.monsterId,
+    })
+    expect(result.check!.dc).toBe(FALLBACK_BOSS_DC)
   })
 })
 

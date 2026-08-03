@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeTrap, applyTrapOutcome, resolveActiveTrap, resolveTrap } from './trap'
+import { activeTrap, applyTrapOutcome, beginTrap, continueTrap, resolveTrap } from './trap'
 import { createBalancedTrap } from './contentPlacement'
 import { isEncounterResolved } from './exploration'
 import { initializeGame } from './initializeGame'
@@ -134,53 +134,100 @@ describe('resolveTrap — 스펙 게이트 (시드 fan-out, RULES.md 5절)', () 
   })
 })
 
-describe('activeTrap · resolveActiveTrap — 활성 함정 판정 (스토어 위임용)', () => {
-  /** 함정 인카운터 노드에 서 있는 상태 */
-  function stateAtTrapNode(): GameState {
-    for (let seed = 0; seed < 100; seed++) {
-      const state = initializeGame({ rng: createSeededRng(seed), log: () => {} })
-      for (const floor of state.map) {
-        const node = floor.nodes.find((n) => n.content.type === 'encounter' && n.content.kind === 'trap')
-        if (node) return { ...state, currentFloor: floor.floor, currentNodeId: node.id }
-      }
+/** 함정 인카운터 노드에 서 있는 상태 */
+function stateAtTrapNode(): GameState {
+  for (let seed = 0; seed < 100; seed++) {
+    const state = initializeGame({ rng: createSeededRng(seed), log: () => {} })
+    for (const floor of state.map) {
+      const node = floor.nodes.find((n) => n.content.type === 'encounter' && n.content.kind === 'trap')
+      if (node) return { ...state, currentFloor: floor.floor, currentNodeId: node.id }
     }
-    throw new Error('함정 인카운터 시드를 찾지 못함')
   }
+  throw new Error('함정 인카운터 시드를 찾지 못함')
+}
 
-  it('현재 노드의 미해결 함정을 해소하고, 재호출은 무시된다 (피해 반복 방지)', () => {
-    const state = stateAtTrapNode()
-    expect(activeTrap(state)).not.toBeNull()
+/** 현재 노드 함정의 DC·피해를 시험용으로 고정한 상태 */
+function stateWithTrapDcs(overrides: Partial<TrapDef>): { state: GameState; trapId: string } {
+  const state = structuredClone(stateAtTrapNode())
+  const node = state.map[state.currentFloor - 1].nodes.find((n) => n.id === state.currentNodeId)!
+  const trapId = node.content.type === 'encounter' ? node.content.trapId! : ''
+  state.traps[trapId] = { ...state.traps[trapId], ...overrides }
+  return { state, trapId }
+}
 
-    const first = resolveActiveTrap(createSeededRng(1), state, { attemptDisarm: true })
-    expect(first.ok).toBe(true)
-    expect(isEncounterResolved(first.state, state.currentNodeId)).toBe(true)
-
-    // 해소된 뒤에는 활성 함정이 없다 — 재호출해도 판정·피해가 반복되지 않는다
-    expect(activeTrap(first.state)).toBeNull()
-    const second = resolveActiveTrap(createSeededRng(2), first.state, { attemptDisarm: true })
-    expect(second.ok).toBe(false)
-    expect(second.state).toEqual(first.state)
+describe('beginTrap · continueTrap — 2단계 함정 플로우 (RULES.md 5절)', () => {
+  it('지각 실패 → 선택 없이 즉시 회피 판정까지 자동 해소된다', () => {
+    const { state } = stateWithTrapDcs({ perceptionDc: 30, evadeDc: 1 }) // 지각 불가·회피 확정
+    const begin = beginTrap(createSeededRng(1), state)
+    expect(begin.ok).toBe(true)
+    expect(begin.session).toBeUndefined()
+    expect(begin.outcome!.perception.success).toBe(false)
+    expect(begin.outcome!.disarm).toBeUndefined() // 지각 실패 — 해제 시도 없음
+    expect(begin.outcome!.result).toBe('evaded')
+    expect(isEncounterResolved(begin.state, state.currentNodeId)).toBe(true)
   })
 
-  it('pending 후속 함정이 노드 콘텐츠보다 우선한다', () => {
+  it('지각 성공 → 상태 변화 없이 해제 선택 세션을 반환한다 (선택은 지각 결과를 본 뒤)', () => {
+    const { state, trapId } = stateWithTrapDcs({ perceptionDc: 1 })
+    const begin = beginTrap(createSeededRng(1), state)
+    expect(begin.ok).toBe(true)
+    expect(begin.outcome).toBeUndefined()
+    expect(begin.session).toMatchObject({ trapId, nodeId: state.currentNodeId })
+    expect(begin.session!.perception.success).toBe(true)
+    expect(begin.state).toEqual(state) // 아직 미해소·무피해
+    expect(isEncounterResolved(begin.state, state.currentNodeId)).toBe(false)
+  })
+
+  it('해제 성공 → 무피해 종결, 해제 실패 → 회피 판정으로 진행', () => {
+    const ok = stateWithTrapDcs({ perceptionDc: 1, disarmDc: 1 })
+    const okSession = beginTrap(createSeededRng(1), ok.state).session!
+    const disarmed = continueTrap(createSeededRng(2), ok.state, okSession, true)
+    expect(disarmed.outcome.result).toBe('disarmed')
+    expect(disarmed.outcome.damage).toBe(0)
+    expect(isEncounterResolved(disarmed.state, ok.state.currentNodeId)).toBe(true)
+
+    const bad = stateWithTrapDcs({ perceptionDc: 1, disarmDc: 30, evadeDc: 30, damage: 7 })
+    const badSession = beginTrap(createSeededRng(1), bad.state).session!
+    const hit = continueTrap(createSeededRng(2), bad.state, badSession, true)
+    expect(hit.outcome.disarm!.success).toBe(false)
+    expect(hit.outcome.result).toBe('hit')
+    expect(hit.outcome.damage).toBe(7)
+    expect(hit.state.player.hp).toBe(bad.state.player.hp - 7)
+  })
+
+  it('해제 미시도(조심히 통과) → 해제 판정 없이 회피 판정으로 진행한다', () => {
+    const { state } = stateWithTrapDcs({ perceptionDc: 1, evadeDc: 1 })
+    const session = beginTrap(createSeededRng(1), state).session!
+    const passed = continueTrap(createSeededRng(2), state, session, false)
+    expect(passed.outcome.disarm).toBeUndefined()
+    expect(passed.outcome.result).toBe('evaded')
+    expect(isEncounterResolved(passed.state, state.currentNodeId)).toBe(true)
+  })
+
+  it('활성 함정이 없으면(해소 후 재호출 포함) begin은 무시된다 — 피해 반복 방지', () => {
+    const start = initializeGame({ rng: createSeededRng(42), log: () => {} }) // 시작 노드
+    expect(beginTrap(createSeededRng(1), start).ok).toBe(false)
+
+    const { state } = stateWithTrapDcs({ perceptionDc: 30, evadeDc: 1 })
+    const resolved = beginTrap(createSeededRng(1), state).state
+    expect(activeTrap(resolved)).toBeNull()
+    expect(beginTrap(createSeededRng(2), resolved).ok).toBe(false)
+  })
+
+  it('pending 후속 함정이 노드 콘텐츠보다 우선하고, 타 인카운터 pending 중엔 활성 함정이 없다', () => {
     const base = stateAtTrapNode()
     const trapIds = Object.keys(base.traps)
-    if (trapIds.length < 2) return // 함정 2개 이상 시드가 아니면 스킵 (다른 시드에서 커버)
-    const otherTrapId = trapIds.find((id) => {
-      const node = base.map[base.currentFloor - 1].nodes.find((n) => n.id === base.currentNodeId)!
-      return node.content.type === 'encounter' && node.content.trapId !== id
-    })!
-    const withPending = structuredClone(base)
-    withPending.pendingFollowUpEncounter = { kind: 'trap', nodeId: base.currentNodeId, trapId: otherTrapId }
-    expect(activeTrap(withPending)?.id).toBe(otherTrapId)
-  })
+    if (trapIds.length >= 2) {
+      const otherTrapId = trapIds.find((id) => {
+        const node = base.map[base.currentFloor - 1].nodes.find((n) => n.id === base.currentNodeId)!
+        return node.content.type === 'encounter' && node.content.trapId !== id
+      })!
+      const withPending = structuredClone(base)
+      withPending.pendingFollowUpEncounter = { kind: 'trap', nodeId: base.currentNodeId, trapId: otherTrapId }
+      expect(activeTrap(withPending)?.id).toBe(otherTrapId)
+    }
 
-  it('함정이 아닌 상황(일반 노드·타 인카운터 pending)에서는 활성 함정이 없다', () => {
-    const start = initializeGame({ rng: createSeededRng(42), log: () => {} }) // 시작 노드
-    expect(activeTrap(start)).toBeNull()
-    expect(resolveActiveTrap(createSeededRng(1), start, { attemptDisarm: true }).ok).toBe(false)
-
-    const pendingNegotiation = structuredClone(stateAtTrapNode())
+    const pendingNegotiation = structuredClone(base)
     pendingNegotiation.pendingFollowUpEncounter = {
       kind: 'negotiation',
       nodeId: pendingNegotiation.currentNodeId,

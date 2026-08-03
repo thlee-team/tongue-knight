@@ -65,15 +65,19 @@ async function autoPlay(seed: number): Promise<boolean> {
       continue
     }
 
+    // 1.5 함정 해제 선택 대기 (지각 성공) — 해제 시도
+    if (s.trapSession) {
+      s.resolveTrapHere(true)
+      continue
+    }
+
     const game = s.game
     const node = currentFloorMap(game).nodes.find((n) => n.id === game.currentNodeId)!
 
-    // 2. 후속 인카운터 대기 중 — 종류별 해소 (교섭 소진 시 물러서기)
+    // 2. 후속 교섭 대기 중 — 설득, 소진 시 물러서기 (함정 pending은 세션이 자동 처리)
     if (game.pendingFollowUpEncounter) {
-      const pending = game.pendingFollowUpEncounter
-      if (pending.kind === 'trap') {
-        s.resolveTrapHere(true)
-      } else if (!s.freeAction || (s.freeAction.usesLeft === 0 && s.freeAction.phase === 'idle')) {
+      if (game.pendingFollowUpEncounter.kind === 'trap') return false // 세션 없이 잔존 — 비정상
+      if (!s.freeAction || (s.freeAction.usesLeft === 0 && s.freeAction.phase === 'idle')) {
         s.leaveEncounter() // 자유행동 소진 — 결렬 종결로 진행
       } else {
         await s.persuade(PERSUADE_INPUT)
@@ -81,11 +85,10 @@ async function autoPlay(seed: number): Promise<boolean> {
       continue
     }
 
-    // 3. 현재 노드의 미해결 인카운터 — 종류별 해소 (교섭 소진 시 물러서기)
+    // 3. 현재 노드의 미해결 교섭 — 설득, 소진 시 물러서기
     if (node.content.type === 'encounter' && !game.resolvedNodeIds.includes(node.id)) {
-      if (node.content.kind === 'trap') {
-        s.resolveTrapHere(true)
-      } else if (node.content.kind === 'negotiation') {
+      if (node.content.kind === 'trap') return false // 트리거 시 자동 처리됐어야 함 — 비정상
+      if (node.content.kind === 'negotiation') {
         if (!s.freeAction || (s.freeAction.usesLeft === 0 && s.freeAction.phase === 'idle')) {
           s.leaveEncounter()
         } else {

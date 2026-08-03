@@ -14,7 +14,7 @@ import {
   moveToNode,
 } from '@/core/exploration'
 import { fleeCombat, performAttack, startCombat, type CombatSession } from '@/core/combat'
-import { resolveActiveTrap } from '@/core/trap'
+import { beginTrap, continueTrap, type TrapOutcome, type TrapSession } from '@/core/trap'
 import { canAttempt, createFreeActionState, type FreeActionState } from '@/core/freeAction'
 import { advanceFollowUp } from '@/core/followUp'
 import { collectClueAtCurrentNode } from '@/core/notes'
@@ -31,6 +31,8 @@ export interface GameStore {
   game: GameState | null
   narrative: WorldNarrative | null
   combat: CombatSession | null
+  /** 지각 성공 후 해제 선택 대기 중인 함정 세션 (RULES.md 5절 — 선택은 지각 결과를 본 뒤) */
+  trapSession: TrapSession | null
   /** 현재 인카운터/묘사의 자유행동 상태 — 인카운터 진입 시 초기화 (RULES.md 3절) */
   freeAction: FreeActionState | null
   log: string[]
@@ -64,7 +66,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     set({ game })
     const ending = checkEnding(game)
     if (ending && get().ending === null) {
-      set({ ending, combat: null, freeAction: null })
+      set({ ending, combat: null, trapSession: null, freeAction: null })
       pushLog(ending === 'clear' ? '— 클리어! —' : '— 사망 —')
       const seq = get().turnSeq + 1
       set({ turnSeq: seq })
@@ -77,7 +79,15 @@ export const useGameStore = create<GameStore>((set, get) => {
     }
   }
 
-  /** 인카운터 발동 공통 처리 — 자유행동 초기화, 전투면 세션 시작 */
+  const logTrapOutcome = (outcome: TrapOutcome) =>
+    pushLog(
+      `함정! 지각 ${outcome.perception.success ? '성공' : '실패'}` +
+        (outcome.disarm ? ` → 해제 ${outcome.disarm.success ? '성공' : '실패'}` : '') +
+        (outcome.evade ? ` → 회피 ${outcome.evade.success ? '성공' : '실패'}` : '') +
+        (outcome.damage > 0 ? ` — 피해 ${outcome.damage}` : ' — 무사히 지나갔다'),
+    )
+
+  /** 인카운터 발동 공통 처리 — 자유행동 초기화, 전투/함정이면 세션 시작 */
   const onTriggered = (triggered: TriggeredEncounter) => {
     set({ freeAction: createFreeActionState() })
     const intro = get().narrative?.encounterDetails[triggered.nodeId]?.intro
@@ -86,6 +96,21 @@ export const useGameStore = create<GameStore>((set, get) => {
       const { combat, initiative } = startCombat(get().rng, triggered.nodeId, triggered.monsterId)
       set({ combat })
       pushLog(`전투 개시 — 선공: ${initiative.first === 'player' ? '플레이어' : '몬스터'} (${initiative.playerRoll} vs ${initiative.monsterRoll})`)
+      return
+    }
+    if (triggered.kind === 'trap') {
+      // 진입 시 지각 판정 자동 수행 (RULES.md 5절) — 실패면 회피·적용까지 자동,
+      // 성공이면 해제 선택 대기 (resolveTrapHere로 이어진다)
+      const begin = beginTrap(get().rng, get().game!)
+      if (!begin.ok) return
+      if (begin.session) {
+        set({ trapSession: begin.session })
+        pushLog(`수상한 낌새를 알아챘다 (지각 ${begin.session.perception.total}). 해제를 시도할까?`)
+      } else {
+        logTrapOutcome(begin.outcome!)
+        set({ freeAction: null })
+        commit(begin.state)
+      }
     }
   }
 
@@ -95,6 +120,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     game: null,
     narrative: null,
     combat: null,
+    trapSession: null,
     freeAction: null,
     log: [],
     busy: false,
@@ -106,7 +132,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (get().busy) return
       const rng = createSeededRng(seed)
       const seq = get().turnSeq + 1
-      set({ busy: true, turnSeq: seq, rng, game: null, narrative: null, combat: null, freeAction: null, log: [], ending: null, epilogue: null })
+      set({ busy: true, turnSeq: seq, rng, game: null, narrative: null, combat: null, trapSession: null, freeAction: null, log: [], ending: null, epilogue: null })
       const initLog: string[] = []
       const { state, narrative } = await startNewGame(get().gm, rng, (line) => initLog.push(line))
       if (get().turnSeq !== seq) return // 새 요청이 끼어듦 — 폐기
@@ -173,17 +199,11 @@ export const useGameStore = create<GameStore>((set, get) => {
 
     resolveTrapHere(attemptDisarm) {
       const game = get().game
-      if (!game || get().busy || get().ending) return
-      const result = resolveActiveTrap(get().rng, game, { attemptDisarm }) // 활성 함정 판정·해소는 core 소유
-      if (!result.ok) return // 활성 함정 없음 (이미 해소 포함 — 재호출 피해 반복 방지)
-      const outcome = result.outcome!
-      set({ freeAction: null })
-      pushLog(
-        `함정! 지각 ${outcome.perception.success ? '성공' : '실패'}` +
-          (outcome.disarm ? ` → 해제 ${outcome.disarm.success ? '성공' : '실패'}` : '') +
-          (outcome.evade ? ` → 회피 ${outcome.evade.success ? '성공' : '실패'}` : '') +
-          (outcome.damage > 0 ? ` — 피해 ${outcome.damage}` : ' — 무사히 지나갔다'),
-      )
+      const session = get().trapSession
+      if (!game || !session || get().busy || get().ending) return
+      const result = continueTrap(get().rng, game, session, attemptDisarm) // 판정·해소는 core 소유
+      set({ trapSession: null, freeAction: null })
+      logTrapOutcome(result.outcome)
       commit(result.state)
     },
 
@@ -220,6 +240,12 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (result.success && turnType !== 'free-action') {
         set({ combat: null, freeAction: null })
         pushLog('설득이 통했다 — 인카운터 해소.')
+      }
+      // 자유행동으로 함정을 우회하는 등 해당 노드가 해소되면 함정 세션도 정리
+      const trapSession = get().trapSession
+      if (trapSession && result.state.resolvedNodeIds.includes(trapSession.nodeId)) {
+        set({ trapSession: null, freeAction: null })
+        pushLog('함정을 벗어났다.')
       }
       commit(result.state)
     },
@@ -281,7 +307,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const game = get().game
       if (!game) return
       const loaded = loadSave(game, point)
-      set({ game: loaded, ending: null, epilogue: null, combat: null, freeAction: null, turnSeq: get().turnSeq + 1, busy: false })
+      set({ game: loaded, ending: null, epilogue: null, combat: null, trapSession: null, freeAction: null, turnSeq: get().turnSeq + 1, busy: false })
       pushLog(`저장 지점에서 다시 시작한다 (${point}).`)
       // 진입 직전 스냅샷은 인카운터 발동 전 상태 — 미해결 노드 위에서는 이동이 차단되므로
       // 진입 시맨틱대로 재발동해 세션을 복구한다 (안 하면 로드 직후 갇힘)
