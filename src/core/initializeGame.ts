@@ -66,6 +66,7 @@ export function initializeGame({ rng, log = console.log }: InitializeOptions): G
       approvedActions: [],
       reachedFloor: 1,
       defeatedMonsterIds: [],
+      persuadedMonsterIds: [],
     },
     currentFloor: 1,
     currentNodeId: startNodeId,
@@ -177,7 +178,7 @@ function placeClues(rng: Rng, floors: FloorMap[], cracks: BossCrack[], log: Init
   for (const crack of cracks) {
     const open = candidates.filter((n) => !n.clueId)
     const node = open[randomInt(rng, 0, open.length - 1)]
-    const clue: Clue = { id: `clue-${crack.id}`, crackId: crack.id }
+    const clue: Clue = { id: `clue-${crack.id}`, crackId: crack.id, collected: false }
     node.clueId = clue.id
     clues.push(clue)
     log(`[init] 단서 배치 — ${clue.id} (${crack.id} 대응) → ${node.id}`)

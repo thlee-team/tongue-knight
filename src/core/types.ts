@@ -85,6 +85,7 @@ export interface BossCrack {
 export interface Clue {
   id: string
   crackId: string
+  collected: boolean
 }
 
 export interface PlayerState {
@@ -98,9 +99,11 @@ export interface PlayerState {
 export interface PlayHistory {
   persuasionSuccess: number
   persuasionFail: number
+  /** 승인된 자유행동 요약 */
   approvedActions: string[]
   reachedFloor: number
   defeatedMonsterIds: string[]
+  persuadedMonsterIds: string[]
 }
 
 /** 저장된 게임 상태 — saves 자신은 제외 (중첩 방지) */
