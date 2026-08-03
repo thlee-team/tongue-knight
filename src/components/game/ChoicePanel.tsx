@@ -11,7 +11,8 @@ export default function ChoicePanel({ choices }: ChoicePanelProps) {
     <section className="panel-game" aria-label="행동 선택">
       <h2 className="panel-game-title">행동 선택</h2>
       {choices.length > 0 ? (
-        <div className="flex flex-wrap content-start gap-2 overflow-y-auto">
+        // pb-1: 버튼 눌림 연출(translateY 3px)이 스크롤 오버플로로 잡혀 스크롤바가 깜빡이는 것 방지
+        <div className="flex flex-wrap content-start gap-2 overflow-y-auto pb-1">
           {choices.map((choice) => (
             <button key={choice.id} type="button" className="btn-pixel btn-pixel-sm">
               {choice.label}
