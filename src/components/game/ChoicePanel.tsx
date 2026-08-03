@@ -14,7 +14,7 @@ export default function ChoicePanel({ choices }: ChoicePanelProps) {
         // pb-1: 버튼 눌림 연출(translateY 3px)이 스크롤 오버플로로 잡혀 스크롤바가 깜빡이는 것 방지
         <div className="flex flex-wrap content-start gap-2 overflow-y-auto pb-1">
           {choices.map((choice) => (
-            <button key={choice.id} type="button" className="btn-pixel btn-pixel-sm">
+            <button key={choice.id} type="button" className="btn-pixel btn-pixel-sm btn-pixel-accent">
               {choice.label}
             </button>
           ))}

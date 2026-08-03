@@ -350,6 +350,40 @@
     color: oklch(0.15 0.03 20);
   }
 
+  /* 위상 변형 — strong(인게임 핵심) > accent(선택지) > 기본 > ghost(씬·메뉴 유틸).
+     primary(레드)는 타이틀 등 특별한 순간 전용 — 매 턴 누르는 버튼엔 과하다 */
+  .btn-pixel-strong {
+    --px-border: oklch(0.9 0.09 88);
+    --px-fill: var(--lantern);
+    --px-bevel: oklch(0.6 0.11 82);
+    color: oklch(0.18 0.04 80);
+  }
+  .btn-pixel-strong:hover:not(:disabled) {
+    --px-fill: oklch(0.87 0.11 88);
+    color: oklch(0.18 0.04 80);
+  }
+
+  .btn-pixel-accent {
+    --px-border: oklch(0.5 0.07 92);
+    --px-fill: oklch(0.27 0.04 95);
+    color: oklch(0.9 0.05 95);
+  }
+  .btn-pixel-accent:hover:not(:disabled) {
+    --px-fill: oklch(0.32 0.05 95);
+    color: var(--lantern);
+  }
+
+  .btn-pixel-ghost {
+    --px-border: oklch(0.28 0.02 110);
+    --px-fill: oklch(0.15 0.012 130 / 0.9);
+    --px-bevel: transparent;
+    color: var(--ink-dim);
+  }
+  .btn-pixel-ghost:hover:not(:disabled) {
+    --px-border: oklch(0.38 0.03 110);
+    color: var(--ink-pale);
+  }
+
   .key-hint {
     font-family: 'Galmuri9';
     font-size: 0.72em;

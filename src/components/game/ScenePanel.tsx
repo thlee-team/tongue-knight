@@ -66,7 +66,7 @@ export default function ScenePanel({ scene, overlay }: ScenePanelProps) {
 
         <div className="absolute left-4 top-4 flex flex-col items-start gap-2">
           {scene.hotspots.map((hotspot) => (
-            <button key={hotspot.id} type="button" className="btn-pixel btn-pixel-sm">
+            <button key={hotspot.id} type="button" className="btn-pixel btn-pixel-sm btn-pixel-ghost">
               <Hand size={13} className="mr-1.5 inline-block align-[-2px]" aria-hidden />
               {hotspot.label}
             </button>
@@ -75,7 +75,7 @@ export default function ScenePanel({ scene, overlay }: ScenePanelProps) {
 
         <nav className="absolute inset-x-0 bottom-3 flex justify-center gap-2" aria-label="이동">
           {scene.moveTargets.map((target) => (
-            <button key={target.nodeId} type="button" className="btn-pixel btn-pixel-sm">
+            <button key={target.nodeId} type="button" className="btn-pixel btn-pixel-sm btn-pixel-ghost">
               <MoveUp size={13} className="mr-1.5 inline-block align-[-2px]" aria-hidden />
               {target.label}
             </button>

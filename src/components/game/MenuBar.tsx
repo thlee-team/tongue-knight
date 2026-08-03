@@ -22,7 +22,7 @@ export default function MenuBar({
 
   return (
     <footer className="game-menubar">
-      <button type="button" className="btn-pixel btn-pixel-sm" onClick={onBack}>
+      <button type="button" className="btn-pixel btn-pixel-sm btn-pixel-ghost" onClick={onBack}>
         <DoorOpen size={13} className="mr-1.5 inline-block align-[-2px]" aria-hidden />
         타이틀로<span className="key-hint">[Esc]</span>
       </button>
@@ -36,7 +36,7 @@ export default function MenuBar({
 
       <button
         type="button"
-        className="btn-pixel btn-pixel-sm"
+        className="btn-pixel btn-pixel-sm btn-pixel-ghost"
         aria-pressed={activeOverlay === 'note'}
         onClick={() => onToggleOverlay('note')}
       >
@@ -45,7 +45,7 @@ export default function MenuBar({
       </button>
       <button
         type="button"
-        className="btn-pixel btn-pixel-sm"
+        className="btn-pixel btn-pixel-sm btn-pixel-ghost"
         aria-pressed={activeOverlay === 'inventory'}
         onClick={() => onToggleOverlay('inventory')}
       >

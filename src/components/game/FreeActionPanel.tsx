@@ -30,7 +30,7 @@ export default function FreeActionPanel({ freeAction }: FreeActionPanelProps) {
       />
       <button
         type="button"
-        className="btn-pixel btn-pixel-sm mt-2 shrink-0"
+        className="btn-pixel btn-pixel-sm btn-pixel-strong mt-2 shrink-0"
         disabled={!freeAction.enabled}
       >
         <Dices size={13} className="mr-1.5 inline-block align-[-2px]" aria-hidden />
