@@ -778,6 +778,33 @@
     box-shadow: inset 0 0 0 3px oklch(0.82 0.13 85 / 0.8);
   }
 
+  /* 20면체 캔버스 — 저해상도(96) 정수배 확대로 픽셀 톤 유지 */
+  .fx-d20-canvas {
+    width: 192px;
+    height: 192px;
+    image-rendering: pixelated;
+  }
+
+  /* 승인 빛 버스트 + 픽셀 스파클 (승인·회복 시각 피드백 보강) */
+  .fx-light-burst {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 380px;
+    height: 380px;
+    margin: -190px 0 0 -190px;
+    pointer-events: none;
+    background: radial-gradient(closest-side, oklch(0.82 0.13 85 / 0.55), transparent 70%);
+  }
+  .fx-spark {
+    position: absolute;
+    width: 4px;
+    height: 4px;
+    pointer-events: none;
+  }
+  .fx-spark--lantern { background: var(--lantern); }
+  .fx-spark--heal { background: oklch(0.78 0.15 140); }
+
   /* 피해·회복 비네트 — 화면 가장자리 플래시 (구조 동일, 색만 다름) */
   .fx-vignette {
     position: absolute;

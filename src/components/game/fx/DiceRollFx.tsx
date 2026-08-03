@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
+import D20Canvas from './D20Canvas'
 import type { FxEvent } from './fxEvents'
 
 type DiceEvent = Extract<FxEvent, { type: 'dice-roll' }>
@@ -11,13 +12,9 @@ interface DiceRollFxProps {
 /** 재생 단계 — 셔플 → 눈금 확정 → 수정치 합산 → 성공/실패 스탬프 (ART.md 주사위 연출) */
 type Stage = 'rolling' | 'settled' | 'sum' | 'stamp'
 
-// 셔플 표시용 결정적 눈금 순서 (연출에 Math.random 금지 — docs/CODING-GUIDE.md)
-const SHUFFLE = [17, 3, 12, 8, 20, 5, 14, 1, 9, 16]
-
 export default function DiceRollFx({ event }: DiceRollFxProps) {
   const reducedMotion = useReducedMotion() ?? false
   const [stage, setStage] = useState<Stage>(reducedMotion ? 'stamp' : 'rolling')
-  const [shuffleIndex, setShuffleIndex] = useState(0)
 
   useEffect(() => {
     if (reducedMotion) return
@@ -29,25 +26,29 @@ export default function DiceRollFx({ event }: DiceRollFxProps) {
     return () => timers.forEach((t) => window.clearTimeout(t))
   }, [reducedMotion])
 
-  useEffect(() => {
-    if (stage !== 'rolling') return
-    const interval = window.setInterval(() => setShuffleIndex((i) => (i + 1) % SHUFFLE.length), 80)
-    return () => window.clearInterval(interval)
-  }, [stage])
-
-  const shownRoll = stage === 'rolling' ? SHUFFLE[shuffleIndex] : event.roll
-
   return (
     <div className="fx-dice-backdrop" role="status" aria-label="주사위 판정">
       <div className="flex flex-col items-center gap-3">
         <span className="font-pixel text-sm text-[--ink-dim]">[판정: {event.label}] DC {event.dc}</span>
-        <motion.div
-          className="fx-die"
-          animate={stage === 'rolling' ? { rotate: [0, -8, 8, 0] } : { rotate: 0 }}
-          transition={stage === 'rolling' ? { duration: 0.3, repeat: Infinity } : { duration: 0.15 }}
-        >
-          {shownRoll}
-        </motion.div>
+        {reducedMotion ? (
+          // 모션 감소 — 회전 캔버스 없이 정적 주사위 + 결과만
+          <div className="fx-die">{event.roll}</div>
+        ) : (
+          // 20면체가 자연 감속으로 구르다 멈추고, 결과 숫자는 정면에 팝업 (표기 분리)
+          <div className="relative flex items-center justify-center">
+            <D20Canvas spinning={stage === 'rolling'} />
+            {stage !== 'rolling' && (
+              <motion.span
+                className="font-pixel-display absolute text-4xl text-[--ink-pale] [text-shadow:0_3px_0_var(--line-hard),0_0_12px_oklch(0.82_0.13_85/0.6)]"
+                initial={{ opacity: 0, scale: 2 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ type: 'spring', stiffness: 380, damping: 16 }}
+              >
+                {event.roll}
+              </motion.span>
+            )}
+          </div>
+        )}
         <div className="flex h-6 items-center gap-2">
           {(stage === 'sum' || stage === 'stamp') && (
             <motion.span

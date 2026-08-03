@@ -1,11 +1,28 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Ghost, Skull } from 'lucide-react'
+import { Skull } from 'lucide-react'
 import DiceRollFx from './DiceRollFx'
 import type { FxEvent } from './fxEvents'
 
 interface SceneFxLayerProps {
   event: FxEvent | null
 }
+
+// 승인·회복 스파클 산개 위치 — 결정적 고정값 (연출에 Math.random 금지 — docs/CODING-GUIDE.md).
+// 씬 폭을 넓게 쓰도록 산개 반경을 크게, 크기 2종 혼합 (시인성 피드백 반영)
+const SPARKS = [
+  { x: -210, y: -70, delay: 0, size: 6 },
+  { x: 180, y: -110, delay: 0.05, size: 4 },
+  { x: -120, y: 90, delay: 0.1, size: 6 },
+  { x: 230, y: 40, delay: 0.08, size: 4 },
+  { x: 20, y: -140, delay: 0.14, size: 6 },
+  { x: -260, y: 20, delay: 0.16, size: 4 },
+  { x: 120, y: 110, delay: 0.12, size: 6 },
+  { x: 270, y: -50, delay: 0.2, size: 6 },
+  { x: -60, y: -100, delay: 0.04, size: 4 },
+  { x: 60, y: 70, delay: 0.18, size: 4 },
+  { x: -170, y: -130, delay: 0.22, size: 4 },
+  { x: 150, y: -20, delay: 0.02, size: 6 },
+]
 
 // 씬 영역 위에 재생되는 연출 — 주사위 롤 / 몬스터 팝인 / 보스 대사 카드.
 // 함정 떨림·비네트·층 전환은 ScreenFxLayer(화면 레벨)가 담당한다
@@ -26,7 +43,8 @@ export default function SceneFxLayer({ event }: SceneFxLayerProps) {
       )}
 
       {event?.type === 'verdict' && (
-        // verdict 스탬프 — 씬 중앙 (초상화 리액션은 좌하단이라 시선에서 멀어 부가 요소로만)
+        // verdict 스탬프 — 씬 중앙 (초상화 리액션은 좌하단이라 시선에서 멀어 부가 요소로만).
+        // 승인은 랜턴 빛 버스트 + 픽셀 스파클로 보강 (피해/거절의 셰이크에 대응하는 피드백)
         <motion.div
           key="verdict-stamp"
           className="absolute inset-0 z-30 flex items-center justify-center"
@@ -35,6 +53,33 @@ export default function SceneFxLayer({ event }: SceneFxLayerProps) {
           exit={{ opacity: 0 }}
           transition={{ duration: 0.1 }}
         >
+          {event.verdict === 'approve' && (
+            <>
+              <motion.div
+                className="fx-light-burst"
+                initial={{ opacity: 0, scale: 0.5 }}
+                animate={{ opacity: [0, 0.8, 0], scale: [0.5, 1.35, 1.5] }}
+                transition={{ duration: 0.8, ease: 'easeOut' }}
+                aria-hidden
+              />
+              {SPARKS.map((spark) => (
+                <motion.span
+                  key={`${spark.x},${spark.y}`}
+                  className="fx-spark fx-spark--lantern"
+                  style={{
+                    left: `calc(50% + ${spark.x}px)`,
+                    top: `calc(50% + ${spark.y}px)`,
+                    width: spark.size,
+                    height: spark.size,
+                  }}
+                  initial={{ opacity: 0, scale: 0 }}
+                  animate={{ opacity: [0, 1, 0], scale: [0, 1.2, 0.6], y: spark.y < 0 ? -34 : -18 }}
+                  transition={{ delay: spark.delay, duration: 0.75, ease: 'easeOut' }}
+                  aria-hidden
+                />
+              ))}
+            </>
+          )}
           <motion.span
             className={
               event.verdict === 'approve' ? 'fx-stamp fx-stamp--approve' : 'fx-stamp fx-stamp--fail'
@@ -48,23 +93,40 @@ export default function SceneFxLayer({ event }: SceneFxLayerProps) {
         </motion.div>
       )}
 
-      {event?.type === 'encounter-start' && event.kind !== 'trap' && (
-        // 몬스터 팝인 — 아래에서 위로 (ART.md). 스프라이트 에셋 전까지 플레이스홀더
+      {event?.type === 'heal' && (
+        // 회복 보강 — 씬 중앙에서 회복량이 떠오르고 녹색 스파클 상승 (비네트는 화면 레벨)
         <motion.div
-          key="pop-in"
-          className="absolute inset-x-0 bottom-10 z-30 flex justify-center"
-          initial={{ opacity: 0, y: 90 }}
-          animate={{ opacity: 1, y: 0 }}
+          key="heal-float"
+          className="absolute inset-0 z-30 flex items-center justify-center"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ type: 'spring', stiffness: 320, damping: 20 }}
-          aria-hidden
+          transition={{ duration: 0.1 }}
         >
-          <div className="flex h-32 w-32 flex-col items-center justify-center gap-1 bg-[oklch(0.24_0.03_300)] shadow-[inset_0_0_0_2px_var(--line-hard)]">
-            <Ghost size={40} className="text-[oklch(0.7_0.06_300)]" />
-            <span className="font-pixel text-[11px] text-[oklch(0.7_0.06_300)]">
-              {event.monsterName ?? '몬스터'} 등장!
-            </span>
-          </div>
+          <motion.span
+            className="font-pixel-display text-3xl text-[oklch(0.78_0.15_140)] [text-shadow:0_3px_0_var(--line-hard)]"
+            initial={{ opacity: 0, y: 26, scale: 0.8 }}
+            animate={{ opacity: [0, 1, 1, 0], y: -34, scale: 1 }}
+            transition={{ duration: 0.85, ease: 'easeOut' }}
+          >
+            +{event.amount} HP
+          </motion.span>
+          {SPARKS.slice(0, 9).map((spark) => (
+            <motion.span
+              key={`${spark.x},${spark.y}`}
+              className="fx-spark fx-spark--heal"
+              style={{
+                left: `calc(50% + ${spark.x}px)`,
+                top: `calc(50% + ${spark.y + 40}px)`,
+                width: spark.size,
+                height: spark.size,
+              }}
+              initial={{ opacity: 0, scale: 0 }}
+              animate={{ opacity: [0, 1, 0], scale: [0, 1.2, 0.5], y: -60 }}
+              transition={{ delay: spark.delay + 0.06, duration: 0.85, ease: 'easeOut' }}
+              aria-hidden
+            />
+          ))}
         </motion.div>
       )}
 

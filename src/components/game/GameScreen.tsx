@@ -35,9 +35,12 @@ export default function GameScreen({ vm, onBack }: GameScreenProps) {
 
   const fxEvent = fx.current
   const verdictFx = fxEvent?.type === 'verdict' ? fxEvent.verdict : null
-  // 함정 돌입 = 씬 떨림, reject·보스 등장 = 화면 진동 (ART.md 연출 절)
+  // 함정 돌입 = 씬 떨림, reject·피해·보스 등장 = 화면 진동 (ART.md 연출 절 + 피드백)
   const sceneShake = fxEvent?.type === 'encounter-start' && fxEvent.kind === 'trap'
-  const screenShake = verdictFx === 'reject' || fxEvent?.type === 'boss-intro'
+  const screenShake =
+    verdictFx === 'reject' || fxEvent?.type === 'boss-intro' || fxEvent?.type === 'damage'
+  // 전투·보스 돌입 = 씬 안의 몬스터 스프라이트가 위에서 스프링 낙하로 등장
+  const monsterPopIn = fxEvent?.type === 'encounter-start' && fxEvent.kind !== 'trap'
 
   const toggleOverlay = (kind: OverlayKind) =>
     setOverlay((prev) => (prev === kind ? null : kind))
@@ -62,6 +65,7 @@ export default function GameScreen({ vm, onBack }: GameScreenProps) {
       <ScenePanel
         scene={vm.scene}
         fxShake={sceneShake}
+        monsterPopIn={monsterPopIn}
         overlay={
           <>
             <SceneFxLayer event={fxEvent} />
