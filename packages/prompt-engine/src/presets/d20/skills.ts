@@ -191,3 +191,52 @@ export function d20AdjudicationSkills(): Skill[] {
 export function d20CraftSkills(): Skill[] {
   return [scenarioInterpret, personaCraft, encounterCraft, descriptionCraft, clueCraft, epilogueCraft]
 }
+
+// ── 라우팅 프리셋 ───────────────────────────────────────────────────────────
+
+import { kindRule, type RouteRule } from '../../provider/route'
+
+export interface D20ModelPlan {
+  /** 월드빌드·생성 — 크고 드물다. 품질 우선 */
+  craft?: string
+  /** 턴 판정 — 짧고 잦다. 지연 우선 */
+  turn?: string
+  /** 엔딩 에필로그 — 게임당 1회. 품질 우선 */
+  epilogue?: string
+  craftEffort?: string
+  turnEffort?: string
+  craftMaxTokens?: number
+  turnMaxTokens?: number
+}
+
+/**
+ * 요청 성격별 모델·설정 라우팅.
+ *
+ * ```ts
+ * createPromptEngine({
+ *   driver,                                  // 기본 모델
+ *   routes: d20Routes({ craft: 'claude-opus-5', turn: 'claude-haiku-4-5' }),
+ * })
+ * await session.ask({ kind: 'turn', ... })   // → turn 모델
+ * await session.ask({ model: '직접지정' })    // → 라우팅보다 우선
+ * ```
+ */
+export function d20Routes(plan: D20ModelPlan = {}): RouteRule[] {
+  return [
+    kindRule('d20-craft', ['world', 'scenario'], {
+      model: plan.craft,
+      effort: plan.craftEffort ?? 'medium',
+      maxTokens: plan.craftMaxTokens ?? 8000,
+    }),
+    kindRule('d20-epilogue', ['epilogue'], {
+      model: plan.epilogue ?? plan.craft,
+      effort: plan.craftEffort ?? 'medium',
+      maxTokens: 2000,
+    }),
+    kindRule('d20-turn', ['turn', 'combat', 'trap', 'negotiation', 'boss'], {
+      model: plan.turn,
+      effort: plan.turnEffort ?? 'low',
+      maxTokens: plan.turnMaxTokens ?? 2000,
+    }),
+  ]
+}

@@ -338,10 +338,9 @@ describe.runIf(ENABLED)('라이브 실증 — GM 판단 품질', () => {
       const withBands = await runCondition('A-밴드있음', true)
       const scoreA = printScore('조건 A — 전체 프롬프트 (난이도 밴드 포함)', withBands)
 
-      let scoreB: Score | null = null
       if (RUN_AB) {
         const noBands = await runCondition('B-밴드없음', false)
-        scoreB = printScore('조건 B — 난이도 밴드 제거 (대조군)', noBands)
+        const scoreB = printScore('조건 B — 난이도 밴드 제거 (대조군)', noBands)
 
         console.log('\n──── A/B 대조: 난이도 밴드가 값을 하는가 ────')
         const sdA = scoreA.dcSpread.reduce((a, d) => a + d.sd, 0) / Math.max(1, scoreA.dcSpread.length)

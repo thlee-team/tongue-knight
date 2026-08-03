@@ -20,13 +20,13 @@ import {
 } from '@tongue-knight/prompt-engine'
 import {
   buildWorld,
-  checkWorldConsistency,
   clueSchema,
   d20RichValidators,
   d20Skills,
   d20StableSections,
   descriptionSchema,
   encounterDetailSchema,
+  epilogueSchema,
   normalizeAdjudication,
   personaSchema,
   scenarioBriefSchema,
@@ -293,7 +293,39 @@ describe.runIf(wants('clue'))('단서 생성', () => {
   })
 })
 
-// ── 6. 월드빌드 전 구간 ─────────────────────────────────────────────────────
+// ── 6. 에필로그 ─────────────────────────────────────────────────────────────
+
+describe.runIf(wants('epilogue'))('에필로그 생성', () => {
+  it('플레이 이력을 반영한다', { timeout: 10 * 60 * 1000 }, async () => {
+    const engine = await makeEngine([...d20StableSections(TK), ...WORLD_SECTIONS])
+    const history = {
+      ending: 'clear',
+      reachedFloor: 3,
+      persuasionSuccess: 4,
+      persuasionFail: 2,
+      defeated: ['광산 감시자'],
+      persuaded: ['광산장'],
+      approvedActions: ['안전 점검관 행세를 했다', '근무표를 위조해 휴식 시간을 만들었다'],
+    }
+    const r = await engine.session({ sessionId: 'f-epi' }).ask<{ epilogue: string }>({
+      kind: 'epilogue',
+      prompt: '이 모험의 마무리를 들려달라.',
+      schema: epilogueSchema(),
+      aux: { task: 'epilogue', ...history },
+      remember: false,
+      fallback: { epilogue: '광산에는 다시 곡괭이 소리가 울렸다.' },
+    })
+
+    report('에필로그', [`ok=${r.ok} ${r.elapsedMs}ms`, r.value.epilogue])
+    expect(r.ok).toBe(true)
+    expect(r.value.epilogue.length).toBeGreaterThan(10)
+    // 플레이 이력이 실제로 반영됐는가 — 한 일 중 하나는 언급되어야 한다
+    const mentions = ['점검관', '근무표', '광산장', '설득'].filter((k) => r.value.epilogue.includes(k))
+    expect(mentions.length, `이력 미반영: ${r.value.epilogue}`).toBeGreaterThan(0)
+  })
+})
+
+// ── 7. 월드빌드 전 구간 ─────────────────────────────────────────────────────
 
 describe.runIf(wants('world'))('월드빌드 파이프라인', () => {
   it('커스텀 시나리오로 게임 한 판을 통째로 만든다', { timeout: 30 * 60 * 1000 }, async () => {

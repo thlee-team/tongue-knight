@@ -16,7 +16,8 @@ export {
   stateChangesSchema,
 } from './schemas'
 export type { DifficultyLevel } from './schemas'
-export { d20AdjudicationSkills, d20CraftSkills, d20Skills } from './skills'
+export { d20AdjudicationSkills, d20CraftSkills, d20Routes, d20Skills } from './skills'
+export type { D20ModelPlan } from './skills'
 
 export {
   adjudicationProcedureSection,

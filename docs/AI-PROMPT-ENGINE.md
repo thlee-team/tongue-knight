@@ -183,10 +183,15 @@ d20에서 GM은 **판정자이지 해결자가 아니다.** 검증기가 이 경
 | `src/gm/scenarioInjection.test.ts` | 룰·세계관 주입 | 26 |
 | `src/gm/fullPlaythrough.test.ts` | 풀 시나리오 (시작→클리어) | 10 (시드 20판 반복) |
 
-## 9. 남은 작업
+## 9. 사용 플로우
+
+게임 한 판 동안의 호출 순서·실패 경로·모델 지정은 `docs/AI-ENGINE-FLOW.md`.
+
+## 10. 남은 작업
 
 - [ ] `src/gm/llmGmClient.ts` — `GmClient` 계약 어댑터 (PR #12 머지 후)
 - [ ] Lambda 중계 구현 + `@anthropic-ai/sdk` 주입
-- [ ] `prompts/` 게임 콘텐츠 프롬프트 + SRD 발췌·CC-BY 표기
-- [ ] 실제 Anthropic 호출 골든 시나리오 평가 (수동, 옵트인)
+- [ ] SRD 발췌 파일 추가 + CC-BY 표기 (`prompts/srd/`)
+- [x] 실제 Anthropic 호출 실증 — `scripts/live-eval.test.ts`(판정) · `scripts/live-features.test.ts`(생성 7종)
+- [ ] 상위 모델(Opus 5 / Sonnet 5) 실측 — 현재 토큰이 Haiku만 허용
 - [ ] OpenAI·Gemini 스텁 승격 시 5절 표 갱신
