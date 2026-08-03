@@ -56,6 +56,11 @@ describe('mock GM — 시작 생성 (시드 fan-out)', () => {
         expect(isValidDc(detail.fallback.diceRoll!.dc), ctx).toBe(true)
       }
 
+      // 보스 노드 intro·준비 폴백 — 폴백에서도 보스 난이도 유지 (RULES.md 9절)
+      const bossDetail = response.encounterDetails[request.boss.nodeId]
+      expect(bossDetail, ctx).toBeDefined()
+      expect(bossDetail.fallback.diceRoll?.dc, ctx).toBe(MOCK_BOSS_DC)
+
       // 묘사 서술: 체인 길이와 일치
       for (const description of request.descriptions) {
         expect(response.descriptionDetails[description.nodeId], `${ctx} node=${description.nodeId}`).toHaveLength(

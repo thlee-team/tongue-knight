@@ -14,6 +14,11 @@ export type FollowUpOutcome =
   | { type: 'none' } // 꽝 — 종결
   | { type: 'exhausted' } // 체인 소진 — 더 진행할 후속 없음 (재진입 시 재지급 없음)
 
+/** 후속 체인 총 스텝 수 (선형 구조 — 0절). 진행 포인터와 비교해 소진 여부를 판단한다 */
+export function followUpChainLength(followUp: FollowUpContent): number {
+  return followUp.type === 'description' ? 1 + followUpChainLength(followUp.followUp) : 1
+}
+
 /**
  * 현재 노드(묘사)의 후속을 한 스텝 진행하고 진행 포인터를 전진시킨다.
  * - 이벤트 보상은 인벤토리 빈 칸에 지급, 가득 차면 현재 노드에 남긴다 (7절 6칸 상한,

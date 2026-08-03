@@ -1,0 +1,166 @@
+import { AnimatePresence, motion } from 'framer-motion'
+import { Skull } from 'lucide-react'
+import DiceRollFx from './DiceRollFx'
+import type { FxEvent } from './fxEvents'
+
+interface SceneFxLayerProps {
+  event: FxEvent | null
+  /** 재생 시퀀스 — key에 반영해 같은 유형 연속 재생도 리마운트시킨다 */
+  seq: number
+}
+
+// 승인·회복 스파클 산개 위치 — 결정적 고정값 (연출에 Math.random 금지 — docs/CODING-GUIDE.md).
+// 씬 폭을 넓게 쓰도록 산개 반경을 크게, 크기 2종 혼합 (시인성 피드백 반영)
+const SPARKS = [
+  { x: -210, y: -70, delay: 0, size: 6 },
+  { x: 180, y: -110, delay: 0.05, size: 4 },
+  { x: -120, y: 90, delay: 0.1, size: 6 },
+  { x: 230, y: 40, delay: 0.08, size: 4 },
+  { x: 20, y: -140, delay: 0.14, size: 6 },
+  { x: -260, y: 20, delay: 0.16, size: 4 },
+  { x: 120, y: 110, delay: 0.12, size: 6 },
+  { x: 270, y: -50, delay: 0.2, size: 6 },
+  { x: -60, y: -100, delay: 0.04, size: 4 },
+  { x: 60, y: 70, delay: 0.18, size: 4 },
+  { x: -170, y: -130, delay: 0.22, size: 4 },
+  { x: 150, y: -20, delay: 0.02, size: 6 },
+]
+
+// 씬 영역 위에 재생되는 연출 — 주사위 롤 / 몬스터 팝인 / 보스 대사 카드.
+// 함정 떨림·비네트·층 전환은 ScreenFxLayer(화면 레벨)가 담당한다
+export default function SceneFxLayer({ event, seq }: SceneFxLayerProps) {
+  return (
+    <AnimatePresence>
+      {event?.type === 'dice-roll' && (
+        <motion.div
+          key={`dice-${seq}`}
+          className="absolute inset-0 z-30"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.12 }}
+        >
+          <DiceRollFx event={event} />
+        </motion.div>
+      )}
+
+      {event?.type === 'verdict' && (
+        // verdict 스탬프 — 씬 중앙 (초상화 리액션은 좌하단이라 시선에서 멀어 부가 요소로만).
+        // 승인은 랜턴 빛 버스트 + 픽셀 스파클로 보강 (피해/거절의 셰이크에 대응하는 피드백)
+        <motion.div
+          key={`verdict-${seq}`}
+          className="absolute inset-0 z-30 flex items-center justify-center"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.1 }}
+        >
+          {event.verdict === 'approve' && (
+            <>
+              <motion.div
+                className="fx-light-burst"
+                initial={{ opacity: 0, scale: 0.5 }}
+                animate={{ opacity: [0, 0.8, 0], scale: [0.5, 1.35, 1.5] }}
+                transition={{ duration: 0.8, ease: 'easeOut' }}
+                aria-hidden
+              />
+              {SPARKS.map((spark) => (
+                <motion.span
+                  key={`${spark.x},${spark.y}`}
+                  className="fx-spark fx-spark--lantern"
+                  style={{
+                    left: `calc(50% + ${spark.x}px)`,
+                    top: `calc(50% + ${spark.y}px)`,
+                    width: spark.size,
+                    height: spark.size,
+                  }}
+                  initial={{ opacity: 0, scale: 0 }}
+                  animate={{ opacity: [0, 1, 0], scale: [0, 1.2, 0.6], y: spark.y < 0 ? -34 : -18 }}
+                  transition={{ delay: spark.delay, duration: 0.75, ease: 'easeOut' }}
+                  aria-hidden
+                />
+              ))}
+            </>
+          )}
+          <motion.span
+            className={
+              event.verdict === 'approve' ? 'fx-stamp fx-stamp--approve' : 'fx-stamp fx-stamp--fail'
+            }
+            initial={{ opacity: 0, scale: 2.2 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.18, ease: 'easeIn' }}
+          >
+            {event.verdict === 'approve' ? '승인' : '거절'}
+          </motion.span>
+        </motion.div>
+      )}
+
+      {event?.type === 'heal' && (
+        // 회복 보강 — 씬 중앙에서 회복량이 떠오르고 녹색 스파클 상승 (비네트는 화면 레벨)
+        <motion.div
+          key={`heal-${seq}`}
+          className="absolute inset-0 z-30 flex items-center justify-center"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.1 }}
+        >
+          <motion.span
+            className="font-pixel-display text-3xl text-[oklch(0.78_0.15_140)] [text-shadow:0_3px_0_var(--line-hard)]"
+            initial={{ opacity: 0, y: 26, scale: 0.8 }}
+            animate={{ opacity: [0, 1, 1, 0], y: -34, scale: 1 }}
+            transition={{ duration: 0.85, ease: 'easeOut' }}
+          >
+            +{event.amount} HP
+          </motion.span>
+          {SPARKS.slice(0, 9).map((spark) => (
+            <motion.span
+              key={`${spark.x},${spark.y}`}
+              className="fx-spark fx-spark--heal"
+              style={{
+                left: `calc(50% + ${spark.x}px)`,
+                top: `calc(50% + ${spark.y + 40}px)`,
+                width: spark.size,
+                height: spark.size,
+              }}
+              initial={{ opacity: 0, scale: 0 }}
+              animate={{ opacity: [0, 1, 0], scale: [0, 1.2, 0.5], y: -60 }}
+              transition={{ delay: spark.delay + 0.06, duration: 0.85, ease: 'easeOut' }}
+              aria-hidden
+            />
+          ))}
+        </motion.div>
+      )}
+
+      {event?.type === 'boss-intro' && (
+        // 보스 등장 — 일러스트 줌인 + 대사 단독 카드 (ART.md). 진동은 ScreenFxLayer
+        <motion.div
+          key={`boss-${seq}`}
+          className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 bg-[oklch(0_0_0/0.6)]"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+        >
+          <motion.div
+            className="flex h-44 w-44 flex-col items-center justify-center gap-2 bg-[oklch(0.22_0.04_20)] shadow-[inset_0_0_0_3px_var(--line-hard)]"
+            initial={{ scale: 2.4, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ duration: 0.45, ease: 'easeOut' }}
+            aria-hidden
+          >
+            <Skull size={52} className="text-[--tongue-light]" />
+            <span className="font-pixel text-xs text-[--tongue-light]">보스 일러스트 (전용 1장)</span>
+          </motion.div>
+          <motion.p
+            className="font-pixel-display max-w-md px-6 text-center text-lg leading-relaxed text-[--ink-pale]"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.5 }}
+          >
+            {event.monsterName}: "{event.line}"
+          </motion.p>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  )
+}

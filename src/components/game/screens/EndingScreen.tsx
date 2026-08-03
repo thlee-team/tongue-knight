@@ -1,0 +1,98 @@
+import { motion } from 'framer-motion'
+import { Skull, Sparkles } from 'lucide-react'
+import type { Ending } from '@/core/ending'
+import type { LoadPoint } from '@/core/snapshot'
+import { useTypewriter } from './useTypewriter'
+
+interface EndingScreenProps {
+  ending: Ending
+  epilogue: string
+  /** 플레이 요약 (core PlayHistory에서 유도 — RULES.md 10절 기록 항목) */
+  summary: { reachedFloor: number; persuasionSuccess: number; persuasionFail: number }
+  /** 클리어: 타이틀로 */
+  onTitle: () => void
+  /** 사망: 로드 지점 선택 3종 (RULES.md 9절) */
+  onLoadFrom: (point: LoadPoint) => void
+}
+
+const LOAD_CHOICES: { point: LoadPoint; label: string }[] = [
+  { point: 'encounter-entry', label: '인카운터 직전에서' },
+  { point: 'floor-start', label: '이 층 처음에서' },
+  { point: 'game-start', label: '처음부터' },
+]
+
+// 엔딩 시퀀스 — 삽화 페이드인 → 에필로그 타이핑 → 플레이 요약 → 분기 CTA (ART.md)
+export default function EndingScreen({ ending, epilogue, summary, onTitle, onLoadFrom }: EndingScreenProps) {
+  const { shown, done } = useTypewriter(epilogue, 24)
+  const isClear = ending === 'clear'
+
+  return (
+    <main className="title-scene flex min-h-dvh flex-col items-center justify-center gap-7 px-6">
+      {/* 엔딩 삽화 (ART.md 에셋 #2 — 640×360, 도입 전 플레이스홀더) */}
+      <motion.div
+        className={`flex h-48 w-80 flex-col items-center justify-center gap-2 shadow-[inset_0_0_0_3px_var(--line-hard)] ${
+          isClear ? 'bg-[oklch(0.24_0.04_95)]' : 'bg-[oklch(0.18_0.03_20)]'
+        }`}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 1.1 }}
+        aria-hidden
+      >
+        {isClear ? (
+          <Sparkles size={44} className="text-[--lantern]" />
+        ) : (
+          <Skull size={44} className="text-[--tongue-light]" />
+        )}
+        <span className="font-pixel text-xs text-[--ink-dim]">
+          {isClear ? '클리어' : '사망'} 엔딩 삽화 640×360
+        </span>
+      </motion.div>
+
+      <h1 className={`title-main text-4xl ${isClear ? '' : 'title-accent'}`}>
+        {isClear ? '광산에 평화가 돌아왔다' : '혓바닥이 굳었다'}
+      </h1>
+
+      <p className="min-h-20 w-full max-w-2xl text-center text-[15px] leading-relaxed text-[--ink-pale]">
+        {shown}
+        {!done && <span className="animate-pulse">▌</span>}
+      </p>
+
+      {done && (
+        <motion.div
+          className="flex flex-col items-center gap-5"
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+        >
+          <div className="font-pixel flex gap-6 text-sm text-[--ink-dim]">
+            <span>도달 {summary.reachedFloor}층</span>
+            <span>설득 성공 {summary.persuasionSuccess}</span>
+            <span>설득 실패 {summary.persuasionFail}</span>
+          </div>
+
+          {isClear ? (
+            <button type="button" className="btn-pixel btn-pixel-primary" onClick={onTitle} autoFocus>
+              타이틀로
+            </button>
+          ) : (
+            <div className="flex flex-col items-center gap-2">
+              <span className="font-pixel text-sm text-[--ink-pale]">어디서 다시 시작할까?</span>
+              <div className="flex gap-2">
+                {LOAD_CHOICES.map((choice, i) => (
+                  <button
+                    key={choice.point}
+                    type="button"
+                    className="btn-pixel btn-pixel-sm btn-pixel-accent"
+                    onClick={() => onLoadFrom(choice.point)}
+                    autoFocus={i === 0}
+                  >
+                    {choice.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </motion.div>
+      )}
+    </main>
+  )
+}

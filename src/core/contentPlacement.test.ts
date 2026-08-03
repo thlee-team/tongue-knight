@@ -66,27 +66,30 @@ describe('placeNodeContents — 스펙 게이트 (시드 fan-out, RULES.md 0·8�
     }
   })
 
-  it('시드 50개: 전투 인카운터(노드·후속 모두)는 밸런싱된 몬스터가 등록된다 (RULES.md 4절)', () => {
+  it('시드 50개: 전투·교섭 인카운터(노드·후속 모두)는 밸런싱된 상대 몬스터가 등록된다 (RULES.md 4절·6절, 3절 살펴보기)', () => {
+    let negotiationSeen = 0
     for (let seed = 0; seed < 50; seed++) {
       const { nodes, monsters } = placedFloor(seed)
       for (const node of nodes) {
         const ctx = `seed=${seed} node=${node.id}`
-        const combats: { monsterId?: string }[] = []
-        if (node.content.type === 'encounter' && node.content.kind === 'combat') combats.push(node.content)
+        const withMonster: { kind: string; monsterId?: string }[] = []
+        if (node.content.type === 'encounter' && node.content.kind !== 'trap') withMonster.push(node.content)
         if (node.content.type === 'description') {
           for (const f of collectFollowUps(node.content.followUp)) {
-            if (f.type === 'encounter' && f.kind === 'combat') combats.push(f)
+            if (f.type === 'encounter' && f.kind !== 'trap') withMonster.push(f)
           }
         }
-        for (const combat of combats) {
-          expect(combat.monsterId, ctx).toBeDefined()
-          const monster = monsters[combat.monsterId!]
+        for (const encounter of withMonster) {
+          if (encounter.kind === 'negotiation') negotiationSeen++
+          expect(encounter.monsterId, ctx).toBeDefined()
+          const monster = monsters[encounter.monsterId!]
           expect(monster, ctx).toBeDefined()
           expect(monster.hp, ctx).toBe(monster.stats.vitality)
           expect(monster.persona, ctx).toBeNull() // 페르소나는 LLM 몫
         }
       }
     }
+    expect(negotiationSeen).toBeGreaterThan(0) // 교섭 케이스가 실제로 검증됐는지 (공허한 통과 방지)
   })
 
   it('배치 위치가 셔플된다 (항상 앞쪽부터 몰리지 않음)', () => {

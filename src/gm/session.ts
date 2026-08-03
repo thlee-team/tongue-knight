@@ -1,0 +1,346 @@
+// GM 세션 오케스트레이션 — core 순수 함수와 GmClient를 엮는 비동기 프로토콜 계층.
+// React·Zustand 의존 없음. 스토어는 이 함수들을 호출만 한다 (액션 본문에 게임 로직 금지).
+//
+// 프로토콜 (RULES.md 3·6·10절):
+//   설득 시도 = GM verdict → (approve) core 주사위 → dice-result 통보 →
+//   stateChanges 검증 → (위반 시) 재판단 1회 → (재실패 시) 미적용
+// 폴백 계층 (RULES.md 10절): GM 실패 → 사전 생성 fallback → 하드코딩 최종 안전망
+
+import type { GameState, Verdict } from '@/core/types'
+import type { Rng } from '@/core/rng'
+import { isValidDc, performCheck, type CheckResult } from '@/core/dice'
+import { initializeGame, type InitLogger } from '@/core/initializeGame'
+import { markEncounterResolved } from '@/core/exploration'
+import { applyStateChanges, validateStateChanges } from '@/core/stateChanges'
+import { recordApprovedAction, recordPersuadedMonster, recordPersuasion } from '@/core/notes'
+import {
+  applyVerdict,
+  completeDiceRoll,
+  recordFreeActionUse,
+  submitAttempt,
+  submitRetry,
+  type FreeActionState,
+} from '@/core/freeAction'
+import { checkEnding, type Ending } from '@/core/ending'
+import { activeTrap } from '@/core/trap'
+import { applyPersonas, buildGenerateWorldRequest, createMockGm } from './mockGm'
+import type { EpilogueRequest, GenerateWorldResponse, GmClient, GMTurnRequest, GMTurnResponse } from './types'
+
+/** GM diceRoll 누락·범위 밖 DC일 때 쓰는 보정 DC (폴백) */
+export const FALLBACK_DC = 12
+
+/** 보스 설득 하드코딩 폴백 DC — 장애 판에서만 난이도가 낮아지지 않도록 유지 (RULES.md 9절) */
+export const FALLBACK_BOSS_DC = 18
+
+/** GM 호출 제한 시간 — 초과 시 거절로 취급해 폴백 계층으로 넘어간다 (RULES.md 10절) */
+export const GM_TIMEOUT_MS = 10_000
+
+/** pending인 채 매달리는 GM 호출을 시간 초과로 거절시킨다 (연결 끊김 등 — 영구 busy 방지) */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`GM 응답 시간 초과 (${ms}ms)`)), ms)
+    promise.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (error: unknown) => {
+        clearTimeout(timer)
+        reject(error instanceof Error ? error : new Error(String(error)))
+      },
+    )
+  })
+}
+
+/** 에필로그 최종 안전망 — 고정 문구 (PROJECT.md 엔딩 시점 생성) */
+export const FIXED_EPILOGUE: Record<Ending, string> = {
+  clear: '혓바닥 전사는 광산의 몬스터 문제를 해결했다. 광산에는 다시 곡괭이 소리가 울린다.',
+  death: '혓바닥 전사는 광산 어딘가에서 혀를 깨물고 말았다. 다음 모험가는 말주변이 더 낫기를.',
+}
+
+/** 시작 생성 결과 중 core 상태 밖에 두는 서사 데이터 (스토어가 보관) */
+export type WorldNarrative = Omit<GenerateWorldResponse, 'personas'>
+
+export interface NewGameResult {
+  state: GameState
+  narrative: WorldNarrative
+}
+
+/** 새 게임: 절차 생성 → GM 시작 생성 → 페르소나 반영. GM 실패·시간 초과 시 mock GM이 최종 안전망 */
+export async function startNewGame(
+  gm: GmClient,
+  rng: Rng,
+  log?: InitLogger,
+  timeoutMs: number = GM_TIMEOUT_MS,
+): Promise<NewGameResult> {
+  const state = initializeGame({ rng, log: log ?? (() => {}) })
+  const request = buildGenerateWorldRequest(state)
+  let world: GenerateWorldResponse
+  try {
+    world = await withTimeout(gm.generateWorld(request), timeoutMs)
+  } catch {
+    world = await createMockGm().generateWorld(request)
+  }
+  return {
+    state: applyPersonas(state, world.personas),
+    narrative: {
+      encounterDetails: world.encounterDetails,
+      descriptionDetails: world.descriptionDetails,
+      clueTexts: world.clueTexts,
+    },
+  }
+}
+
+export type PersuasionTurnType = 'free-action' | 'negotiation' | 'combat-persuasion'
+
+/**
+ * 설득 턴 유형·대상 결정 — UI/스토어가 아니라 여기서 판정한다.
+ * 우선순위: 전투 중 > 후속 인카운터 대기(pending) > 현재 노드 콘텐츠.
+ * (묘사 후속 교섭은 노드 유형이 description이라 pending을 먼저 봐야 한다)
+ */
+export function derivePersuasionTurn(
+  state: GameState,
+  combatMonsterId: string | null,
+): { turnType: PersuasionTurnType; monsterId?: string } {
+  if (combatMonsterId) return { turnType: 'combat-persuasion', monsterId: combatMonsterId }
+  const pending = state.pendingFollowUpEncounter
+  if (pending) {
+    if (pending.kind === 'negotiation') return { turnType: 'negotiation', monsterId: pending.monsterId }
+    return { turnType: 'free-action', monsterId: pending.monsterId }
+  }
+  const node = state.map[state.currentFloor - 1].nodes.find((n) => n.id === state.currentNodeId)!
+  if (node.content.type === 'encounter' && node.content.kind === 'negotiation') {
+    return { turnType: 'negotiation', monsterId: node.content.monsterId }
+  }
+  if (node.content.type === 'boss') return { turnType: 'negotiation', monsterId: node.content.monsterId }
+  return { turnType: 'free-action' }
+}
+
+export interface PersuasionArgs {
+  gm: GmClient
+  rng: Rng
+  state: GameState
+  narrative: WorldNarrative | null
+  freeAction: FreeActionState
+  turnType: PersuasionTurnType
+  userInput: string
+  /** 스토어가 발급하는 턴 식별자 (늦은 응답 폐기용) */
+  turnId: string
+  /** 최근 로그 (GM 연속성 참고용) */
+  history?: string[]
+  /** 대상 몬스터 (교섭·전투 설득·보스) */
+  monsterId?: string
+  /** GM 호출 제한 시간 (기본 GM_TIMEOUT_MS) */
+  timeoutMs?: number
+}
+
+export interface PersuasionResult {
+  state: GameState
+  freeAction: FreeActionState
+  verdict: Verdict
+  /** 이번 시도에서 GM이 낸 서술들 (순서대로) */
+  narrations: string[]
+  /** approve 시 core가 굴린 판정 */
+  check?: CheckResult
+  /** 최종 설득 성공 (approve + 주사위 성공) */
+  success: boolean
+  ending: Ending | null
+}
+
+/** 설득 시도 1회 전체 사이클 (자유행동 사용 1회 또는 재시도 1회 소비) */
+export async function runPersuasion(args: PersuasionArgs): Promise<PersuasionResult> {
+  const { gm, rng } = args
+  const timeoutMs = args.timeoutMs ?? GM_TIMEOUT_MS
+  let state = args.state
+  let fa = args.freeAction.phase === 'rejected' ? submitRetry(args.freeAction) : submitAttempt(args.freeAction)
+  const narrations: string[] = []
+  const base = buildTurnBase(state, args)
+
+  const verdictResponse = await turnWithFallback(
+    gm,
+    { ...base, turnId: args.turnId, turnType: args.turnType, userInput: args.userInput },
+    args.narrative,
+    timeoutMs,
+  )
+  narrations.push(verdictResponse.narration)
+
+  if (verdictResponse.verdict === 'reject') {
+    fa = applyVerdict(fa, 'reject')
+    // 재시도 소진으로 사용이 확정되면 영속 기록 (재진입 리필 파밍 방지 — RULES.md 3절)
+    if (fa.usesLeft < args.freeAction.usesLeft) state = recordFreeActionUse(state)
+    return { state, freeAction: fa, verdict: 'reject', narrations, success: false, ending: null }
+  }
+  fa = applyVerdict(fa, 'approve')
+
+  // approve → diceRoll 필수 (RULES.md 3절). 누락·범위 밖 DC는 폴백 DC로 보정.
+  // 스탯은 GM 제안과 무관하게 core가 판정 종류로 결정한다 — 설득 판정 = 말빨 (RULES.md 2·6절)
+  const dice = verdictResponse.diceRoll
+  const dc = dice && isValidDc(dice.dc) ? dice.dc : FALLBACK_DC
+  const check: CheckResult = performCheck(rng, 'negotiation', state.player.stats, dc)
+
+  // 주사위는 core가 굴리고 GM에는 결과만 통보 (조작 불가 보장 — 10절)
+  const resultResponse = await turnWithFallback(
+    gm,
+    { ...base, turnId: `${args.turnId}:dice`, turnType: 'dice-result', diceResult: { ...check, checkKind: 'negotiation' } },
+    args.narrative,
+    timeoutMs,
+  )
+  narrations.push(resultResponse.narration)
+
+  const applied = await applyChangesWithRejudge(gm, state, resultResponse, base, `${args.turnId}:rejudge`, timeoutMs)
+  state = applied.state
+  if (applied.rejected) {
+    // 재판단조차 실패 → 최종 reject (RULES.md 10절) — 결과 미적용·성공 기록·해소 없음
+    narrations.push('GM의 결과가 규칙을 벗어나 승인되지 않았다. 시도는 무효로 처리된다.')
+    state = recordPersuasion(state, false)
+    fa = completeDiceRoll(fa)
+    state = recordFreeActionUse(state) // approve까지 간 사용 1회는 소비 확정
+    return { state, freeAction: fa, verdict: 'reject', narrations, check, success: false, ending: checkEnding(state) }
+  }
+
+  state = recordPersuasion(state, check.success)
+  if (check.success) state = recordApprovedAction(state, args.userInput)
+  fa = completeDiceRoll(fa)
+  state = recordFreeActionUse(state) // 사용 1회 소비 영속 기록 (RULES.md 3절)
+
+  if (check.success) {
+    if (args.turnType !== 'free-action') {
+      // 교섭·전투 설득 성공 = 해당 인카운터 해소 + 설득 몬스터 기록 (RULES.md 6절, 9절)
+      state = markEncounterResolved(state, state.currentNodeId)
+      if (args.monsterId) state = recordPersuadedMonster(state, args.monsterId)
+    } else if (activeTrap(state) !== null) {
+      // 활성 함정에서의 자유행동 성공("함정을 뛰어넘는다" 등) = 함정 해소 —
+      // 승인 + 주사위 성공은 결과가 적용되어야 한다 (RULES.md 3절)
+      state = markEncounterResolved(state, state.currentNodeId)
+    }
+  }
+
+  return { state, freeAction: fa, verdict: 'approve', narrations, check, success: check.success, ending: checkEnding(state) }
+}
+
+/** 엔딩 에필로그 — GM 실패 시 고정 문구 폴백 */
+export async function runEpilogue(
+  gm: GmClient,
+  state: GameState,
+  ending: Ending,
+  deathContext?: EpilogueRequest['deathContext'],
+  timeoutMs: number = GM_TIMEOUT_MS,
+): Promise<string> {
+  try {
+    const response = await withTimeout(gm.epilogue({ ending, history: state.playHistory, deathContext }), timeoutMs)
+    return response.epilogue
+  } catch {
+    return FIXED_EPILOGUE[ending]
+  }
+}
+
+// ── 내부 ────────────────────────────────────────────────────────────────────
+
+function buildTurnBase(state: GameState, args: PersuasionArgs) {
+  const floor = state.map[state.currentFloor - 1]
+  const node = floor.nodes.find((n) => n.id === state.currentNodeId)!
+  // GM에 전달하는 노드 유형도 pending 후속 인카운터를 우선한다 (derivePersuasionTurn과 동일 순위)
+  const kind = state.pendingFollowUpEncounter
+    ? state.pendingFollowUpEncounter.kind
+    : node.content.type === 'encounter'
+      ? node.content.kind
+      : node.content.type === 'boss'
+        ? ('boss' as const)
+        : ('description' as const)
+  const monster = args.monsterId ? state.monsters[args.monsterId] : undefined
+  const isBoss = args.monsterId === state.boss.monsterId
+  return {
+    player: { stats: state.player.stats, hp: state.player.hp, inventory: state.player.inventory },
+    node: { id: node.id, floor: floor.floor, kind },
+    monster: monster ? { id: monster.id, stats: monster.stats, persona: monster.persona } : undefined,
+    boss: isBoss ? { cracks: state.boss.cracks, notes: state.notes } : undefined,
+    freeAction: { usesLeft: args.freeAction.usesLeft, retriesLeft: args.freeAction.retriesLeft },
+    history: args.history ?? [],
+  }
+}
+
+/** GM 턴 호출 — 실패·시간 초과·turnId 불일치 시 폴백 계층으로 (RULES.md 10절) */
+async function turnWithFallback(
+  gm: GmClient,
+  request: GMTurnRequest,
+  narrative: WorldNarrative | null,
+  timeoutMs: number,
+): Promise<GMTurnResponse> {
+  try {
+    const response = await withTimeout(gm.turn(request), timeoutMs)
+    if (response.turnId === request.turnId) return response
+  } catch {
+    // 폴백으로 진행
+  }
+  return fallbackTurn(request, narrative)
+}
+
+function fallbackTurn(request: GMTurnRequest, narrative: WorldNarrative | null): GMTurnResponse {
+  if (request.turnType === 'dice-result') {
+    return {
+      turnId: request.turnId,
+      verdict: 'approve',
+      narration: request.diceResult.success
+        ? `주사위가 ${request.diceResult.total}. 시도가 통했다.`
+        : `주사위가 ${request.diceResult.total}. 시도가 빗나갔다.`,
+    }
+  }
+  // 인카운터 생성 시 만들어 둔 fallback 우선 (RULES.md 10절)
+  const prepared = narrative?.encounterDetails[request.node.id]?.fallback
+  if (prepared) return { turnId: request.turnId, ...structuredClone(prepared) }
+  // 최종 안전망 — 하드코딩. verdict는 주사위 결과로 결정되도록 approve + diceRoll.
+  // 보스는 준비 fallback이 없으므로 여기서도 보스 난이도를 유지한다
+  return {
+    turnId: request.turnId,
+    verdict: 'approve',
+    narration: '상대가 잠시 머뭇거린다. 기회는 있어 보인다.',
+    diceRoll: {
+      required: true,
+      stat: 'tongue',
+      dc: request.node.kind === 'boss' ? FALLBACK_BOSS_DC : FALLBACK_DC,
+    },
+  }
+}
+
+/**
+ * stateChanges 검증 → 위반 시 재판단 1회 → 재실패 시 미적용 + rejected 플래그 (RULES.md 10절).
+ * rejected는 호출자가 최종 reject 흐름(성공 기록·해소 취소)으로 처리한다.
+ */
+async function applyChangesWithRejudge(
+  gm: GmClient,
+  state: GameState,
+  response: GMTurnResponse,
+  base: ReturnType<typeof buildTurnBase>,
+  turnId: string,
+  timeoutMs: number,
+): Promise<{ state: GameState; rejected: boolean }> {
+  const changes = response.stateChanges
+  if (!changes) return { state, rejected: false }
+  const validation = validateStateChanges(changes)
+  if (validation.ok) return { state: applyStateChanges(state, changes), rejected: false }
+
+  let retry: GMTurnResponse
+  try {
+    retry = await withTimeout(
+      gm.turn({
+        ...base,
+        turnId,
+        turnType: 'rejudge',
+        rejudge: { reason: validation.rejudgeReason, previous: response },
+      }),
+      timeoutMs,
+    )
+  } catch {
+    return { state, rejected: true } // 재판단 호출 실패·시간 초과 → reject
+  }
+  // 재판단 응답도 turnId 에코를 검증한다 — 늦은/오배송 응답의 stateChanges 반영 방지
+  if (retry.turnId !== turnId) return { state, rejected: true }
+  // GM이 재판단에서 명시적으로 reject하면 최종 거절이다 (stateChanges 유효 여부와 무관)
+  if (retry.verdict === 'reject') return { state, rejected: true }
+  // approve + 변화 철회(stateChanges 없음) = 변화 없이 승인 유지
+  if (!retry.stateChanges) return { state, rejected: false }
+  if (validateStateChanges(retry.stateChanges).ok) {
+    return { state: applyStateChanges(state, retry.stateChanges), rejected: false }
+  }
+  return { state, rejected: true } // 재판단조차 위반 → reject
+}

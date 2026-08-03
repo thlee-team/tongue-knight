@@ -1,0 +1,69 @@
+import { useState } from 'react'
+import { FlaskConical, X } from 'lucide-react'
+import type { FxController } from './useFxQueue'
+
+export type ScreenPreview = 'loading' | 'prologue' | 'ending-clear' | 'ending-death'
+
+interface FxDemoBarProps {
+  fx: FxController
+  onPreview: (preview: ScreenPreview) => void
+}
+
+// DEV 전용 연출 데모 트리거 — 플로팅 토글 버튼 + 확장 패널 (devtools 스타일).
+// 스토어 방출 연동 전까지 전 연출을 눈으로 검증하는 장치, 프로덕션 빌드에는
+// 포함되지 않는다 (GameScreen이 IS_DEV로 게이트)
+export default function FxDemoBar({ fx, onPreview }: FxDemoBarProps) {
+  const [open, setOpen] = useState(false)
+
+  // 데모는 큐를 무시하고 마지막 클릭을 즉시 재생한다 (playNow — 실게임 방출은 play로 순차 큐)
+  const demos: [string, () => void][] = [
+    ['주사위 성공', () => fx.playNow({ type: 'dice-roll', label: '말빨', roll: 14, modifier: 2, dc: 12, success: true })],
+    ['주사위 실패', () => fx.playNow({ type: 'dice-roll', label: '운', roll: 4, modifier: -1, dc: 10, success: false })],
+    ['전투 팝인', () => fx.playNow({ type: 'encounter-start', kind: 'combat', monsterName: '고블린' })],
+    ['함정 떨림', () => fx.playNow({ type: 'encounter-start', kind: 'trap' })],
+    ['승인', () => fx.playNow({ type: 'verdict', verdict: 'approve' })],
+    ['거절', () => fx.playNow({ type: 'verdict', verdict: 'reject' })],
+    ['피해', () => fx.playNow({ type: 'damage', amount: 5 })],
+    ['회복', () => fx.playNow({ type: 'heal', amount: 8 })],
+    ['층 전환', () => fx.playNow({ type: 'floor-transition', floor: 2, floorName: '중앙 갱도' })],
+    ['보스', () => fx.playNow({ type: 'boss-intro', monsterName: '두목', line: '겁도 없이 여기까지 기어들어 왔군.' })],
+    // '설득 시퀀스' 데모 제거 — 승인과 주사위는 한 세트가 아니다: 승인 후 굴림 여부는
+    // 유저가 확정한다 (주사위 대기 국면 — STATE ali-0803e, khai 조율)
+    ['로딩 화면', () => onPreview('loading')],
+    ['프롤로그', () => onPreview('prologue')],
+    ['엔딩(클리어)', () => onPreview('ending-clear')],
+    ['엔딩(사망)', () => onPreview('ending-death')],
+  ]
+
+  return (
+    <div className="absolute bottom-16 right-2 z-50 flex flex-col items-end gap-2">
+      {open && (
+        <div className="panel-game max-w-72 !flex-row flex-wrap justify-end gap-1 !p-2">
+          {demos.map(([label, run]) => (
+            <button
+              key={label}
+              type="button"
+              className="btn-pixel btn-pixel-ghost px-2 py-1 text-[11px]"
+              onClick={run}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      <button
+        type="button"
+        className="btn-pixel btn-pixel-sm btn-pixel-ghost"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        {open ? (
+          <X size={13} className="mr-1.5 inline-block align-[-2px]" aria-hidden />
+        ) : (
+          <FlaskConical size={13} className="mr-1.5 inline-block align-[-2px]" aria-hidden />
+        )}
+        FX 데모
+      </button>
+    </div>
+  )
+}
