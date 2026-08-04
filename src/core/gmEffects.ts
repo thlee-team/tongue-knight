@@ -6,8 +6,10 @@
 //   (teleport와 hp 정산이 함께 오면 순서가 결과를 바꾸므로).
 // - 흐름 제어형(spawn-encounter/teleport/ending)은 응답당 최대 1개.
 
-import type { EndingInfo, GameState, TriggeredEncounter } from './types'
+import type { EndingInfo, GameState, Persona, TriggeredEncounter } from './types'
+import type { Rng } from './rng'
 import { markEncounterResolved, teleportToNode } from './exploration'
+import { createBalancedMonster } from './contentPlacement'
 import {
   STATE_CHANGE_LIMIT,
   applyStateChanges,
@@ -30,7 +32,12 @@ export type GMEffect =
   | { type: 'resolve-encounter' }
   | { type: 'reveal-nodes'; nodeIds: string[] }
   // ── 흐름 제어형 (응답당 최대 1개) ──
-  | { type: 'spawn-encounter'; monsterId: string }
+  /**
+   * 소환 몬스터는 초기화 때 배치된 개체가 아니라 **GM이 이 판정에서 창조한 신규 개체**다
+   * (khai 결정 2026-08-04 — 기존 개체 재사용은 원본 인카운터와 상태를 공유해 모순 발생).
+   * GM은 페르소나(서사)만 제시하고 스탯·드랍은 core가 절차 생성한다 (RULES.md 4절 역할 분담)
+   */
+  | { type: 'spawn-encounter'; persona: Persona }
   | { type: 'teleport'; nodeId: string }
   | { type: 'ending'; ending: EndingInfo }
 
@@ -38,14 +45,10 @@ const FLOW_TYPES: readonly string[] = ['spawn-encounter', 'teleport', 'ending']
 const SCENE_TYPES: readonly string[] = ['adjust-monster-hp', 'stun-monster', 'resolve-encounter', 'reveal-nodes']
 
 /** 검증 컨텍스트 — core 상태 밖의 세션 정보 (전투 세션은 스토어 소유라 인자로 받는다) */
+// opponentMonsterId(조우 상대 재소환 차단)는 소환이 신규 생성 모델로 바뀌며 불필요해져 제거
 export interface EffectContext {
   /** 진행 중 전투의 상대 몬스터 (없으면 null) — spawn/teleport 차단 근거 */
   engagedMonsterId: string | null
-  /**
-   * 현재 설득 턴의 조우 상대 (교섭·전투 설득의 monsterId, 없으면 null) —
-   * "현재 조우 아닌 몬스터"만 소환 가능 (RULES.md 10절, Codex 리뷰 PR #30)
-   */
-  opponentMonsterId?: string | null
 }
 
 export type EffectValidation =
@@ -151,15 +154,11 @@ export function validateEffects(
         break
       }
       case 'spawn-encounter': {
-        const monster = state.monsters[effect.monsterId]
-        if (!monster) violations.push(`spawn-encounter: 알 수 없는 몬스터 '${effect.monsterId}'`)
-        else if (monster.hp === 0) violations.push(`spawn-encounter: 이미 쓰러진 몬스터 '${effect.monsterId}'`)
-        else if (monster.id === state.boss.monsterId) violations.push('spawn-encounter: 보스는 소환 불가 (보스전은 보스 노드에서만)')
-        if (ctx.engagedMonsterId) violations.push('spawn-encounter: 전투 중에는 소환 불가')
-        else if (effect.monsterId === ctx.opponentMonsterId) {
-          // 교섭 성공으로 설득 처리된 상대가 같은 턴에 전투로 재등장하는 모순 방지
-          violations.push(`spawn-encounter: 현재 조우 중인 상대 '${effect.monsterId}'는 소환 불가`)
+        // 소환수는 GM이 창조하는 신규 개체 — 페르소나 7필드가 전부 채워져야 한다 (LORE.md 4절)
+        if (!isValidPersona(effect.persona)) {
+          violations.push('spawn-encounter.persona (형태 불일치 — name/role/personality/want/weakness/habit/flaw 필수)')
         }
+        if (ctx.engagedMonsterId) violations.push('spawn-encounter: 전투 중에는 소환 불가')
         if (state.pendingFollowUpEncounter) violations.push('spawn-encounter: 미해소 인카운터가 이미 대기 중')
         break
       }
@@ -210,11 +209,28 @@ export interface AppliedEffects {
 
 /**
  * 검증 통과한 effects를 상태에 적용. 순서는 정산 → 장면 조작 → 흐름 제어로 고정.
+ * rng는 spawn-encounter의 소환수 절차 생성용 (RULES.md 4절 — 스탯은 코드 몫).
  * 엔딩(gmEnding)·발동 인카운터의 후처리는 호출자(세션·스토어) 몫.
  */
-export function applyEffects(state: GameState, effects: GMEffect[], ctx: EffectContext): AppliedEffects {
+export function applyEffects(state: GameState, effects: GMEffect[], ctx: EffectContext, rng: Rng): AppliedEffects {
   const validation = validateEffects(state, effects, ctx)
   if (!validation.ok) throw new Error(validation.rejudgeReason)
+
+  // 수치 정산은 대상별 합산을 1회만 적용한다 — 분할분을 순차 적용하면 중간값이 상한/하한
+  // 클램프에 걸려 합산이 같아도 순서에 따라 결과가 달라진다 (Codex 리뷰 PR #30)
+  const statSum: Partial<Record<StatChangeKey, number>> = {}
+  const monsterHpSum: Record<string, number> = {}
+  for (const effect of effects) {
+    if (effect.type === 'stats') {
+      for (const [key, value] of Object.entries(effect.changes)) {
+        statSum[key as StatChangeKey] = (statSum[key as StatChangeKey] ?? 0) + (value as number)
+      }
+    } else if (effect.type === 'adjust-monster-hp') {
+      monsterHpSum[effect.monsterId] = (monsterHpSum[effect.monsterId] ?? 0) + effect.delta
+    }
+  }
+  let statsApplied = false
+  const monstersAdjusted = new Set<string>()
 
   const ordered = [...effects].sort((a, b) => phaseOf(a) - phaseOf(b))
   let next = structuredClone(state)
@@ -223,7 +239,10 @@ export function applyEffects(state: GameState, effects: GMEffect[], ctx: EffectC
   for (const effect of ordered) {
     switch (effect.type) {
       case 'stats':
-        next = applyStateChanges(next, effect.changes as StateChanges)
+        if (!statsApplied) {
+          statsApplied = true
+          next = applyStateChanges(next, statSum as StateChanges)
+        }
         break
       case 'items':
         next = applyStateChanges(next, { items: { add: effect.add, remove: effect.remove } })
@@ -235,9 +254,11 @@ export function applyEffects(state: GameState, effects: GMEffect[], ctx: EffectC
         next.notes.push(effect.text.trim())
         break
       case 'adjust-monster-hp': {
+        if (monstersAdjusted.has(effect.monsterId)) break
+        monstersAdjusted.add(effect.monsterId)
         const monster = next.monsters[effect.monsterId]
         // 하한 1 — GM 약화로는 처치 불가, 끝내려면 resolve-encounter (RULES.md 10절)
-        monster.hp = Math.min(Math.max(1, monster.hp + effect.delta), monster.stats.vitality)
+        monster.hp = Math.min(Math.max(1, monster.hp + monsterHpSum[effect.monsterId]), monster.stats.vitality)
         break
       }
       case 'stun-monster':
@@ -253,7 +274,15 @@ export function applyEffects(state: GameState, effects: GMEffect[], ctx: EffectC
         }
         break
       case 'spawn-encounter': {
-        const spawned: TriggeredEncounter = { kind: 'combat', nodeId: next.currentNodeId, monsterId: effect.monsterId }
+        // GM이 창조한 신규 개체 — 스탯·드랍은 초기화와 같은 절차 생성, 페르소나는 GM 제시.
+        // 전역 몬스터 목록에 등록되므로 살펴보기·설득·처치 기록이 기존 개체와 동일하게 동작
+        let n = Object.keys(next.monsters).length
+        let monsterId = `m-gm-${n}`
+        while (next.monsters[monsterId]) monsterId = `m-gm-${++n}`
+        const monster = createBalancedMonster(rng, monsterId)
+        monster.persona = structuredClone(effect.persona)
+        next.monsters[monsterId] = monster
+        const spawned: TriggeredEncounter = { kind: 'combat', nodeId: next.currentNodeId, monsterId }
         // pending 재사용 — 해소 전 이동 차단·해소 경로가 묘사 후속 인카운터와 동형 (core/followUp)
         next.pendingFollowUpEncounter = spawned
         triggered = spawned
@@ -281,6 +310,15 @@ function phaseOf(effect: GMEffect): number {
   if (FLOW_TYPES.includes(effect.type)) return 2
   if (SCENE_TYPES.includes(effect.type)) return 1
   return 0
+}
+
+const PERSONA_FIELDS = ['name', 'role', 'personality', 'want', 'weakness', 'habit', 'flaw'] as const
+
+/** 소환수 페르소나 형태 검증 — 7필드 전부 비어 있지 않은 문자열 (LORE.md 4절 구조) */
+function isValidPersona(value: unknown): value is Persona {
+  if (typeof value !== 'object' || value === null) return false
+  const persona = value as Record<string, unknown>
+  return PERSONA_FIELDS.every((field) => typeof persona[field] === 'string' && (persona[field] as string).trim().length > 0)
 }
 
 /**

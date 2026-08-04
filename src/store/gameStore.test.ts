@@ -254,20 +254,27 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     expect(gotItem !== lostHp, `success=${s.log.at(-1) ? plainText(s.log.at(-1)!) : '?'}`).toBe(true)
   })
 
-  it('GM effects 종단 — spawn-encounter가 전투 세션으로 이어진다 (RULES.md 10절)', async () => {
+  it('GM effects 종단 — spawn-encounter가 신규 몬스터 등록·전투 세션으로 이어진다 (RULES.md 10절)', async () => {
     await useGameStore.getState().newGame(42)
     const original = useGameStore.getState().gm
     try {
-      const monsterId = Object.keys(useGameStore.getState().game!.monsters).find(
-        (id) => id !== useGameStore.getState().game!.boss.monsterId,
-      )!
+      const beforeIds = new Set(Object.keys(useGameStore.getState().game!.monsters))
+      const persona = {
+        name: '뼈다귀 스켈레톤 덜그럭',
+        role: '파묻힌 광부의 유해',
+        personality: '잠을 깨우면 몹시 언짢아한다',
+        want: '도로 흙 속에서 자는 것',
+        weakness: '자장가 비슷한 소리에 약하다',
+        habit: '턱뼈를 딱딱 부딪친다',
+        flaw: '자기 갈비뼈 개수를 세다 만다',
+      }
       useGameStore.setState({
         gm: {
           ...original,
           turn: (req) =>
             Promise.resolve(
               req.turnType === 'dice-result'
-                ? { turnId: req.turnId, verdict: 'approve' as const, narration: '땅속에서 뼈 소리가 난다.', effects: [{ type: 'spawn-encounter' as const, monsterId }] }
+                ? { turnId: req.turnId, verdict: 'approve' as const, narration: '땅속에서 뼈 소리가 난다.', effects: [{ type: 'spawn-encounter' as const, persona }] }
                 : { turnId: req.turnId, verdict: 'approve' as const, narration: '해보아라.', diceRoll: { required: true, stat: 'tongue' as const, dc: 1 } },
             ),
         },
@@ -276,8 +283,10 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
       await useGameStore.getState().rollDice()
       const s = useGameStore.getState()
       expect(s.combat).not.toBeNull() // 소환된 전투 세션 시작 (onTriggered)
-      expect(s.combat!.monsterId).toBe(monsterId)
-      expect(s.game!.pendingFollowUpEncounter?.monsterId).toBe(monsterId)
+      const spawnedId = s.combat!.monsterId
+      expect(beforeIds.has(spawnedId)).toBe(false) // GM 창조 신규 개체 (khai 결정)
+      expect(s.game!.monsters[spawnedId].persona).toEqual(persona)
+      expect(s.game!.pendingFollowUpEncounter?.monsterId).toBe(spawnedId)
     } finally {
       useGameStore.setState({ gm: original })
     }

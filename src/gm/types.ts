@@ -105,7 +105,11 @@ interface GMTurnRequestBase {
    * 고른다. core는 목록과 무관하게 상태 기준으로 재검증한다 (환각 방어 이중화)
    */
   candidates?: {
-    /** spawn-encounter 가능 몬스터 (생존·비보스·현재 조우 아님) */
+    /**
+     * adjust-monster-hp·stun-monster 대상 후보 (생존 개체 전부 — 현재 조우 상대·보스 포함).
+     * spawn-encounter는 이 목록을 쓰지 않는다 — 소환수는 GM이 페르소나를 창조해
+     * 제시하는 신규 개체다 (khai 결정 2026-08-04)
+     */
     monsters: string[]
     /** teleport·reveal-nodes 대상 노드 (전 층 전체) */
     nodes: string[]

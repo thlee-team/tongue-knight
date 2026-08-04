@@ -1,10 +1,10 @@
 // GM effects 채널 스펙 게이트 (RULES.md 10절, decisions/0010)
 // - 스키마가 곧 권한: 검증 한도표·흐름형 1개 제한·상태 기준 ID 검증
-// - 적용 순서 고정: 정산 → 장면 조작 → 흐름 제어
+// - 적용 순서 고정: 정산 → 장면 조작 → 흐름 제어 (수치 정산은 대상별 합산 1회 적용)
 
 import { describe, expect, it } from 'vitest'
 import { initializeGame } from './initializeGame'
-import { createSeededRng } from './rng'
+import { createSeededRng, type Rng } from './rng'
 import { checkEnding } from './ending'
 import { performAttack } from './combat'
 import { loadSave } from './snapshot'
@@ -15,10 +15,23 @@ import {
   type EffectContext,
   type GMEffect,
 } from './gmEffects'
-import type { GameState } from './types'
+import type { GameState, Persona } from './types'
 import type { StateChanges } from './stateChanges'
 
 const CTX: EffectContext = { engagedMonsterId: null }
+/** 소환수 절차 생성용 주입 rng — 각 호출마다 새로 만들어 테스트 간 독립 유지 */
+const rng4 = (): Rng => createSeededRng(7)
+
+/** GM이 창조해 제시하는 소환수 페르소나 픽스처 (LORE.md 4절 구조) */
+const SPAWN_PERSONA: Persona = {
+  name: '뼈다귀 스켈레톤 덜그럭',
+  role: '파묻힌 광부의 유해',
+  personality: '잠을 깨우면 몹시 언짢아한다',
+  want: '도로 흙 속에서 자는 것',
+  weakness: '자장가 비슷한 소리에 약하다',
+  habit: '턱뼈를 딱딱 부딪친다',
+  flaw: '자기 갈비뼈 개수를 세다 만다',
+}
 
 function newGame(seed = 42): GameState {
   return initializeGame({ rng: createSeededRng(seed), log: () => {} })
@@ -78,7 +91,7 @@ describe('validateEffects (RULES.md 10절 한도표)', () => {
   it('전투 중에는 spawn·teleport가 불가하다', () => {
     const state = newGame()
     const engaged: EffectContext = { engagedMonsterId: normalMonsterId(state) }
-    const spawn = validateEffects(state, [{ type: 'spawn-encounter', monsterId: normalMonsterId(state) }], engaged)
+    const spawn = validateEffects(state, [{ type: 'spawn-encounter', persona: SPAWN_PERSONA }], engaged)
     const teleport = validateEffects(state, [{ type: 'teleport', nodeId: state.map[0].nodes[1].id }], engaged)
     expect(spawn.ok).toBe(false)
     expect(teleport.ok).toBe(false)
@@ -110,16 +123,16 @@ describe('validateEffects (RULES.md 10절 한도표)', () => {
     expect(validateEffects(state, [{ type: 'stats', changes: { hp: -3 } }, { type: 'stats', changes: { hp: -2 } }], CTX).ok).toBe(true)
   })
 
-  it('현재 조우 중인 상대는 소환할 수 없다 — 설득 해소 직후 재등장 모순 방지 (Codex 리뷰 PR #30)', () => {
+  it('spawn-encounter는 페르소나 7필드가 전부 있어야 한다 — 소환수는 GM 창조 개체 (khai 결정)', () => {
     const state = newGame()
-    const monsterId = normalMonsterId(state)
-    const result = validateEffects(
+    const missing = validateEffects(
       state,
-      [{ type: 'spawn-encounter', monsterId }],
-      { engagedMonsterId: null, opponentMonsterId: monsterId },
+      [{ type: 'spawn-encounter', persona: { name: '덜그럭' } as unknown as Persona }],
+      CTX,
     )
-    expect(result.ok).toBe(false)
-    if (!result.ok) expect(result.rejudgeReason).toContain('현재 조우 중인 상대')
+    expect(missing.ok).toBe(false)
+    if (!missing.ok) expect(missing.rejudgeReason).toContain('persona')
+    expect(validateEffects(state, [{ type: 'spawn-encounter', persona: SPAWN_PERSONA }], CTX).ok).toBe(true)
   })
 
   it('보스 노드의 resolve-encounter는 위반이다 — 클리어 수단 소실 소프트락 방지', () => {
@@ -135,14 +148,6 @@ describe('validateEffects (RULES.md 10절 한도표)', () => {
     const result = validateEffects(newGame(), [{ type: 'stats' } as unknown as GMEffect], CTX)
     expect(result.ok).toBe(false)
   })
-
-  it('보스·쓰러진 몬스터는 소환할 수 없다', () => {
-    const state = structuredClone(newGame())
-    const deadId = normalMonsterId(state)
-    state.monsters[deadId].hp = 0
-    expect(validateEffects(state, [{ type: 'spawn-encounter', monsterId: state.boss.monsterId }], CTX).ok).toBe(false)
-    expect(validateEffects(state, [{ type: 'spawn-encounter', monsterId: deadId }], CTX).ok).toBe(false)
-  })
 })
 
 describe('applyEffects (RULES.md 10절)', () => {
@@ -157,6 +162,7 @@ describe('applyEffects (RULES.md 10절)', () => {
         { type: 'stats', changes: { hp: -3 } },
       ],
       CTX,
+      rng4(),
     )
     expect(next.player.hp).toBe(state.player.hp - 3)
     expect(next.currentNodeId).toBe(target)
@@ -165,16 +171,44 @@ describe('applyEffects (RULES.md 10절)', () => {
     expect(next.playHistory.reachedFloor).toBe(2)
   })
 
+  it('수치 정산은 대상별 합산을 1회만 적용한다 — 분할 순서로 클램프가 왜곡되지 않는다 (Codex 리뷰 PR #30)', () => {
+    const state = newGame() // 시작 HP = 생명력(상한)
+    expect(state.player.hp).toBe(state.player.stats.vitality)
+    // 상한에서 [+5, -5]: 순차 적용이면 +5가 클램프되어 순 -5가 된다 — 합산 0이어야 한다
+    const plusFirst = applyEffects(
+      state,
+      [
+        { type: 'stats', changes: { hp: 5 } },
+        { type: 'stats', changes: { hp: -5 } },
+      ],
+      CTX,
+      rng4(),
+    ).state
+    expect(plusFirst.player.hp).toBe(state.player.hp)
+    // 몬스터도 동일 — 상한(생명력)에서 [+5, -5] 합산 0
+    const monsterId = normalMonsterId(state)
+    const adjusted = applyEffects(
+      state,
+      [
+        { type: 'adjust-monster-hp', monsterId, delta: 5 },
+        { type: 'adjust-monster-hp', monsterId, delta: -5 },
+      ],
+      CTX,
+      rng4(),
+    ).state
+    expect(adjusted.monsters[monsterId].hp).toBe(state.monsters[monsterId].hp)
+  })
+
   it('adjust-monster-hp는 하한 1 — GM 약화로는 처치할 수 없다', () => {
     const state = newGame()
     const monsterId = normalMonsterId(state)
     let current = state
     for (let i = 0; i < 10; i++) {
-      current = applyEffects(current, [{ type: 'adjust-monster-hp', monsterId, delta: -5 }], CTX).state
+      current = applyEffects(current, [{ type: 'adjust-monster-hp', monsterId, delta: -5 }], CTX, rng4()).state
     }
     expect(current.monsters[monsterId].hp).toBe(1)
     // 상한은 생명력 — 과회복 불가
-    const healed = applyEffects(current, [{ type: 'adjust-monster-hp', monsterId, delta: 5 }], CTX).state
+    const healed = applyEffects(current, [{ type: 'adjust-monster-hp', monsterId, delta: 5 }], CTX, rng4()).state
     expect(healed.monsters[monsterId].hp).toBeLessThanOrEqual(healed.monsters[monsterId].stats.vitality)
   })
 
@@ -182,7 +216,7 @@ describe('applyEffects (RULES.md 10절)', () => {
     const rng = createSeededRng(7)
     const state = newGame()
     const monsterId = normalMonsterId(state)
-    const stunned = applyEffects(state, [{ type: 'stun-monster', monsterId, turns: 2 }], CTX).state
+    const stunned = applyEffects(state, [{ type: 'stun-monster', monsterId, turns: 2 }], CTX, rng4()).state
     const combat = { nodeId: stunned.currentNodeId, monsterId, turn: 'monster' as const, status: 'ongoing' as const }
 
     const step1 = performAttack(stunned, combat, rng)
@@ -203,7 +237,7 @@ describe('applyEffects (RULES.md 10절)', () => {
     const state = structuredClone(newGame())
     const monsterId = normalMonsterId(state)
     state.pendingFollowUpEncounter = { kind: 'combat', nodeId: state.currentNodeId, monsterId }
-    const { state: next } = applyEffects(state, [{ type: 'resolve-encounter' }], CTX)
+    const { state: next } = applyEffects(state, [{ type: 'resolve-encounter' }], CTX, rng4())
     expect(next.resolvedNodeIds).toContain(state.currentNodeId)
     expect(next.pendingFollowUpEncounter).toBeNull()
   })
@@ -211,17 +245,35 @@ describe('applyEffects (RULES.md 10절)', () => {
   it('reveal-nodes: fog 제거 — 발견 목록에 중복 없이 추가된다', () => {
     const state = newGame()
     const hidden = state.map[2].nodes.map((n) => n.id)
-    const { state: next } = applyEffects(state, [{ type: 'reveal-nodes', nodeIds: [...hidden, hidden[0]] }], CTX)
+    const { state: next } = applyEffects(state, [{ type: 'reveal-nodes', nodeIds: [...hidden, hidden[0]] }], CTX, rng4())
     for (const id of hidden) expect(next.discoveredNodeIds).toContain(id)
     expect(next.discoveredNodeIds.filter((id) => id === hidden[0])).toHaveLength(1)
   })
 
-  it('spawn-encounter: 현재 노드에 전투가 발동하고 pending으로 이동이 차단된다', () => {
+  it('spawn-encounter: GM 페르소나 + core 절차 스탯의 신규 개체가 등록되고 전투가 발동한다', () => {
     const state = newGame()
-    const monsterId = normalMonsterId(state)
-    const { state: next, triggered } = applyEffects(state, [{ type: 'spawn-encounter', monsterId }], CTX)
-    expect(triggered).toEqual({ kind: 'combat', nodeId: state.currentNodeId, monsterId })
+    const before = Object.keys(state.monsters).length
+    const { state: next, triggered } = applyEffects(state, [{ type: 'spawn-encounter', persona: SPAWN_PERSONA }], CTX, rng4())
+    // 신규 개체 — 초기화 몬스터를 재사용하지 않으므로 원본 인카운터와 상태를 공유하지 않는다
+    expect(Object.keys(next.monsters)).toHaveLength(before + 1)
+    const spawnedId = triggered!.monsterId!
+    expect(state.monsters[spawnedId]).toBeUndefined()
+    const spawned = next.monsters[spawnedId]
+    expect(spawned.persona).toEqual(SPAWN_PERSONA) // 페르소나는 GM 제시
+    expect(spawned.hp).toBe(spawned.stats.vitality) // 스탯·드랍은 절차 생성 (RULES.md 4절)
+    expect(triggered).toEqual({ kind: 'combat', nodeId: state.currentNodeId, monsterId: spawnedId })
     expect(next.pendingFollowUpEncounter).toEqual(triggered)
+  })
+
+  it('spawn-encounter ID는 기존과 충돌하지 않고, 같은 시드면 재현된다', () => {
+    const state = newGame()
+    const first = applyEffects(state, [{ type: 'spawn-encounter', persona: SPAWN_PERSONA }], CTX, rng4())
+    const again = applyEffects(state, [{ type: 'spawn-encounter', persona: SPAWN_PERSONA }], CTX, rng4())
+    expect(first.triggered!.monsterId).toBe(again.triggered!.monsterId) // 결정적
+    // 소환된 상태에서 또 소환하면(다음 턴) 새 ID
+    const resolved = { ...first.state, pendingFollowUpEncounter: null }
+    const second = applyEffects(resolved, [{ type: 'spawn-encounter', persona: SPAWN_PERSONA }], CTX, rng4())
+    expect(second.triggered!.monsterId).not.toBe(first.triggered!.monsterId)
   })
 
   it('teleport로 미해소 인카운터 노드에 떨어지면 인카운터가 발동한다 (진입 시맨틱)', () => {
@@ -229,7 +281,7 @@ describe('applyEffects (RULES.md 10절)', () => {
     const encounterNode = state.map
       .flatMap((f) => f.nodes)
       .find((n) => n.content.type === 'encounter' && n.content.kind === 'combat')!
-    const { state: next, triggered } = applyEffects(state, [{ type: 'teleport', nodeId: encounterNode.id }], CTX)
+    const { state: next, triggered } = applyEffects(state, [{ type: 'teleport', nodeId: encounterNode.id }], CTX, rng4())
     expect(next.currentNodeId).toBe(encounterNode.id)
     expect(triggered?.kind).toBe('combat')
     // 진입 스냅샷 저장 — 로드 지점 갱신 (RULES.md 9절)
@@ -241,12 +293,12 @@ describe('applyEffects (RULES.md 10절)', () => {
     const floor2First = state.map[1].nodes[0].id
     const floor2Second = state.map[1].nodes[1].id
     expect(state.saves.floorStart[2]).toBeUndefined() // 사다리로 간 적 없음
-    const first = applyEffects(state, [{ type: 'teleport', nodeId: floor2First }], CTX).state
+    const first = applyEffects(state, [{ type: 'teleport', nodeId: floor2First }], CTX, rng4()).state
     expect(first.saves.floorStart[2]?.currentNodeId).toBe(floor2First)
     // 이 층에서 gameover가 나도 "이 층 처음에서" 로드가 성립한다
     expect(loadSave(first, 'floor-start').currentNodeId).toBe(floor2First)
     // 재순간이동은 층 처음이 아니다 — 기존 슬롯 유지
-    const second = applyEffects(first, [{ type: 'teleport', nodeId: floor2Second }], CTX).state
+    const second = applyEffects(first, [{ type: 'teleport', nodeId: floor2Second }], CTX, rng4()).state
     expect(second.saves.floorStart[2]?.currentNodeId).toBe(floor2First)
   })
 
@@ -256,6 +308,7 @@ describe('applyEffects (RULES.md 10절)', () => {
       state,
       [{ type: 'ending', ending: { type: 'gameover', cause: '겁에 질려 광산을 떠났다' } }],
       CTX,
+      rng4(),
     )
     expect(checkEnding(next)).toEqual({ type: 'gameover', cause: '겁에 질려 광산을 떠났다' })
   })
@@ -270,6 +323,7 @@ describe('applyEffects (RULES.md 10절)', () => {
         { type: 'flags', set: { promisedPeace: true } },
       ],
       CTX,
+      rng4(),
     )
     expect(next.notes).toContain('그르목은 장부를 못 읽는다')
     expect(next.player.inventory.some((s) => s?.name === '회복 물약' && s.heal === 5)).toBe(true)
@@ -282,7 +336,7 @@ describe('applyEffects (RULES.md 10절)', () => {
       const pick = createSeededRng(seed * 101)
       const nodes = state.map.flatMap((f) => f.nodes)
       const target = nodes[Math.floor(pick() * nodes.length)]
-      const { state: next } = applyEffects(state, [{ type: 'teleport', nodeId: target.id }], CTX)
+      const { state: next } = applyEffects(state, [{ type: 'teleport', nodeId: target.id }], CTX, rng4())
       const floor = state.map.find((f) => f.nodes.some((n) => n.id === target.id))!
       expect(next.currentNodeId, `seed=${seed}`).toBe(target.id)
       expect(next.currentFloor, `seed=${seed}`).toBe(floor.floor)
@@ -302,7 +356,7 @@ describe('effectsFromStateChanges (전환 어댑터 — decisions/0010)', () => 
       flags: { angeredKang: true },
     })
     expect(effects).toHaveLength(3)
-    const { state: next } = applyEffects(state, effects, CTX)
+    const { state: next } = applyEffects(state, effects, CTX, rng4())
     expect(next.player.hp).toBe(state.player.hp - 2)
     expect(next.player.stats.tongue).toBe(state.player.stats.tongue + 1)
     expect(next.player.inventory.some((s) => s?.name === '은 조각')).toBe(true)

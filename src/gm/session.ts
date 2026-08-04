@@ -257,10 +257,9 @@ export async function rollPersuasionDice(args: RollPersuasionArgs): Promise<Roll
   if (fa.phase !== 'awaiting-dice') throw new Error(`굴림 불가: phase=${fa.phase}`)
   const narrations: string[] = []
   const base = buildTurnBase(state, { monsterId: pendingRoll.monsterId, freeAction: fa, history: args.history })
-  // 전투 중 여부 + 현재 조우 상대 — effects 검증 컨텍스트 (spawn/teleport 차단 — RULES.md 10절)
+  // 전투 중 여부 — effects 검증 컨텍스트 (spawn/teleport 차단 — RULES.md 10절)
   const effectCtx: EffectContext = {
     engagedMonsterId: pendingRoll.turnType === 'combat-persuasion' ? (pendingRoll.monsterId ?? null) : null,
-    opponentMonsterId: pendingRoll.monsterId ?? null,
   }
 
   // 스탯은 GM 제안과 무관하게 core가 판정 종류로 결정한다 — 설득 판정 = 말빨 (RULES.md 2·6절)
@@ -306,7 +305,7 @@ export async function rollPersuasionDice(args: RollPersuasionArgs): Promise<Roll
     // 해소 반영 후 상태는 검증 시점보다 제약이 느슨해질 뿐이라(pending 해제 등) 재검증은
     // 통과가 보장되지만, 만약을 대비해 실패 시 정산만 조용히 생략한다 (성공·해소는 유지)
     try {
-      const applied = applyEffects(state, settled.effects, effectCtx)
+      const applied = applyEffects(state, settled.effects, effectCtx, rng)
       state = applied.state
       triggered = applied.triggered
     } catch {
@@ -393,10 +392,12 @@ function buildTurnBase(state: GameState, args: Pick<PersuasionArgs, 'monsterId' 
     monster: monster ? { id: monster.id, stats: monster.stats, persona: monster.persona } : undefined,
     boss: isBoss ? { cracks: state.boss.cracks, notes: state.notes } : undefined,
     freeAction: { usesLeft: args.freeAction.usesLeft, retriesLeft: args.freeAction.retriesLeft },
-    // effects 대상 후보 (RULES.md 10절) — GM은 이 안에서만 ID를 고른다 (core가 재검증)
+    // effects 대상 후보 (RULES.md 10절) — GM은 이 안에서만 ID를 고른다 (core가 재검증).
+    // monsters는 장면 조작(약화·기절) 대상이라 현재 조우 상대·보스도 포함한다
+    // (소환은 목록 무관 — GM이 신규 개체를 창조해 제시)
     candidates: {
       monsters: Object.values(state.monsters)
-        .filter((m) => m.hp > 0 && m.id !== state.boss.monsterId && m.id !== args.monsterId)
+        .filter((m) => m.hp > 0)
         .map((m) => m.id),
       nodes: state.map.flatMap((f) => f.nodes.map((n) => n.id)),
     },

@@ -51,6 +51,9 @@ ray 스키마 전환 완료 후 제거 (khai-0804j). PR 예정. (mock-gm-directi
   "사망 엔딩"·"혓바닥이 굳었다"를 표시 — 사망 표현을 `cause === 'player-death'`일 때만
   쓰거나 실패 문구를 중립화하는 결정은 화면·연출 소유자인 ali 몫
   (https://github.com/thlee-team/tongue-knight/pull/30#discussion_r3713249421)
+  ⑤ GM 소환 몬스터는 **런타임에 새로 등록되는 개체**다 (id `m-gm-N`, decisions/0010
+  추가 결정) — 몬스터 스프라이트/표시가 초기화 시점 id 목록을 전제하면 깨질 수 있으니
+  id 해시 등 임의 id를 수용하는지 확인 요망
 - khai-0804h **자유행동이 탐사 중에도 열림 (RULES 3절 가능 시점, khai 확정)** —
   빈 칸·시작·층 사다리·해소된 노드에서도 `selectCanPersuade`가 true가 된다 ("그냥 땅을
   파본다"). UI는 셀렉터만 보므로 추가 작업 없음 — 탐사 화면에서 입력창이 활성으로 바뀌는
@@ -91,6 +94,9 @@ ray 스키마 전환 완료 후 제거 (khai-0804j). PR 예정. (mock-gm-directi
      전환해 달라. 요점: 흐름 제어형(spawn-encounter/teleport/ending)은 응답당 최대 1개,
      ID는 요청에 동봉되는 `candidates`(monsters/nodes) 안에서만, effects는 dice-result·
      rejudge 응답에서만 적용됨(verdict 응답의 정산은 core가 버림), 위반은 rejudge로 반려.
+     **spawn-encounter는 ID 참조가 아니라 GM이 소환수 페르소나(7필드 전부)를 창조해
+     제시**한다 — 스탯·드랍은 core 절차 생성 (khai 결정, decisions/0010 추가 결정).
+     수치 정산(stats·adjust-monster-hp)은 응답 내 대상별 합산으로 ±5가 검증된다.
      "승인 성향·명분 요구" 같은 재량 가이드는 프롬프트 몫 — core는 상한만 강제.
      **속도 캐시(PR #31)와의 연동 주의**: 판정 응답의 outcomes를 재사용해 dice-result
      호출을 생략하는 구조라면, effects 전환 시 **성공/실패 갈래별 effects도 판정 응답에서

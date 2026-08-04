@@ -702,7 +702,8 @@ describe('GM effects 채널 (RULES.md 10절, decisions/0010)', () => {
     expect(seen!.candidates).toBeDefined()
     const totalNodes = state.map.flatMap((f) => f.nodes).length
     expect(seen!.candidates!.nodes).toHaveLength(totalNodes)
-    expect(seen!.candidates!.monsters).not.toContain(state.boss.monsterId)
+    // 장면 조작(약화·기절) 대상 후보 — 보스·현재 조우 상대 포함 (소환은 목록 무관 — GM 창조)
+    expect(seen!.candidates!.monsters).toContain(state.boss.monsterId)
   })
 
   it('teleport effect가 적용된다 — 위치·층·발견이 진입 시맨틱으로 갱신', async () => {
@@ -727,14 +728,22 @@ describe('GM effects 채널 (RULES.md 10절, decisions/0010)', () => {
     expect(result.triggered).toBeNull()
   })
 
-  it('spawn-encounter effect — 현재 노드 전투 발동이 triggered로 반환된다', async () => {
+  it('spawn-encounter effect — GM 창조 페르소나로 신규 몬스터가 등록되고 전투가 발동한다', async () => {
     const state = newGame()
-    const monsterId = Object.keys(state.monsters).find((id) => id !== state.boss.monsterId)!
+    const persona = {
+      name: '뼈다귀 스켈레톤 덜그럭',
+      role: '파묻힌 광부의 유해',
+      personality: '잠을 깨우면 몹시 언짢아한다',
+      want: '도로 흙 속에서 자는 것',
+      weakness: '자장가 비슷한 소리에 약하다',
+      habit: '턱뼈를 딱딱 부딪친다',
+      flaw: '자기 갈비뼈 개수를 세다 만다',
+    }
     const gm = stubGm({
       'free-action': APPROVE_DC1,
       'dice-result': (req) => ({
         turnId: req.turnId, verdict: 'approve', narration: '땅속에서 뼈 소리가 난다.',
-        effects: [{ type: 'spawn-encounter', monsterId }],
+        effects: [{ type: 'spawn-encounter', persona }],
       }),
     })
     const result = await runPersuasion({
@@ -742,6 +751,9 @@ describe('GM effects 채널 (RULES.md 10절, decisions/0010)', () => {
       freeAction: createFreeActionState(), turnType: 'free-action',
       userInput: '괜히 땅을 한번 파본다', turnId: 't1',
     })
+    const monsterId = result.triggered!.monsterId!
+    expect(state.monsters[monsterId]).toBeUndefined() // 초기화 개체 재사용 아님 (khai 결정)
+    expect(result.state.monsters[monsterId].persona).toEqual(persona)
     expect(result.triggered).toEqual({ kind: 'combat', nodeId: state.currentNodeId, monsterId })
     expect(result.state.pendingFollowUpEncounter).toEqual(result.triggered)
   })
