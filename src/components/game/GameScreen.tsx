@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import AutoMapPanel from './AutoMapPanel'
-import ChoicePanel from './ChoicePanel'
 import FreeActionPanel from './FreeActionPanel'
 import LogPanel from './LogPanel'
 import MenuBar from './MenuBar'
@@ -81,7 +80,7 @@ export default function GameScreen({ vm, actions, onBack }: GameScreenProps) {
         fxShake={sceneShake}
         monsterPopInSeq={monsterPopInSeq}
         onMove={actions.onMove}
-        onHotspot={actions.onAction}
+        onAction={actions.onAction}
         onExamineMonster={() => vm.monsterDetail && setOverlay('examine')}
         overlay={
           <>
@@ -116,23 +115,24 @@ export default function GameScreen({ vm, actions, onBack }: GameScreenProps) {
         }
       />
       <LogPanel log={vm.log} />
+      {/* 하단 행: 자유행동(씬 아래·같은 세로축) + 상태(로그 아래 — 행동 선택 패널 자리로 이동) */}
+      <FreeActionPanel
+        freeAction={vm.status.freeAction}
+        rejectPulse={verdictFx === 'reject'}
+        onSubmit={actions.onFreeAction}
+      />
       <StatusPanel
         status={vm.status}
         portraitOverride={verdictFx === 'approve' ? 'pleased' : verdictFx === 'reject' ? 'flustered' : null}
         healGlow={fxEvent?.type === 'heal'}
         fxSeq={fxSeq}
       />
-      <FreeActionPanel
-        freeAction={vm.status.freeAction}
-        rejectPulse={verdictFx === 'reject'}
-        onSubmit={actions.onFreeAction}
-      />
-      <ChoicePanel choices={vm.status.choices} onChoose={actions.onAction} />
       <MenuBar
         inventory={vm.inventory}
         activeOverlay={activeOverlay}
         onToggleOverlay={toggleOverlay}
         onBack={onBack}
+        devTools={IS_DEV && preview === null ? <FxDemoBar fx={fx} onPreview={setPreview} /> : undefined}
       />
 
       <ScreenFxLayer event={fxEvent} seq={fxSeq} />
@@ -167,7 +167,6 @@ export default function GameScreen({ vm, actions, onBack }: GameScreenProps) {
           </button>
         </div>
       )}
-      {IS_DEV && preview === null && <FxDemoBar fx={fx} onPreview={setPreview} />}
     </main>
     </div>
   )

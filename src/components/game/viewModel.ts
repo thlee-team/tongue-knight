@@ -39,16 +39,21 @@ export interface AutoMapVM {
   rows: number
 }
 
-/** 씬의 상호작용 핫스팟 — 묘사의 리액션·조사 진입점 (RULES.md 8절) */
-export interface HotspotVM {
-  id: GameActionId
-  label: string
-}
+/** 이동 버튼의 씬 내 방위 — 오토맵 상대 위치에서 유도 (위=전진/아래=후퇴/좌우=옆 통로) */
+export type MoveDirection = 'up' | 'down' | 'left' | 'right'
 
-/** 씬 하단 이동 버튼 — 인접 노드로의 이동 */
+/** 씬 가장자리 이동 버튼 — 방위에 맞는 씬 위치(상/하/좌/우)에 배치된다 */
 export interface MoveTargetVM {
   nodeId: string
   label: string
+  direction: MoveDirection
+}
+
+/** 씬 안의 행동 버튼 — strong은 행동 실행과 같은 위계의 강조 (층 이동) */
+export interface SceneActionVM {
+  id: GameActionId
+  label: string
+  strong?: boolean
 }
 
 export interface MonsterSpriteVM {
@@ -66,7 +71,10 @@ export interface SceneVM {
   /** 배경 에셋 도입 전까지 플레이스홀더 표기용 (갱도/광차 선로/계단/거대 공동) */
   backgroundHint: string
   monster: MonsterSpriteVM | null
-  hotspots: HotspotVM[]
+  /** 씬 중앙 액션 — 층 이동(strong)·조사·획득. 겹치지 않게 세로 스택으로 렌더 */
+  centerActions: SceneActionVM[]
+  /** 인카운터 행동 — 씬 우하단 패널 (공격/도망/함정 선택/물러서기, RULES.md 3절 선택지) */
+  encounterActions: SceneActionVM[]
   moveTargets: MoveTargetVM[]
 }
 
@@ -94,12 +102,6 @@ export type GameActionId =
   | 'collect-clue'
   | 'next-floor'
 
-/** 인카운터 선택지 버튼 */
-export interface ChoiceVM {
-  id: GameActionId
-  label: string
-}
-
 /** 개체 살펴보기 공개 정보 (RULES.md 3절 — 이름/성격/말버릇/생명력/공격력/방어력, 말빨·운 비공개) */
 export interface MonsterDetailVM {
   name: string
@@ -126,7 +128,6 @@ export interface StatusVM {
   maxHp: number
   /** 초상화 표정 — 에셋 도입 전까지 플레이스홀더 (ART.md 표정 변형 2~3종) */
   portrait: 'neutral' | 'pleased' | 'flustered'
-  choices: ChoiceVM[]
   freeAction: FreeActionVM
 }
 

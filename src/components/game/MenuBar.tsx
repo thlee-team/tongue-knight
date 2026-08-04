@@ -7,6 +7,8 @@ interface MenuBarProps {
   activeOverlay: OverlayKind | null
   onToggleOverlay: (kind: OverlayKind) => void
   onBack: () => void
+  /** DEV 도구 슬롯 — 노트 버튼 왼쪽에 자리한다 (FX 데모 등, 프로덕션에선 undefined) */
+  devTools?: React.ReactNode
 }
 
 // 최하단 메뉴바 — 타이틀 복귀·자동 저장 안내·노트/인벤토리 토글.
@@ -17,6 +19,7 @@ export default function MenuBar({
   activeOverlay,
   onToggleOverlay,
   onBack,
+  devTools,
 }: MenuBarProps) {
   const itemCount = inventory.filter((item) => item !== null).length
 
@@ -33,6 +36,8 @@ export default function MenuBar({
       </span>
 
       <span className="flex-1" />
+
+      {devTools}
 
       <button
         type="button"

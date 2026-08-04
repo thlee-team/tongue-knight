@@ -51,10 +51,13 @@ describe('deriveViewModel — 탐사 국면', () => {
     }
     for (const mapNode of vm.map.nodes) expect(allowed.has(mapNode.id)).toBe(true)
 
-    // 이동 버튼 = 현재 노드의 인접 노드 전부, 라벨은 중복 없이 구분된다
+    // 이동 버튼 = 현재 노드의 인접 노드 전부, 방위는 오토맵 상대 좌표에서 유도된다
     expect(vm.scene.moveTargets.map((t) => t.nodeId).sort()).toEqual([...node.adjacent].sort())
-    const labels = vm.scene.moveTargets.map((t) => t.label)
-    expect(new Set(labels).size).toBe(labels.length)
+    for (const target of vm.scene.moveTargets) {
+      expect(['up', 'down', 'left', 'right']).toContain(target.direction)
+    }
+    // 시작 노드의 전진(메인 경로)은 바로 위 — direction 'up' (오토맵 배치 규칙과 정합)
+    expect(vm.scene.moveTargets.some((t) => t.direction === 'up')).toBe(true)
 
     // 시작 시점 — 몬스터 없음, 자유행동 비활성
     expect(vm.scene.monster).toBeNull()
@@ -66,10 +69,12 @@ describe('deriveViewModel — 탐사 국면', () => {
     const game = makeState(seed)
     const atEnd = structuredClone(game)
     atEnd.currentNodeId = currentFloorMap(atEnd).endNodeId
+    atEnd.discoveredNodeIds = [...atEnd.discoveredNodeIds, atEnd.currentNodeId] // 이동=발견
     // 판정은 셀렉터 몫 — 뷰모델은 입력값을 그대로 표시로 매핑해야 한다 (core 함수는 테스트 오라클)
     const can = canAdvanceFloor(atEnd)
     const vm = deriveGameScreenVM({ ...baseInput(atEnd), game: atEnd, canAdvanceFloor: can })
-    expect(vm.status.choices.some((c) => c.id === 'next-floor')).toBe(can)
+    // 층 이동은 씬 중앙의 강조(strong) 액션 — 행동 실행과 같은 위계 (UI 폴리싱 결정)
+    expect(vm.scene.centerActions.some((a) => a.id === 'next-floor' && a.strong === true)).toBe(can)
   })
 })
 
@@ -86,10 +91,10 @@ describe('deriveViewModel — 전투 국면 (RULES.md 4절)', () => {
     }
   }
 
-  it.each(SEEDS)('시드 %i: 선택지는 공격/도망 2종, 이동 버튼 없음', (seed) => {
+  it.each(SEEDS)('시드 %i: 인카운터 행동은 공격/도망 2종, 이동 버튼 없음', (seed) => {
     const { input } = combatInput(seed)
     const vm = deriveGameScreenVM(input)
-    expect(vm.status.choices.map((c) => c.id)).toEqual(['attack', 'flee'])
+    expect(vm.scene.encounterActions.map((a) => a.id)).toEqual(['attack', 'flee'])
     expect(vm.scene.moveTargets).toEqual([])
     expect(vm.scene.monster?.monsterId).toBe(input.combat!.monsterId)
   })
@@ -117,10 +122,10 @@ describe('deriveViewModel — 전투 국면 (RULES.md 4절)', () => {
     }) // toEqual 완전 일치 — tongue/luck 등 여분 필드가 새면 실패한다
   })
 
-  it('몬스터 턴에는 행동 선택지가 비워진다 (자동 진행은 컨테이너 소유)', () => {
+  it('몬스터 턴에는 인카운터 행동이 비워진다 (자동 진행은 컨테이너 소유)', () => {
     const { input } = combatInput(1)
     const vm = deriveGameScreenVM({ ...input, combat: { ...input.combat!, turn: 'monster' } })
-    expect(vm.status.choices).toEqual([])
+    expect(vm.scene.encounterActions).toEqual([])
   })
 
   it('보스전 이탈 라벨은 후퇴 — 해소 없이 직전 노드 복귀 (RULES.md 9절)', () => {
@@ -129,7 +134,7 @@ describe('deriveViewModel — 전투 국면 (RULES.md 4절)', () => {
     const bossNode = game.map[2].nodes.find((n) => n.content.type === 'boss')!
     const combat: CombatSession = { nodeId: bossNode.id, monsterId: bossId, turn: 'player', status: 'ongoing' }
     const vm = deriveGameScreenVM({ ...baseInput(game), phase: 'combat', combat, canMove: false })
-    expect(vm.status.choices.find((c) => c.id === 'flee')?.label).toBe('후퇴한다')
+    expect(vm.scene.encounterActions.find((a) => a.id === 'flee')?.label).toBe('후퇴한다')
   })
 })
 
@@ -137,15 +142,15 @@ describe('deriveViewModel — 함정·교섭 국면', () => {
   it('함정 선택지는 해제 시도/조심히 지나가기 2종 (RULES.md 5절 — 지각 성공 후 선택)', () => {
     const game = makeState(1)
     const vm = deriveGameScreenVM({ ...baseInput(game), phase: 'trap-choice', canMove: false })
-    expect(vm.status.choices.map((c) => c.id)).toEqual(['trap-disarm', 'trap-pass'])
+    expect(vm.scene.encounterActions.map((a) => a.id)).toEqual(['trap-disarm', 'trap-pass'])
   })
 
   it('교섭 물러서기는 canLeave일 때만 노출 (RULES.md 6절 — 결렬 종결)', () => {
     const game = makeState(1)
     const withLeave = deriveGameScreenVM({ ...baseInput(game), phase: 'persuasion', canMove: false, canLeave: true })
-    expect(withLeave.status.choices.map((c) => c.id)).toEqual(['leave'])
+    expect(withLeave.scene.encounterActions.map((a) => a.id)).toEqual(['leave'])
     const withoutLeave = deriveGameScreenVM({ ...baseInput(game), phase: 'persuasion', canMove: false, canLeave: false })
-    expect(withoutLeave.status.choices).toEqual([])
+    expect(withoutLeave.scene.encounterActions).toEqual([])
   })
 })
 
@@ -173,7 +178,8 @@ describe('deriveViewModel — 로그·핫스팟', () => {
     const atClue = structuredClone(game)
     atClue.currentFloor = game.map.find((f) => f.nodes.some((n) => n.id === clueNode!.id))!.floor
     atClue.currentNodeId = clueNode!.id
+    atClue.discoveredNodeIds = [...atClue.discoveredNodeIds, clueNode!.id] // 이동=발견
     const vm = deriveGameScreenVM({ ...baseInput(atClue), game: atClue })
-    expect(vm.scene.hotspots.some((h) => h.id === 'collect-clue')).toBe(true)
+    expect(vm.scene.centerActions.some((a) => a.id === 'collect-clue')).toBe(true)
   })
 })

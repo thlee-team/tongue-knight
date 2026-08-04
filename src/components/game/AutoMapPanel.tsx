@@ -22,7 +22,9 @@ export default function AutoMapPanel({ map }: AutoMapPanelProps) {
   const byId = new Map(map.nodes.map((n) => [n.id, n]))
 
   return (
-    <section className="panel-game" aria-label="던전 지도">
+    // area-map: 좌측 열 상·하단 행을 모두 차지 — 상태 패널이 우하단으로 이동하며 지도가
+    // 세로로 확장됐다 (UI 폴리싱 결정)
+    <section className="panel-game area-map" aria-label="던전 지도">
       <h2 className="panel-game-title">지도 — {map.floor}층 {map.floorName}</h2>
       <div className="well-pixel relative min-h-0 flex-1 overflow-auto">
         <div className="relative mx-auto" style={{ width, height }}>

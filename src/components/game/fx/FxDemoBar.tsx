@@ -9,9 +9,9 @@ interface FxDemoBarProps {
   onPreview: (preview: ScreenPreview) => void
 }
 
-// DEV 전용 연출 데모 트리거 — 플로팅 토글 버튼 + 확장 패널 (devtools 스타일).
+// DEV 전용 연출 데모 트리거 — 메뉴바 인라인 토글 버튼 + 위로 펼쳐지는 패널 (devtools 스타일).
 // 스토어 방출 연동 전까지 전 연출을 눈으로 검증하는 장치, 프로덕션 빌드에는
-// 포함되지 않는다 (GameScreen이 IS_DEV로 게이트)
+// 포함되지 않는다 (GameScreen이 IS_DEV로 게이트, MenuBar devTools 슬롯에 배치)
 export default function FxDemoBar({ fx, onPreview }: FxDemoBarProps) {
   const [open, setOpen] = useState(false)
 
@@ -36,9 +36,9 @@ export default function FxDemoBar({ fx, onPreview }: FxDemoBarProps) {
   ]
 
   return (
-    <div className="absolute bottom-16 right-2 z-50 flex flex-col items-end gap-2">
+    <div className="relative">
       {open && (
-        <div className="panel-game max-w-72 !flex-row flex-wrap justify-end gap-1 !p-2">
+        <div className="panel-game absolute bottom-full right-0 z-50 mb-3 w-72 !flex-row flex-wrap justify-end gap-1 !p-2">
           {demos.map(([label, run]) => (
             <button
               key={label}
