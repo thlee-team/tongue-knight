@@ -15,6 +15,7 @@ import {
   type GMEffect,
 } from './gmEffects'
 import type { GameState } from './types'
+import type { StateChanges } from './stateChanges'
 
 const CTX: EffectContext = { engagedMonsterId: null }
 
@@ -80,6 +81,20 @@ describe('validateEffects (RULES.md 10절 한도표)', () => {
     const teleport = validateEffects(state, [{ type: 'teleport', nodeId: state.map[0].nodes[1].id }], engaged)
     expect(spawn.ok).toBe(false)
     expect(teleport.ok).toBe(false)
+  })
+
+  it('보스 노드의 resolve-encounter는 위반이다 — 클리어 수단 소실 소프트락 방지', () => {
+    const state = structuredClone(newGame())
+    state.currentFloor = 3
+    state.currentNodeId = state.map[2].endNodeId // 보스 노드
+    const result = validateEffects(state, [{ type: 'resolve-encounter' }], CTX)
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.rejudgeReason).toContain('보스')
+  })
+
+  it('stats.changes가 객체가 아니면 형태 위반이다 (적용 단계 예외 방지)', () => {
+    const result = validateEffects(newGame(), [{ type: 'stats' } as unknown as GMEffect], CTX)
+    expect(result.ok).toBe(false)
   })
 
   it('보스·쓰러진 몬스터는 소환할 수 없다', () => {
@@ -243,5 +258,12 @@ describe('effectsFromStateChanges (전환 어댑터 — decisions/0010)', () => 
 
   it('빈 stateChanges는 빈 effects다', () => {
     expect(effectsFromStateChanges({})).toHaveLength(0)
+  })
+
+  it('구 채널의 알 수 없는 키도 stats로 넘어가 재판단 대상이 된다 (환각 방어 유지)', () => {
+    const effects = effectsFromStateChanges({ xp: 3 } as unknown as StateChanges)
+    const result = validateEffects(newGame(), effects, CTX)
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.rejudgeReason).toContain('xp')
   })
 })

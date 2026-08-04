@@ -69,7 +69,11 @@ export function validateEffects(
 
     switch (effect.type) {
       case 'stats': {
-        for (const [key, value] of Object.entries(effect.changes ?? {})) {
+        if (typeof effect.changes !== 'object' || effect.changes === null) {
+          violations.push('stats.changes (형태 불일치 — 객체가 아님)')
+          break
+        }
+        for (const [key, value] of Object.entries(effect.changes)) {
           if (!['vitality', 'attack', 'defense', 'tongue', 'luck', 'hp'].includes(key)) {
             violations.push(`stats.${key} (알 수 없는 키)`)
           } else if (typeof value !== 'number' || !Number.isFinite(value)) {
@@ -114,8 +118,16 @@ export function validateEffects(
         }
         break
       }
-      case 'resolve-encounter':
-        break // 해소 대상이 없으면 적용 시 no-op — 위반 아님
+      case 'resolve-encounter': {
+        // 보스 인카운터를 effect로 해소하면 클리어 수단 없이 보스 노드가 잠겨 소프트락이
+        // 된다 (보스 종결은 전투·설득 또는 ending 행위로) — 그 외 대상 없음은 no-op 허용
+        const targetId = state.pendingFollowUpEncounter?.nodeId ?? state.currentNodeId
+        const target = state.map.flatMap((f) => f.nodes).find((n) => n.id === targetId)
+        if (target?.content.type === 'boss') {
+          violations.push('resolve-encounter: 보스 인카운터는 해소 불가 (전투·설득·ending으로 종결)')
+        }
+        break
+      }
       case 'reveal-nodes': {
         const all = new Set(state.map.flatMap((f) => f.nodes.map((n) => n.id)))
         if (!Array.isArray(effect.nodeIds) || effect.nodeIds.length === 0) {
@@ -253,8 +265,11 @@ function phaseOf(effect: GMEffect): number {
 export function effectsFromStateChanges(changes: StateChanges): GMEffect[] {
   const effects: GMEffect[] = []
   const stats: Partial<Record<StatChangeKey, number>> = {}
-  for (const key of ['vitality', 'attack', 'defense', 'tongue', 'luck', 'hp'] as const) {
-    if (changes[key] !== undefined) stats[key] = changes[key]
+  // items/flags 외 키는 전부 stats로 넘긴다 — 알 수 없는 키를 여기서 걸러 버리면
+  // 구 채널의 환각 방어(unknown-key → 재판단)가 조용한 무시로 약화된다
+  for (const [key, value] of Object.entries(changes)) {
+    if (key === 'items' || key === 'flags') continue
+    stats[key as StatChangeKey] = value as number
   }
   if (Object.keys(stats).length > 0) effects.push({ type: 'stats', changes: stats })
   if (changes.items) effects.push({ type: 'items', add: changes.items.add, remove: changes.items.remove })

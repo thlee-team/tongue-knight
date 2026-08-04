@@ -220,7 +220,7 @@
     | 정산 | flags / note | 형태 검증만 |
     | 장면 | adjust-monster-hp | ±5, **하한 1** (처치는 전투로만 — 끝내려면 resolve-encounter) |
     | 장면 | stun-monster | 1~3턴 (몬스터 턴 스킵) |
-    | 장면 | resolve-encounter | 현재 노드/pending 인카운터 해소 |
+    | 장면 | resolve-encounter | 현재 노드/pending 인카운터 해소 — **보스 노드 불가** (소프트락 방지) |
     | 장면 | reveal-nodes | 실재 노드 ID만 (fog 제거) |
     | 흐름 | spawn-encounter | 생존·비보스·현재 조우 아닌 몬스터 → 현재 노드 전투 발동 |
     | 흐름 | teleport | 실재 노드면 층 불문 (진입 시맨틱: 발견·스냅샷·인카운터 발동) |
