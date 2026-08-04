@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { Ghost, Skull } from 'lucide-react'
+import MonsterSprite from '../MonsterSprite'
 import DiceRollFx from './DiceRollFx'
 import InitiativeRollFx from './InitiativeRollFx'
 import type { FxEvent } from './fxEvents'
@@ -91,7 +92,7 @@ export default function SceneFxLayer({ event, seq }: SceneFxLayerProps) {
           exit={{ opacity: 0 }}
         >
           <motion.div
-            className="flex h-32 w-32 origin-bottom flex-col items-center justify-center gap-1 bg-[oklch(0.24_0.03_300)] shadow-[inset_0_0_0_2px_var(--line-hard)]"
+            className="flex origin-bottom flex-col items-center justify-center gap-1"
             initial={{ scaleY: 1, opacity: 1, filter: 'brightness(2.8) saturate(0.2)' }}
             animate={{
               scaleY: [1, 1.06, 0.12],
@@ -102,9 +103,17 @@ export default function SceneFxLayer({ event, seq }: SceneFxLayerProps) {
             transition={{ duration: 0.9, times: [0, 0.35, 1], ease: 'easeIn' }}
             aria-hidden
           >
-            <Ghost size={40} className="text-[oklch(0.7_0.06_300)]" aria-hidden />
-            {event.monsterName && (
-              <span className="font-pixel text-[11px] text-[oklch(0.7_0.06_300)]">{event.monsterName}</span>
+            {/* 살아있는 동안과 같은 틴트·반전으로 붕괴해야 대역임이 안 들킨다 (MonsterSprite 공유).
+                id가 없는 경로(데모 등)만 구 플레이스홀더 폴백 */}
+            {event.monsterId ? (
+              <MonsterSprite monsterId={event.monsterId} />
+            ) : (
+              <span className="flex h-32 w-32 flex-col items-center justify-center gap-1 bg-[oklch(0.24_0.03_300)] shadow-[inset_0_0_0_2px_var(--line-hard)]">
+                <Ghost size={40} className="text-[oklch(0.7_0.06_300)]" aria-hidden />
+                {event.monsterName && (
+                  <span className="font-pixel text-[11px] text-[oklch(0.7_0.06_300)]">{event.monsterName}</span>
+                )}
+              </span>
             )}
           </motion.div>
           {event.amount !== undefined && (

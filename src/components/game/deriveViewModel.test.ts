@@ -9,7 +9,12 @@ import { initializeGame } from '@/core/initializeGame'
 import { generateFloorMap } from '@/core/mapGenerator'
 import { createSeededRng } from '@/core/rng'
 import type { GameState } from '@/core/types'
-import { deriveGameScreenVM, deriveMoveTargets, type DeriveGameScreenInput } from './deriveViewModel'
+import {
+  deriveGameScreenVM,
+  deriveMoveTargets,
+  sceneBackgroundKindOf,
+  type DeriveGameScreenInput,
+} from './deriveViewModel'
 import { computeAutoMapVM } from './mapLayout'
 
 const SEEDS = Array.from({ length: 20 }, (_, i) => i * 7 + 1)
@@ -84,6 +89,30 @@ describe('deriveViewModel — 탐사 국면', () => {
           expect(new Set(directions).size, `seed=${seed} floor=${floor} node=${node.id}`).toBe(directions.length)
           if (node.id === map.startNodeId) expect(directions, `seed=${seed}`).not.toContain('down')
           if (node.id === map.endNodeId) expect(directions, `seed=${seed}`).not.toContain('up')
+        }
+      }
+    }
+  })
+
+  it('씬 배경 종류 = 보이는 출구 집합 (막힘=출구 없음, end=계단 — 시드 fan-out)', () => {
+    // 배경이 이동 버튼 방위와 정합해야 한다는 결정(ali)의 게이트 — 오라클은 이동 버튼 유도
+    // (deriveMoveTargets)와의 대조: 배경 코드의 f/l/r는 이동 방위 up/left/right와 일치해야 한다
+    for (let seed = 1; seed <= 300; seed++) {
+      for (const floor of [1, 2, 3] as const) {
+        const { map } = generateFloorMap(createSeededRng(seed), floor)
+        const vm = computeAutoMapVM(map, map.nodes.map((n) => n.id), map.startNodeId, '테스트')
+        for (const node of map.nodes) {
+          const kind = sceneBackgroundKindOf(node, map.nodes)
+          const label = `seed=${seed} floor=${floor} node=${node.id}`
+          if (node.content.type === 'end') {
+            expect(kind, label).toBe('stairs')
+            continue
+          }
+          const directions = new Set(deriveMoveTargets(node, true, vm).map((t) => t.direction))
+          const expected =
+            `${directions.has('up') ? 'f' : ''}${directions.has('left') ? 'l' : ''}${directions.has('right') ? 'r' : ''}` ||
+            'dead'
+          expect(kind, label).toBe(expected)
         }
       }
     }

@@ -59,19 +59,28 @@ export interface SceneActionVM {
 export interface MonsterSpriteVM {
   monsterId: string
   name: string
-  /** 스프라이트 에셋 도입 전까지 플레이스홀더 표기용 */
-  spriteHint: string
+  /** 보스는 전용 일러스트 대상 — 회색조 베이스·틴트를 적용하지 않는다 (ART.md 틴트 절) */
+  isBoss: boolean
   /** 생명력은 공개 정보 (RULES.md 3절 살펴보기 공개 범위) — 스프라이트 위 체력바 표기 */
   hp: number
   maxHp: number
 }
 
+/**
+ * 씬 배경 종류 — 노드의 보이는 출구 집합(전진 f / 좌 l / 우 r — 후퇴는 등 뒤)과
+ * 특수 씬 2종 (ali 결정: 씬은 실제 출구 구성과 정합해야 한다 — 이동 버튼 방위와 일치).
+ * fr·r은 전용 에셋 없이 fl·l의 좌우 반전으로 커버한다 (gameAssets 소유)
+ */
+export type SceneBackgroundKind = 'f' | 'l' | 'r' | 'fl' | 'fr' | 'lr' | 'flr' | 'dead' | 'stairs'
+
 export interface SceneVM {
   /** 씬 패널 헤더의 현재 장소 표기 (예: "1층 — 입구 갱도") */
   locationLabel: string
+  /** 배경 에셋 선택 기준 — 층 × 출구 구성. 에셋 유무·반전은 gameAssets가 해석한다 */
+  background: { floor: 1 | 2 | 3; kind: SceneBackgroundKind }
   /** 씬 비주얼 아래 고정 영역에 표시되는 GM 묘사 텍스트 */
   description: string
-  /** 배경 에셋 도입 전까지 플레이스홀더 표기용 (갱도/광차 선로/계단/거대 공동) */
+  /** 배경 에셋이 없는 층의 플레이스홀더 표기 (갱도/광차 선로/계단/거대 공동) */
   backgroundHint: string
   monster: MonsterSpriteVM | null
   /**
