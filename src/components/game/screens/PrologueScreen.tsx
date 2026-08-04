@@ -1,17 +1,10 @@
 import { useState } from 'react'
 import { motion } from 'framer-motion'
+import type { WorldPrologue } from '@/gm/types'
 import { useTypewriter } from './useTypewriter'
 
-/**
- * 프롤로그 뷰 계약 — GM 시작 생성물에서 유도될 데이터.
- * 주의: 현재 GenerateWorldResponse에는 세계관 컨셉·프롤로그 필드가 없다 —
- * GM 인터페이스 변경(사전 승인 대상)이라 khai·ray와 조율 후 연결한다 (STATE 참조)
- */
-export interface PrologueContent {
-  title: string
-  paragraphs: string[]
-  objective: string
-}
+/** 프롤로그 뷰 계약 = GM 시작 생성물 (GenerateWorldResponse.prologue — khai-0804c) */
+export type PrologueContent = WorldPrologue
 
 interface PrologueScreenProps {
   prologue: PrologueContent
@@ -19,16 +12,20 @@ interface PrologueScreenProps {
 }
 
 // 새 게임 시작 직후 — GM이 생성한 이번 판의 스토리를 보여주는 프롤로그 화면.
-// 문단을 순서대로 타이핑하고, 클릭/Enter로 문단 스킵 → 마지막에 모험 시작 CTA
+// 문단을 순서대로 타이핑, 클릭 = 타이핑 중이면 강제 스킵 / 완료면 다음 문단 →
+// 마지막에 모험 시작 CTA. 버튼을 비활성화로 기다리게 하지 않는다 (빠른 확인 동선)
 export default function PrologueScreen({ prologue, onStart }: PrologueScreenProps) {
   const [paragraphIndex, setParagraphIndex] = useState(0)
   const currentText = prologue.paragraphs[paragraphIndex] ?? ''
-  const { shown, done } = useTypewriter(currentText)
+  const { shown, done, skip } = useTypewriter(currentText)
   const isLast = paragraphIndex >= prologue.paragraphs.length - 1
   const finished = isLast && done
 
   const advance = () => {
-    if (!done) return // 타이핑 중 클릭은 useTypewriter가 아니라 완료 후 진행만
+    if (!done) {
+      skip() // 타이핑 중 클릭 = 애니메이션 강제 완료 (진행은 다음 클릭부터)
+      return
+    }
     if (!isLast) setParagraphIndex((i) => i + 1)
   }
 
@@ -77,11 +74,10 @@ export default function PrologueScreen({ prologue, onStart }: PrologueScreenProp
             className="btn-pixel btn-pixel-sm btn-pixel-ghost"
             onClick={(e) => {
               e.stopPropagation()
-              if (done && !isLast) setParagraphIndex((i) => i + 1)
+              advance() // 타이핑 중이면 스킵, 완료면 다음 문단 — 비활성화로 기다리게 하지 않는다
             }}
-            disabled={!done}
           >
-            다음
+            {done ? '다음' : '스킵'}
           </button>
         )}
       </div>

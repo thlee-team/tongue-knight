@@ -2,16 +2,18 @@ import { describe, expect, it } from 'vitest'
 import {
   FALLBACK_BOSS_DC,
   FALLBACK_DC,
-  FIXED_EPILOGUE,
   derivePersuasionTurn,
+  rollPersuasionDice,
   runEpilogue,
   runPersuasion,
   startNewGame,
+  submitPersuasion,
   type WorldNarrative,
 } from './session'
+import { FALLBACK_EPILOGUES, FALLBACK_EXPLORE_NARRATION, FALLBACK_PROLOGUE } from './fallbackContent'
 import { createMockGm } from './mockGm'
 import type { GmClient, GMTurnRequest, GMTurnResponse } from './types'
-import { createFreeActionState } from '@/core/freeAction'
+import { createFreeActionState, remainingFreeActionUses } from '@/core/freeAction'
 import { isEncounterResolved } from '@/core/exploration'
 import { loadSave } from '@/core/snapshot'
 import { initializeGame } from '@/core/initializeGame'
@@ -63,6 +65,8 @@ describe('startNewGame', () => {
     const { state, narrative } = await startNewGame(createMockGm(), createSeededRng(42))
     expect(Object.values(state.monsters).every((m) => m.persona !== null)).toBe(true)
     expect(Object.keys(narrative.encounterDetails).length).toBeGreaterThan(0)
+    // 프롤로그 — 당분간 하드코딩 (ali-0803d, khai 승인 2026-08-04)
+    expect(narrative.prologue).toEqual(FALLBACK_PROLOGUE)
     expect(Object.keys(narrative.descriptionDetails).length).toBeGreaterThan(0)
     expect(Object.keys(narrative.clueTexts)).toHaveLength(state.clues.length)
   })
@@ -185,6 +189,7 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
       },
       descriptionDetails: {},
       clueTexts: {},
+      prologue: FALLBACK_PROLOGUE,
     }
     const withPrepared = await runPersuasion({
       gm: throwing,
@@ -212,6 +217,41 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
       monsterId,
     })
     expect(withoutPrepared.check!.dc).toBe(FALLBACK_DC)
+  })
+
+  it('해소된 노드의 자유행동 폴백은 준비된 인카운터 폴백을 쓰지 않는다 (Codex 리뷰 PR #25)', async () => {
+    const { state } = negotiationFixture()
+    const resolved = structuredClone(state)
+    resolved.resolvedNodeIds.push(resolved.currentNodeId)
+    const throwing = stubGm({
+      'free-action': () => {
+        throw new Error('LLM down')
+      },
+    })
+    // 같은 노드 ID에 상대를 전제한 준비 폴백이 있어도 탐사 장면(해소된 노드)에서는 선택 금지
+    const narrative: WorldNarrative = {
+      encounterDetails: {
+        [state.currentNodeId]: {
+          intro: '...',
+          fallback: { verdict: 'approve', narration: '상대가 코웃음 친다.', diceRoll: { required: true, stat: 'tongue', dc: 7 } },
+        },
+      },
+      descriptionDetails: {},
+      clueTexts: {},
+      prologue: FALLBACK_PROLOGUE,
+    }
+    const result = await runPersuasion({
+      gm: throwing,
+      rng: createSeededRng(3),
+      state: resolved,
+      narrative,
+      freeAction: createFreeActionState(),
+      turnType: 'free-action',
+      userInput: '무너진 벽 틈을 살펴보며 쓸 만한 것을 찾는다',
+      turnId: 't1',
+    })
+    expect(result.check!.dc).toBe(FALLBACK_DC) // 준비 폴백(DC 7)이 아니라 탐사 최종 안전망
+    expect(result.narrations[0]).toBe(FALLBACK_EXPLORE_NARRATION) // 상대를 전제하지 않는 전용 서술
   })
 
   it('turnId 불일치 응답은 폐기하고 폴백으로 진행한다', async () => {
@@ -272,6 +312,8 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
     })
     expect(rejectedTwice.state.player.hp).toBe(state.player.hp)
     expect(rejectedTwice.verdict).toBe('reject')
+    // 최초 GM verdict는 approve로 보존 — 첫 서술(승인 문구)의 연출 cue용 (Codex 리뷰 PR #22)
+    expect(rejectedTwice.gmVerdict).toBe('approve')
     expect(rejectedTwice.success).toBe(false)
     expect(rejectedTwice.state.playHistory.persuasionSuccess).toBe(0)
     expect(rejectedTwice.state.playHistory.persuasionFail).toBe(1)
@@ -495,14 +537,114 @@ describe('derivePersuasionTurn — 턴 유형 판정 (pending 우선)', () => {
     atStart.currentNodeId = atStart.map[atStart.currentFloor - 1].startNodeId
     expect(derivePersuasionTurn(atStart, null).turnType).toBe('free-action')
   })
+
+  it('해소된 교섭·보스 노드는 free-action이다 — 떠난 상대와 교섭 재유도 금지 (RULES.md 3절 가능 시점)', () => {
+    const { state } = negotiationFixture()
+    const resolved = structuredClone(state)
+    resolved.resolvedNodeIds.push(resolved.currentNodeId)
+    expect(derivePersuasionTurn(resolved, null)).toEqual({ turnType: 'free-action' }) // monsterId 없음
+
+    const atBoss = structuredClone(state)
+    atBoss.currentFloor = 3
+    atBoss.currentNodeId = atBoss.map[2].endNodeId
+    atBoss.resolvedNodeIds.push(atBoss.currentNodeId)
+    expect(derivePersuasionTurn(atBoss, null)).toEqual({ turnType: 'free-action' })
+  })
+})
+
+describe('submitPersuasion / rollPersuasionDice — 주사위 대기 분리 (RULES.md 3절)', () => {
+  it('approve는 사용을 즉시 차감하고 굴림 대기로 멈춘다 — 굴림은 별도 호출로 완결', async () => {
+    const { state, monsterId } = negotiationFixture()
+    const submitted = await submitPersuasion({
+      gm: stubGm({ negotiation: APPROVE_DC1 }),
+      rng: createSeededRng(1),
+      state,
+      narrative: null,
+      freeAction: createFreeActionState(),
+      turnType: 'negotiation',
+      userInput: '지나가게 해주면 좋은 소문을 내주겠다',
+      turnId: 't1',
+      monsterId,
+    })
+    expect(submitted.verdict).toBe('approve')
+    expect(submitted.freeAction).toMatchObject({ phase: 'awaiting-dice', usesLeft: 2 }) // 승인 시점 차감
+    expect(remainingFreeActionUses(submitted.state)).toBe(2) // 소비 이력도 승인 시점에 영속
+    expect(submitted.pendingRoll).toMatchObject({ dc: 1, turnType: 'negotiation', monsterId })
+    expect(isEncounterResolved(submitted.state, state.currentNodeId)).toBe(false) // 굴리기 전 — 미해소
+
+    const rolled = await rollPersuasionDice({
+      gm: stubGm({}),
+      rng: createSeededRng(1),
+      state: submitted.state,
+      narrative: null,
+      freeAction: submitted.freeAction,
+      pendingRoll: submitted.pendingRoll!,
+      turnId: 't2',
+    })
+    expect(rolled.check.dc).toBe(1)
+    expect(rolled.success).toBe(true)
+    expect(rolled.freeAction).toEqual({ phase: 'idle', usesLeft: 2, retriesLeft: null }) // 추가 차감 없음
+    expect(remainingFreeActionUses(rolled.state)).toBe(2)
+    expect(isEncounterResolved(rolled.state, state.currentNodeId)).toBe(true)
+    expect(rolled.state.playHistory.persuadedMonsterIds).toContain(monsterId)
+  })
+
+  it('reject는 차감 없이 재시도 가능 상태로 — pendingRoll 없음', async () => {
+    const { state, monsterId } = negotiationFixture()
+    const submitted = await submitPersuasion({
+      gm: stubGm({ negotiation: (req) => ({ turnId: req.turnId, verdict: 'reject', narration: '어림도 없다.' }) }),
+      rng: createSeededRng(1),
+      state,
+      narrative: null,
+      freeAction: createFreeActionState(),
+      turnType: 'negotiation',
+      userInput: '허무맹랑한 제안',
+      turnId: 't1',
+      monsterId,
+    })
+    expect(submitted.verdict).toBe('reject')
+    expect(submitted.pendingRoll).toBeUndefined()
+    expect(submitted.freeAction).toMatchObject({ phase: 'rejected', usesLeft: 3 }) // 아직 미차감
+    expect(remainingFreeActionUses(submitted.state)).toBe(3)
+  })
+
+  it('awaiting-dice 상태가 아니면 rollPersuasionDice는 던진다', async () => {
+    const { state, monsterId } = negotiationFixture()
+    await expect(
+      rollPersuasionDice({
+        gm: createMockGm(),
+        rng: createSeededRng(1),
+        state,
+        narrative: null,
+        freeAction: createFreeActionState(), // idle
+        pendingRoll: { dc: 10, turnType: 'negotiation', monsterId, userInput: 'x' },
+        turnId: 't1',
+      }),
+    ).rejects.toThrow()
+  })
 })
 
 describe('runEpilogue', () => {
-  it('GM 실패 시 고정 문구 폴백 (PROJECT.md 엔딩 시점 생성)', async () => {
+  it('GM 실패 시 범용 폴백 변형 중 하나를 출력한다 (엔딩별 풀)', async () => {
     const broken: GmClient = { ...createMockGm(), epilogue: () => Promise.reject(new Error('LLM down')) }
     const state = newGame()
-    expect(await runEpilogue(broken, state, 'clear')).toBe(FIXED_EPILOGUE.clear)
-    expect(await runEpilogue(broken, state, 'death')).toBe(FIXED_EPILOGUE.death)
+    expect(FALLBACK_EPILOGUES.clear).toContain(await runEpilogue(broken, state, 'clear'))
+    expect(FALLBACK_EPILOGUES.death).toContain(await runEpilogue(broken, state, 'death'))
+  })
+
+  it('폴백 선택은 플레이 이력에 따라 다른 변형이 나오고, 같은 이력이면 결정적이다', async () => {
+    const broken: GmClient = { ...createMockGm(), epilogue: () => Promise.reject(new Error('LLM down')) }
+    const picks = new Set<string>()
+    for (let n = 0; n < 20; n++) {
+      const state = newGame()
+      state.playHistory.persuasionSuccess = n // 이력이 다르면 변형이 갈릴 수 있다
+      picks.add(await runEpilogue(broken, state, 'clear'))
+    }
+    expect(picks.size).toBeGreaterThan(1) // 항상 같은 문구만 나오면 다양성이 없다
+    for (const pick of picks) expect(FALLBACK_EPILOGUES.clear).toContain(pick)
+    // 같은 이력 → 같은 문구 (결정적 — 게임 RNG 미소비, 재현 가능)
+    const same = newGame()
+    expect(await runEpilogue(broken, same, 'death')).toBe(await runEpilogue(broken, same, 'death'))
   })
 })
 
@@ -535,8 +677,8 @@ describe('GM 호출 타임아웃 — pending인 채 매달리면 폴백으로 (�
     expect(result.check!.dc).toBe(FALLBACK_DC)
   })
 
-  it('epilogue가 매달리면 고정 문구로 폴백한다', async () => {
+  it('epilogue가 매달리면 범용 폴백으로 넘어간다', async () => {
     const hanging: GmClient = { ...createMockGm(), epilogue: NEVER }
-    expect(await runEpilogue(hanging, newGame(), 'clear', undefined, 20)).toBe(FIXED_EPILOGUE.clear)
+    expect(FALLBACK_EPILOGUES.clear).toContain(await runEpilogue(hanging, newGame(), 'clear', undefined, 20))
   })
 })

@@ -47,9 +47,20 @@ export type NodeContent =
   | { type: 'boss'; monsterId: string }
   | { type: 'none' } // 특이사항 없는 노드 (허용 — 8절)
 
+/** 격자 좌표 — 생성기가 부여. row 0이 시작 행(아래), 위로 증가. col은 좌우 (음수 허용) */
+export interface GridPosition {
+  col: number
+  row: number
+}
+
 export interface MapNode {
   id: string
   adjacent: string[]
+  /**
+   * 격자 위치 (decisions/0007) — 간선은 격자에서 상하좌우로 붙은 칸 사이에만 존재한다.
+   * 따라서 한 노드의 이웃은 축(상/하/좌/우)당 최대 1개가 구조적으로 보장된다
+   */
+  grid: GridPosition
   content: NodeContent
   /** 드랍·보물 사전 배치 (7절) */
   treasure: Item[]
@@ -158,7 +169,7 @@ export interface GameState {
   /** 노드별 묘사 후속 진행 포인터 — 소비한 스텝 수 (이벤트 중복 지급 방지, 세이브에 포함) */
   followUpProgress: Record<string, number>
   /**
-   * 노드별 자유행동 소비 횟수 (RULES.md 3절 — 인카운터/묘사당 3회).
+   * 컨텍스트별 자유행동 소비 횟수 (RULES.md 3절 — 노드 체류/묘사/후속 인카운터당 각 3회).
    * 재진입·세이브/로드에도 영속되어 왕복 이동으로 횟수를 리필하는 파밍을 막는다
    */
   freeActionUsed: Record<string, number>

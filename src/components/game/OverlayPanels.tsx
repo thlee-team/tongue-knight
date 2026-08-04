@@ -1,11 +1,12 @@
 import { motion } from 'framer-motion'
-import { Backpack, NotebookPen, X } from 'lucide-react'
-import type { Item } from '@/core/types'
+import { Eye, NotebookPen, X } from 'lucide-react'
+import type { MonsterDetailVM } from './viewModel'
 
-// 노트·인벤토리 — 메뉴바 버튼(N/I)으로 여닫는 씬 위 토글 오버레이 (배치 확정: 상시 표시 안 함).
-// 모달별 전용 색(overlay-note/overlay-inventory)으로 어떤 창이 떠 있는지 구분한다
+// 노트·살펴보기 — 씬 위 토글 오버레이. 노트는 메뉴바 버튼(N), 살펴보기는 씬 몬스터 클릭.
+// 인벤토리는 좌측 상시 패널로 승격되어 오버레이가 아니다 (UI 폴리싱 결정 — InventoryPanel).
+// 모달별 전용 색(overlay-note/overlay-examine)으로 어떤 창인지 구분한다
 
-export type OverlayKind = 'note' | 'inventory'
+export type OverlayKind = 'note' | 'examine'
 
 const overlayMotion = {
   initial: { opacity: 0, y: 8 },
@@ -67,45 +68,41 @@ export function NoteOverlay({ notes, onClose }: NoteOverlayProps) {
   )
 }
 
-interface InventoryOverlayProps {
-  inventory: (Item | null)[]
+interface ExamineOverlayProps {
+  detail: MonsterDetailVM
   onClose: () => void
 }
 
-export function InventoryOverlay({ inventory, onClose }: InventoryOverlayProps) {
+/** 개체 살펴보기 — 공개 범위는 RULES.md 3절 (이름/성격/말버릇/생명력/공격력/방어력, 무료·턴 소비 없음) */
+export function ExamineOverlay({ detail, onClose }: ExamineOverlayProps) {
+  const rows: { label: string; value: string }[] = [
+    { label: '성격', value: detail.personality },
+    { label: '말버릇', value: detail.habit },
+    { label: '생명력', value: `${detail.hp}` },
+    { label: '공격력', value: `${detail.attack}` },
+    { label: '방어력', value: `${detail.defense}` },
+  ]
   return (
     <motion.div
       {...overlayMotion}
-      className="overlay-panel overlay-inventory"
+      className="overlay-panel overlay-examine"
       role="dialog"
-      aria-label="인벤토리"
+      aria-label="개체 살펴보기"
     >
       <OverlayHeader
-        icon={<Backpack size={16} className="mr-2 inline-block align-[-2px]" aria-hidden />}
-        title="인벤토리 — 6칸"
+        icon={<Eye size={16} className="mr-2 inline-block align-[-2px]" aria-hidden />}
+        title={`살펴보기 — ${detail.name}`}
         onClose={onClose}
       />
-      <div className="grid max-w-md grid-cols-6 gap-2">
-        {inventory.map((item, i) => (
-          <div
-            key={item ? item.id : `empty-${i}`}
-            className={item ? 'inv-slot' : 'inv-slot inv-slot--empty'}
-            title={item?.description}
-          >
-            {item && (
-              <span className="font-pixel px-1 text-center text-[11px] leading-tight text-[--ink-pale]">
-                {item.name}
-              </span>
-            )}
+      <dl className="flex max-w-md flex-col gap-2 text-[13px] leading-relaxed">
+        {rows.map((row) => (
+          <div key={row.label} className="flex gap-3">
+            <dt className="font-pixel w-16 shrink-0 text-[--modal-accent]">{row.label}</dt>
+            <dd className="text-[--ink-pale]">{row.value}</dd>
           </div>
         ))}
-      </div>
-      <p className="font-pixel mt-3 text-xs text-[--ink-dim]">
-        {inventory
-          .filter((item): item is Item => item !== null)
-          .map((item) => (item.heal !== undefined ? `${item.name} (HP +${item.heal})` : item.name))
-          .join(' · ') || '비어 있음'}
-      </p>
+      </dl>
+      <p className="font-pixel mt-3 text-xs text-[--ink-dim]">말빨과 운은 겉만 봐서는 가늠할 수 없다.</p>
     </motion.div>
   )
 }

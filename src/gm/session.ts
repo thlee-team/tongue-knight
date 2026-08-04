@@ -24,6 +24,7 @@ import {
 import { checkEnding, type Ending } from '@/core/ending'
 import { activeTrap } from '@/core/trap'
 import { applyPersonas, buildGenerateWorldRequest, createMockGm } from './mockGm'
+import { FALLBACK_EXPLORE_NARRATION, FALLBACK_PROLOGUE, pickFallbackEpilogue } from './fallbackContent'
 import type { EpilogueRequest, GenerateWorldResponse, GmClient, GMTurnRequest, GMTurnResponse } from './types'
 
 /** GM diceRoll 누락·범위 밖 DC일 때 쓰는 보정 DC (폴백) */
@@ -52,11 +53,6 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   })
 }
 
-/** 에필로그 최종 안전망 — 고정 문구 (PROJECT.md 엔딩 시점 생성) */
-export const FIXED_EPILOGUE: Record<Ending, string> = {
-  clear: '혓바닥 전사는 광산의 몬스터 문제를 해결했다. 광산에는 다시 곡괭이 소리가 울린다.',
-  death: '혓바닥 전사는 광산 어딘가에서 혀를 깨물고 말았다. 다음 모험가는 말주변이 더 낫기를.',
-}
 
 /** 시작 생성 결과 중 core 상태 밖에 두는 서사 데이터 (스토어가 보관) */
 export type WorldNarrative = Omit<GenerateWorldResponse, 'personas'>
@@ -87,6 +83,8 @@ export async function startNewGame(
       encounterDetails: world.encounterDetails,
       descriptionDetails: world.descriptionDetails,
       clueTexts: world.clueTexts,
+      // 실제 GM 응답에 프롤로그가 비어 있어도 화면은 항상 채워진다 (하드코딩 폴백)
+      prologue: world.prologue ?? structuredClone(FALLBACK_PROLOGUE),
     },
   }
 }
@@ -109,6 +107,9 @@ export function derivePersuasionTurn(
     return { turnType: 'free-action', monsterId: pending.monsterId }
   }
   const node = state.map[state.currentFloor - 1].nodes.find((n) => n.id === state.currentNodeId)!
+  // 해소된 인카운터 노드는 상대가 떠난 탐사 장면 — 교섭으로 재분류하면 떠난 monsterId로
+  // GM 요청이 가고, 성공 시 인카운터 해소 흐름을 다시 탄다 (RULES.md 3절 가능 시점, PR #25 리뷰)
+  if (state.resolvedNodeIds.includes(node.id)) return { turnType: 'free-action' }
   if (node.content.type === 'encounter' && node.content.kind === 'negotiation') {
     return { turnType: 'negotiation', monsterId: node.content.monsterId }
   }
@@ -137,7 +138,13 @@ export interface PersuasionArgs {
 export interface PersuasionResult {
   state: GameState
   freeAction: FreeActionState
+  /** 최종 판정 — 재판단 실패 시 최초 approve가 reject로 뒤집힐 수 있다 */
   verdict: Verdict
+  /**
+   * 최초 GM verdict — narrations[0](verdict 서술)의 연출 cue는 이 값을 쓴다.
+   * verdict와 다르면(승인 후 재판단 최종 거절) 마지막 서술이 거절 안내다 (Codex 리뷰 PR #22)
+   */
+  gmVerdict: Verdict
   /** 이번 시도에서 GM이 낸 서술들 (순서대로) */
   narrations: string[]
   /** approve 시 core가 굴린 판정 */
@@ -147,13 +154,34 @@ export interface PersuasionResult {
   ending: Ending | null
 }
 
-/** 설득 시도 1회 전체 사이클 (자유행동 사용 1회 또는 재시도 1회 소비) */
-export async function runPersuasion(args: PersuasionArgs): Promise<PersuasionResult> {
-  const { gm, rng } = args
+/** approve 시 굴림 대기 정보 — rollPersuasionDice로 완결한다 (굴림 확정은 유저 결정, RULES.md 3절) */
+export interface PendingRoll {
+  /** 검증·보정된 DC (GM 제시 또는 폴백) */
+  dc: number
+  turnType: PersuasionTurnType
+  monsterId?: string
+  userInput: string
+}
+
+export interface SubmitPersuasionResult {
+  state: GameState
+  freeAction: FreeActionState
+  verdict: Verdict
+  narrations: string[]
+  /** approve일 때만 존재 — 주사위 대기 */
+  pendingRoll?: PendingRoll
+}
+
+/**
+ * 설득 1단계: 입력 제출 → GM verdict.
+ * approve면 사용횟수 즉시 차감(승인 낚시 파밍 방지 — RULES.md 3절) 후 주사위 대기로 멈춘다.
+ * awaiting-dice에서 다시 제출하면 기존 대기 굴림은 파기된다 (호출자는 pendingRoll 교체)
+ */
+export async function submitPersuasion(args: PersuasionArgs): Promise<SubmitPersuasionResult> {
+  const { gm } = args
   const timeoutMs = args.timeoutMs ?? GM_TIMEOUT_MS
   let state = args.state
   let fa = args.freeAction.phase === 'rejected' ? submitRetry(args.freeAction) : submitAttempt(args.freeAction)
-  const narrations: string[] = []
   const base = buildTurnBase(state, args)
 
   const verdictResponse = await turnWithFallback(
@@ -162,23 +190,67 @@ export async function runPersuasion(args: PersuasionArgs): Promise<PersuasionRes
     args.narrative,
     timeoutMs,
   )
-  narrations.push(verdictResponse.narration)
+  const narrations = [verdictResponse.narration]
 
   if (verdictResponse.verdict === 'reject') {
     fa = applyVerdict(fa, 'reject')
     // 재시도 소진으로 사용이 확정되면 영속 기록 (재진입 리필 파밍 방지 — RULES.md 3절)
     if (fa.usesLeft < args.freeAction.usesLeft) state = recordFreeActionUse(state)
-    return { state, freeAction: fa, verdict: 'reject', narrations, success: false, ending: null }
+    return { state, freeAction: fa, verdict: 'reject', narrations }
   }
+  // approve = 사용 확정 — 상태기계 차감 + 소비 이력 영속 (안 굴리고 이탈해도 환불 없음)
   fa = applyVerdict(fa, 'approve')
+  state = recordFreeActionUse(state)
 
-  // approve → diceRoll 필수 (RULES.md 3절). 누락·범위 밖 DC는 폴백 DC로 보정.
-  // 스탯은 GM 제안과 무관하게 core가 판정 종류로 결정한다 — 설득 판정 = 말빨 (RULES.md 2·6절)
+  // diceRoll 필수 (RULES.md 3절). 누락·범위 밖 DC는 폴백 DC로 보정.
   const dice = verdictResponse.diceRoll
   const dc = dice && isValidDc(dice.dc) ? dice.dc : FALLBACK_DC
-  const check: CheckResult = performCheck(rng, 'negotiation', state.player.stats, dc)
+  return {
+    state,
+    freeAction: fa,
+    verdict: 'approve',
+    narrations,
+    pendingRoll: { dc, turnType: args.turnType, monsterId: args.monsterId, userInput: args.userInput },
+  }
+}
 
+export interface RollPersuasionArgs {
+  gm: GmClient
+  rng: Rng
+  state: GameState
+  narrative: WorldNarrative | null
+  /** awaiting-dice 상태여야 한다 */
+  freeAction: FreeActionState
+  pendingRoll: PendingRoll
+  turnId: string
+  history?: string[]
+  timeoutMs?: number
+}
+
+export interface RollPersuasionResult {
+  state: GameState
+  freeAction: FreeActionState
+  /** 최종 판정 — 재판단 실패 시 reject (사용횟수는 approve 시점에 이미 차감됨) */
+  verdict: Verdict
+  narrations: string[]
+  check: CheckResult
+  success: boolean
+  ending: Ending | null
+}
+
+/** 설득 2단계: 유저가 굴림을 확정 → 주사위 → 결과 통보 → stateChanges 검증·정산 → 해소 */
+export async function rollPersuasionDice(args: RollPersuasionArgs): Promise<RollPersuasionResult> {
+  const { gm, rng, pendingRoll } = args
+  const timeoutMs = args.timeoutMs ?? GM_TIMEOUT_MS
+  let state = args.state
+  let fa = args.freeAction
+  if (fa.phase !== 'awaiting-dice') throw new Error(`굴림 불가: phase=${fa.phase}`)
+  const narrations: string[] = []
+  const base = buildTurnBase(state, { monsterId: pendingRoll.monsterId, freeAction: fa, history: args.history })
+
+  // 스탯은 GM 제안과 무관하게 core가 판정 종류로 결정한다 — 설득 판정 = 말빨 (RULES.md 2·6절)
   // 주사위는 core가 굴리고 GM에는 결과만 통보 (조작 불가 보장 — 10절)
+  const check: CheckResult = performCheck(rng, 'negotiation', state.player.stats, pendingRoll.dc)
   const resultResponse = await turnWithFallback(
     gm,
     { ...base, turnId: `${args.turnId}:dice`, turnType: 'dice-result', diceResult: { ...check, checkKind: 'negotiation' } },
@@ -194,20 +266,18 @@ export async function runPersuasion(args: PersuasionArgs): Promise<PersuasionRes
     narrations.push('GM의 결과가 규칙을 벗어나 승인되지 않았다. 시도는 무효로 처리된다.')
     state = recordPersuasion(state, false)
     fa = completeDiceRoll(fa)
-    state = recordFreeActionUse(state) // approve까지 간 사용 1회는 소비 확정
     return { state, freeAction: fa, verdict: 'reject', narrations, check, success: false, ending: checkEnding(state) }
   }
 
   state = recordPersuasion(state, check.success)
-  if (check.success) state = recordApprovedAction(state, args.userInput)
+  if (check.success) state = recordApprovedAction(state, pendingRoll.userInput)
   fa = completeDiceRoll(fa)
-  state = recordFreeActionUse(state) // 사용 1회 소비 영속 기록 (RULES.md 3절)
 
   if (check.success) {
-    if (args.turnType !== 'free-action') {
+    if (pendingRoll.turnType !== 'free-action') {
       // 교섭·전투 설득 성공 = 해당 인카운터 해소 + 설득 몬스터 기록 (RULES.md 6절, 9절)
       state = markEncounterResolved(state, state.currentNodeId)
-      if (args.monsterId) state = recordPersuadedMonster(state, args.monsterId)
+      if (pendingRoll.monsterId) state = recordPersuadedMonster(state, pendingRoll.monsterId)
     } else if (activeTrap(state) !== null) {
       // 활성 함정에서의 자유행동 성공("함정을 뛰어넘는다" 등) = 함정 해소 —
       // 승인 + 주사위 성공은 결과가 적용되어야 한다 (RULES.md 3절)
@@ -218,7 +288,40 @@ export async function runPersuasion(args: PersuasionArgs): Promise<PersuasionRes
   return { state, freeAction: fa, verdict: 'approve', narrations, check, success: check.success, ending: checkEnding(state) }
 }
 
-/** 엔딩 에필로그 — GM 실패 시 고정 문구 폴백 */
+/** 설득 시도 1회 전체 사이클 — 제출 + 즉시 굴림 (시뮬레이션·테스트 편의용 합성) */
+export async function runPersuasion(args: PersuasionArgs): Promise<PersuasionResult> {
+  const submitted = await submitPersuasion(args)
+  if (submitted.verdict === 'reject' || !submitted.pendingRoll) {
+    return { ...submitted, gmVerdict: 'reject', success: false, ending: null }
+  }
+  const rolled = await rollPersuasionDice({
+    gm: args.gm,
+    rng: args.rng,
+    state: submitted.state,
+    narrative: args.narrative,
+    freeAction: submitted.freeAction,
+    pendingRoll: submitted.pendingRoll,
+    turnId: args.turnId,
+    history: args.history,
+    timeoutMs: args.timeoutMs,
+  })
+  return {
+    state: rolled.state,
+    freeAction: rolled.freeAction,
+    verdict: rolled.verdict,
+    gmVerdict: 'approve',
+    narrations: [...submitted.narrations, ...rolled.narrations],
+    check: rolled.check,
+    success: rolled.success,
+    ending: rolled.ending,
+  }
+}
+
+/**
+ * 엔딩 에필로그 — GM이 플레이 이력 기반 생성, 실패 시 범용 폴백 변형 출력.
+ * 폴백 선택은 플레이 이력 유도 결정적 인덱스 — 게임 RNG를 소비하지 않아
+ * GM 성공/실패가 로드 후 판정 결과에 영향을 주지 않는다 (Codex 리뷰 PR #20)
+ */
 export async function runEpilogue(
   gm: GmClient,
   state: GameState,
@@ -230,23 +333,28 @@ export async function runEpilogue(
     const response = await withTimeout(gm.epilogue({ ending, history: state.playHistory, deathContext }), timeoutMs)
     return response.epilogue
   } catch {
-    return FIXED_EPILOGUE[ending]
+    return pickFallbackEpilogue(ending, state.playHistory)
   }
 }
 
 // ── 내부 ────────────────────────────────────────────────────────────────────
 
-function buildTurnBase(state: GameState, args: PersuasionArgs) {
+function buildTurnBase(state: GameState, args: Pick<PersuasionArgs, 'monsterId' | 'freeAction' | 'history'>) {
   const floor = state.map[state.currentFloor - 1]
   const node = floor.nodes.find((n) => n.id === state.currentNodeId)!
-  // GM에 전달하는 노드 유형도 pending 후속 인카운터를 우선한다 (derivePersuasionTurn과 동일 순위)
+  // GM에 전달하는 노드 유형도 pending 후속 인카운터를 우선한다 (derivePersuasionTurn과 동일 순위).
+  // 비인카운터 노드는 콘텐츠 유형 그대로 — description/start/end/none (탐사 중 자유행동, RULES.md 3절).
+  // 해소된 인카운터·보스 노드는 상대가 떠난 장면이므로 none으로 전달 (derivePersuasionTurn과 동일 기준)
+  const resolved = state.resolvedNodeIds.includes(node.id)
   const kind = state.pendingFollowUpEncounter
     ? state.pendingFollowUpEncounter.kind
     : node.content.type === 'encounter'
-      ? node.content.kind
-      : node.content.type === 'boss'
-        ? ('boss' as const)
-        : ('description' as const)
+      ? resolved
+        ? ('none' as const)
+        : node.content.kind
+      : node.content.type === 'boss' && resolved
+        ? ('none' as const)
+        : node.content.type
   const monster = args.monsterId ? state.monsters[args.monsterId] : undefined
   const isBoss = args.monsterId === state.boss.monsterId
   return {
@@ -285,15 +393,22 @@ function fallbackTurn(request: GMTurnRequest, narrative: WorldNarrative | null):
         : `주사위가 ${request.diceResult.total}. 시도가 빗나갔다.`,
     }
   }
-  // 인카운터 생성 시 만들어 둔 fallback 우선 (RULES.md 10절)
-  const prepared = narrative?.encounterDetails[request.node.id]?.fallback
+  // 인카운터 생성 시 만들어 둔 fallback 우선 (RULES.md 10절) — 단, 활성 인카운터 장면에서만.
+  // 해소된 노드(none)·묘사·빈 칸의 자유행동은 노드 ID가 같아도 상대를 전제한 인카운터
+  // 폴백을 쓰지 않는다 (Codex 리뷰 PR #25 — kind는 buildTurnBase가 해소 여부를 반영해 전달)
+  const encounterScene =
+    request.node.kind === 'combat' ||
+    request.node.kind === 'trap' ||
+    request.node.kind === 'negotiation' ||
+    request.node.kind === 'boss'
+  const prepared = encounterScene ? narrative?.encounterDetails[request.node.id]?.fallback : undefined
   if (prepared) return { turnId: request.turnId, ...structuredClone(prepared) }
   // 최종 안전망 — 하드코딩. verdict는 주사위 결과로 결정되도록 approve + diceRoll.
   // 보스는 준비 fallback이 없으므로 여기서도 보스 난이도를 유지한다
   return {
     turnId: request.turnId,
     verdict: 'approve',
-    narration: '상대가 잠시 머뭇거린다. 기회는 있어 보인다.',
+    narration: request.monster ? '상대가 잠시 머뭇거린다. 기회는 있어 보인다.' : FALLBACK_EXPLORE_NARRATION,
     diceRoll: {
       required: true,
       stat: 'tongue',

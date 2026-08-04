@@ -3,7 +3,7 @@
 // (매 호출 새 객체/배열 반환 금지 — AGENTS.md 리뷰 규칙 P1, 무한 리렌더 방지).
 
 import type { GameStore } from './gameStore'
-import { canAbandonNegotiation, currentFloorMap } from '@/core/exploration'
+import { canAbandonNegotiation, canAdvanceFloor, currentFloorMap } from '@/core/exploration'
 import { canAttempt } from '@/core/freeAction'
 import { followUpChainLength } from '@/core/followUp'
 import type { MapNode, PlayerState } from '@/core/types'
@@ -60,16 +60,28 @@ export function selectPlayer(s: GameStore): PlayerState | null {
   return s.game?.player ?? null
 }
 
-/** 자유행동 입력창 활성화 조건 — "상시 노출 + 평상시 비활성화" UI 결정과 정합 (STATE-ali) */
+/** 자유행동 입력창 활성화 조건 — 선택 가능한 모든 "내 턴"에 열린다 (탐사 포함, RULES.md 3절 가능 시점) */
 export function selectCanPersuade(s: GameStore): boolean {
   if (!s.game || s.busy || s.ending !== null || !s.freeAction) return false
   return canAttempt(s.freeAction) || s.freeAction.phase === 'rejected'
+}
+
+/** 주사위 굴림 버튼 활성화 — 승인된 설득의 굴림 확정은 유저의 결정 (RULES.md 3절) */
+export function selectCanRollDice(s: GameStore): boolean {
+  if (!s.game || s.busy || s.ending !== null || !s.freeAction || !s.pendingRoll) return false
+  return s.freeAction.phase === 'awaiting-dice'
 }
 
 /** 이동 가능 여부 — 미해결 인카운터·전투·엔딩 중에는 false */
 export function selectCanMove(s: GameStore): boolean {
   const phase = selectPhase(s)
   return (phase === 'explore' || phase === 'description') && !s.busy
+}
+
+/** 다음 층 이동 가능 여부 — goNextFloor 액션의 허용 조건과 대칭 (판정은 core 소유) */
+export function selectCanAdvanceFloor(s: GameStore): boolean {
+  if (!s.game || s.busy || s.ending !== null) return false
+  return canAdvanceFloor(s.game)
 }
 
 /** 교섭 물러서기(leaveEncounter) 가능 여부 — 결렬 종결. 진행 중 전투의 이탈은 flee 사용 */

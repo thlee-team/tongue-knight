@@ -17,11 +17,11 @@ const phase = useGameStore(selectPhase)
 |---|---|---|---|
 | `title` | 타이틀 | 시작 버튼 | `newGame(seed)` |
 | `loading` | 로딩 | GM 시작 생성 대기 | — |
-| `explore` | 탐사 | 맵·인접 노드 | `move(id)`, `goNextFloor()`, `pickup()`, `collectClue()` |
+| `explore` | 탐사 | 맵·인접 노드 | `move(id)`, `goNextFloor()`, `pickup()`, `collectClue()`, `persuade(text)`, `rollDice()` |
 | `description` | 묘사 | 서술 로그·리액션 | `advanceDescription()` (+ explore 액션) |
-| `combat` | 전투 | 몬스터·HP | `attack()`, `flee()`, `persuade(text)` |
-| `trap-choice` | 함정 (지각 성공) | 해제 시도 여부 선택지 2개 | `resolveTrapHere(true/false)`, `persuade(text)` |
-| `persuasion` | 교섭 | 대화 로그·입력창·물러서기 | `persuade(text)`, `leaveEncounter()` |
+| `combat` | 전투 | 몬스터·HP | `attack()`, `flee()`, `persuade(text)`, `rollDice()` |
+| `trap-choice` | 함정 (지각 성공) | 해제 시도 여부 선택지 2개 | `resolveTrapHere(true/false)`, `persuade(text)`, `rollDice()` |
+| `persuasion` | 교섭 | 대화 로그·입력창·물러서기 | `persuade(text)`, `rollDice()`, `leaveEncounter()` |
 | `ending` | 엔딩 | 에필로그(`epilogue`) | 사망 시 `loadFrom(point)` 3종 |
 
 - 국면 판별을 직접 하지 말 것: `combat !== null`·`node.content.type` 조합 해석은 스토어/셀렉터 몫.
@@ -45,14 +45,28 @@ function GameScreen() {
 
 ## 3. 액션 규약
 
-- **비동기 액션은 `newGame`·`persuade` 둘.** 진행 중엔 `busy`가 true — 입력을 잠근다.
+- **비동기 액션은 `newGame`·`persuade`·`rollDice` 셋.** 진행 중엔 `busy`가 true — 입력을 잠근다.
   늦게 온 GM 응답은 스토어가 turnSeq로 알아서 폐기하므로 UI는 신경 쓰지 않는다.
 - **전투 진행은 `attack()` 호출 단위**: 한 번 호출 = 현재 턴 주체(플레이어든 몬스터든)의
   공격 1회. **몬스터 선공·반격 턴도 UI가 `attack()`을 호출해야 진행된다** — 연출 페이스를
   UI가 소유하기 위한 설계다. 몬스터 턴을 자동 진행하려면 `combat.turn === 'monster'`일 때
   연출 후 이어서 호출하면 된다.
+- **설득은 2단계다 (RULES.md 3절 주사위 대기 — ali 기획)**: `persuade(text)`는 GM verdict
+  까지만 진행한다. approve면 `freeAction.phase === 'awaiting-dice'`로 멈추며, **주사위는
+  `rollDice()`로 유저가 확정**해야 굴러간다 (판정 라인·결과 서술·정산이 이때 방출).
+  굴림 버튼 활성 조건은 `selectCanRollDice`. **사용횟수는 승인 시점에 이미 차감**되어
+  있고, 대기 중에도 남은 횟수가 있으면 `persuade`로 새 제안 제출 가능(기존 대기 굴림
+  파기). 장면을 진행·전환하는 행동(`leaveEncounter`·이동·공격·`advanceDescription`·
+  함정 해제)은 대기 굴림을 파기하고, 무비용 부가 행동(`pickup`·`collectClue`·
+  `useInventoryItem`)은 유지한다 (RULES 3절 파기 기준).
 - **자유행동 입력창은 상시 노출 + 비활성화 제어** (STATE-ali 결정): 활성 조건은
-  `selectCanPersuade` 하나만 본다 (사용 3회·재시도 소진·busy·국면을 모두 반영).
+  `selectCanPersuade` 하나만 본다 (사용 3회·재시도 소진·busy·국면을 모두 반영 —
+  주사위 대기 중 재제안 가능도 포함).
+  **탐사 중에도 열린다 (RULES 3절 가능 시점, 2026-08-04)**: 인카운터·묘사만이 아니라
+  빈 칸·시작·층 사다리·해소된 노드에서도 자유 입력이 가능하다 ("그냥 땅을 파본다").
+  사용횟수는 컨텍스트(노드 체류·묘사·후속 인카운터 각각)당 3회 영속 — 재방문 리필 없음.
+  흐름은 동일한 2단계(persuade → rollDice)이고, 몬스터 없는 장면이라는 것 외에 UI가
+  따로 분기할 것은 없다.
 - `move`는 인접 노드만 성공한다. 실패 사유는 `log`에 쌓인다 — 버튼 자체를
   `selectCanMove`+`selectAdjacentNodeIds`로 제한하면 실패 UX가 없다.
 - **함정은 2단계다 (RULES.md 5절)**: 진입 시 지각 판정이 자동으로 굴러가고, 지각 **실패면
@@ -65,17 +79,109 @@ function GameScreen() {
   전투 이탈은 `flee()`, 보스 설득은 전투 세션 안의 `persuade`라 물러서기가 없다.
 - `loadFrom('encounter-entry' | 'floor-start' | 'game-start')`: 사망 엔딩 화면의
   로드 선택 3종. 로드 직후 해당 노드 인카운터는 자동 재발동된다 (별도 처리 불필요).
-- 진행 텍스트는 전부 `log: string[]`에 순서대로 쌓인다 (append-only) — 대화·서술 로그는
-  이것만 렌더하면 된다. GM 서술 원문을 UI에서 조립하지 않는다.
+- 진행 텍스트는 전부 `log: LogEntry[]`에 순서대로 쌓인다 (append-only) — 대화·서술 로그는
+  이것만 렌더하면 된다. GM 서술 원문을 UI에서 조립하지 않는다. 렌더 방법은 아래 4절.
 
-## 4. 렌더 함정 (AGENTS.md 리뷰 규칙 P1·P2)
+## 4. 로그 렌더링 — LogEntry 계약 (`src/core/log.ts`)
+
+로그 한 줄 = `LogEntry`. 줄 수준 톤(`kind`)과 인라인 강조(`tokens`)가 분리되어 있다.
+
+```ts
+interface LogEntry {
+  id: number                    // 세션 내 전역 단조 증가 (새 게임에도 리셋 안 됨) — React key·FX 포인터
+  channel: 'player' | 'dev'     // dev는 개발 모드 전용 (아래 게이트)
+  kind: LogEntryKind            // 줄 톤: narration | event | check-success | check-fail | input
+  tokens: LogToken[]            // 순서대로 이어 붙이면 한 줄
+  cue?: LogCue                  // 연출 계기 (verdict / boss-intro) — 없으면 순수 텍스트 줄
+}
+type LogToken = string | {
+  text: string; tag: LogTag; ref?: string
+  check?: DiceTokenData              // dice 토큰 — 굴림 상세
+  amount?: number                    // damage/heal 토큰 — 피해·회복량
+  target?: 'player' | 'monster'      // damage 토큰 — 피해를 받은 쪽
+}
+type LogTag = 'monster' | 'item' | 'damage' | 'heal' | 'dice' | 'node' | 'clue'
+```
+
+### 렌더 절차
+
+1. **채널 필터**: `IS_DEV`(`src/lib/dev.ts`)가 아니면 `channel === 'player'`만 렌더.
+   dev 항목을 보여줄 땐 시각적으로 구분한다 (모노스페이스·회색 등 — 스타일은 ali 재량).
+2. **줄 톤**: 기존 `log-{kind}` 클래스 체계 그대로 — `narration`·`event`·`check-success`·
+   `check-fail`은 현행 CSS 유지, `input`(플레이어 자유행동 입력 에코, `> ` 접두 포함)만 신규.
+3. **토큰 렌더**: 문자열 토큰은 텍스트 그대로, 태그 토큰은 span으로:
+
+```tsx
+<li key={entry.id} className={`log-${entry.kind}`}>
+  {entry.tokens.map((t, i) =>
+    typeof t === 'string' ? t : (
+      <span key={i} className={`tok-${t.tag}`} data-ref={t.ref}>{t.text}</span>
+    ),
+  )}
+</li>
+```
+
+- 토큰 배열은 append-only 데이터라 index key로 충분하다 (항목 내에서 재배열 없음).
+- 태그별 색·볼드는 `tok-{tag}` CSS로. 태그는 늘어날 수 있으니 **모르는 태그는 기본
+  스타일로 폴백**되도록 작성한다 (태그별 클래스가 없어도 깨지지 않게).
+- `ref`는 엔티티 id (몬스터·아이템·단서). **hover popup 확장용** — `data-ref`로 붙여두면
+  나중에 `game.monsters[ref]` 조회로 살펴보기 팝업(RULES.md 3절)을 달 수 있다.
+  지금 단계에서 렌더에 필수는 아니다.
+4. **평문이 필요하면** `plainText(entry)` (토큰 join) — 접근성 라벨·복사 등.
+
+### FX 소비 규약 — 로그 스트림이 연출의 단일 사실 소스다 (ali-0804c 합의)
+
+별도 FxEvent 채널은 없다. 스토어는 사실(로그)만 방출하고, **어떤 연출로 표현할지의
+매핑은 UI(GameScreen) 소유**다.
+
+- **구조화 데이터의 의미** (어떤 연출로 쓸지는 전적으로 UI 소유 — 여기는 해석 정의만):
+  - `dice.check` = 굴림 상세 (kind/roll/modifier/total/dc/success). 모든 kind에서
+    `success === (total >= dc)` 관례가 성립한다. 판정 종류는 `kind`로 구분:
+    `kind='attack'`(전투 공격)은 굴림 주체가 공격자(플레이어/몬스터 — 같은 줄의 문맥으로
+    구분), `dc` = 명중 최소치(피격자 방어력 + 1 — 공격치 == 방어력은 회피), `success` =
+    명중. 그 외 kind는 굴림 주체가 항상 플레이어. check 없는 dice 토큰(선공 굴림)은
+    기준값 없는 비교 굴림이다
+  - `damage.amount` = 피해량, `damage.target` = **피해를 받은 쪽** ('player' | 'monster')
+  - `heal.amount` = **실제 회복량** — 현재 HP 표시 토큰에는 amount가 없다 (절대 HP와
+    혼동 방지)
+  - GM stateChanges로 인한 HP 변동(설득의 대가·보상)도 damage/heal 토큰 라인으로
+    방출된다 — 클램프 반영된 실제 변화량
+  - `text`는 렌더 폴백 — 구조화 데이터를 안 써도 줄은 항상 읽힌다
+- **cue** = 토큰으로 못 나르는 사실:
+  - `{ type: 'verdict', verdict }` = 이 줄이 GM 판정 서술이고 그 판정이 approve/reject
+    였다는 사실. 재판단으로 최종 거절로 뒤집히면 마지막 거절 안내 줄에 reject cue가
+    따로 붙는다 (첫 줄 cue는 최초 판정)
+  - `{ type: 'boss-intro' }` = 이 줄이 보스 등장 서술이라는 사실
+  - 설득 판정은 별도 판정 라인(dice 토큰 포함)으로 방출된다
+- **소비 포인터**: `id`는 세션 내 전역 단조 증가라(새 게임·로드에도 리셋되지 않음)
+  마지막 소비 id 이후의 diff만 FX 큐에 넣으면 된다. **포인터 초기값·리셋 기준은
+  스토어의 `fxCutoffId`** — `id ≤ fxCutoffId`인 로그는 백로그로 간주하고 재생하지
+  않는다. 스토어가 새 게임·로드 시점에 갱신하며, 경계를 재발동 로그 방출 전에 긋기
+  때문에 로드가 재발동시킨 인카운터 로그(보스 등장·함정 판정)의 FX는 보존된다.
+  ("현재 마지막 id로 리셋"하면 로드 재발동 연출이 삼켜진다 — 반드시 fxCutoffId 기준)
+- 나머지 연출 계기(인카운터 돌입·층 전환·엔딩 등)는 selectPhase·게임 상태 diff로
+  유도한다 — 로그 텍스트 패턴 매칭은 금지 (문구는 바뀔 수 있다).
+
+### 태그 의도 (스타일 방향 참고)
+
+| tag | 내용 | 예 |
+|---|---|---|
+| `monster` | 몬스터 이름 (ref=몬스터 id) | 전투 개시! **골골이** |
+| `item` | 아이템 이름 (ref=아이템 id) | 획득: **회복 물약** |
+| `damage` | 피해량 | — **피해 7** |
+| `heal` | HP·회복 수치 | 사용 — **HP 24** |
+| `dice` | 판정·굴림 수치 | (**12+2=14 vs DC10**) |
+| `node` | 층·위치 | **2층**으로 내려간다 |
+| `clue` | 단서 문구 (ref=단서 id) | 단서 획득 — **…** |
+
+## 5. 렌더 함정 (AGENTS.md 리뷰 규칙 P1·P2)
 
 - **셀렉터가 매 호출 새 객체/배열을 반환하면 무한 리렌더** (P1). 제공 셀렉터는 전부
   프리미티브 또는 안정 참조를 반환한다. 여러 값을 묶어 새 객체로 만들고 싶으면
   `useShallow`를 쓰거나 개별 구독으로 쪼갠다.
 - 파생 값은 렌더 중 계산한다 — `useEffect`+`setState` 동기화 금지 (P2).
 
-## 5. 하지 말 것
+## 6. 하지 말 것
 
 - core 함수를 직접 호출해 상태를 바꾸는 것 (`moveToNode`, `performAttack` 등) —
   상태 변경은 반드시 스토어 액션 경유. 읽기 전용 유틸(`currentFloorMap` 등)은 사용 가능

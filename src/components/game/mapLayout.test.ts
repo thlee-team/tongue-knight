@@ -5,24 +5,33 @@
 import { describe, expect, it } from 'vitest'
 import { generateFloorMap } from '@/core/mapGenerator'
 import { createSeededRng } from '@/core/rng'
+import type { FloorMap } from '@/core/types'
 import { computeAutoMapVM } from './mapLayout'
 
 const SEEDS = Array.from({ length: 200 }, (_, i) => i * 7 + 1)
 
 describe('computeAutoMapVM — 배치 (시드 fan-out)', () => {
-  it.each([1, 2] as const)('%d층: 시작은 row 0, 끝은 row 6 이상 (최소 5칸 경유)', (floor) => {
+  it.each([1, 2] as const)('%d층: 시작은 최하단 행(row 0), 생성기 격자 좌표가 그대로 노출된다', (floor) => {
+    // 최소 5칸 경유는 그래프(간선 수) 속성 — mapGenerator 게이트가 검증한다.
+    // 워크 기반 생성에선 끝의 row가 낮을 수 있다 (경로가 좌우로 감김 — decisions/0007)
     for (const seed of SEEDS) {
       const { map } = generateFloorMap(createSeededRng(seed), floor)
       const allIds = map.nodes.map((n) => n.id)
       const vm = computeAutoMapVM(map, allIds, map.startNodeId, '테스트')
       const byId = new Map(vm.nodes.map((n) => [n.id, n]))
       expect(byId.get(map.startNodeId)!.row, `seed=${seed}`).toBe(0)
-      // RULES.md 8절: 시작→끝 최소 5칸 경유 → BFS 깊이(=row) 6 이상
-      expect(byId.get(map.endNodeId)!.row, `seed=${seed}`).toBeGreaterThanOrEqual(6)
+      // 정규화는 col 이동뿐 — 상대 격자 관계는 생성기 좌표와 동일해야 한다
+      const minCol = Math.min(...map.nodes.map((n) => n.grid.col))
+      for (const node of map.nodes) {
+        expect(byId.get(node.id), `seed=${seed} node=${node.id}`).toMatchObject({
+          col: node.grid.col - minCol,
+          row: node.grid.row,
+        })
+      }
     }
   })
 
-  it('전 노드가 서로 다른 (col,row)를 갖고 격자 범위 안에 있다', () => {
+  it('전 노드가 서로 다른 (col,row)를 갖고 정수 격자 범위 안에 있다', () => {
     for (const seed of SEEDS) {
       const { map } = generateFloorMap(createSeededRng(seed), 1)
       const allIds = map.nodes.map((n) => n.id)
@@ -30,12 +39,39 @@ describe('computeAutoMapVM — 배치 (시드 fan-out)', () => {
       const positions = vm.nodes.map((n) => `${n.col},${n.row}`)
       expect(new Set(positions).size, `seed=${seed}`).toBe(vm.nodes.length)
       for (const node of vm.nodes) {
+        // 그리드 오토맵 — col은 정수 칸에 스냅 (반 칸 오프셋 금지, 간선 직각 라우팅 전제)
+        expect(Number.isInteger(node.col), `seed=${seed} node=${node.id}`).toBe(true)
         expect(node.col, `seed=${seed}`).toBeGreaterThanOrEqual(0)
         expect(node.col, `seed=${seed}`).toBeLessThanOrEqual(vm.cols - 1)
         expect(node.row, `seed=${seed}`).toBeGreaterThanOrEqual(0)
         expect(node.row, `seed=${seed}`).toBeLessThanOrEqual(vm.rows - 1)
       }
     }
+  })
+
+  it('갈림길 표시 — 생성기 격자 좌표를 그대로 쓰고 음수 col만 정규화한다 (decisions/0007)', () => {
+    // 손으로 쓴 갈림길 픽스처: n1에서 3갈래 — n2(끝으로 가는 직진)·n3·n4(막다른 분기)
+    const map: FloorMap = {
+      floor: 1,
+      startNodeId: 'n0',
+      endNodeId: 'n5',
+      nodes: [
+        { id: 'n0', adjacent: ['n1'], grid: { col: 0, row: 0 }, content: { type: 'start' }, treasure: [] },
+        { id: 'n1', adjacent: ['n0', 'n2', 'n3', 'n4'], grid: { col: 0, row: 1 }, content: { type: 'none' }, treasure: [] },
+        { id: 'n2', adjacent: ['n1', 'n5'], grid: { col: 0, row: 2 }, content: { type: 'none' }, treasure: [] },
+        { id: 'n3', adjacent: ['n1'], grid: { col: -1, row: 1 }, content: { type: 'none' }, treasure: [] },
+        { id: 'n4', adjacent: ['n1'], grid: { col: 1, row: 1 }, content: { type: 'none' }, treasure: [] },
+        { id: 'n5', adjacent: ['n2'], grid: { col: 0, row: 3 }, content: { type: 'end' }, treasure: [] },
+      ],
+    }
+    const vm = computeAutoMapVM(map, map.nodes.map((n) => n.id), 'n1', '테스트')
+    const byId = new Map(vm.nodes.map((n) => [n.id, n]))
+    const n1 = byId.get('n1')!
+    expect(byId.get('n0')).toMatchObject({ col: n1.col, row: n1.row - 1 }) // 온 길 = 바로 아래
+    expect(byId.get('n2')).toMatchObject({ col: n1.col, row: n1.row + 1 }) // 직진 = 바로 위
+    expect(byId.get('n3')).toMatchObject({ col: n1.col - 1, row: n1.row }) // 분기 = 왼쪽
+    expect(byId.get('n4')).toMatchObject({ col: n1.col + 1, row: n1.row }) // 분기 = 오른쪽
+    expect(byId.get('n3')!.col, '음수 col 정규화').toBeGreaterThanOrEqual(0)
   })
 
   it('노드 위치는 안개 상태와 무관하게 고정된다 (부분 발견 vs 전체 발견)', () => {

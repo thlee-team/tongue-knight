@@ -162,6 +162,38 @@
   --line-hard: oklch(0.09 0.01 130);
 }
 
+/* ─── 전역 스크롤바 — OS 기본(밝은 회색)이 폐광산 무드를 깬다 (Windows 실측, ali).
+   Chromium은 webkit 의사요소로 각진 픽셀 바를 그리고, Firefox만 표준 속성 폴백.
+   (둘 다 지정하면 Chrome 121+가 표준을 우선해 각진 스타일이 무시된다 — 분기 필수) ─── */
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+::-webkit-scrollbar-track {
+  background: var(--mine-deep);
+  box-shadow: inset 1px 0 0 oklch(0.22 0.02 120);
+}
+::-webkit-scrollbar-thumb {
+  /* 각진 썸 + 트랙색 보더 = 홈에 끼운 픽셀 바. 라운딩 없음 (픽셀 톤) */
+  background: oklch(0.36 0.035 105);
+  border: 3px solid var(--mine-deep);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: oklch(0.5 0.06 95);
+}
+::-webkit-scrollbar-thumb:active {
+  background: var(--lantern);
+}
+::-webkit-scrollbar-corner {
+  background: var(--mine-deep);
+}
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: oklch(0.36 0.035 105) var(--mine-deep);
+  }
+}
+
 /* ─── 시작 화면 ─── */
 
 @layer components {
@@ -432,8 +464,9 @@
       url('./assets/title.png') center / cover no-repeat;
     image-rendering: pixelated;
   }
-  /* 단일 3×3 그리드 — 상·하단 열 경계가 정확히 일치한다 (지도=상태, 씬=자유행동, 로그=행동 선택).
-     하단 행 고정 높이가 행동 UI의 위상을 보장하고, 씬은 정수배 스테이지라 과확대되지 않는다.
+  /* 단일 3×3 그리드 — 좌측 지도는 상·하단 행을 세로로 관통(area-map), 중앙 씬+자유행동,
+     우측 로그+상태. 행동 버튼은 씬 안에 배치된다 (행동 선택 패널 제거 — UI 폴리싱 결정).
+     하단 행 고정 높이가 입력 UI의 위상을 보장하고, 씬은 정수배 스테이지라 과확대되지 않는다.
      clamp 상한 = FHD에서의 값 — FHD 이상에선 전부 상한에 붙어 동일 레이아웃이 된다 */
   .game-screen {
     position: relative; /* 화면 레벨 FX(비네트·층 전환·데모 패널)의 기준 컨테이너 */
@@ -448,6 +481,15 @@
     padding: 6px;
     background: var(--line-hard);
     color: var(--ink-pale);
+  }
+  /* 좌측 열 래퍼 — 상·하단 행을 세로로 관통 (지도 + 상시 인벤토리) */
+  .area-map {
+    grid-row: span 2;
+  }
+  /* 상시 인벤토리 — 기존 상태창 자리보다 크게, 지도가 남는 높이를 차지한다 */
+  .inventory-panel {
+    flex-shrink: 0;
+    height: clamp(220px, 30vh, 340px);
   }
   .game-menubar {
     position: relative;
@@ -515,12 +557,12 @@
   }
   .scene-description {
     flex-shrink: 0;
-    height: clamp(76px, 9vh, 98px);
+    height: clamp(92px, 11vh, 124px);
     overflow-y: auto;
-    padding: 0.6rem 0.9rem;
+    padding: 0.65rem 0.9rem;
     border-top: 2px solid oklch(0.26 0.02 120);
-    font-size: 13px;
-    line-height: 1.6;
+    font-size: 16px; /* 내러티브 가독성 — 13px가 작다는 실플레이 피드백으로 상향 */
+    line-height: 1.65;
     color: var(--ink-pale);
   }
 
@@ -560,11 +602,27 @@
     cursor: default;
   }
 
-  /* 로그 항목 — 판정 결과는 색상 강조 (ART.md) */
+  /* 로그 항목 — 줄 톤은 log-{kind}, 인라인 강조는 tok-{tag} (UI-STORE-GUIDE 4절).
+     미정의 태그는 클래스 부재로 기본 스타일 폴백 */
   .log-narration { color: var(--ink-dim); }
   .log-event { color: var(--ink-pale); }
   .log-check-success { color: oklch(0.75 0.13 130); }
   .log-check-fail { color: var(--tongue-light); }
+  .log-input { color: var(--lantern); } /* 플레이어 자유행동 입력 에코 (> 접두 포함) */
+  /* dev 채널 (IS_DEV 전용) — 내부 생성 정보임이 첫눈에 보이게 */
+  .log-dev {
+    font-family: ui-monospace, monospace;
+    font-size: 11px;
+    color: oklch(0.5 0.015 110);
+  }
+
+  .tok-monster { color: oklch(0.75 0.07 300); font-weight: 700; } /* 씬 몬스터 보라 계열 */
+  .tok-item { color: oklch(0.76 0.1 145); font-weight: 700; } /* 인벤토리 초록 계열 */
+  .tok-damage { color: var(--tongue-light); font-weight: 700; }
+  .tok-heal { color: oklch(0.75 0.13 130); font-weight: 700; }
+  .tok-dice { color: var(--lantern); }
+  .tok-node { color: var(--ink-pale); font-weight: 700; }
+  .tok-clue { color: var(--lantern); font-weight: 700; } /* 노트(단서) 호박 계열 */
 
   .hp-bar {
     height: 10px;
@@ -574,6 +632,10 @@
   .hp-bar-fill {
     height: 100%;
     background: var(--tongue);
+  }
+  /* 몬스터 체력바 — 몬스터 액센트(보라) 계열로 주인공 바와 구분 */
+  .hp-bar-fill--monster {
+    background: oklch(0.62 0.12 300);
   }
 
   .btn-pixel-sm {
@@ -624,10 +686,17 @@
     --modal-accent: var(--lantern);
     --frame-accent: oklch(0.72 0.11 88 / 0.9);
   }
-  .overlay-inventory {
-    --modal-accent: oklch(0.76 0.1 145);
-    --frame-accent: oklch(0.62 0.09 145 / 0.9);
+  /* 살펴보기 = 몬스터 보라 (씬 몬스터 스프라이트 계열색과 연동) */
+  .overlay-examine {
+    --modal-accent: oklch(0.75 0.08 300);
+    --frame-accent: oklch(0.6 0.07 300 / 0.9);
   }
+  /* DEV 도구 = 강철 청록 — 게임 팔레트 밖 색으로 개발 전용임을 구분 (GM 지시 도우미) */
+  .overlay-dev {
+    --modal-accent: oklch(0.75 0.1 220);
+    --frame-accent: oklch(0.58 0.08 220 / 0.9);
+  }
+
   .overlay-title {
     font-family: 'Galmuri11';
     font-size: 1.05rem;
@@ -656,6 +725,8 @@
   .panel-game,
   .scene-panel,
   .game-menubar,
+  .scene-action-panel,
+  .scene-dice-prompt,
   .overlay-panel {
     --frame-border: oklch(0.3 0.025 110);
     --frame-fill: oklch(0.17 0.015 130);
@@ -679,6 +750,8 @@
   .panel-game::before,
   .scene-panel::before,
   .game-menubar::before,
+  .scene-action-panel::before,
+  .scene-dice-prompt::before,
   .overlay-panel::before {
     content: '';
     position: absolute;
@@ -690,6 +763,8 @@
   .panel-game::after,
   .scene-panel::after,
   .game-menubar::after,
+  .scene-action-panel::after,
+  .scene-dice-prompt::after,
   .overlay-panel::after {
     content: '';
     position: absolute;
@@ -729,6 +804,55 @@
       right 6px top 6px, right 6px top 6px,
       left 6px bottom 6px, left 6px bottom 6px,
       right 6px bottom 6px, right 6px bottom 6px;
+  }
+
+  /* ─── 씬 인카운터 행동 패널 — 위 계단 픽셀 프레임을 상속하는 씬 위 소형 패널.
+     인카운터 종류별 액센트는 모달 전용 색과 같은 문법 (전투=혓바닥 적, 함정=랜턴 호박,
+     교섭=이끼 초록) — 테두리·타이틀이 함께 물든다.
+     주의: 프레임 그룹의 --frame-border 기본값보다 뒤에 있어야 변형이 이긴다 (소스 순서) ─── */
+  .scene-action-panel {
+    position: absolute;
+    right: 0.75rem;
+    bottom: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.4rem;
+    min-width: 128px;
+    padding: 0.5rem 0.55rem 0.55rem;
+    --frame-fill: oklch(0.15 0.014 130 / 0.94);
+  }
+  .scene-action-panel--combat {
+    --frame-border: oklch(0.4 0.08 20);
+    --panel-accent: var(--tongue-light);
+  }
+  .scene-action-panel--trap {
+    --frame-border: oklch(0.42 0.07 90);
+    --panel-accent: var(--lantern);
+  }
+  .scene-action-panel--negotiation {
+    --frame-border: oklch(0.38 0.06 145);
+    --panel-accent: oklch(0.76 0.1 145);
+  }
+  .scene-action-title {
+    font-family: 'Galmuri9';
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-align: center;
+    color: var(--panel-accent, var(--lantern));
+  }
+
+  /* ─── 판정 대기 카드 — 씬 중앙 (승인 후 굴림/재제안 선택을 화면 문법으로 노출.
+     주사위=랜턴 호박 톤, 층 이동 strong 버튼과 같은 "씬 중앙 = 주요 행동" 위계) ─── */
+  .scene-dice-prompt {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.75rem 1rem 0.65rem;
+    --frame-border: oklch(0.44 0.09 88);
+    --frame-fill: oklch(0.16 0.016 110 / 0.96);
   }
 }
 
@@ -838,6 +962,11 @@
     animation: fx-shake 0.3s steps(2, end);
   }
 
+  /* 몬스터 피격 — 스프라이트 플래시(밝게 번쩍) + 짧은 떨림 (타격감 — ScenePanel 래퍼) */
+  .fx-monster-hit {
+    animation: fx-monster-hit 0.45s steps(2, end);
+  }
+
   /* 회복 글로우 — HP 바 테두리 (ART.md: 체력 인터페이스 녹색 글로우) */
   .fx-heal-glow {
     animation: fx-heal 0.9s ease-out;
@@ -864,6 +993,14 @@
   60% { transform: translate(-4px, -2px); }
   80% { transform: translate(3px, 2px); }
 }
+@keyframes fx-monster-hit {
+  0% { transform: translate(0, 0); filter: brightness(1); }
+  12% { transform: translate(-5px, 1px); filter: brightness(2.8) saturate(0.3); }
+  30% { transform: translate(4px, -2px); filter: brightness(2); }
+  50% { transform: translate(-3px, 1px); filter: brightness(1.3); }
+  72% { transform: translate(2px, 0); filter: brightness(1); }
+  100% { transform: translate(0, 0); filter: brightness(1); }
+}
 @keyframes fx-heal {
   0% { box-shadow: inset 0 0 0 1px oklch(0.3 0.025 110); }
   30% { box-shadow: inset 0 0 0 1px oklch(0.3 0.025 110), 0 0 0 3px oklch(0.75 0.15 140 / 0.7); }
@@ -884,7 +1021,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .fx-shake-scene, .fx-shake-screen, .fx-heal-glow, .fx-input-pulse,
-  .fx-portrait-approve, .fx-portrait-reject { animation: none; }
+  .fx-portrait-approve, .fx-portrait-reject, .fx-monster-hit { animation: none; }
 }
 
 @keyframes lantern-breathe {

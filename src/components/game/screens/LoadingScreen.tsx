@@ -1,15 +1,31 @@
+import { useEffect, useState } from 'react'
 import { Flame } from 'lucide-react'
 import { motion } from 'framer-motion'
+import { LOADING_LINES } from '@/gm/fallbackContent'
 
 interface LoadingScreenProps {
-  /** GM 시작 생성 진행 라인 — 스토어 newGame이 흘려보내는 initLog (최근 것부터 표시) */
-  lines: string[]
+  /** 진행 멘트 — 기본은 gm/fallbackContent LOADING_LINES 순환 (khai-0804c) */
+  lines?: string[]
 }
 
+const LINE_INTERVAL_MS = 900
+
 // 새 게임 로딩 — GM(LLM)이 세계관·페르소나·인카운터를 생성하는 동안 표시.
-// 진행 라인을 실시간 티커로 보여줘 "생성 중"임을 체감시킨다
-export default function LoadingScreen({ lines }: LoadingScreenProps) {
-  const recent = lines.slice(-4)
+// 멘트를 일정 간격으로 순환시켜 "생성 중"임을 체감시킨다 (생성 상세 로그는 dev 채널)
+export default function LoadingScreen({ lines = LOADING_LINES }: LoadingScreenProps) {
+  const [count, setCount] = useState(1)
+
+  useEffect(() => {
+    const interval = window.setInterval(() => setCount((c) => c + 1), LINE_INTERVAL_MS)
+    return () => window.clearInterval(interval)
+  }, [])
+
+  // 최근 4줄 롤링 윈도우 — 멘트가 소진되면 처음부터 순환한다
+  const windowSize = Math.min(count, 4)
+  const recent = Array.from(
+    { length: windowSize },
+    (_, k) => lines[(count - windowSize + k) % lines.length],
+  )
   return (
     <main className="title-scene flex min-h-dvh flex-col items-center justify-center gap-6 px-6">
       <motion.div

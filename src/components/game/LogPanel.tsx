@@ -6,7 +6,9 @@ interface LogPanelProps {
   log: LogVM
 }
 
-// 우측 모험 기록 — 이동·관찰·판정 결과가 서술로 쌓인다. 판정은 색상 강조 (ART.md)
+// 우측 모험 기록 — 이동·관찰·판정 결과가 서술로 쌓인다.
+// 렌더 계약은 UI-STORE-GUIDE 4절: 줄 톤은 log-{kind}, 인라인 강조는 tok-{tag} span.
+// 모르는 태그는 클래스 미정의로 기본 스타일에 폴백된다. data-ref는 hover popup 확장용
 export default function LogPanel({ log }: LogPanelProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
 
@@ -21,8 +23,20 @@ export default function LogPanel({ log }: LogPanelProps) {
       <div ref={scrollRef} className="well-pixel min-h-0 flex-1 overflow-y-auto text-[13px] leading-relaxed">
         <ul className="flex flex-col gap-1.5">
           {log.entries.map((entry) => (
-            <li key={entry.id} className={`log-${entry.kind}`}>
-              {entry.text}
+            <li
+              key={entry.id}
+              className={entry.channel === 'dev' ? `log-${entry.kind} log-dev` : `log-${entry.kind}`}
+            >
+              {entry.tokens.map((token, i) =>
+                typeof token === 'string' ? (
+                  token
+                ) : (
+                  // 토큰 배열은 항목 내 재배열이 없는 append-only 데이터 — index key 충분
+                  <span key={i} className={`tok-${token.tag}`} data-ref={token.ref}>
+                    {token.text}
+                  </span>
+                ),
+              )}
             </li>
           ))}
         </ul>

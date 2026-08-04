@@ -1,7 +1,9 @@
 // 게임 화면 뷰모델 — 화면이 소비하는 순수 데이터 타입 (ART.md 인터페이스 절).
 // core GameState에서 유도 가능한 형태로 설계하되, React·core 어느 쪽에도 의존하지 않는다.
-// (Item만 core 타입을 그대로 쓴다 — 인벤토리 6칸 구조가 RULES.md 7절과 동일하므로)
+// (예외 2개만 core 타입을 그대로 쓴다 — Item: 인벤토리 6칸 구조가 RULES.md 7절과 동일,
+//  LogEntry: 로그 렌더 계약이 core/log.ts 태그드 세그먼트로 확정 — UI-STORE-GUIDE 4절)
 
+import type { LogEntry } from '@/core/log'
 import type { Item } from '@/core/types'
 
 /** 오토맵 노드의 안개 3단계 — 이 외의 노드는 뷰모델에 아예 포함되지 않는다 (완전한 어둠) */
@@ -37,16 +39,21 @@ export interface AutoMapVM {
   rows: number
 }
 
-/** 씬의 상호작용 핫스팟 — 묘사의 리액션 진입점 (RULES.md 8절) */
-export interface HotspotVM {
-  id: string
-  label: string
-}
+/** 이동 버튼의 씬 내 방위 — 오토맵 상대 위치에서 유도 (위=전진/아래=후퇴/좌우=옆 통로) */
+export type MoveDirection = 'up' | 'down' | 'left' | 'right'
 
-/** 씬 하단 이동 버튼 — 인접 노드로의 이동 */
+/** 씬 가장자리 이동 버튼 — 방위에 맞는 씬 위치(상/하/좌/우)에 배치된다 */
 export interface MoveTargetVM {
   nodeId: string
   label: string
+  direction: MoveDirection
+}
+
+/** 씬 안의 행동 버튼 — strong은 행동 실행과 같은 위계의 강조 (층 이동) */
+export interface SceneActionVM {
+  id: GameActionId
+  label: string
+  strong?: boolean
 }
 
 export interface MonsterSpriteVM {
@@ -54,6 +61,9 @@ export interface MonsterSpriteVM {
   name: string
   /** 스프라이트 에셋 도입 전까지 플레이스홀더 표기용 */
   spriteHint: string
+  /** 생명력은 공개 정보 (RULES.md 3절 살펴보기 공개 범위) — 스프라이트 위 체력바 표기 */
+  hp: number
+  maxHp: number
 }
 
 export interface SceneVM {
@@ -64,27 +74,51 @@ export interface SceneVM {
   /** 배경 에셋 도입 전까지 플레이스홀더 표기용 (갱도/광차 선로/계단/거대 공동) */
   backgroundHint: string
   monster: MonsterSpriteVM | null
-  hotspots: HotspotVM[]
+  /**
+   * 승인된 설득의 주사위 대기 카드 — 씬 중앙에 굴림 버튼 + DC + 재제안 파기 안내를
+   * 노출한다 (RULES.md 3절: 굴림 확정은 유저의 결정 — 굴린다/재제안 선택을 화면에 명시)
+   */
+  dicePrompt: { dc: number } | null
+  /** 씬 중앙 액션 — 층 이동(strong)·조사·획득. 겹치지 않게 세로 스택으로 렌더 */
+  centerActions: SceneActionVM[]
+  /** 인카운터 행동 — 씬 우하단 패널 (공격/도망/함정 선택/물러서기, RULES.md 3절 선택지) */
+  encounterActions: SceneActionVM[]
   moveTargets: MoveTargetVM[]
 }
 
-export type LogEntryKind = 'narration' | 'event' | 'check-success' | 'check-fail'
-
-export interface LogEntryVM {
-  id: string
-  kind: LogEntryKind
-  text: string
-}
-
+/**
+ * 로그는 core의 태그드 세그먼트 모델을 그대로 소비한다 (렌더 계약: UI-STORE-GUIDE 4절).
+ * 뷰모델에 담기는 entries는 채널 필터가 끝난 상태다 (dev 채널은 IS_DEV에서만 포함)
+ */
 export interface LogVM {
-  entries: LogEntryVM[]
+  entries: LogEntry[]
   objective: string
 }
 
-/** 인카운터 선택지 버튼 */
-export interface ChoiceVM {
-  id: string
-  label: string
+/**
+ * 화면이 발생시키는 행동 식별자 — 컨테이너가 스토어 액션으로 매핑한다 (exhaustive switch).
+ * 어떤 행동이 노출되는가는 deriveViewModel이 국면(셀렉터) 기준으로 결정한다
+ */
+export type GameActionId =
+  | 'attack'
+  | 'flee'
+  | 'trap-disarm'
+  | 'trap-pass'
+  | 'leave'
+  | 'advance-description'
+  | 'pickup'
+  | 'collect-clue'
+  | 'next-floor'
+  | 'use-heal-item' // 전투 중 회복 물약 사용 — 첫 회복 아이템 슬롯 사용 (컨테이너가 슬롯 해석)
+
+/** 개체 살펴보기 공개 정보 (RULES.md 3절 — 이름/성격/말버릇/생명력/공격력/방어력, 말빨·운 비공개) */
+export interface MonsterDetailVM {
+  name: string
+  personality: string
+  habit: string
+  hp: number
+  attack: number
+  defense: number
 }
 
 /** 자유행동 입력창 상태 — 평상시 비활성, 가능 국면에서만 활성 (RULES.md 3절) */
@@ -94,6 +128,11 @@ export interface FreeActionVM {
   remainingUses: number
   /** 현재 사용 횟수 내 잔여 재시도 (최대 2) — 사용 중이 아니면 null */
   remainingRetries: number | null
+  /**
+   * 승인된 제안의 주사위 대기 — 굴림 확정은 유저의 결정 (RULES.md 3절).
+   * true면 굴림 버튼을 노출한다. 입력창(enabled)과 독립 — 사용횟수 소진 후에도 굴림은 가능
+   */
+  awaitingDice: boolean
   placeholder: string
 }
 
@@ -103,7 +142,6 @@ export interface StatusVM {
   maxHp: number
   /** 초상화 표정 — 에셋 도입 전까지 플레이스홀더 (ART.md 표정 변형 2~3종) */
   portrait: 'neutral' | 'pleased' | 'flustered'
-  choices: ChoiceVM[]
   freeAction: FreeActionVM
 }
 
@@ -112,6 +150,8 @@ export interface GameScreenVM {
   scene: SceneVM
   log: LogVM
   status: StatusVM
+  /** 씬 몬스터 살펴보기 데이터 — 씬에 몬스터가 없으면 null (RULES.md 3절) */
+  monsterDetail: MonsterDetailVM | null
   /** 노트 — 획득한 단서·기록 (RULES.md 9절) */
   notes: string[]
   /** 인벤토리 6칸 고정, 빈 칸은 null (RULES.md 7절) */

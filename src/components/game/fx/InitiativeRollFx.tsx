@@ -1,0 +1,86 @@
+import { useCallback, useEffect, useState } from 'react'
+import { motion, useReducedMotion } from 'framer-motion'
+import D20Canvas from './D20Canvas'
+import type { FxEvent } from './fxEvents'
+
+type InitiativeEvent = Extract<FxEvent, { type: 'initiative-roll' }>
+
+interface InitiativeRollFxProps {
+  event: InitiativeEvent
+}
+
+const SPIN_MS = 450
+
+// 주도권 대결 굴림 — 양쪽 d20 동시 롤 → 각자 안착하며 눈금 확정 → 주도권 스탬프
+// (RULES.md 4절 턴 순서: 전투 시작 시 양쪽이 동시에 굴려 큰 수가 먼저 행동. 동점 재굴림은
+// core가 이미 해소한 최종 값만 온다). 표기는 '주도권' — '선공'은 전투를 강제하는 어감이라
+// 설득 컨셉과 안 맞음 (ali 결정). 플레이어가 잡으면 성공 스탬프 톤, 뺏기면 실패 톤
+export default function InitiativeRollFx({ event }: InitiativeRollFxProps) {
+  const reducedMotion = useReducedMotion() ?? false
+  const [spinning, setSpinning] = useState(!reducedMotion)
+  const [settledCount, setSettledCount] = useState(reducedMotion ? 2 : 0)
+  const [stamp, setStamp] = useState(reducedMotion)
+
+  useEffect(() => {
+    if (reducedMotion) return
+    const timer = window.setTimeout(() => setSpinning(false), SPIN_MS)
+    return () => window.clearTimeout(timer)
+  }, [reducedMotion])
+
+  const onSettled = useCallback(() => setSettledCount((n) => n + 1), [])
+
+  useEffect(() => {
+    if (settledCount < 2 || stamp) return
+    const timer = window.setTimeout(() => setStamp(true), 300)
+    return () => window.clearTimeout(timer)
+  }, [settledCount, stamp])
+
+  const sides = [
+    { key: 'player', label: '나', roll: event.playerRoll },
+    { key: 'monster', label: event.monsterName ?? '상대', roll: event.monsterRoll },
+  ]
+
+  return (
+    <div className="fx-dice-backdrop" role="status" aria-label="주도권 굴림">
+      <div className="flex flex-col items-center gap-3">
+        <span className="font-pixel text-sm text-[--ink-dim]">[주도권 굴림]</span>
+        <div className="flex items-center gap-8">
+          {sides.map((side) => (
+            <div key={side.key} className="flex flex-col items-center gap-1">
+              <span className="font-pixel max-w-32 truncate text-xs text-[--ink-pale]">{side.label}</span>
+              {reducedMotion ? (
+                <div className="fx-die">{side.roll}</div>
+              ) : (
+                <div className="relative flex items-center justify-center">
+                  <D20Canvas spinning={spinning} onSettled={onSettled} />
+                  {settledCount >= 2 && (
+                    <motion.span
+                      className="font-pixel-display absolute text-3xl text-[--ink-pale] [text-shadow:0_3px_0_var(--line-hard),0_0_12px_oklch(0.82_0.13_85/0.6)]"
+                      initial={{ opacity: 0, scale: 2 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      transition={{ type: 'spring', stiffness: 380, damping: 16 }}
+                    >
+                      {side.roll}
+                    </motion.span>
+                  )}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+        <div className="flex h-12 items-center">
+          {stamp && (
+            <motion.span
+              className={event.first === 'player' ? 'fx-stamp fx-stamp--success' : 'fx-stamp fx-stamp--fail'}
+              initial={{ opacity: 0, scale: 2.2 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.18, ease: 'easeIn' }}
+            >
+              주도권 — {event.first === 'player' ? '플레이어' : '몬스터'}
+            </motion.span>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

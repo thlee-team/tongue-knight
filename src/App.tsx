@@ -1,14 +1,90 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import TitleScreen from '@/components/TitleScreen'
-import GameScreen from '@/components/game/GameScreen'
-import { MOCK_GAME_SCREEN_VM } from '@/components/game/mockViewModel'
+import GameScreenContainer from '@/components/game/GameScreenContainer'
+import EndingScreen from '@/components/game/screens/EndingScreen'
+import LoadingScreen from '@/components/game/screens/LoadingScreen'
+import PrologueScreen from '@/components/game/screens/PrologueScreen'
 import ResolutionStage from '@/components/ResolutionStage'
+import { FALLBACK_PROLOGUE } from '@/gm/fallbackContent'
+import { useGameStore } from '@/store/gameStore'
+import { selectPhase } from '@/store/selectors'
 
-type Screen = 'title' | 'game'
-
+// 화면 플로우: title → loading → prologue → game → ending.
+// 국면은 selectPhase 하나로 전환한다 (docs/UI-STORE-GUIDE.md). 스토어 국면 밖의 표시 상태
+// 2개(타이틀 복귀, 프롤로그 열람 완료)만 App이 로컬로 가진다 — 게임 규칙과 무관한 연출 상태다.
 function App() {
-  const [screen, setScreen] = useState<Screen>('title')
+  const phase = useGameStore(selectPhase)
+  const narrative = useGameStore((s) => s.narrative)
+  const ending = useGameStore((s) => s.ending)
+  const epilogue = useGameStore((s) => s.epilogue)
+  const playHistory = useGameStore((s) => s.game?.playHistory ?? null)
+  const busy = useGameStore((s) => s.busy)
+  const newGame = useGameStore((s) => s.newGame)
+  const loadFrom = useGameStore((s) => s.loadFrom)
+
+  const [atTitle, setAtTitle] = useState(true)
+  const [prologueSeen, setPrologueSeen] = useState(false)
+  // 엔딩 화면 전환은 잔여 연출(치명타 굴림·피해·로그 공개)이 끝난 뒤에 — 즉시 전환하면
+  // 막타 연출이 게임 화면 언마운트로 잘린다 (Codex 리뷰 P1 PR #27). 신호는 컨테이너가 준다
+  const [endingFxDone, setEndingFxDone] = useState(false)
+  const onEndingFxDone = useCallback(() => setEndingFxDone(true), [])
+
+  const startAdventure = () => {
+    // 진행 중 GM 응답(busy)이 있으면 스토어 newGame이 무시된다 — 로컬 화면 상태만 리셋되어
+    // 유령 프롤로그가 뜨지 않도록 여기서도 대칭으로 가드 (Codex 리뷰 P1)
+    if (busy) return
+    setAtTitle(false)
+    setPrologueSeen(false)
+    setEndingFxDone(false)
+    // 시드는 UI 경계에서 시각으로 생성 — core/스토어는 주입받은 시드로만 결정적으로 동작한다
+    void newGame(Date.now() % 2147483647)
+  }
+
+  let key: string
+  let screen: React.ReactNode
+  if (atTitle || phase === 'title') {
+    key = 'title'
+    screen = <TitleScreen onStart={startAdventure} />
+  } else if (phase === 'loading') {
+    key = 'loading'
+    screen = <LoadingScreen />
+  } else if (!prologueSeen) {
+    // GM 시작 생성물의 프롤로그 소비 (khai-0804c) — 방어적 폴백만 fallbackContent 사용
+    key = 'prologue'
+    screen = (
+      <PrologueScreen
+        prologue={narrative?.prologue ?? FALLBACK_PROLOGUE}
+        onStart={() => setPrologueSeen(true)}
+      />
+    )
+  } else if (phase === 'ending' && endingFxDone && ending && playHistory) {
+    key = 'ending'
+    screen = (
+      <EndingScreen
+        ending={ending}
+        epilogue={epilogue}
+        summary={{
+          reachedFloor: playHistory.reachedFloor,
+          persuasionSuccess: playHistory.persuasionSuccess,
+          persuasionFail: playHistory.persuasionFail,
+        }}
+        // 엔딩을 떠나는 모든 경로에서 게이트를 되감는다 — 다음 사망 때 즉시 전환 방지
+        onTitle={() => {
+          setAtTitle(true)
+          setEndingFxDone(false)
+        }}
+        onLoadFrom={(point) => {
+          setEndingFxDone(false)
+          loadFrom(point)
+        }}
+      />
+    )
+  } else {
+    // 엔딩 국면이라도 잔여 연출이 끝날 때까지는 게임 화면을 유지한다 (막타 연출 재생)
+    key = 'game'
+    screen = <GameScreenContainer onBackToTitle={() => setAtTitle(true)} onEndingFxDone={onEndingFxDone} />
+  }
 
   return (
     <ResolutionStage>
@@ -16,17 +92,13 @@ function App() {
       <MotionConfig reducedMotion="user">
       <AnimatePresence mode="wait">
       <motion.div
-        key={screen}
+        key={key}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         transition={{ duration: 0.35 }}
       >
-        {screen === 'title' ? (
-          <TitleScreen onStart={() => setScreen('game')} />
-        ) : (
-          <GameScreen vm={MOCK_GAME_SCREEN_VM} onBack={() => setScreen('title')} />
-        )}
+        {screen}
       </motion.div>
       </AnimatePresence>
       </MotionConfig>

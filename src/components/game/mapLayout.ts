@@ -1,8 +1,8 @@
-// 오토맵 배치 + 전장의 안개 계산 (UI 전용 순수 함수 — core에는 좌표 개념이 없다)
+// 오토맵 표시 + 전장의 안개 계산 (UI 전용 순수 함수)
 //
-// - 세로 진행: 시작 노드에서의 BFS 깊이 = row (0이 아래·시작, 커질수록 위·끝 방향)
-// - 가로 배치: 같은 row 안에서는 이전 row 이웃들의 평균 col 순으로 정렬 후 중앙 정렬
-//   (배치는 전체 그래프 기준으로 고정 계산 — 안개가 걷혀도 노드 위치가 움직이지 않는다)
+// - 좌표의 정본은 core 생성기가 부여한 격자 위치(MapNode.grid, decisions/0007)다 —
+//   간선은 격자 인접 칸 사이에만 존재하므로 방위(상하좌우)가 축당 유일하게 성립한다.
+//   여기서는 음수 col만 0 기준으로 정규화한다 (안개 상태와 무관한 고정 좌표계)
 // - 안개 3단계: 방문(visited/current) / 방문 노드에 인접한 미탐색(frontier, ?표시) /
 //   그 외는 뷰모델에서 제외 (존재 자체가 보이지 않음)
 
@@ -16,7 +16,10 @@ export function computeAutoMapVM(
   floorName: string,
 ): AutoMapVM {
   const byId = new Map(map.nodes.map((n) => [n.id, n]))
-  const position = layoutFullGraph(map)
+  const minCol = Math.min(...map.nodes.map((n) => n.grid.col))
+  const position = new Map(
+    map.nodes.map((n) => [n.id, { col: n.grid.col - minCol, row: n.grid.row }]),
+  )
   const discovered = new Set(discoveredNodeIds)
 
   const frontier = new Set<string>()
@@ -58,8 +61,9 @@ export function computeAutoMapVM(
     }
   }
 
-  // 격자 크기는 보이는 노드가 아니라 전체 그래프 기준 — 안개가 걷혀도 컨테이너 폭이
-  // 변하지 않아야 기존 노드가 옆으로 밀리지 않는다 (rows와 동일한 원칙)
+  // 격자 크기(cols·rows)는 전체 그래프 기준 — 좌표계가 안개 상태와 무관하게 고정된다.
+  // 단, 가로 표시는 AutoMapPanel이 보이는 범위로 다시 정렬한다 (전체 폭을 그대로 쓰면
+  // 미발견 분기용 예약 칸이 비대칭 여백으로 드러나 갈림길 존재가 새어 나간다)
   const allPositions = [...position.values()]
   const maxCol = Math.max(...allPositions.map((p) => p.col))
   const maxRow = Math.max(...allPositions.map((p) => p.row))
@@ -68,64 +72,8 @@ export function computeAutoMapVM(
     floorName,
     nodes,
     edges,
-    cols: Math.floor(maxCol) + 1,
+    cols: maxCol + 1,
     rows: maxRow + 1,
-  }
-}
-
-interface GridPos {
-  col: number
-  row: number
-}
-
-/** 전체 그래프의 고정 배치 — row는 BFS 깊이, col은 이웃 평균 기반 정렬 후 중앙 정렬 */
-function layoutFullGraph(map: FloorMap): Map<string, GridPos> {
-  const byId = new Map(map.nodes.map((n) => [n.id, n]))
-  const depth = bfsDepth(map)
-  const maxDepth = Math.max(...depth.values())
-
-  const rows: MapNode[][] = Array.from({ length: maxDepth + 1 }, () => [])
-  for (const node of map.nodes) rows[depth.get(node.id)!].push(node)
-
-  const maxRowSize = Math.max(...rows.map((r) => r.length))
-  const position = new Map<string, GridPos>()
-  rows.forEach((rowNodes, row) => {
-    if (row > 0) {
-      // 이전 row에 배치된 이웃들의 평균 col 순으로 정렬 (간선 교차 최소화)
-      const score = new Map<string, number>()
-      for (const node of rowNodes) {
-        const anchors = node.adjacent
-          .map((id) => position.get(id))
-          .filter((p): p is GridPos => p !== undefined && p.row < row)
-        score.set(
-          node.id,
-          anchors.length > 0
-            ? anchors.reduce((sum, p) => sum + p.col, 0) / anchors.length
-            : maxRowSize / 2,
-        )
-      }
-      rowNodes.sort((a, b) => score.get(a.id)! - score.get(b.id)! || a.id.localeCompare(b.id))
-    }
-    rowNodes.forEach((node, i) => {
-      const col = i + (maxRowSize - rowNodes.length) / 2
-      position.set(node.id, { col, row })
-    })
-  })
-  return position
-
-  function bfsDepth(m: FloorMap): Map<string, number> {
-    const result = new Map<string, number>([[m.startNodeId, 0]])
-    const queue = [m.startNodeId]
-    while (queue.length > 0) {
-      const id = queue.shift()!
-      for (const adj of byId.get(id)!.adjacent) {
-        if (!result.has(adj)) {
-          result.set(adj, result.get(id)! + 1)
-          queue.push(adj)
-        }
-      }
-    }
-    return result
   }
 }
 
