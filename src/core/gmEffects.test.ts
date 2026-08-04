@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { initializeGame } from './initializeGame'
 import { createSeededRng, type Rng } from './rng'
 import { checkEnding } from './ending'
-import { fleeCombat, performAttack, startCombat } from './combat'
+import { fleeCombat, performAttack } from './combat'
 import { loadSave } from './snapshot'
 import { freeActionContextKey, remainingFreeActionUses } from './freeAction'
 import {
