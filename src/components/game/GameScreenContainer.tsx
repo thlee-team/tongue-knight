@@ -5,7 +5,13 @@
 import { useEffect, useMemo } from 'react'
 import { IS_DEV } from '@/lib/dev'
 import { useGameStore } from '@/store/gameStore'
-import { selectCanLeave, selectCanMove, selectCanPersuade, selectPhase } from '@/store/selectors'
+import {
+  selectCanAdvanceFloor,
+  selectCanLeave,
+  selectCanMove,
+  selectCanPersuade,
+  selectPhase,
+} from '@/store/selectors'
 import { deriveGameScreenVM } from './deriveViewModel'
 import GameScreen from './GameScreen'
 import type { GameActionId } from './viewModel'
@@ -24,6 +30,7 @@ export default function GameScreenContainer({ onBackToTitle }: GameScreenContain
   const canMove = useGameStore(selectCanMove)
   const canPersuade = useGameStore(selectCanPersuade)
   const canLeave = useGameStore(selectCanLeave)
+  const canAdvanceFloor = useGameStore(selectCanAdvanceFloor)
 
   const busy = useGameStore((s) => s.busy)
 
@@ -63,9 +70,10 @@ export default function GameScreenContainer({ onBackToTitle }: GameScreenContain
             canMove,
             canPersuade,
             canLeave,
+            canAdvanceFloor,
           })
         : null,
-    [game, phase, narrative, combat, freeAction, log, canMove, canPersuade, canLeave],
+    [game, phase, narrative, combat, freeAction, log, canMove, canPersuade, canLeave, canAdvanceFloor],
   )
   if (!vm) return null
 

@@ -23,7 +23,9 @@ title→loading→prologue→game→ending 전 플로우가 실제 스토어·mo
   진행 중 실시간 반영으로 변경 (로딩 화면 티커가 소비, turnSeq 가드 유지 — gameStore.ts).
   게임 로직 변경 없음. 몬스터 턴 자동 진행은 가이드대로 UI(컨테이너)가 소유.
   **로그 모델 병합 시 재정합(ali)**: 스트리밍을 pushDev 실시간 방출로 통합 — 완료 후
-  pushDev(...initLog) 일괄 방출은 중복이라 제거. 로딩 티커는 dev 채널을 plainText로 소비
+  pushDev(...initLog) 일괄 방출은 중복이라 제거. 로딩 티커는 dev 채널을 plainText로 소비.
+  **셀렉터 1개 추가(ali, Codex 리뷰 P1 반영)**: selectCanAdvanceFloor — goNextFloor 허용
+  조건과 대칭. UI가 core canAdvanceFloor를 직접 판정하던 것을 셀렉터 소유로 이관
 - ali-0804c **연출 방출은 별도 FxEvent 채널 대신 로그 스트림 확장으로 제안** (ali-0803c
   구체화 — khai-0804b 로그 모델을 보니 스토어는 이미 구조화 사실 스트림을 방출 중이라,
   같은 사실을 두 채널로 이중 방출하면 방출 지점마다 동기화 부담이 생김). 합의 요청 3건:
