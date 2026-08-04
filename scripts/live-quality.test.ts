@@ -243,6 +243,9 @@ describe.runIf(ENABLED)('전 구간 품질', () => {
             if (clean) world.finalOk++
 
             // ── 생성물 자체의 품질 ──
+            // 한 판이 목표 구간을 크게 넘으면 성능이 아니라 행(hang)이다 — 실제로
+            // 요청 하나가 매달려 시작 생성이 16분 걸린 적이 있다
+            if (Date.now() - t0 > 90_000) note(world, `시작 생성이 ${Date.now() - t0}ms — 매달린 호출 의심`)
             // 프롤로그가 하드코딩 폴백이면 GM은 사실상 죽은 것이다
             if (built.brief && built.brief.prologue.join('') === FALLBACK_PROLOGUE.paragraphs.join('')) {
               note(world, '프롤로그가 하드코딩 폴백이다')

@@ -37,6 +37,11 @@ export interface QualityProfile {
   /** 동시 호출 상한 */
   concurrency: number
   /**
+   * 호출 하나의 제한 시간. 넘기면 중단하고 재요청·폴백으로 넘긴다.
+   * 매달린 호출 하나가 시작 생성을 16분 붙잡은 적이 있다(실측).
+   */
+  requestTimeoutMs: number
+  /**
    * 느린 호출 복제 기준 — 배치의 꼬리를 자른다. `false`면 끈다.
    * 토큰을 조금 더 쓰는 대신 시작 생성의 최악값이 줄어든다.
    */
@@ -66,6 +71,7 @@ const PROFILES: Record<QualityLevel, Omit<QualityProfile, 'level'>> = {
     chunkSize: 2,
     concurrency: 16,
     hedge: { factor: 1.8, minMs: 20_000, max: 3 },
+    requestTimeoutMs: 45_000,
     splitInterpretation: true,
   },
   balanced: {
@@ -77,6 +83,7 @@ const PROFILES: Record<QualityLevel, Omit<QualityProfile, 'level'>> = {
     chunkSize: 1,
     concurrency: 16,
     hedge: { factor: 2, minMs: 22_000, max: 2 },
+    requestTimeoutMs: 60_000,
     splitInterpretation: true,
   },
   accurate: {
@@ -88,6 +95,8 @@ const PROFILES: Record<QualityLevel, Omit<QualityProfile, 'level'>> = {
     // 복제는 같은 요청을 두 번 보내는 것이라 어느 쪽이 쓰일지 재현되지 않는다.
     // 품질 우선 레벨에서는 결정성을 택한다
     hedge: false,
+    // 확장 사고를 켜므로 정상 응답도 길어진다 — 제한도 그만큼 넉넉히
+    requestTimeoutMs: 120_000,
     // 층 테마와 보스를 한 응답에서 함께 정한다 — 느린 대신 서로를 보고 만들어진다
     splitInterpretation: false,
   },
@@ -105,6 +114,7 @@ export function qualityPolicy(level: QualityLevel = DEFAULT_QUALITY): EnginePoli
   return {
     maxRetries: p.maxRetries,
     concurrency: p.concurrency,
+    requestTimeoutMs: p.requestTimeoutMs,
     ...(p.hedge === false ? {} : { hedge: p.hedge }),
   }
 }

@@ -56,9 +56,19 @@ describe('정확도 레벨', () => {
       expect(qualityPolicy(level)).toEqual({
         maxRetries: p.maxRetries,
         concurrency: p.concurrency,
+        requestTimeoutMs: p.requestTimeoutMs,
         ...(p.hedge === false ? {} : { hedge: p.hedge }),
       })
     }
+  })
+
+  it('모든 레벨이 요청 제한 시간을 건다 — 매달린 호출 하나가 시작 생성을 16분 붙잡은 적이 있다', () => {
+    for (const level of LEVELS) {
+      expect(qualityProfile(level).requestTimeoutMs).toBeGreaterThan(0)
+      expect(qualityPolicy(level).requestTimeoutMs).toBe(qualityProfile(level).requestTimeoutMs)
+    }
+    // accurate는 확장 사고를 켜므로 정상 응답도 길다 — 제한이 더 넉넉해야 한다
+    expect(qualityProfile('accurate').requestTimeoutMs).toBeGreaterThan(qualityProfile('fast').requestTimeoutMs)
   })
 
   it('accurate는 헤지를 쓰지 않는다 — 같은 요청을 두 번 보내면 어느 답이 쓰일지 재현되지 않는다', () => {

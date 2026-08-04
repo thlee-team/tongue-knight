@@ -628,6 +628,56 @@ describe('헤지 — 느린 호출을 복제해 꼬리를 자른다', () => {
   })
 })
 
+// 매달린 호출은 헤지로도 못 막는다 — 헤지는 배치에만 걸리고 ask()는 그대로 기다린다.
+// 실측에서 시작 생성 한 판이 16분(968초) 걸렸다.
+describe('요청 제한 시간', () => {
+  /** 영원히 답하지 않는 드라이버. signal이 오면 그때 거절한다 */
+  const hanging: Driver = {
+    id: 'hanging',
+    caps: { structuredOutput: 'json-schema', promptCache: 'none', minCachePrefixTokens: null },
+    send(req) {
+      return new Promise((_resolve, reject) => {
+        req.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+      })
+    },
+  }
+
+  it('제한 시간을 넘긴 호출은 중단되고 정상적인 실패가 된다', async () => {
+    const s = createPromptEngine({
+      driver: hanging,
+      stable: STABLE,
+      policy: { requestTimeoutMs: 20, now: () => 0 },
+    }).session()
+
+    const r = await s.ask({ prompt: 'q', schema: SCHEMA, remember: false })
+    expect(r.ok).toBe(false)
+    // 왜 실패했는지가 남아야 한다 — 폴백만 나가고 원인을 모르면 고칠 수 없다
+    expect(r.error?.message).toContain('제한 시간')
+  })
+
+  it('제한 시간을 안 주면 기다린다 — 기본은 끔', async () => {
+    const s = createPromptEngine({ driver: hanging, stable: STABLE, policy: { now: () => 0 } }).session()
+    const race = await Promise.race([
+      s.ask({ prompt: 'q', schema: SCHEMA, remember: false }).then(() => 'answered'),
+      new Promise((r) => setTimeout(() => r('still-waiting'), 40)),
+    ])
+    expect(race).toBe('still-waiting')
+  })
+
+  it('호출자가 준 취소도 그대로 통한다', async () => {
+    const ctl = new AbortController()
+    const s = createPromptEngine({
+      driver: hanging,
+      stable: STABLE,
+      policy: { requestTimeoutMs: 5000, now: () => 0 },
+    }).session()
+    const p = s.ask({ prompt: 'q', schema: SCHEMA, remember: false, signal: ctl.signal })
+    ctl.abort()
+    const r = await p
+    expect(r.ok).toBe(false)
+  })
+})
+
 describe('응답 캐시', () => {
   it('같은 일회성 질의는 드라이버를 다시 부르지 않는다', async () => {
     const store = new Map<string, string>()

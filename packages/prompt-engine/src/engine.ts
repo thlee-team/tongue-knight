@@ -38,6 +38,11 @@ export interface EnginePolicy {
    * 쪽을 쓴다. `max`는 배치당 복제 상한 — 그만큼 토큰을 더 쓴다.
    */
   hedge?: { factor?: number; minMs?: number; max?: number }
+  /**
+   * 호출 하나의 제한 시간. 넘기면 중단하고 정상적인 실패로 만들어 폴백 계층에 넘긴다.
+   * 없으면 매달린 호출이 끝없이 기다린다 (실측: 시작 생성 한 판 16분).
+   */
+  requestTimeoutMs?: number
   /** 시계 주입 — 테스트에서 결정론적으로 만들기 위함 */
   now?: () => number
 }
@@ -130,6 +135,7 @@ function resolvePolicy(
     model: p?.model,
     effort: p?.effort,
     cache: p?.cache ?? true,
+    requestTimeoutMs: p?.requestTimeoutMs,
     concurrency: p?.concurrency ?? 4,
     hedge: p?.hedge
       ? { factor: p.hedge.factor ?? 2, minMs: p.hedge.minMs ?? 8000, max: p.hedge.max ?? 2 }
