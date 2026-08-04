@@ -501,6 +501,40 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     useGameStore.setState({ combat: null, freeAction: null }) // 다음 테스트 오염 방지 — 보스 전투 세션 정리
   })
 
+  it('해제 선택 경로에서 지각 굴림의 dice 데이터는 한 번만 방출된다 (한 굴림 = 한 토큰)', async () => {
+    for (let seed = 0; seed < 40; seed++) {
+      await useGameStore.getState().newGame(seed)
+      const game = useGameStore.getState().game!
+      let found: { floor: 1 | 2 | 3; nodeId: string; neighbor: string } | null = null
+      for (const floor of game.map) {
+        const node = floor.nodes.find((n) => n.content.type === 'encounter' && n.content.kind === 'trap')
+        if (node) {
+          found = { floor: floor.floor, nodeId: node.id, neighbor: node.adjacent[0] }
+          break
+        }
+      }
+      if (!found) continue
+      const staged = structuredClone(game)
+      staged.currentFloor = found.floor
+      staged.currentNodeId = found.neighbor
+      staged.resolvedNodeIds.push(found.neighbor)
+      useGameStore.setState({ game: staged, combat: null, trapSession: null, freeAction: null, ending: null })
+      const logStart = useGameStore.getState().log.length
+      useGameStore.getState().move(found.nodeId)
+      if (!useGameStore.getState().trapSession) continue // 지각 실패(자동 처리) — 선택 경로 시드를 찾는다
+
+      useGameStore.getState().resolveTrapHere(false)
+      const perceptionTokens = useGameStore
+        .getState()
+        .log.slice(logStart)
+        .flatMap((e) => e.tokens)
+        .filter((t) => typeof t !== 'string' && t.check?.kind === 'perception')
+      expect(perceptionTokens.length, `seed=${seed}`).toBe(1)
+      return
+    }
+    throw new Error('지각 성공(해제 선택) 시드를 찾지 못함')
+  })
+
   it('함정 사망 시 deathContext(원인·층)가 에필로그에 반영된다', async () => {
     await useGameStore.getState().newGame(42)
     const game = useGameStore.getState().game!

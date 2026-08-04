@@ -100,8 +100,11 @@ export const useGameStore = create<GameStore>((set, get) => {
     }
   }
 
-  const logTrapOutcome = (outcome: TrapOutcome) => {
-    const tokens: LogToken[] = [`함정! 지각 ${outcome.perception.success ? '성공' : '실패'} (`, L.dice(outcome.perception), ')']
+  /** perceptionAlreadyLogged: 해제 선택 대기 경로는 지각 굴림이 이미 방출됨 —
+   * 같은 굴림의 dice 데이터를 중복 방출하면 굴림 연출이 두 번 재생된다 (한 굴림 = 한 토큰) */
+  const logTrapOutcome = (outcome: TrapOutcome, perceptionAlreadyLogged = false) => {
+    const tokens: LogToken[] = [`함정! 지각 ${outcome.perception.success ? '성공' : '실패'}`]
+    if (!perceptionAlreadyLogged) tokens.push(' (', L.dice(outcome.perception), ')')
     if (outcome.disarm) tokens.push(` → 해제 ${outcome.disarm.success ? '성공' : '실패'} (`, L.dice(outcome.disarm), ')')
     if (outcome.evade) tokens.push(` → 회피 ${outcome.evade.success ? '성공' : '실패'} (`, L.dice(outcome.evade), ')')
     if (outcome.damage > 0) tokens.push(' — ', L.damage(outcome.damage, 'player'))
@@ -256,7 +259,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (!game || !session || get().busy || get().ending) return
       const result = continueTrap(get().rng, game, session, attemptDisarm) // 판정·해소는 core 소유
       set({ trapSession: null, freeAction: null })
-      logTrapOutcome(result.outcome)
+      logTrapOutcome(result.outcome, true) // 지각 굴림은 진입 시 이미 방출됨
       commit(result.state, '함정')
     },
 
