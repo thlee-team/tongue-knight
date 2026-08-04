@@ -552,7 +552,14 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
       const got = r.ok ? take(r) : undefined
       if (got) into.push(...got)
       else {
-        const why = r.violations.map((v) => v.code).join(',') || r.error?.message || '알 수 없음'
+        // 코드만 흘리면 '무엇을' 어겼는지는 알아도 '얼마나'를 모른다 — 1문장 초과와
+        // 2배 초과는 고칠 방법이 다르다. 필드와 상세를 함께 흘린다
+        const why =
+          r.violations
+            .map((v) => `${v.code}${v.field ? `(${v.field})` : ''}${v.detail ? ` ${v.detail}` : ''}`)
+            .join(' · ') ||
+          r.error?.message ||
+          '알 수 없음'
         failures.push(`${label}: ${why}`)
       }
     }

@@ -37,7 +37,10 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 export function countSentences(text: string): number {
   const trimmed = text.trim()
   if (trimmed.length === 0) return 0
-  return trimmed.split(/[.!?…。]+/).filter((s) => s.trim().length > 0).length
+  // 숫자 사이의 마침표는 소수점이지 문장 끝이 아니다 — "3.5미터"를 두 문장으로 세면
+  // 규칙을 지킨 서술이 반려되고 재요청 한 번(약 13초)을 날린다
+  const normalized = trimmed.replace(/(\d)\.(\d)/g, '$1\u0000$2')
+  return normalized.split(/[.!?…。]+/).filter((s) => s.trim().length > 0).length
 }
 
 // 판정 결과를 확정하는 표현. 조건절("성공하면", "실패할지")은 걸리지 않는다.

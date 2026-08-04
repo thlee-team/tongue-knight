@@ -227,7 +227,10 @@ describe.runIf(ENABLED)('전 구간 품질', () => {
             skeleton: SKELETON,
             quality: LEVEL,
             onProgress: (stage, detail) => {
-              if (stage === 'craft-fail') for (const code of detail.split(/[,·\s]+/)) if (/^[A-Z_]{4,}$/.test(code)) bump(world, code)
+              if (stage !== 'craft-fail') return
+              for (const code of detail.split(/[,·\s]+/)) if (/^[A-Z_]{4,}$/.test(code)) bump(world, code)
+              // 코드만 세면 '얼마나' 넘겼는지 모른다 — 1문장 초과와 2배 초과는 고칠 방법이 다르다
+              note(world, `craft-fail: ${detail.slice(0, 120)}`)
             },
           })
           const wanted = SKELETON.encounters.length + SKELETON.monsters.length + 1 + SKELETON.descriptions.length
