@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { useGameStore } from './gameStore'
+import { plainText } from '@/core/log'
 import { currentFloorMap } from '@/core/exploration'
 import type { FollowUpContent, GameState } from '@/core/types'
 
@@ -133,7 +134,10 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     expect(s.game).not.toBeNull()
     expect(s.narrative).not.toBeNull()
     expect(Object.values(s.game!.monsters).every((m) => m.persona !== null)).toBe(true)
-    expect(s.log.some((line) => line.includes('[init]'))).toBe(true)
+    // 생성 상세는 dev 채널, 플레이어 채널에는 시작 안내만 (로그 채널 분리)
+    expect(s.log.some((e) => e.channel === 'dev' && plainText(e).includes('[init]'))).toBe(true)
+    expect(s.log.some((e) => e.channel === 'player' && plainText(e).includes('[init]'))).toBe(false)
+    expect(s.log.some((e) => e.channel === 'player' && plainText(e).includes('새로운 모험'))).toBe(true)
     expect(s.ending).toBeNull()
   })
 
@@ -218,7 +222,7 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     const s = useGameStore.getState()
     expect(s.game!.resolvedNodeIds).toContain(staged.currentNodeId)
     expect(s.freeAction).toBeNull()
-    expect(s.log.at(-1)).toContain('교섭 결렬')
+    expect(plainText(s.log.at(-1)!)).toContain('교섭 결렬')
   })
 
   it('busy(설득 응답 대기) 중에는 전투·아이템 액션이 차단된다 (경합 방지)', async () => {

@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest'
+import { L, plainText, recentPlayerText, type LogEntry } from './log'
+import type { Monster } from './types'
+
+function entry(overrides: Partial<LogEntry>): LogEntry {
+  return { id: 0, channel: 'player', kind: 'event', tokens: [], ...overrides }
+}
+
+describe('로그 포맷팅 모델 (태그드 세그먼트)', () => {
+  it('L.monster: 페르소나 이름을 쓰고, 없으면 폴백 — ref는 몬스터 id', () => {
+    const named: Monster = {
+      id: 'm-1',
+      stats: { vitality: 10, attack: 8, defense: 1, tongue: 8, luck: 8 },
+      hp: 10,
+      persona: { name: '골골이', role: '광산 잡몹', personality: '겁쟁이', want: '조용한 굴', weakness: '큰 소리', habit: '골골거림', flaw: '허풍' },
+      drops: [],
+    }
+    expect(L.monster(named)).toEqual({ text: '골골이', tag: 'monster', ref: 'm-1' })
+    expect(L.monster({ ...named, persona: null })).toEqual({ text: '몬스터', tag: 'monster', ref: 'm-1' })
+  })
+
+  it('L.dice: 수정치 부호를 표기한다 (음수 수정치 포함)', () => {
+    expect(L.dice({ roll: 12, modifier: 2, total: 14, dc: 10 }).text).toBe('12+2=14 vs DC10')
+    expect(L.dice({ roll: 12, modifier: -1, total: 11, dc: 10 }).text).toBe('12-1=11 vs DC10')
+  })
+
+  it('plainText: 평문·태그 토큰을 순서대로 합친다', () => {
+    const e = entry({
+      tokens: [{ text: '골골이', tag: 'monster', ref: 'm-1' }, '에게 ', { text: '피해 7', tag: 'damage' }, '을 입혔다.'],
+    })
+    expect(plainText(e)).toBe('골골이에게 피해 7을 입혔다.')
+  })
+
+  it('recentPlayerText: dev 채널을 제외하고 최근 player 항목만 평문으로 — GM 컨텍스트 격리', () => {
+    const log: LogEntry[] = [
+      entry({ id: 0, channel: 'dev', tokens: ['[init] 보스 생성'] }),
+      entry({ id: 1, tokens: ['첫 줄'] }),
+      entry({ id: 2, channel: 'dev', tokens: ['[init] 단서 배치'] }),
+      entry({ id: 3, tokens: ['둘째 줄'] }),
+      entry({ id: 4, tokens: ['셋째 줄'] }),
+    ]
+    expect(recentPlayerText(log, 2)).toEqual(['둘째 줄', '셋째 줄'])
+    expect(recentPlayerText(log, 10)).toEqual(['첫 줄', '둘째 줄', '셋째 줄'])
+    expect(recentPlayerText(log, 10).some((line) => line.includes('[init]'))).toBe(false)
+  })
+})
