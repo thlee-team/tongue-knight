@@ -1,29 +1,40 @@
 # STATE-khai
 
-마지막 갱신: 2026-08-03
+마지막 갱신: 2026-08-04
 
 ## 지금 하는 일
-negotiation-monster 브랜치 — 게임 시작 시 생성 항목 정리 착수.
-첫 결정: 교섭 인카운터에도 상대 몬스터 배정 (contentPlacement — 전투와 동일 엔티티,
-살펴보기·페르소나·결렬 후 전투 전환 대상). 게이트 테스트 확장 완료, PR 예정
+log-format 브랜치 — 로그 포맷팅 모델(태그드 세그먼트 + player/dev 채널) 도입,
+스토어 로그 방출 전수 전환, ali용 렌더 가이드 작성(UI-STORE-GUIDE 4절). PR 예정.
+다음 대기: ali 인수인계 3건(ali-0803c·d·e) 대응 순서 결정
 
 ## 다음 할 일
-- [ ] negotiation-monster PR 생성·머지
+- [ ] ali-0803c FxEvent 스토어 방출 협의 — 방출 지점·구현 주체 (src/store 소유 khai)
+- [ ] ali-0803d GenerateWorldResponse 프롤로그 필드 — GM 인터페이스 변경 승인 검토 + ray 프롬프트 반영
+- [ ] ali-0803e 설득 '주사위 대기' 국면 — runPersuasion 세션 분리 + rollDice() 액션 +
+      "승인 후 미굴림 시 사용횟수" 규칙 보완 (RULES.md 3절 갱신 논의)
 - [ ] 게임 시작 시 생성 항목 정리 계속 — 남은 빈칸: 아이템 종류(회복 물약뿐, RULES 7절 대조),
       묘사 후속 비율(25×4 mock), 밸런싱 수치(몬스터·함정·보스·보물 — 밸런싱 시점으로 미룸)
-- [ ] GM 인터페이스 열린 결정 ray와 합의 (khai-0803a — ④ 추가됨)
-- [ ] 게임 화면(ali)과 useGameStore 연결 지점 조율 — khai-0803b
+- [ ] **복잡한 교섭(아이템을 거는 시도) 지원 4건** — 2026-08-04 설계 논의 결과, 시기 미정:
+      ① GM 턴 요청에 인카운터 내 대화 이력 구조화 (GM 역제안을 다음 시도가 기억 — ray 합의 대상)
+      ② stateChanges items.remove 인벤토리 실재 검증 → 없는 아이템이면 rejudge
+         (환각 방어 — 현재는 조용히 무시되어 서사·상태 불일치. core + 게이트 테스트)
+      ③ 정산 시점 규약 명문화 — stateChanges는 dice-result 응답에서만 적용(현 구현),
+         verdict 응답의 것은 버려짐. reject = 무비용. RULES 10절 + 프롬프트 규칙에 명시
+      ④ 비소모 아이템(칼 등) 종류 추가 — 위 "아이템 종류 정리"와 동일 작업
+      참고: 인벤토리는 이미 GM 턴 요청에 전달됨, items add/remove 채널·실패 시 정산도 이미 동작
+- [ ] GM 인터페이스 열린 결정 ray와 합의 (khai-0803a)
 - [ ] 몬테카를로 밸런싱 목표 밴드(생존율·전투 턴 수) 결정 — 밸런싱 시점에, decisions/ 기록
 
 ## ali에게 전달
-- khai-0803b 게임 화면 작업용 스토어 + 연결 가이드 준비됨 — **docs/UI-STORE-GUIDE.md 필독**
-  (AGENTS.md 확정 명세 인덱스에 등록). 화면 국면은 selectPhase(src/store/selectors.ts)
-  하나로 전환 — 국면 판별을 UI에서 직접 하지 말 것. 셀렉터는 안정 참조만 반환(P1 함정 차단).
-  액션: newGame/move/goNextFloor/attack/flee/resolveTrapHere/persuade/advanceDescription/
-  collectClue/pickup/useInventoryItem/loadFrom. 서사 텍스트는 narrative, 진행 로그는 log.
-  참고: core `useItem`은 `consumeItem`으로 개명 (react-hooks 린트가 훅으로 오인)
-- khai-0803c 교섭 인카운터에도 몬스터가 배정됨 — 살펴보기 UI(3절: 이름/성격/말버릇/생명력/
-  공격력/방어력 공개)가 교섭 상대에도 동작 가능해짐. 노드 `content.monsterId`로 조회
+- khai-0804b **로그 포맷팅 모델 도입** — 스토어 `log`가 `string[]` → `LogEntry[]`
+  (src/core/log.ts: channel player/dev + kind 5종 + 인라인 토큰 7종 태그).
+  **렌더 계약은 docs/UI-STORE-GUIDE.md 4절(로그 렌더링)** — 채널 게이트(IS_DEV)·
+  `log-{kind}`/`tok-{tag}` 클래스·hover popup용 data-ref까지 정리해둠. [init] 생성
+  상세는 dev 채널로 빠지고 플레이어 채널엔 "새로운 모험이 시작되었다." 한 줄.
+  kind `input`(자유행동 입력 에코)만 신규 — 나머지 4종은 기존 LogVM kind와 동일
+- khai-0803c 교섭 인카운터에도 몬스터가 배정됨 (PR #16 머지) — 살펴보기 UI(3절)가 교섭
+  상대에도 동작 가능. 노드 `content.monsterId`로 조회
+- khai-0803b (기존) 스토어 연결 가이드는 docs/UI-STORE-GUIDE.md — core 연동 슬라이스 때 필독 유지
 
 ## ray에게 전달
 - khai-0803a core↔AI 인터페이스 초안 완성 — src/gm/types.ts (호출 3종: 시작 생성 /
@@ -38,12 +49,19 @@ negotiation-monster 브랜치 — 게임 시작 시 생성 항목 정리 착수.
      하므로 계약에서 제거할지, GM 참고 정보로 남길지
   추가 참고: GM 프로토콜 런타임 흐름은 src/gm/session.ts (verdict→주사위→결과 통보→
   재판단·폴백 계층) — 프롬프트가 채워야 할 응답 조건이 여기 정리돼 있음
-- khai-0803d GenerateWorldRequest.monsters에 이제 **교섭 상대 몬스터도 포함**된다 —
-  페르소나 생성 대상이 전투+교섭 전체로 늘어남 (계약 형태는 변경 없음, 목록만 증가)
+- khai-0803d GenerateWorldRequest.monsters에 **교섭 상대 몬스터도 포함** (PR #16) —
+  페르소나 생성 대상이 전투+교섭 전체로 증가 (계약 형태는 변경 없음)
+- khai-0804a (예고) 복잡한 교섭(아이템을 거는 시도) 지원 시 GM 턴 요청에 **인카운터 내
+  대화 이력** 필드를 추가할 예정 — 열린 결정 ③(호출 구성)과 함께 논의하고 싶음.
+  프롬프트 규약 관련: stateChanges 정산은 dice-result 응답에서만 유효 (verdict 응답의
+  stateChanges는 core가 버림 — approve 응답에 아이템 소비를 싣지 말 것)
 
 ## 최근 결정 사항 (최근 5개)
+- 복잡한 교섭 정산 규약(방향 확정, 구현 시기 미정): reject = 행동 미발생·무비용,
+  비용·보상 정산은 dice-result 응답의 stateChanges로만 — 주사위 실패 시에도 적용됨
+  (물약은 던져졌다). 현 session.ts 구현과 일치, 문서 명문화만 남음
 - 교섭 인카운터에도 배치 시점에 상대 몬스터 배정 (전투와 동일 밴드·드랍 — 결렬 후 전투
-  전환 대비). 교섭 판정은 6절대로 GM 제시 DC 기반 유지, 상대 스탯은 GM 참고 정보
+  전환 대비). 교섭 판정은 6절대로 GM 제시 DC 기반 유지, 상대 스탯은 GM 참고 정보 (PR #16)
 - 교섭은 leaveEncounter(물러서기)로 언제든 결렬 종결 — 해소·재발동 없음(전투 도망과 동형),
   자유행동 소진 소프트락 방지. 판정 스탯은 GM 제안 무관 core가 종류로 고정(설득=말빨),
   재판단 실패는 최종 reject로 전파 (Codex 리뷰 PR #12 반영)
@@ -51,10 +69,10 @@ negotiation-monster 브랜치 — 게임 시작 시 생성 항목 정리 착수.
   도착 시점 검증 — 늦은 응답이 지나간 턴을 덮어쓰지 않음
 - 보스전 도망: 해소하지 않고 직전 노드로 후퇴, 재진입 시 재발동 (4절 도망=해소는 일반 전투만
   — 소프트락 방지, Codex 리뷰 반영)
-- 미해결 인카운터 위에서는 core가 이동 차단 (encounter-unresolved), 층 재진입 시
-  floorStart 스냅샷 덮어쓰기 (Codex 리뷰 반영)
 
 ## 막힌 것 / 주의
 - GM LLM 프로바이더 미정 — Lambda 구현 전 결정 필요 (STATE-ali와 공통)
 - 교섭 물러서기(leaveEncounter)는 GM 미경유 무비용 종결 — RULES 6절 "결렬 핸디캡은
   GM 제시"와의 해석 차이는 **보류 결정** (khai, 2026-08-03). 리뷰 지적 시 보류 근거로 반박
+- ali-0803e(주사위 대기 국면)는 runPersuasion 시그니처·자유행동 상태기계에 영향 —
+  구현 전 RULES 3절 규칙 보완(미굴림 시 처리)이 선행돼야 함

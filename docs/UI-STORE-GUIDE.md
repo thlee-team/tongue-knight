@@ -65,17 +65,70 @@ function GameScreen() {
   전투 이탈은 `flee()`, 보스 설득은 전투 세션 안의 `persuade`라 물러서기가 없다.
 - `loadFrom('encounter-entry' | 'floor-start' | 'game-start')`: 사망 엔딩 화면의
   로드 선택 3종. 로드 직후 해당 노드 인카운터는 자동 재발동된다 (별도 처리 불필요).
-- 진행 텍스트는 전부 `log: string[]`에 순서대로 쌓인다 (append-only) — 대화·서술 로그는
-  이것만 렌더하면 된다. GM 서술 원문을 UI에서 조립하지 않는다.
+- 진행 텍스트는 전부 `log: LogEntry[]`에 순서대로 쌓인다 (append-only) — 대화·서술 로그는
+  이것만 렌더하면 된다. GM 서술 원문을 UI에서 조립하지 않는다. 렌더 방법은 아래 4절.
 
-## 4. 렌더 함정 (AGENTS.md 리뷰 규칙 P1·P2)
+## 4. 로그 렌더링 — LogEntry 계약 (`src/core/log.ts`)
+
+로그 한 줄 = `LogEntry`. 줄 수준 톤(`kind`)과 인라인 강조(`tokens`)가 분리되어 있다.
+
+```ts
+interface LogEntry {
+  id: number                    // 고유·단조 증가 — React key로 그대로 사용
+  channel: 'player' | 'dev'     // dev는 개발 모드 전용 (아래 게이트)
+  kind: LogEntryKind            // 줄 톤: narration | event | check-success | check-fail | input
+  tokens: LogToken[]            // 순서대로 이어 붙이면 한 줄
+}
+type LogToken = string | { text: string; tag: LogTag; ref?: string }
+type LogTag = 'monster' | 'item' | 'damage' | 'heal' | 'dice' | 'node' | 'clue'
+```
+
+### 렌더 절차
+
+1. **채널 필터**: `IS_DEV`(`src/lib/dev.ts`)가 아니면 `channel === 'player'`만 렌더.
+   dev 항목을 보여줄 땐 시각적으로 구분한다 (모노스페이스·회색 등 — 스타일은 ali 재량).
+2. **줄 톤**: 기존 `log-{kind}` 클래스 체계 그대로 — `narration`·`event`·`check-success`·
+   `check-fail`은 현행 CSS 유지, `input`(플레이어 자유행동 입력 에코, `> ` 접두 포함)만 신규.
+3. **토큰 렌더**: 문자열 토큰은 텍스트 그대로, 태그 토큰은 span으로:
+
+```tsx
+<li key={entry.id} className={`log-${entry.kind}`}>
+  {entry.tokens.map((t, i) =>
+    typeof t === 'string' ? t : (
+      <span key={i} className={`tok-${t.tag}`} data-ref={t.ref}>{t.text}</span>
+    ),
+  )}
+</li>
+```
+
+- 토큰 배열은 append-only 데이터라 index key로 충분하다 (항목 내에서 재배열 없음).
+- 태그별 색·볼드는 `tok-{tag}` CSS로. 태그는 늘어날 수 있으니 **모르는 태그는 기본
+  스타일로 폴백**되도록 작성한다 (태그별 클래스가 없어도 깨지지 않게).
+- `ref`는 엔티티 id (몬스터·아이템·단서). **hover popup 확장용** — `data-ref`로 붙여두면
+  나중에 `game.monsters[ref]` 조회로 살펴보기 팝업(RULES.md 3절)을 달 수 있다.
+  지금 단계에서 렌더에 필수는 아니다.
+4. **평문이 필요하면** `plainText(entry)` (토큰 join) — 접근성 라벨·복사 등.
+
+### 태그 의도 (스타일 방향 참고)
+
+| tag | 내용 | 예 |
+|---|---|---|
+| `monster` | 몬스터 이름 (ref=몬스터 id) | 전투 개시! **골골이** |
+| `item` | 아이템 이름 (ref=아이템 id) | 획득: **회복 물약** |
+| `damage` | 피해량 | — **피해 7** |
+| `heal` | HP·회복 수치 | 사용 — **HP 24** |
+| `dice` | 판정·굴림 수치 | (**12+2=14 vs DC10**) |
+| `node` | 층·위치 | **2층**으로 내려간다 |
+| `clue` | 단서 문구 (ref=단서 id) | 단서 획득 — **…** |
+
+## 5. 렌더 함정 (AGENTS.md 리뷰 규칙 P1·P2)
 
 - **셀렉터가 매 호출 새 객체/배열을 반환하면 무한 리렌더** (P1). 제공 셀렉터는 전부
   프리미티브 또는 안정 참조를 반환한다. 여러 값을 묶어 새 객체로 만들고 싶으면
   `useShallow`를 쓰거나 개별 구독으로 쪼갠다.
 - 파생 값은 렌더 중 계산한다 — `useEffect`+`setState` 동기화 금지 (P2).
 
-## 5. 하지 말 것
+## 6. 하지 말 것
 
 - core 함수를 직접 호출해 상태를 바꾸는 것 (`moveToNode`, `performAttack` 등) —
   상태 변경은 반드시 스토어 액션 경유. 읽기 전용 유틸(`currentFloorMap` 등)은 사용 가능

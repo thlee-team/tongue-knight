@@ -20,6 +20,7 @@ import { advanceFollowUp } from '@/core/followUp'
 import { collectClueAtCurrentNode } from '@/core/notes'
 import { pickupTreasure, consumeItem } from '@/core/inventory'
 import { loadSave, type LoadPoint } from '@/core/snapshot'
+import { L, recentPlayerText, type LogEntry, type LogEntryKind, type LogToken } from '@/core/log'
 import { checkEnding, type Ending } from '@/core/ending'
 import { createMockGm } from '@/gm/mockGm'
 import { derivePersuasionTurn, runEpilogue, runPersuasion, startNewGame, type WorldNarrative } from '@/gm/session'
@@ -35,7 +36,8 @@ export interface GameStore {
   trapSession: TrapSession | null
   /** 현재 인카운터/묘사의 자유행동 상태 — 인카운터 진입 시 초기화 (RULES.md 3절) */
   freeAction: FreeActionState | null
-  log: string[]
+  /** 모험 기록 — player 채널만 플레이 화면에 노출, dev 채널은 DEV 게이트 (core/log.ts) */
+  log: LogEntry[]
   busy: boolean
   ending: Ending | null
   epilogue: string | null
@@ -58,8 +60,20 @@ export interface GameStore {
   loadFrom(point: LoadPoint): void
 }
 
+const LOAD_POINT_LABEL: Record<LoadPoint, string> = {
+  'game-start': '처음부터',
+  'floor-start': '층 시작 지점',
+  'encounter-entry': '마지막 진입 지점',
+}
+
 export const useGameStore = create<GameStore>((set, get) => {
-  const pushLog = (...lines: string[]) => set((s) => ({ log: [...s.log, ...lines] }))
+  let nextLogId = 0
+  const pushLog = (kind: LogEntryKind, ...tokens: LogToken[]) =>
+    set((s) => ({ log: [...s.log, { id: nextLogId++, channel: 'player' as const, kind, tokens }] }))
+  const pushDev = (...lines: string[]) =>
+    set((s) => ({
+      log: [...s.log, ...lines.map((line) => ({ id: nextLogId++, channel: 'dev' as const, kind: 'event' as const, tokens: [line] }))],
+    }))
 
   /** 상태 반영 + 엔딩 검사 (사망·클리어 시 에필로그 요청). deathCause는 사망 유발 액션이 전달 */
   const commit = (game: GameState, deathCause?: string) => {
@@ -67,7 +81,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     const ending = checkEnding(game)
     if (ending && get().ending === null) {
       set({ ending, combat: null, trapSession: null, freeAction: null })
-      pushLog(ending === 'clear' ? '— 클리어! —' : '— 사망 —')
+      pushLog('event', ending === 'clear' ? '— 클리어! —' : '— 사망 —')
       const seq = get().turnSeq + 1
       set({ turnSeq: seq })
       const deathContext =
@@ -77,29 +91,40 @@ export const useGameStore = create<GameStore>((set, get) => {
       void runEpilogue(get().gm, game, ending, deathContext).then((epilogue) => {
         if (get().turnSeq === seq) {
           set({ epilogue })
-          pushLog(epilogue)
+          pushLog('narration', epilogue)
         }
       })
     }
   }
 
-  const logTrapOutcome = (outcome: TrapOutcome) =>
-    pushLog(
-      `함정! 지각 ${outcome.perception.success ? '성공' : '실패'}` +
-        (outcome.disarm ? ` → 해제 ${outcome.disarm.success ? '성공' : '실패'}` : '') +
-        (outcome.evade ? ` → 회피 ${outcome.evade.success ? '성공' : '실패'}` : '') +
-        (outcome.damage > 0 ? ` — 피해 ${outcome.damage}` : ' — 무사히 지나갔다'),
-    )
+  const logTrapOutcome = (outcome: TrapOutcome) => {
+    const tokens: LogToken[] = [`함정! 지각 ${outcome.perception.success ? '성공' : '실패'} (`, L.dice(outcome.perception), ')']
+    if (outcome.disarm) tokens.push(` → 해제 ${outcome.disarm.success ? '성공' : '실패'} (`, L.dice(outcome.disarm), ')')
+    if (outcome.evade) tokens.push(` → 회피 ${outcome.evade.success ? '성공' : '실패'} (`, L.dice(outcome.evade), ')')
+    if (outcome.damage > 0) tokens.push(' — ', L.damage(outcome.damage))
+    else tokens.push(' — 무사히 지나갔다')
+    pushLog(outcome.damage > 0 ? 'check-fail' : 'check-success', ...tokens)
+  }
 
   /** 인카운터 발동 공통 처리 — 자유행동 초기화(소비 이력 반영), 전투/함정이면 세션 시작 */
   const onTriggered = (triggered: TriggeredEncounter) => {
     set({ freeAction: createFreeActionStateFor(get().game!) })
     const intro = get().narrative?.encounterDetails[triggered.nodeId]?.intro
-    if (intro) pushLog(intro)
+    if (intro) pushLog('narration', intro)
     if ((triggered.kind === 'combat' || triggered.kind === 'boss') && triggered.monsterId) {
       const { combat, initiative } = startCombat(get().rng, triggered.nodeId, triggered.monsterId)
       set({ combat })
-      pushLog(`전투 개시 — 선공: ${initiative.first === 'player' ? '플레이어' : '몬스터'} (${initiative.playerRoll} vs ${initiative.monsterRoll})`)
+      const monster = get().game!.monsters[triggered.monsterId]
+      pushLog(
+        'event',
+        '전투 개시! ',
+        L.monster(monster),
+        ` — 선공: ${initiative.first === 'player' ? '플레이어' : '몬스터'} (`,
+        L.roll(initiative.playerRoll),
+        ' vs ',
+        L.roll(initiative.monsterRoll),
+        ')',
+      )
       return
     }
     if (triggered.kind === 'trap') {
@@ -109,7 +134,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (!begin.ok) return
       if (begin.session) {
         set({ trapSession: begin.session })
-        pushLog(`수상한 낌새를 알아챘다 (지각 ${begin.session.perception.total}). 해제를 시도할까?`)
+        pushLog('check-success', '수상한 낌새를 알아챘다 (지각 ', L.dice(begin.session.perception), '). 해제를 시도할까?')
       } else {
         logTrapOutcome(begin.outcome!)
         set({ freeAction: null })
@@ -140,7 +165,9 @@ export const useGameStore = create<GameStore>((set, get) => {
       const initLog: string[] = []
       const { state, narrative } = await startNewGame(get().gm, rng, (line) => initLog.push(line))
       if (get().turnSeq !== seq) return // 새 요청이 끼어듦 — 폐기
-      set({ game: state, narrative, busy: false, log: initLog })
+      set({ game: state, narrative, busy: false })
+      pushDev(...initLog) // 생성 상세는 dev 채널 — 플레이 화면에는 노출하지 않는다
+      pushLog('event', '새로운 모험이 시작되었다.')
     },
 
     move(nodeId) {
@@ -148,7 +175,8 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (!game || get().busy || get().ending) return
       const result = moveToNode(game, nodeId)
       if (!result.ok) {
-        pushLog(`이동 불가 (${result.error})`)
+        // 정상 UI에서는 눌리지 않는 경로 — 원인 코드는 dev 채널로만
+        pushDev(`이동 불가 (${result.error})`)
         return
       }
       commit(result.state)
@@ -168,7 +196,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const next = advanceFloor(game)
       set({ freeAction: null }) // 층 시작 노드는 인카운터/묘사가 아니다
       commit(next)
-      pushLog(`${next.currentFloor}층으로 내려간다.`)
+      pushLog('event', L.floor(next.currentFloor), '으로 내려간다.')
     },
 
     attack() {
@@ -178,14 +206,16 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (!game || !combat || combat.status !== 'ongoing' || get().busy || get().ending) return
       const step = performAttack(game, combat, get().rng)
       set({ combat: step.combat })
-      const attacker = step.result.attacker === 'player' ? '플레이어' : '몬스터'
-      pushLog(
-        step.result.evaded
-          ? `${attacker}의 공격 (${step.result.attackValue}) — 회피됨`
-          : `${attacker}의 공격 (${step.result.attackValue}) — 피해 ${step.result.damage}`,
-      )
+      const monster = game.monsters[combat.monsterId]
+      const isPlayerAttack = step.result.attacker === 'player'
+      const attackerToken: LogToken = isPlayerAttack ? '플레이어' : L.monster(monster)
+      const tokens: LogToken[] = [attackerToken, '의 공격 (', L.roll(step.result.attackValue), ')']
+      if (step.result.evaded) tokens.push(' — 회피됨')
+      else tokens.push(' — ', L.damage(step.result.damage))
+      // 줄 톤은 플레이어 기준 — 내 공격 적중·적 공격 회피가 성공(초록)
+      pushLog(isPlayerAttack !== step.result.evaded ? 'check-success' : 'check-fail', ...tokens)
       if (step.combat.status === 'player-won') {
-        pushLog('몬스터를 쓰러뜨렸다!')
+        pushLog('event', L.monster(monster), '을(를) 쓰러뜨렸다!')
         // 종결된 전투 세션은 즉시 정리 — 잔존 세션이 설득 제출·교섭 이탈 차단을 일으키지 않도록
         set({ combat: null, freeAction: null })
       }
@@ -198,7 +228,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (!game || !combat || combat.status !== 'ongoing' || get().busy || get().ending) return
       const fled = fleeCombat(game, combat)
       set({ combat: null, freeAction: null })
-      pushLog('전투에서 도망쳤다.')
+      pushLog('event', '전투에서 도망쳤다.')
       commit(fled.state)
     },
 
@@ -236,21 +266,23 @@ export const useGameStore = create<GameStore>((set, get) => {
         turnType,
         userInput,
         turnId: `t${seq}`,
-        history: get().log.slice(-5),
+        // dev 채널은 제외 — 내부 생성 정보가 GM 컨텍스트로 새면 안 된다
+        history: recentPlayerText(get().log, 5),
         monsterId,
       })
       if (get().turnSeq !== seq) return // 늦게 온 응답 — 지나간 턴을 덮어쓰지 않는다
       set({ busy: false, freeAction: result.freeAction })
-      pushLog(`> ${userInput}`, ...result.narrations)
+      pushLog('input', `> ${userInput}`)
+      for (const narration of result.narrations) pushLog('narration', narration)
       if (result.success && turnType !== 'free-action') {
         set({ combat: null, freeAction: null })
-        pushLog('설득이 통했다 — 인카운터 해소.')
+        pushLog('check-success', '설득이 통했다 — 인카운터 해소.')
       }
       // 자유행동으로 함정을 우회하는 등 해당 노드가 해소되면 함정 세션도 정리
       const trapSession = get().trapSession
       if (trapSession && result.state.resolvedNodeIds.includes(trapSession.nodeId)) {
         set({ trapSession: null, freeAction: null })
-        pushLog('함정을 벗어났다.')
+        pushLog('check-success', '함정을 벗어났다.')
       }
       commit(result.state, '설득 실패의 대가')
     },
@@ -261,7 +293,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const result = abandonNegotiation(game) // 이탈 가능 판정·해소는 core 소유
       if (!result.ok) return
       set({ freeAction: null })
-      pushLog('말을 거두고 물러선다 — 교섭 결렬.')
+      pushLog('event', '말을 거두고 물러선다 — 교섭 결렬.')
       commit(result.state)
     },
 
@@ -273,9 +305,13 @@ export const useGameStore = create<GameStore>((set, get) => {
       const progressBefore = game.followUpProgress[game.currentNodeId] ?? 0
       const { state, outcome } = advanceFollowUp(game)
       const text = get().narrative?.descriptionDetails[game.currentNodeId]?.[progressBefore]
-      if (text && outcome.type !== 'exhausted') pushLog(text)
-      if (outcome.type === 'event') pushLog(`획득: ${outcome.reward.name}${outcome.delivered === 'node' ? ' (인벤토리가 가득 — 바닥에 남김)' : ''}`)
-      if (outcome.type === 'none') pushLog('별다른 것은 없었다.')
+      if (text && outcome.type !== 'exhausted') pushLog('narration', text)
+      if (outcome.type === 'event') {
+        const tokens: LogToken[] = ['획득: ', L.item(outcome.reward)]
+        if (outcome.delivered === 'node') tokens.push(' (인벤토리가 가득 — 바닥에 남김)')
+        pushLog('event', ...tokens)
+      }
+      if (outcome.type === 'none') pushLog('narration', '별다른 것은 없었다.')
       commit(state)
       if (outcome.type === 'encounter') onTriggered(outcome.triggered)
     },
@@ -286,7 +322,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const { state, collected } = collectClueAtCurrentNode(game)
       if (!collected) return
       const text = get().narrative?.clueTexts[collected.id]
-      pushLog(text ?? `단서를 얻었다 (${collected.id})`)
+      pushLog('event', '단서 획득 — ', L.clue(text ?? '보스의 균열에 대한 흔적', collected.id))
       commit(state)
     },
 
@@ -294,16 +330,24 @@ export const useGameStore = create<GameStore>((set, get) => {
       const game = get().game
       if (!game || get().busy || get().ending) return
       const { state, picked } = pickupTreasure(game)
-      if (picked.length > 0) pushLog(`주웠다: ${picked.map((i) => i.name).join(', ')}`)
+      if (picked.length > 0) {
+        const tokens: LogToken[] = ['주웠다: ']
+        picked.forEach((item, i) => {
+          if (i > 0) tokens.push(', ')
+          tokens.push(L.item(item))
+        })
+        pushLog('event', ...tokens)
+      }
       commit(state)
     },
 
     useInventoryItem(slot) {
       const game = get().game
       if (!game || get().busy || get().ending) return
+      const item = game.player.inventory[slot]
       const result = consumeItem(game, slot)
       if (result.ok) {
-        pushLog(`회복 아이템 사용 — HP ${result.state.player.hp}`)
+        pushLog('event', item ? L.item(item) : '아이템', ' 사용 — ', L.hp(result.state.player.hp))
         commit(result.state)
       }
     },
@@ -313,7 +357,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (!game) return
       const loaded = loadSave(game, point)
       set({ game: loaded, ending: null, epilogue: null, combat: null, trapSession: null, freeAction: null, turnSeq: get().turnSeq + 1, busy: false })
-      pushLog(`저장 지점에서 다시 시작한다 (${point}).`)
+      pushLog('event', `저장 지점에서 다시 시작한다 — ${LOAD_POINT_LABEL[point]}.`)
       // 진입 직전 스냅샷은 인카운터 발동 전 상태 — 미해결 노드 위에서는 이동이 차단되므로
       // 진입 시맨틱대로 재발동해 세션을 복구한다 (안 하면 로드 직후 갇힘)
       const node = currentFloorMap(loaded).nodes.find((n) => n.id === loaded.currentNodeId)!
