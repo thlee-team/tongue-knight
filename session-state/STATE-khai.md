@@ -91,7 +91,11 @@ ray 스키마 전환 완료 후 제거 (khai-0804j). PR 예정. (mock-gm-directi
      전환해 달라. 요점: 흐름 제어형(spawn-encounter/teleport/ending)은 응답당 최대 1개,
      ID는 요청에 동봉되는 `candidates`(monsters/nodes) 안에서만, effects는 dice-result·
      rejudge 응답에서만 적용됨(verdict 응답의 정산은 core가 버림), 위반은 rejudge로 반려.
-     "승인 성향·명분 요구" 같은 재량 가이드는 프롬프트 몫 — core는 상한만 강제
+     "승인 성향·명분 요구" 같은 재량 가이드는 프롬프트 몫 — core는 상한만 강제.
+     **속도 캐시(PR #31)와의 연동 주의**: 판정 응답의 outcomes를 재사용해 dice-result
+     호출을 생략하는 구조라면, effects 전환 시 **성공/실패 갈래별 effects도 판정 응답에서
+     미리 받아 캐시에 실어야** 한다 (effects는 dice-result 응답에서만 적용되므로 —
+     mock 지시의 양 갈래 사전 확정과 동일 구조)
   2. 전환 기간에는 기존 `stateChanges`도 동작한다 (core가 effects로 변환하는 어댑터 유지,
      effects가 함께 오면 effects 우선). 회복 아이템 `이름(N)` 표기(khai-0804i)는 effects의
      items에도 동일 적용
