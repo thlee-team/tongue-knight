@@ -362,6 +362,42 @@ describe('applyEffects (RULES.md 10절)', () => {
     expect(canAdvanceFloor(spawned)).toBe(false) // moveToNode와 같은 원칙 — core가 강제
   })
 
+  it('중복 resolve-encounter는 1회만 적용된다 — 2번째가 노드로 낙하하지 않는다 (Codex 리뷰 PR #30)', () => {
+    const state = newGame()
+    const { state: spawned } = applyEffects(
+      state,
+      [{ type: 'spawn-encounter', persona: SPAWN_PERSONA, intro: SPAWN_INTRO }],
+      CTX,
+      rng4(),
+    )
+    const { state: resolved } = applyEffects(
+      spawned,
+      [{ type: 'resolve-encounter' }, { type: 'resolve-encounter' }],
+      CTX,
+      rng4(),
+    )
+    expect(resolved.pendingFollowUpEncounter).toBeNull() // 소환은 해소
+    expect(resolved.resolvedNodeIds).not.toContain(state.currentNodeId) // 노드는 보존
+  })
+
+  it('보스 노드 위 소환수는 resolve-encounter로 해소할 수 있다 — 보스 차단은 노드 대상에만 (Codex 리뷰 PR #30)', () => {
+    const state = structuredClone(newGame())
+    state.currentFloor = 3
+    state.currentNodeId = state.map[2].endNodeId // 보스 노드
+    const { state: spawned } = applyEffects(
+      state,
+      [{ type: 'spawn-encounter', persona: SPAWN_PERSONA, intro: SPAWN_INTRO }],
+      CTX,
+      rng4(),
+    )
+    expect(validateEffects(spawned, [{ type: 'resolve-encounter' }], CTX).ok).toBe(true) // 소환 대상 — 허용
+    const { state: resolved } = applyEffects(spawned, [{ type: 'resolve-encounter' }], CTX, rng4())
+    expect(resolved.pendingFollowUpEncounter).toBeNull() // 소환만 해소
+    expect(resolved.resolvedNodeIds).not.toContain(state.currentNodeId) // 보스 인카운터 보존
+    // 소환이 없는 보스 노드는 여전히 차단
+    expect(validateEffects(resolved, [{ type: 'resolve-encounter' }], CTX).ok).toBe(false)
+  })
+
   it('resolve-encounter가 소환 pending을 해소해도 노드의 원래 조우는 남는다', () => {
     const state = newGame()
     const { state: spawned } = applyEffects(

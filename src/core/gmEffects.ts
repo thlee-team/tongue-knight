@@ -141,9 +141,13 @@ export function validateEffects(
         break
       }
       case 'resolve-encounter': {
+        // 활성 대상이 소환 pending이면 해소는 소환만 걷어낸다 — 보스 노드 위 소환수도
+        // 해소 가능해야 한다 (소환 독립 — Codex 리뷰 PR #30)
+        const pending = state.pendingFollowUpEncounter
+        if (pending && pending.kind !== 'boss' && pending.spawned) break
         // 보스 인카운터를 effect로 해소하면 클리어 수단 없이 보스 노드가 잠겨 소프트락이
         // 된다 (보스 종결은 전투·설득 또는 ending 행위로) — 그 외 대상 없음은 no-op 허용
-        const targetId = state.pendingFollowUpEncounter?.nodeId ?? state.currentNodeId
+        const targetId = pending?.nodeId ?? state.currentNodeId
         const target = state.map.flatMap((f) => f.nodes).find((n) => n.id === targetId)
         if (target?.content.type === 'boss') {
           violations.push('resolve-encounter: 보스 인카운터는 해소 불가 (전투·설득·ending으로 종결)')
@@ -245,6 +249,7 @@ export function applyEffects(state: GameState, effects: GMEffect[], ctx: EffectC
     }
   }
   let statsApplied = false
+  let resolveApplied = false
   const monstersAdjusted = new Set<string>()
 
   const ordered = [...effects].sort((a, b) => phaseOf(a) - phaseOf(b))
@@ -282,8 +287,13 @@ export function applyEffects(state: GameState, effects: GMEffect[], ctx: EffectC
         next.monsters[effect.monsterId].stunnedTurns = effect.turns
         break
       case 'resolve-encounter':
-        // 소환 pending은 pending 소멸이 곧 해소 — 노드에 원래 배치된 조우는 보존 (RULES.md 10절)
-        next = resolveActiveEncounter(next)
+        // 소환 pending은 pending 소멸이 곧 해소 — 노드에 원래 배치된 조우는 보존 (RULES.md 10절).
+        // 응답당 1회만 적용 — 중복 resolve의 2번째가 pending 소멸 후 노드로 낙하해
+        // 원래 조우를 무단 해소하는 것을 막는다 (Codex 리뷰 PR #30)
+        if (!resolveApplied) {
+          resolveApplied = true
+          next = resolveActiveEncounter(next)
+        }
         break
       case 'reveal-nodes':
         for (const id of effect.nodeIds) {
