@@ -150,17 +150,35 @@ const world = await buildWorld({
 | 응답 캐시 | 결정론적 질의 재호출 제거 |
 | 구조화 출력 | 파싱 재시도 제거 |
 
+## 이 게임에 붙이는 법
+
+`src/gm/llmGmClient.ts`가 이 엔진을 `GmClient` 계약으로 감싼 어댑터다. 실제 배선은
+그 파일 하나로 끝난다.
+
+```ts
+import { createLlmGmClient } from '@/gm/llmGmClient'
+
+const gm = createLlmGmClient({ engine, ruleset: TONGUE_KNIGHT_RULESET, scenario })
+// 이제 mockGm과 완전히 교체 가능 — session.ts는 어느 쪽이 꽂혔는지 모른다
+```
+
+요청·응답 구조와 이후 플로우는 [GM-ENGINE-INTEGRATION.md](../../docs/GM-ENGINE-INTEGRATION.md).
+
 ## 테스트
 
 ```bash
 pnpm test                                          # 전체 (오프라인)
 STRESS=1 SCALE=10 pnpm vitest run scripts/stress-eval.test.ts    # 46,000 케이스
-LIVE=1 pnpm vitest run scripts/live-features.test.ts --disableConsoleIntercept   # 실호출
-LIVE=1 LIVE_FEATURE=world LIVE_MODEL=claude-haiku-4-5 pnpm vitest run scripts/live-features.test.ts
+
+# 실호출 — .env의 ANTHROPIC_API_KEY가 있어야 돌고, 없으면 조용히 건너뛴다
+LIVE=1 pnpm vitest run scripts/live-features.test.ts --disableConsoleIntercept    # 기능별 생성
+LIVE=1 pnpm vitest run scripts/live-eval.test.ts --disableConsoleIntercept        # 판정 품질
+LIVE=1 pnpm vitest run scripts/live-playthrough.test.ts --disableConsoleIntercept # 게임 한 판
 ```
 
-실호출 테스트는 `.env`의 `ANTHROPIC_API_KEY`가 있어야 돌고, 없으면 조용히 건너뛴다.
-`LIVE_FEATURE`: `scenario | persona | encounter | description | clue | epilogue | world`.
+- `LIVE_FEATURE`: `scenario | persona | encounter | description | clue | epilogue | world`
+- `LIVE_MODEL`: 기본 `claude-haiku-4-5`
+- `LIVE_TURNS`: 풀 플레이에서 시도할 자유행동 횟수 (기본 3)
 
 ## 주의
 
@@ -178,6 +196,6 @@ LIVE=1 LIVE_FEATURE=world LIVE_MODEL=claude-haiku-4-5 pnpm vitest run scripts/li
 | [docs/AI-ENGINE-FLOW.md](../../docs/AI-ENGINE-FLOW.md) | 게임 한 판 동안의 호출 순서·실패 경로 (mermaid) |
 | [docs/GM-ENGINE-INTEGRATION.md](../../docs/GM-ENGINE-INTEGRATION.md) | **GM 코어 연동 스펙** — 요청·JSON 응답 구조·이후 플로우 |
 | [decisions/0005](../../decisions/0005-ai-prompt-engine.md) | 왜 GM이 아니라 프롬프트 엔진인가 |
-| [decisions/0007](../../decisions/0007-gm-interface-open-decisions.md) | GM 인터페이스 열린 결정 4건 |
-| [decisions/0008](../../decisions/0008-codex-review-pr18.md) | 폴백 굴림 경로·캐시 키·라우팅 이력 |
+| [decisions/0008](../../decisions/0008-gm-interface-open-decisions.md) | GM 인터페이스 열린 결정 4건 |
+| [decisions/0009](../../decisions/0009-codex-review-pr18.md) | 폴백 굴림 경로·캐시 키·라우팅 이력 |
 | [docs/RULES.md](../../docs/RULES.md) 10절 | GM(LLM) 연동 경계 — 폴백 규칙·클램프·주사위 주체 |

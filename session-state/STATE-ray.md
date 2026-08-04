@@ -27,7 +27,7 @@ d20 프리셋·월드빌드·판정 전부 실제 Claude 호출로 실증했다.
 - [ ] OpenAI·Gemini 스텁 승격 (마감 후)
 
 ## khai에게 전달
-- khai-0803a 해결 — 열린 결정 4건 확정, decisions/0007. 요약: ①②는 찬성,
+- khai-0803a 해결 — 열린 결정 4건 확정, decisions/0008. 요약: ①②는 찬성,
   ③은 분할 확정(실측 45.8초 / 1회 묶음은 180초에 0개 생성), ④는 유지하되 core가 최종 결정권
 - khai-0803d 해결 — 교섭 몬스터 포함분 반영, buildWorld skeleton.monsters로 전달
 - ray-0804g **엔진 준비 완료 — 연동은 khai 작업이다.** src/gm/은 khai 소유라
@@ -48,7 +48,7 @@ d20 프리셋·월드빌드·판정 전부 실제 Claude 호출로 실증했다.
 - ray-0804k **생성 폴백 형태가 바뀌었다** — reject 고정에서 approve + diceRoll +
   outcomes로. RULES 10절 "verdict는 주사위 결과로 결정"을 어기고 있었다(Codex 지적).
   session.ts의 prepared 폴백을 GMResponse 그대로 쓰면 주사위 경로를 그대로 탄다
-  (decisions/0008, docs/GM-ENGINE-INTEGRATION.md 2-1절)
+  (decisions/0009, docs/GM-ENGINE-INTEGRATION.md 2-1절)
 
 ## ali에게 전달
 - ray-0804d ali-0803d 반영 — ScenarioBrief에 **prologue(문단 배열)** 추가했다.
@@ -61,9 +61,9 @@ d20 프리셋·월드빌드·판정 전부 실제 Claude 호출로 실증했다.
   (scenario → craft → done)
 
 ## 최근 결정 사항 (최근 5개)
-- PR #18 Codex 리뷰 5건 처리 — 3건 수용·1건 부분 수용·1건 사용자 승인 (decisions/0008)
+- PR #18 Codex 리뷰 5건 처리 — 3건 수용·1건 부분 수용·1건 사용자 승인 (decisions/0009)
 - 생성 폴백은 주사위를 탄다 (approve + diceRoll + outcomes) — RULES 10절 준수
-- GM 인터페이스 열린 결정 4건 확정 (decisions/0007)
+- GM 인터페이스 열린 결정 4건 확정 (decisions/0008)
 - 이 패키지는 GM이 아니라 **AI 프롬프트 엔진** — 게임 규칙을 모르고 룰·세계관·스키마·
   검증기를 주입받는다. GM 프로토콜은 session.ts 몫 (decisions/0005)
 - 판정 응답에 outcomes(성공/실패 서술)를 굴리기 전에 받는다 — d20 GM의 실제 절차이고
@@ -74,7 +74,7 @@ d20 프리셋·월드빌드·판정 전부 실제 Claude 호출로 실증했다.
   Haiku 4.5 기준이다. 실제 쓸 모델의 품질·지연·비용을 모른다. 엔진은 API 키·OAuth 둘 다 지원
 - GM LLM 프로바이더는 **결정됨** (decisions/0005) — ali·khai STATE에 아직 미정으로 남아 있다
 - **시작 시간 69~75초** (목표 10~20초 미달, 2회 실측). 폴백을 규칙에 맞추며 45.8초에서
-  늘었다(decisions/0008). 병목은 시나리오 해석 29~30초 단일 호출로 병렬화 불가.
+  늘었다(decisions/0009). 병목은 시나리오 해석 29~30초 단일 호출로 병렬화 불가.
   선택지: ① 상위 모델로 재측정 ② skipInterpretation(단서 품질↓)
   ③ 해석을 백그라운드로 (생성 먼저, 단서만 나중). **선택이 더 급해졌다**
 - Node 22.13+ 필요 (pnpm 11.18 요구) — nvm 22.23.2 설치해 사용. 새 터미널에서 `nvm use 22`

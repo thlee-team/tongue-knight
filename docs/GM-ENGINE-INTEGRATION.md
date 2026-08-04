@@ -1,10 +1,17 @@
 # GM-ENGINE-INTEGRATION.md — GM 코어 ↔ 프롬프트 엔진 연동 스펙
 
-> **작업 순서**: ray가 엔진과 이 스펙을 만드는 것이 선행이고(완료), 이 문서를 보고
-> `src/gm/llmGmClient.ts`를 만들어 `session.ts`에 꽂는 것이 **khai 작업**이다
-> (`src/gm/` 소유권이 khai). 막히는 지점은 ray에게 넘긴다.
+> **상태**: `src/gm/llmGmClient.ts`가 **구현·검증되어 있다** (ray, 2026-08-04).
+> 이 문서는 그 어댑터가 무엇을 어떻게 옮기는지에 대한 설명이고, 아래 코드 예시는
+> 실제 구현과 일치한다.
 >
-> `src/gm/llmGmClient.ts`를 구현할 때 이 문서대로 하면 된다.
+> - 계약 적합성·풀 플로우 (오프라인, `pnpm test`): `src/gm/llmGmClient.test.ts`
+> - 실호출 한 판 (`LIVE=1`): `scripts/live-playthrough.test.ts`
+>
+> **남은 것은 스토어 배선과 Lambda 중계다.** 브라우저에 키를 둘 수 없으므로
+> `gameStore`는 아직 `createMockGm()`을 쓴다. Lambda 중계(ray)가 서면 그때 교체한다.
+> `src/gm/` 소유권은 khai이므로 어댑터를 고치거나 스토어에 꽂는 것은 khai가 판단한다 —
+> 엔진 쪽 문제는 ray에게 넘긴다.
+>
 > 엔진 내부는 `docs/AI-PROMPT-ENGINE.md`, 호출 흐름은 `docs/AI-ENGINE-FLOW.md`.
 >
 > **`GmClient` 계약(`src/gm/types.ts`)은 바꾸지 않는다.** 엔진은 리치 포맷으로 받고
@@ -14,12 +21,12 @@
 
 ```
 gameStore  →  src/gm/session.ts  →  GmClient
-                                      ├─ mockGm.ts        (기존, LLM 없이)
-                                      └─ llmGmClient.ts   (이번에 만들 것)
+                                      ├─ mockGm.ts        (LLM 없이 — 현재 스토어가 쓰는 것)
+                                      └─ llmGmClient.ts   (구현 완료 · 검증 완료)
                                             ↓
                                       packages/prompt-engine
                                             ↓
-                                      Lambda → Anthropic API
+                                      Lambda → Anthropic API   (← 남은 작업)
 ```
 
 `session.ts`는 어느 쪽이 꽂혔는지 몰라야 한다. 폴백·재판단 정책은 계속 `session.ts`가
