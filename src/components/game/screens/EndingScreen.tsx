@@ -25,7 +25,7 @@ const LOAD_CHOICES: { point: LoadPoint; label: string }[] = [
 // 엔딩 시퀀스 — 삽화 페이드인 → 에필로그 타이핑 → 플레이 요약 → 분기 CTA (ART.md)
 export default function EndingScreen({ ending, epilogue, summary, onTitle, onLoadFrom }: EndingScreenProps) {
   const { shown, done, skip } = useTypewriter(epilogue ?? '', 24)
-  // 분기는 삽화 구분(type)만 본다 — 종료 상태는 ending 단일 (decisions/0009)
+  // 분기는 삽화 구분(type)만 본다 — 종료 상태는 ending 단일 (decisions/0011)
   const isClear = ending.type === 'clear'
   // 에필로그 도착 전에는 타이핑 완료로 치지 않는다 — 버튼을 먼저 누르면 turnSeq가 바뀌어
   // 진행 중인 에필로그 응답이 폐기된다 (Codex 리뷰 P1)

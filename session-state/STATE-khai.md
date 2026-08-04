@@ -4,7 +4,7 @@
 
 ## 지금 하는 일
 gm-effects-channel 브랜치 — **GM 행위 채널(effects) + 엔딩 통합** (khai 결정,
-decisions/0008·0009, RULES 9·10절 갱신):
+decisions/0010·0009, RULES 9·10절 갱신):
 `GMResponse.effects` 판별 유니온 신설(스키마가 곧 권한 — stats/items/flags/note/
 adjust-monster-hp/stun-monster/resolve-encounter/reveal-nodes/spawn-encounter/teleport/
 ending). core `src/core/gmEffects.ts`가 검증(상태 기준·흐름형 1개·±5 일반화)·적용
@@ -16,10 +16,10 @@ ray 스키마 전환 완료 후 제거 (khai-0804j). PR 예정. (mock-gm-directi
 ## 다음 할 일
 - [ ] gm-effects-channel PR 생성·머지
 - [ ] ray의 stateChanges 제거 요청 대기 → 요청 오면 인터페이스·어댑터 제거로 전환 종료
-      (decisions/0008 전환 절차 3)
+      (decisions/0010 전환 절차 3)
 - [ ] mock 지시 문법의 effects 확장 검토 — 테스터가 소환·텔레포트·엔딩도 지정 가능하게
       (`!승인 / 성공: 이동(f2-n3)` 등). 필요해지면 MOCK-GM-GUIDE와 함께 갱신
-- [ ] effects 미구현 후속 후보(권한 필요 시 스키마+구현 동시 추가 — decisions/0008):
+- [ ] effects 미구현 후속 후보(권한 필요 시 스키마+구현 동시 추가 — decisions/0010):
       판정 보정(축복/저주), 자유행동 횟수 증감, 함정 설치/해제, 몬스터 스탯 변경, 페르소나 변화
 - [ ] 시나리오 정적 콘텐츠 반영 (2026-08-04 합의된 설정: 페르소나 2종 추가(덜컹·무르),
       균열별 단서 텍스트, 유형별 인트로 다양화 — mock generateWorld 쪽. 지시 입력과 별개 커밋)
@@ -81,7 +81,7 @@ ray 스키마 전환 완료 후 제거 (khai-0804j). PR 예정. (mock-gm-directi
 
 ## ray에게 전달
 - khai-0804j **[요청] GM 응답 스키마를 stateChanges → effects로 전환** (khai 결정,
-  decisions/0008 — 프롬프트 출력 규칙 반영 요청):
+  decisions/0010 — 프롬프트 출력 규칙 반영 요청):
   1. `GMResponse.effects?: GMEffect[]` 신설 — 행위 유니온·한도표는 `src/core/gmEffects.ts`
      와 **RULES.md 10절 표** 참고. 프롬프트가 effects로 정산·장면 조작·흐름 제어를 출력하게
      전환해 달라. 요점: 흐름 제어형(spawn-encounter/teleport/ending)은 응답당 최대 1개,
@@ -94,7 +94,7 @@ ray 스키마 전환 완료 후 제거 (khai-0804j). PR 예정. (mock-gm-directi
   3. `EpilogueRequest.ending`이 `'clear'|'death'` → `EndingInfo { type: 'clear'|'gameover',
      cause: string }`로 변경 — cause(종료 사유)를 에필로그 문구에 반영해 달라
   4. **전환 완료 시 khai에게 "stateChanges 인터페이스 제거" 요청을 보내 달라** (STATE-ray
-     경유). 그 요청을 khai가 수행하면 전환이 완전 종료된다 (decisions/0008 전환 절차 —
+     경유). 그 요청을 khai가 수행하면 전환이 완전 종료된다 (decisions/0010 전환 절차 —
      이 마지막 단계까지가 요청 범위다)
 - khai-0803a core↔AI 인터페이스 초안 완성 — src/gm/types.ts (호출 3종: 시작 생성 /
   GM 턴 / 에필로그), mock GM(src/gm/mockGm.ts)이 같은 계약을 구현.
@@ -128,11 +128,11 @@ ray 스키마 전환 완료 후 제거 (khai-0804j). PR 예정. (mock-gm-directi
   stateChanges는 core가 버림 — approve 응답에 아이템 소비를 싣지 말 것)
 
 ## 최근 결정 사항 (최근 5개)
-- GM 행위 채널(effects) 전환 (khai 2026-08-04, decisions/0008): 스키마가 곧 권한 —
+- GM 행위 채널(effects) 전환 (khai 2026-08-04, decisions/0010): 스키마가 곧 권한 —
   판별 유니온 11종, 상태 기준 검증·±5 일반화·흐름형 1개 제한·candidates 동봉.
   stateChanges는 ray 전환 완료 후 제거 (전환 절차: khai-0804j → ray 완료 통지 →
   ray가 khai에게 제거 요청 → 제거로 종료)
-- 엔딩 통합 (khai 2026-08-04, decisions/0009): 종료 상태는 ending 단일,
+- 엔딩 통합 (khai 2026-08-04, decisions/0011): 종료 상태는 ending 단일,
   `type: clear|gameover`는 삽화 구분·`cause`는 사유. GM은 effects의 ending으로 임의
   시점·임의 사유 종료 가능 (core 판정보다 우선). GM 약화로 몬스터 처치 불가(HP 하한 1),
   보스 소환 불가, 전투 중 spawn/teleport 불가

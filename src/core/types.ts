@@ -24,7 +24,7 @@ export type Verdict = 'approve' | 'reject'
 
 /**
  * 엔딩 정보 — 종료 상태는 ending 단일이고 type은 삽화(엔딩 화면 표현) 구분일 뿐이다
- * (RULES.md 9절 엔딩 통합, decisions/0009)
+ * (RULES.md 9절 엔딩 통합, decisions/0011)
  */
 export interface EndingInfo {
   type: 'clear' | 'gameover'
@@ -191,7 +191,7 @@ export interface GameState {
   notes: string[]
   /** GM stateChanges.flags 저장소 (GMResponse 초안 — PROJECT.md) */
   flags: Record<string, boolean>
-  /** GM이 effects의 ending 행위로 강제한 엔딩 — checkEnding이 최우선으로 반환 (decisions/0009) */
+  /** GM이 effects의 ending 행위로 강제한 엔딩 — checkEnding이 최우선으로 반환 (decisions/0011) */
   gmEnding: EndingInfo | null
   playHistory: PlayHistory
   saves: SaveSlots

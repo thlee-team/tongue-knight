@@ -1,4 +1,4 @@
-// GM effects 채널 스펙 게이트 (RULES.md 10절, decisions/0008)
+// GM effects 채널 스펙 게이트 (RULES.md 10절, decisions/0010)
 // - 스키마가 곧 권한: 검증 한도표·흐름형 1개 제한·상태 기준 ID 검증
 // - 적용 순서 고정: 정산 → 장면 조작 → 흐름 제어
 
@@ -182,7 +182,7 @@ describe('applyEffects (RULES.md 10절)', () => {
     expect(next.saves.lastNodeEntry.currentNodeId).toBe(encounterNode.id)
   })
 
-  it('ending: gmEnding이 저장되고 checkEnding이 최우선으로 반환한다 (decisions/0009)', () => {
+  it('ending: gmEnding이 저장되고 checkEnding이 최우선으로 반환한다 (decisions/0011)', () => {
     const state = newGame()
     const { state: next } = applyEffects(
       state,
@@ -224,7 +224,7 @@ describe('applyEffects (RULES.md 10절)', () => {
   })
 })
 
-describe('effectsFromStateChanges (전환 어댑터 — decisions/0008)', () => {
+describe('effectsFromStateChanges (전환 어댑터 — decisions/0010)', () => {
   it('구 stateChanges가 동등한 effects로 변환·적용된다', () => {
     const state = newGame()
     const effects = effectsFromStateChanges({

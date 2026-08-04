@@ -1,4 +1,4 @@
-// GM 행위(effects) 채널 (RULES.md 10절, decisions/0008)
+// GM 행위(effects) 채널 (RULES.md 10절, decisions/0010)
 // - 스키마가 곧 권한: 이 유니온에 없는 행위는 GM이 표현할 수 없다.
 // - 검증은 후보 목록과 무관하게 **상태 기준**으로 한다 (LLM ID 환각 방어의 최종선).
 //   위반은 사유를 모아 재판단(rejudge) 요청으로 — stateChanges ±5 프로토콜의 일반화.
@@ -247,7 +247,7 @@ function phaseOf(effect: GMEffect): number {
 }
 
 /**
- * 구 stateChanges → effects 변환 어댑터 (decisions/0008 전환 절차 1단계).
+ * 구 stateChanges → effects 변환 어댑터 (decisions/0010 전환 절차 1단계).
  * ray의 프롬프트 스키마 전환이 끝나면 stateChanges 인터페이스와 함께 제거된다.
  */
 export function effectsFromStateChanges(changes: StateChanges): GMEffect[] {

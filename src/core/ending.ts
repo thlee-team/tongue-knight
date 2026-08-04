@@ -1,4 +1,4 @@
-// 엔딩 판정 (RULES.md 9절, decisions/0009) — 종료 상태는 ending 단일.
+// 엔딩 판정 (RULES.md 9절, decisions/0011) — 종료 상태는 ending 단일.
 // EndingInfo.type은 삽화(엔딩 화면 표현) 구분, cause는 에필로그 입력용 종료 사유.
 // - GM 강제 엔딩(gmEnding — effects의 ending 행위)이 core 판정보다 우선한다.
 // - 보스 처치(HP 0) 또는 설득 성공 즉시 클리어. 추가 설득 페이즈 없음.

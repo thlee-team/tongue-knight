@@ -283,7 +283,7 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     }
   })
 
-  it('GM effects 종단 — ending이 GM 사유 그대로 엔딩·에필로그로 이어진다 (decisions/0009)', async () => {
+  it('GM effects 종단 — ending이 GM 사유 그대로 엔딩·에필로그로 이어진다 (decisions/0011)', async () => {
     await useGameStore.getState().newGame(42)
     const original = useGameStore.getState().gm
     try {

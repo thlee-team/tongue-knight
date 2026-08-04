@@ -683,7 +683,7 @@ describe('GM 호출 타임아웃 — pending인 채 매달리면 폴백으로 (�
   })
 })
 
-describe('GM effects 채널 (RULES.md 10절, decisions/0008)', () => {
+describe('GM effects 채널 (RULES.md 10절, decisions/0010)', () => {
   it('dice-result 요청에 effects 대상 후보(candidates)가 동봉된다', async () => {
     const state = newGame()
     let seen: GMTurnRequest | null = null
@@ -746,7 +746,7 @@ describe('GM effects 채널 (RULES.md 10절, decisions/0008)', () => {
     expect(result.state.pendingFollowUpEncounter).toEqual(result.triggered)
   })
 
-  it('ending effect — GM 강제 엔딩이 결과 ending으로 반환된다 (decisions/0009)', async () => {
+  it('ending effect — GM 강제 엔딩이 결과 ending으로 반환된다 (decisions/0011)', async () => {
     const state = newGame()
     const gm = stubGm({
       'free-action': APPROVE_DC1,

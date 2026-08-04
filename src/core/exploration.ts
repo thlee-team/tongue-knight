@@ -81,7 +81,7 @@ export function abandonNegotiation(state: GameState): { ok: boolean; state: Game
 }
 
 /**
- * GM teleport 행위 — 인접·층을 무시한 강제 이동 (RULES.md 10절, decisions/0008).
+ * GM teleport 행위 — 인접·층을 무시한 강제 이동 (RULES.md 10절, decisions/0010).
  * 진입 시맨틱(발견 표시·스냅샷 저장·인카운터 발동)은 일반 이동과 동일하다.
  * 전투 중·pending 인카운터 존재 시 불가 검증은 gmEffects.validateEffects 몫.
  */

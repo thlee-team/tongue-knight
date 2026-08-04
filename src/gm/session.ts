@@ -453,7 +453,7 @@ function fallbackTurn(request: GMTurnRequest, narrative: WorldNarrative | null):
   }
 }
 
-/** 응답에서 적용할 effects 추출 — effects 우선, 구 stateChanges는 어댑터 변환 (decisions/0008) */
+/** 응답에서 적용할 effects 추출 — effects 우선, 구 stateChanges는 어댑터 변환 (decisions/0010) */
 function responseEffects(response: GMTurnResponse): GMEffect[] | null {
   if (response.effects && response.effects.length > 0) return response.effects
   if (response.stateChanges) {

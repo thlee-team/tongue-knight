@@ -50,7 +50,7 @@ describe('checkEnding (RULES.md 9절)', () => {
     expect(checkEnding(state)).toEqual({ type: 'clear', cause: 'boss-defeated' })
   })
 
-  it('GM 강제 엔딩(gmEnding)이 core 판정보다 우선한다 (decisions/0009)', () => {
+  it('GM 강제 엔딩(gmEnding)이 core 판정보다 우선한다 (decisions/0011)', () => {
     const state = structuredClone(newGame())
     state.monsters[state.boss.monsterId].hp = 0 // core 판정으로는 클리어인 상태
     state.gmEnding = { type: 'gameover', cause: '겁에 질려 광산을 떠났다' }

@@ -112,7 +112,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     const ending = checkEnding(game)
     if (ending && get().ending === null) {
       set({ ending, combat: null, trapSession: null, freeAction: null, pendingRoll: null })
-      // type은 삽화·문구 구분일 뿐 종료 상태는 ending 단일 (RULES.md 9절, decisions/0009)
+      // type은 삽화·문구 구분일 뿐 종료 상태는 ending 단일 (RULES.md 9절, decisions/0011)
       pushLog('event', ending.type === 'clear' ? '— 클리어! —' : '— 모험이 끝났다 —')
       const seq = get().turnSeq + 1
       set({ turnSeq: seq })

@@ -27,13 +27,13 @@ export interface GMResponse {
    */
   diceRoll?: { required: boolean; stat: keyof Stats; dc: number }
   /**
-   * GM 행위 목록 (RULES.md 10절, decisions/0008) — 스키마가 곧 권한.
+   * GM 행위 목록 (RULES.md 10절, decisions/0010) — 스키마가 곧 권한.
    * dice-result·rejudge 응답에서만 적용되고, core가 상태 기준으로 검증한다
    * (위반 시 재판단). 흐름 제어형(spawn-encounter/teleport/ending)은 응답당 최대 1개.
    */
   effects?: GMEffect[]
   /**
-   * @deprecated effects로 전환 중인 구 채널 (decisions/0008 전환 절차) — core가
+   * @deprecated effects로 전환 중인 구 채널 (decisions/0010 전환 절차) — core가
    * effects로 변환해 같은 경로로 적용한다. effects가 함께 오면 effects가 우선.
    * ray의 프롬프트 스키마 전환 완료 후 제거 예정 (제거 요청은 ray → khai)
    */
@@ -101,7 +101,7 @@ interface GMTurnRequestBase {
   /** 자유행동 잔여 (RULES.md 3절) */
   freeAction?: { usesLeft: number; retriesLeft: number | null }
   /**
-   * effects 대상 후보 (RULES.md 10절, decisions/0008) — GM은 이 목록 안에서만 ID를
+   * effects 대상 후보 (RULES.md 10절, decisions/0010) — GM은 이 목록 안에서만 ID를
    * 고른다. core는 목록과 무관하게 상태 기준으로 재검증한다 (환각 방어 이중화)
    */
   candidates?: {
@@ -140,7 +140,7 @@ export interface GMTurnResponse extends GMResponse {
 // ── 3. 에필로그 ──────────────────────────────────────────────────────────────
 
 export interface EpilogueRequest {
-  /** 통합 엔딩 정보 — type은 삽화 구분, cause는 종료 사유 (RULES.md 9절, decisions/0009) */
+  /** 통합 엔딩 정보 — type은 삽화 구분, cause는 종료 사유 (RULES.md 9절, decisions/0011) */
   ending: EndingInfo
   /** RULES.md 10절 플레이 이력 */
   history: {
