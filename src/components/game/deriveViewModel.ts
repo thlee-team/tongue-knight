@@ -205,10 +205,11 @@ function deriveEncounterActions(
 }
 
 /**
- * 이동 버튼 — 방위는 오토맵 상대 좌표에서 유도한다 (배치 규칙과 동일 좌표계:
- * 위=전진, 아래=후퇴, 좌우=옆 통로. 사이클 간선처럼 어긋난 연결은 주 성분으로 근사)
+ * 이동 버튼 — 방위는 격자 좌표 차이 그대로다. core 생성기가 간선을 격자 인접 칸 사이에만
+ * 두므로(decisions/0007) 한 노드의 이웃은 축당 최대 1개 — 같은 방위 버튼이 두 개 생기는
+ * 경우가 구조적으로 없다 (Codex 리뷰 PR #23 P2는 생성 규칙 강화로 해소)
  */
-function deriveMoveTargets(node: MapNode, canMove: boolean, map: AutoMapVM): MoveTargetVM[] {
+export function deriveMoveTargets(node: MapNode, canMove: boolean, map: AutoMapVM): MoveTargetVM[] {
   if (!canMove) return []
   const byId = new Map(map.nodes.map((n) => [n.id, n]))
   const cur = byId.get(node.id)
@@ -228,6 +229,7 @@ const MOVE_LABELS: Record<MoveDirection, string> = {
   right: '오른쪽 통로',
 }
 
+/** 격자 인접이라 (0,±1)·(±1,0)만 온다 — 주 성분 비교는 비정상 입력 방어용 근사 */
 function directionOf(dc: number, dr: number): MoveDirection {
   if (Math.abs(dr) >= Math.abs(dc)) return dr >= 0 ? 'up' : 'down'
   return dc > 0 ? 'right' : 'left'

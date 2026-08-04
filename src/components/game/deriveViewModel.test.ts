@@ -6,9 +6,11 @@ import type { CombatSession } from '@/core/combat'
 import { canAdvanceFloor, currentFloorMap } from '@/core/exploration'
 import type { LogEntry } from '@/core/log'
 import { initializeGame } from '@/core/initializeGame'
+import { generateFloorMap } from '@/core/mapGenerator'
 import { createSeededRng } from '@/core/rng'
 import type { GameState } from '@/core/types'
-import { deriveGameScreenVM, type DeriveGameScreenInput } from './deriveViewModel'
+import { deriveGameScreenVM, deriveMoveTargets, type DeriveGameScreenInput } from './deriveViewModel'
+import { computeAutoMapVM } from './mapLayout'
 
 const SEEDS = Array.from({ length: 20 }, (_, i) => i * 7 + 1)
 
@@ -51,18 +53,34 @@ describe('deriveViewModel — 탐사 국면', () => {
     }
     for (const mapNode of vm.map.nodes) expect(allowed.has(mapNode.id)).toBe(true)
 
-    // 이동 버튼 = 현재 노드의 인접 노드 전부, 방위는 오토맵 상대 좌표에서 유도된다
+    // 이동 버튼 = 현재 노드의 인접 노드 전부, 방위는 격자 좌표에서 유도된다.
+    // 시작 노드의 허용 축은 상/좌/우 — 아래(down)는 없다 (decisions/0007)
     expect(vm.scene.moveTargets.map((t) => t.nodeId).sort()).toEqual([...node.adjacent].sort())
     for (const target of vm.scene.moveTargets) {
-      expect(['up', 'down', 'left', 'right']).toContain(target.direction)
+      expect(['up', 'left', 'right']).toContain(target.direction)
     }
-    // 시작 노드의 전진(메인 경로)은 바로 위 — direction 'up' (오토맵 배치 규칙과 정합)
-    expect(vm.scene.moveTargets.some((t) => t.direction === 'up')).toBe(true)
 
     // 시작 시점 — 몬스터 없음, 자유행동 비활성
     expect(vm.scene.monster).toBeNull()
     expect(vm.monsterDetail).toBeNull()
     expect(vm.status.freeAction.enabled).toBe(false)
+  })
+
+  it('이동 방위는 축당 최대 1개, 시작은 아래·끝은 위 방위가 없다 (decisions/0007 — 시드 fan-out)', () => {
+    // 격자 생성 제약이 UI까지 관통하는지의 게이트 — 같은 방위 버튼 2개(예: 전진×2)는
+    // 구조적으로 불가능해야 한다 (Codex 리뷰 PR #23 P2는 생성 규칙 강화로 해소)
+    for (let seed = 1; seed <= 300; seed++) {
+      for (const floor of [1, 2] as const) {
+        const { map } = generateFloorMap(createSeededRng(seed), floor)
+        const vm = computeAutoMapVM(map, map.nodes.map((n) => n.id), map.startNodeId, '테스트')
+        for (const node of map.nodes) {
+          const directions = deriveMoveTargets(node, true, vm).map((t) => t.direction)
+          expect(new Set(directions).size, `seed=${seed} floor=${floor} node=${node.id}`).toBe(directions.length)
+          if (node.id === map.startNodeId) expect(directions, `seed=${seed}`).not.toContain('down')
+          if (node.id === map.endNodeId) expect(directions, `seed=${seed}`).not.toContain('up')
+        }
+      }
+    }
   })
 
   it.each(SEEDS)('시드 %i: 다음 층 이동 선택지는 셀렉터 입력(canAdvanceFloor)과 일치 (RULES.md 8절)', (seed) => {
