@@ -3,16 +3,15 @@
 마지막 갱신: 2026-08-04
 
 ## 지금 하는 일
-prologue-field 브랜치 — ali-0803d 승인·구현: GenerateWorldResponse.prologue 추가(mock 하드코딩),
-로딩 멘트·에필로그 범용 폴백(엔딩별 변형 랜덤)을 gm/fallbackContent.ts로 정식화. PR 예정.
-로그 포맷팅(log-format PR #19)은 머지 완료
+log-fx 브랜치 — ali-0804c 합의(khai 승인) 구현: 로그 스트림을 연출의 단일 사실 소스로 확장.
+① dice 토큰 check(구조화 판정)·damage/heal amount ② verdict·boss-intro cue + 설득 판정
+라인 방출 ③ 소비 포인터 규약 문서화(UI-STORE-GUIDE 4절). PR 예정
 
 ## 다음 할 일
-- [ ] prologue-field PR 생성·머지
-- [ ] ali-0803e 설득 '주사위 대기' 국면 — runPersuasion 세션 분리 + rollDice() 액션 +
-      "승인 후 미굴림 시 사용횟수" 규칙 보완 (RULES.md 3절 갱신 논의)
-- [ ] ali-0803c FxEvent 스토어 방출 협의 — 방출 지점·구현 주체 (src/store 소유 khai,
-      0803e에서 세션 구조 확정 후 진행)
+- [ ] log-fx PR 생성·머지
+- [ ] ali-0803e 설득 '주사위 대기' 국면 구현 — runPersuasion 세션 분리 + rollDice() 액션 +
+      RULES.md 3절 보완. **규칙 확정(khai, 2026-08-04): GM 승인 시점에 사용횟수 즉시 차감.
+      승인 후 미굴림은 유저 선택 — 대기 중 남은 횟수로 새 제안 제출 가능(기존 대기 굴림 파기)**
 - [ ] 게임 시작 시 생성 항목 정리 계속 — 남은 빈칸: 아이템 종류(회복 물약뿐, RULES 7절 대조),
       묘사 후속 비율(25×4 mock), 밸런싱 수치(몬스터·함정·보스·보물 — 밸런싱 시점으로 미룸)
 - [ ] **복잡한 교섭(아이템을 거는 시도) 지원 4건** — 2026-08-04 설계 논의 결과, 시기 미정:
@@ -27,6 +26,13 @@ prologue-field 브랜치 — ali-0803d 승인·구현: GenerateWorldResponse.pro
 - [ ] 몬테카를로 밸런싱 목표 밴드(생존율·전투 턴 수) 결정 — 밸런싱 시점에, decisions/ 기록
 
 ## ali에게 전달
+- khai-0804e **ali-0804a 승인 + ali-0804c 합의·khai 몫 구현 완료** — 스토어 수정(스트리밍
+  init 로그·selectCanAdvanceFloor) 검토 결과 문제없음. 로그 스트림 확장 반영:
+  dice 토큰에 `check`(kind/roll/modifier/total/dc/success), damage/heal에 `amount`,
+  verdict·boss-intro `cue`, 설득 구조화 판정 라인("판정 — 말빨 (…)") 신설.
+  **소비 규약은 UI-STORE-GUIDE 4절 "FX 소비 규약" 절 필독** — id는 전역 단조증가(새 게임
+  에도 리셋 없음), 구독 시작·새 게임·로드 직후 포인터 리셋. 로그 텍스트 패턴 매칭 금지.
+  fxEvents.ts의 FxEvent는 제안대로 UI 내부 매핑 표현으로 격하 가능
 - khai-0804c **ali-0803d 승인·구현 완료** — `GenerateWorldResponse.prologue`(WorldPrologue:
   title/paragraphs/objective — PrologueContent와 동형) 추가, 스토어 `narrative.prologue`로
   소비. 로딩 멘트는 `src/gm/fallbackContent.ts`의 `LOADING_LINES`(당분간 하드코딩, 추후

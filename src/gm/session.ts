@@ -135,7 +135,13 @@ export interface PersuasionArgs {
 export interface PersuasionResult {
   state: GameState
   freeAction: FreeActionState
+  /** 최종 판정 — 재판단 실패 시 최초 approve가 reject로 뒤집힐 수 있다 */
   verdict: Verdict
+  /**
+   * 최초 GM verdict — narrations[0](verdict 서술)의 연출 cue는 이 값을 쓴다.
+   * verdict와 다르면(승인 후 재판단 최종 거절) 마지막 서술이 거절 안내다 (Codex 리뷰 PR #22)
+   */
+  gmVerdict: Verdict
   /** 이번 시도에서 GM이 낸 서술들 (순서대로) */
   narrations: string[]
   /** approve 시 core가 굴린 판정 */
@@ -166,7 +172,7 @@ export async function runPersuasion(args: PersuasionArgs): Promise<PersuasionRes
     fa = applyVerdict(fa, 'reject')
     // 재시도 소진으로 사용이 확정되면 영속 기록 (재진입 리필 파밍 방지 — RULES.md 3절)
     if (fa.usesLeft < args.freeAction.usesLeft) state = recordFreeActionUse(state)
-    return { state, freeAction: fa, verdict: 'reject', narrations, success: false, ending: null }
+    return { state, freeAction: fa, verdict: 'reject', gmVerdict: 'reject', narrations, success: false, ending: null }
   }
   fa = applyVerdict(fa, 'approve')
 
@@ -193,7 +199,7 @@ export async function runPersuasion(args: PersuasionArgs): Promise<PersuasionRes
     state = recordPersuasion(state, false)
     fa = completeDiceRoll(fa)
     state = recordFreeActionUse(state) // approve까지 간 사용 1회는 소비 확정
-    return { state, freeAction: fa, verdict: 'reject', narrations, check, success: false, ending: checkEnding(state) }
+    return { state, freeAction: fa, verdict: 'reject', gmVerdict: 'approve', narrations, check, success: false, ending: checkEnding(state) }
   }
 
   state = recordPersuasion(state, check.success)
@@ -213,7 +219,7 @@ export async function runPersuasion(args: PersuasionArgs): Promise<PersuasionRes
     }
   }
 
-  return { state, freeAction: fa, verdict: 'approve', narrations, check, success: check.success, ending: checkEnding(state) }
+  return { state, freeAction: fa, verdict: 'approve', gmVerdict: 'approve', narrations, check, success: check.success, ending: checkEnding(state) }
 }
 
 /**

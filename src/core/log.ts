@@ -5,18 +5,42 @@
 //   외부 텍스트에 구분 문자가 들어와도 오파싱될 수 없는 구조가 이 모델을 고른 이유)
 // - ref는 엔티티 id — hover popup 등 확장 시 조회 키로 쓴다 (렌더에 필수 아님)
 
-import type { Item, Monster } from './types'
+import type { Item, Monster, Verdict } from './types'
 
 export type LogTag = 'monster' | 'item' | 'damage' | 'heal' | 'dice' | 'node' | 'clue'
+
+/** d20 판정 상세 — 연출(FX)이 소비하는 구조화 데이터 (core dice CheckResult 호환) */
+export interface DiceTokenData {
+  kind: string
+  roll: number
+  modifier: number
+  total: number
+  dc: number
+  success: boolean
+}
 
 export interface TaggedToken {
   text: string
   tag: LogTag
   /** 엔티티 조회 키 (몬스터/아이템 id 등) — hover popup 확장용 */
   ref?: string
+  /** 판정 상세 (dice 토큰) — 굴림 연출용. 렌더는 text만 써도 된다 (ali-0804c ①) */
+  check?: DiceTokenData
+  /** 피해·회복량 (damage/heal 토큰) — 연출용 수치 데이터 (ali-0804c ①) */
+  amount?: number
+  /** 피해를 받은 쪽 (damage 토큰) — 대상 없는 피해량은 해석이 갈린다 (Codex 리뷰 PR #22) */
+  target?: 'player' | 'monster'
 }
 
 export type LogToken = string | TaggedToken
+
+/**
+ * 토큰으로 표현되지 않는 연출 계기 — 엔트리에 동봉하는 구조화 사실 (ali-0804c ②).
+ * 어떤 연출로 표현할지의 매핑은 UI 소유 — 여기는 사실만 기록한다.
+ */
+export type LogCue =
+  | { type: 'verdict'; verdict: Verdict } // 이 줄이 GM 판정 서술이라는 사실 + 판정 값
+  | { type: 'boss-intro' } // 이 줄이 보스 등장 서술이라는 사실
 
 /** 줄 수준 톤 — 토큰 태그와 독립적으로 줄 전체의 색/스타일을 정한다 */
 export type LogEntryKind =
@@ -29,18 +53,23 @@ export type LogEntryKind =
 export type LogChannel = 'player' | 'dev'
 
 export interface LogEntry {
+  /** 세션 내 전역 단조증가 — 새 게임에도 리셋되지 않아 FX 소비 포인터로 안전 (ali-0804c ③) */
   id: number
   channel: LogChannel
   kind: LogEntryKind
   tokens: LogToken[]
+  /** 연출 계기 (없으면 순수 텍스트 줄) */
+  cue?: LogCue
 }
 
 /** 판정 토큰에 필요한 최소 형태 (core dice CheckResult 호환) */
 interface CheckLike {
+  kind?: string
   roll: number
   modifier: number
   total: number
   dc: number
+  success?: boolean
 }
 
 /** 토큰 빌더 — 호출부 가독성용 */
@@ -54,19 +83,50 @@ export const L = {
   itemName(name: string): TaggedToken {
     return { text: name, tag: 'item' }
   },
-  damage(amount: number): TaggedToken {
-    return { text: `피해 ${amount}`, tag: 'damage' }
+  /** target 필수 — 대상 없는 피해량은 누가 맞았는지 해석할 수 없다 */
+  damage(amount: number, target: 'player' | 'monster'): TaggedToken {
+    return { text: `피해 ${amount}`, tag: 'damage', amount, target }
   },
+  /** 실제 회복량 (절대 HP 아님 — Codex 리뷰 PR #22) */
+  heal(amount: number): TaggedToken {
+    return { text: `회복 ${amount}`, tag: 'heal', amount }
+  },
+  /** 현재 HP 표시 — 연출 데이터 없음 (amount 미동봉) */
   hp(value: number): TaggedToken {
     return { text: `HP ${value}`, tag: 'heal' }
   },
   dice(check: CheckLike): TaggedToken {
     const sign = check.modifier >= 0 ? '+' : ''
-    return { text: `${check.roll}${sign}${check.modifier}=${check.total} vs DC${check.dc}`, tag: 'dice' }
+    return {
+      text: `${check.roll}${sign}${check.modifier}=${check.total} vs DC${check.dc}`,
+      tag: 'dice',
+      check: {
+        kind: check.kind ?? 'unknown',
+        roll: check.roll,
+        modifier: check.modifier,
+        total: check.total,
+        dc: check.dc,
+        success: check.success ?? check.total >= check.dc,
+      },
+    }
   },
-  /** 판정 상세 없이 굴림 값만 강조할 때 (선공 굴림 등) */
+  /** 판정 상세 없이 굴림 값만 강조할 때 (선공 굴림 등 — 기준값 없는 비교 굴림) */
   roll(value: number): TaggedToken {
     return { text: String(value), tag: 'dice' }
+  },
+  /**
+   * 전투 공격 굴림 — check.kind='attack', dc는 명중 최소치(피격자 방어력 + 1),
+   * success는 명중. 공격치 == 방어력은 회피(피해 0)라 dc를 방어력 그대로 쓰면
+   * total === dc에서 "total ≥ dc = 성공" 관례와 어긋난다 (Codex 리뷰 PR #22).
+   * d20 데이터가 있는 굴림은 전부 check를 동봉한다
+   */
+  attackRoll(data: { roll: number; modifier: number; total: number; defense: number; hit: boolean }): TaggedToken {
+    const sign = data.modifier >= 0 ? '+' : ''
+    return {
+      text: `${data.roll}${sign}${data.modifier}=${data.total}`,
+      tag: 'dice',
+      check: { kind: 'attack', roll: data.roll, modifier: data.modifier, total: data.total, dc: data.defense + 1, success: data.hit },
+    }
   },
   floor(floor: number): TaggedToken {
     return { text: `${floor}층`, tag: 'node' }
