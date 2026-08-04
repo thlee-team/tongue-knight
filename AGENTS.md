@@ -79,7 +79,9 @@ session-state/ # 세션 인수인계 스냅샷 (STATE-<user>.md)
 
 - rewrite / force push / squash 금지
 - 기능 하나당 커밋 하나. 빌드 깨진 상태로 커밋 금지
-- 메시지 형식: `[영역] 요약` — 영역: game-core / ui / gm / infra / assets / docs
+- 메시지 형식: `[영역] 요약` — 영역: game-core / ui / gm / prompt / infra / assets / docs
+  - `gm`은 GM 계약·mock GM·세션 오케스트레이션(`src/gm/`), `prompt`는 AI 프롬프트 엔진
+    (`packages/prompt-engine/`). 둘은 계층이 다르므로 영역도 나눈다
   - 이 형식은 **commit-msg 훅이 기계로 강제**한다 (`.githooks/commit-msg`, decisions/0006)
   - **클론마다 1회 활성화 필요**: `git config core.hooksPath .githooks`
     (git이 훅을 커밋으로 전파하지 않으므로 각자 실행해야 한다)
