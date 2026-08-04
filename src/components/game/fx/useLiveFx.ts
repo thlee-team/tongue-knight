@@ -2,11 +2,15 @@
 // 큐잉만 담당한다: 매핑은 logFx, 재생 페이스는 useFxQueue, 렌더는 Scene/ScreenFxLayer 소유.
 // 소비 규약은 docs/UI-STORE-GUIDE.md 4절 — 포인터 초기값·리셋 기준은 스토어의 fxCutoffId
 // ("현재 마지막 id로 리셋"하면 로드가 재발동시킨 인카운터 연출이 삼켜진다).
+//
+// 로그 공개 동기화: 각 로그 항목의 마지막 연출 아이템에 revealUpTo=항목 id를 실어,
+// 로그 라인이 그 라인의 연출 종료와 함께 공개되게 한다 (결과 스포일러 방지 — ali 피드백).
+// 연출 없는 라인은 즉시 소화되는 공개 마커(event: null)로 처리한다.
 
 import { useEffect, useRef } from 'react'
 import type { LogEntry } from '@/core/log'
-import type { FxEvent } from './fxEvents'
-import { collectNewLogFx } from './logFx'
+import { fxEventsFromEntry } from './logFx'
+import type { FxItem } from './fxQueue'
 
 export interface LiveFxInput {
   log: LogEntry[]
@@ -36,7 +40,7 @@ interface ActiveEncounter {
 }
 
 export function useLiveFx(
-  play: (...events: FxEvent[]) => void,
+  play: (...items: FxItem[]) => void,
   clear: () => void,
   input: LiveFxInput,
 ) {
@@ -57,23 +61,34 @@ export function useLiveFx(
       clear()
     }
 
-    const events: FxEvent[] = []
+    const items: FxItem[] = []
     // 층 전환 — 로그가 아니라 상태 diff로 유도한다 (가이드 4절: 텍스트 패턴 매칭 금지)
     if (floor !== null && floorRef.current !== null && floor !== floorRef.current) {
-      events.push({ type: 'floor-transition', floor, floorName })
+      items.push({ event: { type: 'floor-transition', floor, floorName } })
     }
     floorRef.current = floor
     // 인카운터 돌입 — 전투/교섭 몬스터 팝인 (함정 떨림은 지각 판정 로그가 신호 — logFx)
     const prevEncounter = encounterRef.current
     if (encounterKey !== null && encounterKey !== prevEncounter?.key && encounterKind !== null) {
-      events.push({ type: 'encounter-start', kind: encounterKind, monsterName: monsterName ?? undefined })
+      items.push({ event: { type: 'encounter-start', kind: encounterKind, monsterName: monsterName ?? undefined } })
     }
     encounterRef.current =
       encounterKey !== null && encounterKind !== null && monsterId !== null
         ? { key: encounterKey, kind: encounterKind, monsterId, monsterName }
         : null
-    // 로그 diff — 마지막 소비 id 이후만 큐잉 (id는 세션 내 전역 단조증가)
-    events.push(...collectNewLogFx(log, pointerRef.current, { bossName }))
+    // 로그 diff — 마지막 소비 id 이후만, 항목별로 큐잉 (id는 세션 내 전역 단조증가).
+    // 항목의 마지막 아이템이 공개 마커를 나른다 — 연출이 없으면 즉시 공개 마커만
+    for (const entry of log) {
+      if (entry.id <= pointerRef.current) continue
+      const events = fxEventsFromEntry(entry, { bossName })
+      if (events.length === 0) {
+        items.push({ event: null, revealUpTo: entry.id })
+      } else {
+        events.forEach((event, i) => {
+          items.push({ event, revealUpTo: i === events.length - 1 ? entry.id : undefined })
+        })
+      }
+    }
     if (log.length > 0) {
       pointerRef.current = Math.max(pointerRef.current, log[log.length - 1].id)
     }
@@ -87,17 +102,24 @@ export function useLiveFx(
       encounterKey === null &&
       (monsterHpById?.[prevEncounter.monsterId]?.hp ?? 1) <= 0
     ) {
-      let amount: number | undefined
-      for (let i = events.length - 1; i >= 0; i--) {
-        const event = events[i]
-        if (event.type === 'monster-hit') {
-          amount = event.amount
-          events.splice(i, 1)
+      // 막타 monster-hit을 제자리에서 defeat로 교체한다 — 끝에 붙이면 뒤따르는
+      // 라인('쓰러뜨렸다')의 공개 마커가 먼저 소화되어 결과가 스포일러된다
+      let replaced = false
+      for (let i = items.length - 1; i >= 0; i--) {
+        const item = items[i]
+        if (item.event?.type === 'monster-hit') {
+          items[i] = {
+            event: { type: 'monster-defeat', monsterName: prevEncounter.monsterName ?? undefined, amount: item.event.amount },
+            revealUpTo: item.revealUpTo,
+          }
+          replaced = true
           break
         }
       }
-      events.push({ type: 'monster-defeat', monsterName: prevEncounter.monsterName ?? undefined, amount })
+      if (!replaced) {
+        items.push({ event: { type: 'monster-defeat', monsterName: prevEncounter.monsterName ?? undefined } })
+      }
     }
-    if (events.length > 0) play(...events)
+    if (items.length > 0) play(...items)
   }, [play, clear, log, fxCutoffId, floor, floorName, encounterKey, encounterKind, monsterId, monsterName, bossName, monsterHpById])
 }

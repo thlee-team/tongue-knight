@@ -27,6 +27,7 @@ function baseInput(game: GameState): DeriveGameScreenInput {
     freeAction: null,
     log: [],
     showDevLog: false,
+    revealUpToId: Number.MAX_SAFE_INTEGER, // 공개 게이트는 전용 테스트에서만 제한한다
     canMove: true,
     canPersuade: false,
     canLeave: false,
@@ -224,6 +225,19 @@ describe('deriveViewModel — 로그·핫스팟', () => {
     expect(playerOnly.log.entries.map((e) => e.id)).toEqual([1, 2])
     const withDev = deriveGameScreenVM({ ...baseInput(game), log, showDevLog: true })
     expect(withDev.log.entries.map((e) => e.id)).toEqual([0, 1, 2])
+  })
+
+  it('로그 공개 게이트 — player 라인은 revealUpToId 이하만, dev 라인은 즉시 (스포일러 방지)', () => {
+    const game = makeState(1)
+    const log: LogEntry[] = [
+      { id: 0, channel: 'player', kind: 'narration', tokens: ['이미 공개된 서술.'] },
+      { id: 1, channel: 'dev', kind: 'event', tokens: ['[dev] 내부 기록'] },
+      { id: 2, channel: 'player', kind: 'check-fail', tokens: ['아직 연출 중인 판정 라인.'] },
+    ]
+    const gated = deriveGameScreenVM({ ...baseInput(game), log, showDevLog: true, revealUpToId: 0 })
+    expect(gated.log.entries.map((e) => e.id)).toEqual([0, 1]) // 2는 연출 종료 대기
+    const revealed = deriveGameScreenVM({ ...baseInput(game), log, showDevLog: true, revealUpToId: 2 })
+    expect(revealed.log.entries.map((e) => e.id)).toEqual([0, 1, 2])
   })
 
   it.each(SEEDS)('시드 %i: 단서·보물 노드에서 핫스팟 노출 (RULES.md 7·9절)', (seed) => {

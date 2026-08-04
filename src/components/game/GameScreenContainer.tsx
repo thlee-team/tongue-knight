@@ -37,6 +37,9 @@ export default function GameScreenContainer({ onBackToTitle }: GameScreenContain
   const canAdvanceFloor = useGameStore(selectCanAdvanceFloor)
   const canRollDice = useGameStore(selectCanRollDice)
 
+  // FX 큐를 뷰모델보다 먼저 만든다 — 로그 공개 상한(revealedLogId)이 vm 유도 입력이다
+  const fx = useFxQueue()
+
   const busy = useGameStore((s) => s.busy)
 
   const move = useGameStore((s) => s.move)
@@ -66,6 +69,8 @@ export default function GameScreenContainer({ onBackToTitle }: GameScreenContain
             freeAction,
             log,
             showDevLog: IS_DEV, // dev 채널 로그는 개발 모드에서만 노출 (UI-STORE-GUIDE 4절)
+            // 로그 공개는 연출 종료와 동기화 — 백로그(경계 이전)는 항상 공개 (fxQueue 참조)
+            revealUpToId: Math.max(fx.revealedLogId, fxCutoffId),
             canMove,
             canPersuade,
             canLeave,
@@ -73,12 +78,11 @@ export default function GameScreenContainer({ onBackToTitle }: GameScreenContain
             canRollDice,
           })
         : null,
-    [game, phase, narrative, combat, freeAction, log, canMove, canPersuade, canLeave, canAdvanceFloor, canRollDice],
+    [game, phase, narrative, combat, freeAction, log, fx.revealedLogId, fxCutoffId, canMove, canPersuade, canLeave, canAdvanceFloor, canRollDice],
   )
 
   // 실플레이 연출 구동 — 로그 diff + 상태 diff (매핑·소비 규약은 fx/logFx·fx/useLiveFx).
   // 인카운터 식별은 vm이 이미 확정한 활성 몬스터를 재사용한다 (국면 재판정 금지)
-  const fx = useFxQueue()
 
   // 몬스터 턴 자동 진행 — attack() 한 번 = 현재 턴 주체의 공격 1회이므로, 몬스터 턴이면
   // UI가 이어서 호출한다 (docs/UI-STORE-GUIDE.md 액션 규약: "연출 후 이어서" — 페이스는

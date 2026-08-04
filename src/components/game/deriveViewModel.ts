@@ -30,6 +30,11 @@ export interface DeriveGameScreenInput {
   log: LogEntry[]
   /** dev 채널 로그 포함 여부 — IS_DEV에서만 true (UI-STORE-GUIDE 4절 채널 게이트) */
   showDevLog: boolean
+  /**
+   * player 채널 로그 공개 상한 (FX 큐 revealedLogId ∨ fxCutoffId) — 로그 라인은 그 라인의
+   * 연출이 끝난 뒤 공개된다 (결과 스포일러 방지). dev 채널은 즉시 표시 (관찰용)
+   */
+  revealUpToId: number
   /** 셀렉터 결과 (selectCanMove / selectCanPersuade / selectCanLeave / selectCanAdvanceFloor / selectCanRollDice) */
   canMove: boolean
   canPersuade: boolean
@@ -78,7 +83,9 @@ export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
     log: {
       // 목표 문구의 정본은 GM 프롤로그 (khai-0804d: LORE 목표 문구와 일치 생성)
       objective: input.narrative?.prologue.objective ?? OBJECTIVE,
-      entries: input.showDevLog ? input.log : input.log.filter((e) => e.channel === 'player'),
+      entries: input.log.filter((e) =>
+        e.channel === 'dev' ? input.showDevLog : e.id <= input.revealUpToId,
+      ),
     },
     status: {
       name: '혓바닥 전사',
