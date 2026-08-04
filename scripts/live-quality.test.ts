@@ -263,7 +263,8 @@ describe.runIf(ENABLED)('전 구간 품질', () => {
             dcs.push(...fbDcs)
             if (fbDcs.length > 2 && new Set(fbDcs).size === 1) note(world, `폴백 DC가 전부 ${fbDcs[0]}이다`)
             for (const e of built.encounters) {
-              if (countSentences(e.intro) > TK.narration.maxSentences) bump(world, 'INTRO_TOO_LONG')
+              // LORE 7절 — 인카운터 돌입은 "새로운 장소·이벤트"라 사건 상한을 쓴다
+              if (countSentences(e.intro) > TK.narration.maxSentencesEvent) bump(world, 'INTRO_TOO_LONG')
             }
 
             console.log(

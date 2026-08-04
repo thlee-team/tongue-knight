@@ -450,9 +450,9 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
           `details 배열은 정확히 ${group.length}개이고, nodeId는 아래 목록의 값만 쓴다.`,
           ...group.map((e) => `- ${e.nodeId} (${e.floor}층, ${e.kind})`),
           '',
-          `intro는 ${ruleset.narration.maxSentences}문장을 넘기지 마라. 마침표·물음표·느낌표로 끝나는 문장을`,
-          `${ruleset.narration.maxSentences}개까지만 쓴다는 뜻이다. 상황을 다 설명하려 하지 말고 첫 인상만 준다.`,
-          `fallback.narration도 같은 상한을 지킨다.`,
+          `intro는 ${ruleset.narration.maxSentencesEvent}문장을 넘기지 마라. 마침표·물음표·느낌표로 끝나는`,
+          `문장을 ${ruleset.narration.maxSentencesEvent}개까지만 쓴다는 뜻이다.`,
+          `fallback.narration은 판정 응답이라 더 짧다 — ${ruleset.narration.maxSentences}문장 이내.`,
         ].join('\n'),
         schema: encounterDetailSchema(ruleset, richEncounters),
         aux: { task: 'encounter', ids: group.map((e) => e.nodeId) },
@@ -460,21 +460,25 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
         // 나중에 정합성 검사에서 걸려도 고칠 방법이 없다.
         validators: [
           completeCoverage('details', 'nodeId'),
-          // intro는 인카운터에 들어설 때 **화면에 그대로 나가는 서술**이다. 스키마가
-          // '3문장 이내'라고 적어둬도 모델은 넘긴다(전 구간 품질 체크로 확인) — 적어두는
-          // 것과 검증하는 것은 다르다. 폴백만 재고 정작 매번 보이는 쪽을 안 재고 있었다.
+          // intro는 인카운터에 들어설 때 **화면에 그대로 나가는 서술**이다. 아무도
+          // 길이를 재지 않고 있었다 — 폴백만 재면서 정작 매번 보이는 쪽을 놓쳤다.
+          //
+          // 상한은 **사건 상한**(maxSentencesEvent)이다. 인카운터 돌입은 LORE 7절의
+          // "새로운 장소·이벤트"에 해당한다. 평시 상한으로 재면 규칙대로 쓴 서술이
+          // 반려되어 재요청을 쓰고, 그래도 안 줄이면 그 노드를 잃는다 —
+          // 굴림 결과에서 똑같은 실수를 한 번 했다(decisions/0009).
           {
             name: 'introLength',
             check: (v: unknown) => {
               const details = (v as { details?: EncounterOut[] })?.details ?? []
               return details.flatMap((d) => {
                 const n = countSentences(d.intro ?? '')
-                return n > ruleset.narration.maxSentences
+                return n > ruleset.narration.maxSentencesEvent
                   ? [{
                       code: 'WB_INTRO_TOO_LONG',
                       field: `${d.nodeId}.intro`,
-                      detail: `${n}문장 — 상한 ${ruleset.narration.maxSentences}문장`,
-                      fix: `${d.nodeId}의 intro를 ${ruleset.narration.maxSentences}문장 이내로 줄여라.`,
+                      detail: `${n}문장 — 상한 ${ruleset.narration.maxSentencesEvent}문장`,
+                      fix: `${d.nodeId}의 intro를 ${ruleset.narration.maxSentencesEvent}문장 이내로 줄여라.`,
                     }]
                   : []
               })

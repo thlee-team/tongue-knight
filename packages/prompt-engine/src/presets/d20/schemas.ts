@@ -293,7 +293,9 @@ export function encounterDetailSchema(ruleset: D20Ruleset, rich = false): JsonSc
       type: 'array',
       items: obj(['nodeId', 'intro', ...(rich ? ['hotspots', 'choices', 'leverage'] : []), 'fallback'], {
         nodeId: str('요청받은 노드 식별자 그대로'),
-        intro: str('인카운터 돌입 서술. 3문장 이내'),
+        // 인카운터 돌입은 LORE 7절의 "새로운 장소·이벤트" — 평시 상한이 아니라
+        // 사건 상한을 쓴다. 평시 상한으로 재면 규칙대로 쓴 서술이 반려된다
+        intro: str(`인카운터 돌입 서술. ${ruleset.narration.maxSentencesEvent}문장 이내`),
         ...extra,
         // 폴백은 LLM 장애 때 **실제로 게임에 나가는 응답**이다. RULES 10절이
         // "verdict는 주사위 결과로 결정"이라고 정했으므로 approve + 주사위가 필수다.
