@@ -238,6 +238,22 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     }
   })
 
+  it('지시 입력으로 GM 응답을 지정해 전체 사이클이 돈다 (mock GM 지시 — docs/MOCK-GM-GUIDE.md)', async () => {
+    await useGameStore.getState().newGame(42)
+    const hpBefore = useGameStore.getState().game!.player.hp
+    await useGameStore.getState().persuade('땅을 파본다 !승인 12 / 성공: +은 조각 / 실패: hp-3')
+    const submitted = useGameStore.getState()
+    expect(submitted.freeAction!.phase).toBe('awaiting-dice')
+    expect(submitted.pendingRoll!.dc).toBe(12) // 지시한 DC가 core 판정에 그대로 쓰인다
+
+    await useGameStore.getState().rollDice()
+    const s = useGameStore.getState()
+    const gotItem = s.game!.player.inventory.some((i) => i?.name === '은 조각')
+    const lostHp = s.game!.player.hp === hpBefore - 3
+    // 갈래는 주사위가 고르지만, 어느 쪽이든 지시된 정산이 정확히 하나만 적용된다
+    expect(gotItem !== lostHp, `success=${s.log.at(-1) ? plainText(s.log.at(-1)!) : '?'}`).toBe(true)
+  })
+
   it('층 이동·비묘사 노드 로드 직후에도 자유행동이 열린다 (RULES.md 3절 가능 시점)', async () => {
     await useGameStore.getState().newGame(42)
     const game = useGameStore.getState().game!

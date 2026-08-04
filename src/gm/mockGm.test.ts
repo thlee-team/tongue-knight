@@ -167,6 +167,71 @@ describe('mock GM — GM 턴', () => {
   })
 })
 
+describe('mock GM — 지시 입력 (docs/MOCK-GM-GUIDE.md)', () => {
+  const diceResult = (success: boolean) => ({
+    turnType: 'dice-result' as const,
+    diceResult: { kind: 'negotiation' as const, checkKind: 'negotiation' as const, roll: 10, modifier: 0, total: 10, dc: 12, success },
+  })
+
+  it('!승인: 지정 DC·멘트로 응답하고, 굴림 성공 시 미리 확정된 성공 갈래를 방출한다', async () => {
+    const gm = createMockGm()
+    const verdict = await gm.turn({
+      ...baseContext(),
+      turnType: 'free-action',
+      userInput: '땅을 파본다 !승인 14 / 성공: +은 조각 / 실패: hp-3 / 멘트: 흙이 반짝인다',
+    })
+    expect(verdict.verdict).toBe('approve')
+    expect(verdict.diceRoll!.dc).toBe(14)
+    expect(verdict.narration).toBe('흙이 반짝인다')
+
+    const result = await gm.turn({ ...baseContext(), ...diceResult(true) })
+    expect(result.stateChanges).toEqual({ items: { add: ['은 조각'] } })
+
+    // 지시는 1회 소비 — 다음 dice-result는 기본 동작(성공 시 정산 없음)으로 돌아간다
+    const next = await gm.turn({ ...baseContext(), ...diceResult(true) })
+    expect(next.stateChanges).toBeUndefined()
+  })
+
+  it('실패 갈래: 지시의 실패 정산이 기본 핸디캡(hp-2)을 대체하고, 구획 생략 시 정산 없음', async () => {
+    const gm = createMockGm()
+    await gm.turn({ ...baseContext(), turnType: 'free-action', userInput: '!승인 / 실패: hp-4' })
+    const failed = await gm.turn({ ...baseContext(), ...diceResult(false) })
+    expect(failed.stateChanges).toEqual({ hp: -4 })
+
+    await gm.turn({ ...baseContext(), turnType: 'free-action', userInput: '!승인 12' }) // 실패 구획 생략
+    const noOutcome = await gm.turn({ ...baseContext(), ...diceResult(false) })
+    expect(noOutcome.stateChanges).toBeUndefined() // 기본 hp-2가 붙지 않는다 — 생략 = 서술만
+  })
+
+  it('!거절·!역제안: reject + 멘트, 주사위 없음', async () => {
+    const gm = createMockGm()
+    const reject = await gm.turn({ ...baseContext(), turnType: 'free-action', userInput: '!거절 / 멘트: 캉이 고개를 젓는다' })
+    expect(reject.verdict).toBe('reject')
+    expect(reject.diceRoll).toBeUndefined()
+    expect(reject.narration).toBe('캉이 고개를 젓는다')
+
+    const counter = await gm.turn({ ...baseContext(), turnType: 'negotiation', userInput: '!역제안 / 멘트: 칼이면 인정하지' })
+    expect(counter.verdict).toBe('reject')
+    expect(counter.narration).toBe('칼이면 인정하지')
+  })
+
+  it('평문 재제안은 직전 지시의 정산을 상속하지 않는다 (파기 후 재제안 경로)', async () => {
+    const gm = createMockGm()
+    await gm.turn({ ...baseContext(), turnType: 'free-action', userInput: '!승인 / 실패: -회복 물약' })
+    // 굴리기 전 평문으로 재제안 — 지시 정산은 여기서 폐기되어야 한다
+    await gm.turn({ ...baseContext(), turnType: 'free-action', userInput: '횃불을 흔들며 큰 그림자를 만들어 위협한다' })
+    const failed = await gm.turn({ ...baseContext(), ...diceResult(false) })
+    expect(failed.stateChanges).toEqual({ hp: -2 }) // 기본 핸디캡 — 지시의 -회복 물약이 아님
+  })
+
+  it('해석 불가 토큰은 응답 문구에 경고로 붙는다 (테스터 오타 피드백)', async () => {
+    const gm = createMockGm()
+    const response = await gm.turn({ ...baseContext(), turnType: 'free-action', userInput: '!승인 / 성공: xp+3' })
+    expect(response.narration).toContain('xp+3')
+    expect(response.narration).toContain('지시 해석 불가')
+  })
+})
+
 describe('mock GM — 에필로그', () => {
   const gm = createMockGm()
   const history = {
