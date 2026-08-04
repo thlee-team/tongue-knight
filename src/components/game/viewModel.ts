@@ -120,6 +120,11 @@ export interface FreeActionVM {
   remainingUses: number
   /** 현재 사용 횟수 내 잔여 재시도 (최대 2) — 사용 중이 아니면 null */
   remainingRetries: number | null
+  /**
+   * 승인된 제안의 주사위 대기 — 굴림 확정은 유저의 결정 (RULES.md 3절).
+   * true면 굴림 버튼을 노출한다. 입력창(enabled)과 독립 — 사용횟수 소진 후에도 굴림은 가능
+   */
+  awaitingDice: boolean
   placeholder: string
 }
 

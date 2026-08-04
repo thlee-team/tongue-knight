@@ -30,15 +30,16 @@ export interface DeriveGameScreenInput {
   log: LogEntry[]
   /** dev 채널 로그 포함 여부 — IS_DEV에서만 true (UI-STORE-GUIDE 4절 채널 게이트) */
   showDevLog: boolean
-  /** 셀렉터 결과 (selectCanMove / selectCanPersuade / selectCanLeave / selectCanAdvanceFloor) */
+  /** 셀렉터 결과 (selectCanMove / selectCanPersuade / selectCanLeave / selectCanAdvanceFloor / selectCanRollDice) */
   canMove: boolean
   canPersuade: boolean
   canLeave: boolean
   canAdvanceFloor: boolean
+  canRollDice: boolean
 }
 
 export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
-  const { game, phase, combat, freeAction, canMove, canPersuade, canLeave, canAdvanceFloor } = input
+  const { game, phase, combat, freeAction, canMove, canPersuade, canLeave, canAdvanceFloor, canRollDice } = input
   const floorMap = currentFloorMap(game)
   const node = floorMap.nodes.find((n) => n.id === game.currentNodeId)!
   const floor = game.currentFloor
@@ -88,7 +89,11 @@ export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
         enabled: canPersuade,
         remainingUses: freeAction?.usesLeft ?? 0,
         remainingRetries: freeAction?.phase === 'rejected' ? freeAction.retriesLeft : null,
-        placeholder: freeActionPlaceholderOf(phase),
+        awaitingDice: canRollDice,
+        // 대기 중 재제안은 기존 굴림을 파기한다 — 입력 전에 경고 (RULES.md 3절 파기 기준)
+        placeholder: canRollDice && canPersuade
+          ? '다른 제안을 입력하면 대기 중인 굴림은 파기된다…'
+          : freeActionPlaceholderOf(phase),
       },
     },
     monsterDetail: deriveMonsterDetail(monster),

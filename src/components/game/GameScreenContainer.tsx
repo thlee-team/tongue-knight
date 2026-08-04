@@ -10,6 +10,7 @@ import {
   selectCanLeave,
   selectCanMove,
   selectCanPersuade,
+  selectCanRollDice,
   selectPhase,
 } from '@/store/selectors'
 import { deriveGameScreenVM } from './deriveViewModel'
@@ -31,6 +32,7 @@ export default function GameScreenContainer({ onBackToTitle }: GameScreenContain
   const canPersuade = useGameStore(selectCanPersuade)
   const canLeave = useGameStore(selectCanLeave)
   const canAdvanceFloor = useGameStore(selectCanAdvanceFloor)
+  const canRollDice = useGameStore(selectCanRollDice)
 
   const busy = useGameStore((s) => s.busy)
 
@@ -40,6 +42,7 @@ export default function GameScreenContainer({ onBackToTitle }: GameScreenContain
   const flee = useGameStore((s) => s.flee)
   const resolveTrapHere = useGameStore((s) => s.resolveTrapHere)
   const persuade = useGameStore((s) => s.persuade)
+  const rollDice = useGameStore((s) => s.rollDice)
   const leaveEncounter = useGameStore((s) => s.leaveEncounter)
   const advanceDescription = useGameStore((s) => s.advanceDescription)
   const collectClue = useGameStore((s) => s.collectClue)
@@ -72,9 +75,10 @@ export default function GameScreenContainer({ onBackToTitle }: GameScreenContain
             canPersuade,
             canLeave,
             canAdvanceFloor,
+            canRollDice,
           })
         : null,
-    [game, phase, narrative, combat, freeAction, log, canMove, canPersuade, canLeave, canAdvanceFloor],
+    [game, phase, narrative, combat, freeAction, log, canMove, canPersuade, canLeave, canAdvanceFloor, canRollDice],
   )
   if (!vm) return null
 
@@ -116,6 +120,7 @@ export default function GameScreenContainer({ onBackToTitle }: GameScreenContain
         onAction,
         onMove: move,
         onFreeAction: (text) => void persuade(text),
+        onRollDice: () => void rollDice(),
         onUseItem: applyInventoryItem,
       }}
       onBack={onBackToTitle}

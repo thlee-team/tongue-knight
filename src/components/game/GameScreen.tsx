@@ -24,6 +24,8 @@ export interface GameScreenActions {
   onAction: (id: GameActionId) => void
   onMove: (nodeId: string) => void
   onFreeAction: (text: string) => void
+  /** 승인된 설득의 주사위 굴림 확정 (RULES.md 3절 — awaitingDice일 때만 유효) */
+  onRollDice: () => void
   onUseItem: (slot: number) => void
 }
 
@@ -117,6 +119,7 @@ export default function GameScreen({ vm, actions, onBack }: GameScreenProps) {
         freeAction={vm.status.freeAction}
         rejectPulse={verdictFx === 'reject'}
         onSubmit={actions.onFreeAction}
+        onRollDice={actions.onRollDice}
       />
       <StatusPanel
         status={vm.status}

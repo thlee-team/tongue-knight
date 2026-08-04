@@ -31,6 +31,7 @@ function baseInput(game: GameState): DeriveGameScreenInput {
     canPersuade: false,
     canLeave: false,
     canAdvanceFloor: false,
+    canRollDice: false,
   }
 }
 
@@ -168,6 +169,34 @@ describe('deriveViewModel — 함정·교섭 국면', () => {
     const game = makeState(1)
     const vm = deriveGameScreenVM({ ...baseInput(game), phase: 'trap-choice', canMove: false })
     expect(vm.scene.encounterActions.map((a) => a.id)).toEqual(['trap-disarm', 'trap-pass'])
+  })
+
+  it('주사위 대기(awaitingDice)는 셀렉터 입력(canRollDice)을 그대로 매핑 — 굴림 확정은 유저의 결정 (RULES.md 3절)', () => {
+    const game = makeState(1)
+    // 대기 중 + 재제안 가능: 굴림 버튼 노출 + 파기 경고 플레이스홀더 (RULES.md 3절 파기 기준)
+    const awaiting = deriveGameScreenVM({
+      ...baseInput(game),
+      phase: 'persuasion',
+      canMove: false,
+      canPersuade: true,
+      canRollDice: true,
+    })
+    expect(awaiting.status.freeAction.awaitingDice).toBe(true)
+    expect(awaiting.status.freeAction.placeholder).toContain('파기')
+    // 사용횟수 소진 후에도 대기 굴림은 유효 — 입력 비활성과 독립 (승인 시점 차감 규칙)
+    const exhausted = deriveGameScreenVM({
+      ...baseInput(game),
+      phase: 'persuasion',
+      canMove: false,
+      canPersuade: false,
+      canRollDice: true,
+    })
+    expect(exhausted.status.freeAction.awaitingDice).toBe(true)
+    expect(exhausted.status.freeAction.enabled).toBe(false)
+    // 대기 없음: 버튼 미노출, 플레이스홀더는 국면 기본값
+    const idle = deriveGameScreenVM({ ...baseInput(game), phase: 'persuasion', canMove: false, canPersuade: true })
+    expect(idle.status.freeAction.awaitingDice).toBe(false)
+    expect(idle.status.freeAction.placeholder).not.toContain('파기')
   })
 
   it('교섭 물러서기는 canLeave일 때만 노출 (RULES.md 6절 — 결렬 종결)', () => {
