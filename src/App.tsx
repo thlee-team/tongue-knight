@@ -1,14 +1,68 @@
 import { useState } from 'react'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import TitleScreen from '@/components/TitleScreen'
-import GameScreen from '@/components/game/GameScreen'
-import { MOCK_GAME_SCREEN_VM } from '@/components/game/mockViewModel'
+import GameScreenContainer from '@/components/game/GameScreenContainer'
+import { FALLBACK_PROLOGUE } from '@/components/game/gameText'
+import EndingScreen from '@/components/game/screens/EndingScreen'
+import LoadingScreen from '@/components/game/screens/LoadingScreen'
+import PrologueScreen from '@/components/game/screens/PrologueScreen'
 import ResolutionStage from '@/components/ResolutionStage'
+import { useGameStore } from '@/store/gameStore'
+import { selectPhase } from '@/store/selectors'
 
-type Screen = 'title' | 'game'
-
+// 화면 플로우: title → loading → prologue → game → ending.
+// 국면은 selectPhase 하나로 전환한다 (docs/UI-STORE-GUIDE.md). 스토어 국면 밖의 표시 상태
+// 2개(타이틀 복귀, 프롤로그 열람 완료)만 App이 로컬로 가진다 — 게임 규칙과 무관한 연출 상태다.
 function App() {
-  const [screen, setScreen] = useState<Screen>('title')
+  const phase = useGameStore(selectPhase)
+  const log = useGameStore((s) => s.log)
+  const ending = useGameStore((s) => s.ending)
+  const epilogue = useGameStore((s) => s.epilogue)
+  const playHistory = useGameStore((s) => s.game?.playHistory ?? null)
+  const newGame = useGameStore((s) => s.newGame)
+  const loadFrom = useGameStore((s) => s.loadFrom)
+
+  const [atTitle, setAtTitle] = useState(true)
+  const [prologueSeen, setPrologueSeen] = useState(false)
+
+  const startAdventure = () => {
+    setAtTitle(false)
+    setPrologueSeen(false)
+    // 시드는 UI 경계에서 시각으로 생성 — core/스토어는 주입받은 시드로만 결정적으로 동작한다
+    void newGame(Date.now() % 2147483647)
+  }
+
+  let key: string
+  let screen: React.ReactNode
+  if (atTitle || phase === 'title') {
+    key = 'title'
+    screen = <TitleScreen onStart={startAdventure} />
+  } else if (phase === 'loading') {
+    key = 'loading'
+    screen = <LoadingScreen lines={log} />
+  } else if (!prologueSeen) {
+    // GM 계약에 프롤로그 필드가 아직 없어 폴백 문구를 쓴다 (STATE ali-0803d 협의 중)
+    key = 'prologue'
+    screen = <PrologueScreen prologue={FALLBACK_PROLOGUE} onStart={() => setPrologueSeen(true)} />
+  } else if (phase === 'ending' && ending && playHistory) {
+    key = 'ending'
+    screen = (
+      <EndingScreen
+        ending={ending}
+        epilogue={epilogue ?? ''}
+        summary={{
+          reachedFloor: playHistory.reachedFloor,
+          persuasionSuccess: playHistory.persuasionSuccess,
+          persuasionFail: playHistory.persuasionFail,
+        }}
+        onTitle={() => setAtTitle(true)}
+        onLoadFrom={loadFrom}
+      />
+    )
+  } else {
+    key = 'game'
+    screen = <GameScreenContainer onBackToTitle={() => setAtTitle(true)} />
+  }
 
   return (
     <ResolutionStage>
@@ -16,17 +70,13 @@ function App() {
       <MotionConfig reducedMotion="user">
       <AnimatePresence mode="wait">
       <motion.div
-        key={screen}
+        key={key}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         transition={{ duration: 0.35 }}
       >
-        {screen === 'title' ? (
-          <TitleScreen onStart={() => setScreen('game')} />
-        ) : (
-          <GameScreen vm={MOCK_GAME_SCREEN_VM} onBack={() => setScreen('title')} />
-        )}
+        {screen}
       </motion.div>
       </AnimatePresence>
       </MotionConfig>

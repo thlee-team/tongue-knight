@@ -37,9 +37,9 @@ export interface AutoMapVM {
   rows: number
 }
 
-/** 씬의 상호작용 핫스팟 — 묘사의 리액션 진입점 (RULES.md 8절) */
+/** 씬의 상호작용 핫스팟 — 묘사의 리액션·조사 진입점 (RULES.md 8절) */
 export interface HotspotVM {
-  id: string
+  id: GameActionId
   label: string
 }
 
@@ -81,10 +81,35 @@ export interface LogVM {
   objective: string
 }
 
+/**
+ * 화면이 발생시키는 행동 식별자 — 컨테이너가 스토어 액션으로 매핑한다 (exhaustive switch).
+ * 어떤 행동이 노출되는가는 deriveViewModel이 국면(셀렉터) 기준으로 결정한다
+ */
+export type GameActionId =
+  | 'attack'
+  | 'flee'
+  | 'trap-disarm'
+  | 'trap-pass'
+  | 'leave'
+  | 'advance-description'
+  | 'pickup'
+  | 'collect-clue'
+  | 'next-floor'
+
 /** 인카운터 선택지 버튼 */
 export interface ChoiceVM {
-  id: string
+  id: GameActionId
   label: string
+}
+
+/** 개체 살펴보기 공개 정보 (RULES.md 3절 — 이름/성격/말버릇/생명력/공격력/방어력, 말빨·운 비공개) */
+export interface MonsterDetailVM {
+  name: string
+  personality: string
+  habit: string
+  hp: number
+  attack: number
+  defense: number
 }
 
 /** 자유행동 입력창 상태 — 평상시 비활성, 가능 국면에서만 활성 (RULES.md 3절) */
@@ -112,6 +137,8 @@ export interface GameScreenVM {
   scene: SceneVM
   log: LogVM
   status: StatusVM
+  /** 씬 몬스터 살펴보기 데이터 — 씬에 몬스터가 없으면 null (RULES.md 3절) */
+  monsterDetail: MonsterDetailVM | null
   /** 노트 — 획득한 단서·기록 (RULES.md 9절) */
   notes: string[]
   /** 인벤토리 6칸 고정, 빈 칸은 null (RULES.md 7절) */

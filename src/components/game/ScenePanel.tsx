@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Ghost, Hand, MoveUp } from 'lucide-react'
-import type { SceneVM } from './viewModel'
+import type { GameActionId, SceneVM } from './viewModel'
 
 interface ScenePanelProps {
   scene: SceneVM
@@ -11,12 +11,24 @@ interface ScenePanelProps {
   fxShake?: boolean
   /** 전투·보스 돌입 팝인 — 재생 시퀀스 (null=평상시). 값이 바뀔 때마다 낙하 재생 */
   monsterPopInSeq?: number | null
+  onMove: (nodeId: string) => void
+  onHotspot: (id: GameActionId) => void
+  /** 씬 몬스터 클릭 — 개체 살펴보기 (RULES.md 3절: 무제한 무료, 턴 소비 없음) */
+  onExamineMonster: () => void
 }
 
 // 중앙 씬 패널 — 헤더(장소) / 640×360 정수배 스테이지 / GM 묘사 텍스트.
 // 비주얼은 공간에 들어가는 최대 정수배로만 확대하고 남는 공간은 레터박스로 남긴다
 // (ART.md 정수배 규칙 — 고해상도에서 비주얼이 과도하게 커지지 않는다).
-export default function ScenePanel({ scene, overlay, fxShake, monsterPopInSeq = null }: ScenePanelProps) {
+export default function ScenePanel({
+  scene,
+  overlay,
+  fxShake,
+  monsterPopInSeq = null,
+  onMove,
+  onHotspot,
+  onExamineMonster,
+}: ScenePanelProps) {
   const stageAreaRef = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(1)
 
@@ -59,26 +71,36 @@ export default function ScenePanel({ scene, overlay, fxShake, monsterPopInSeq = 
         >
           {scene.monster && (
             <div className="absolute inset-x-0 bottom-10 flex justify-center">
-              {/* 팝인 재생 시 리마운트되어 위에서 스프링 낙하 (씬 안의 스프라이트 자체가 등장) */}
-              <motion.div
+              {/* 팝인 재생 시 리마운트되어 위에서 스프링 낙하 (씬 안의 스프라이트 자체가 등장).
+                  클릭 = 개체 살펴보기 (RULES.md 3절) */}
+              <motion.button
+                type="button"
                 key={monsterPopInSeq !== null ? `pop-in-${monsterPopInSeq}` : 'idle'}
-                className="flex h-32 w-32 flex-col items-center justify-center gap-1 bg-[oklch(0.24_0.03_300)] shadow-[inset_0_0_0_2px_var(--line-hard)]"
+                className="flex h-32 w-32 cursor-pointer flex-col items-center justify-center gap-1 bg-[oklch(0.24_0.03_300)] shadow-[inset_0_0_0_2px_var(--line-hard)] hover:shadow-[inset_0_0_0_2px_var(--lantern)]"
                 initial={monsterPopInSeq !== null ? { y: -200, opacity: 0 } : false}
                 animate={{ y: 0, opacity: 1 }}
                 transition={{ type: 'spring', stiffness: 300, damping: 13 }}
+                onClick={onExamineMonster}
+                aria-label={`${scene.monster.name} 살펴보기`}
+                title="클릭해서 살펴본다"
               >
                 <Ghost size={40} className="text-[oklch(0.7_0.06_300)]" aria-hidden />
                 <span className="font-pixel text-[11px] text-[oklch(0.7_0.06_300)]">
                   {scene.monster.name} — {scene.monster.spriteHint}
                 </span>
-              </motion.div>
+              </motion.button>
             </div>
           )}
         </div>
 
         <div className="absolute left-4 top-4 flex flex-col items-start gap-2">
           {scene.hotspots.map((hotspot) => (
-            <button key={hotspot.id} type="button" className="btn-pixel btn-pixel-sm btn-pixel-ghost">
+            <button
+              key={hotspot.id}
+              type="button"
+              className="btn-pixel btn-pixel-sm btn-pixel-ghost"
+              onClick={() => onHotspot(hotspot.id)}
+            >
               <Hand size={13} className="mr-1.5 inline-block align-[-2px]" aria-hidden />
               {hotspot.label}
             </button>
@@ -87,7 +109,12 @@ export default function ScenePanel({ scene, overlay, fxShake, monsterPopInSeq = 
 
         <nav className="absolute inset-x-0 bottom-3 flex justify-center gap-2" aria-label="이동">
           {scene.moveTargets.map((target) => (
-            <button key={target.nodeId} type="button" className="btn-pixel btn-pixel-sm btn-pixel-ghost">
+            <button
+              key={target.nodeId}
+              type="button"
+              className="btn-pixel btn-pixel-sm btn-pixel-ghost"
+              onClick={() => onMove(target.nodeId)}
+            >
               <MoveUp size={13} className="mr-1.5 inline-block align-[-2px]" aria-hidden />
               {target.label}
             </button>

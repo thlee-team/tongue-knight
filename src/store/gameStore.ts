@@ -138,7 +138,11 @@ export const useGameStore = create<GameStore>((set, get) => {
       const seq = get().turnSeq + 1
       set({ busy: true, turnSeq: seq, rng, game: null, narrative: null, combat: null, trapSession: null, freeAction: null, log: [], ending: null, epilogue: null })
       const initLog: string[] = []
-      const { state, narrative } = await startNewGame(get().gm, rng, (line) => initLog.push(line))
+      // 생성 진행 라인을 log에 실시간 반영 — 로딩 화면 티커가 소비한다 (UI 표시용 스트리밍)
+      const { state, narrative } = await startNewGame(get().gm, rng, (line) => {
+        initLog.push(line)
+        if (get().turnSeq === seq) set({ log: [...initLog] })
+      })
       if (get().turnSeq !== seq) return // 새 요청이 끼어듦 — 폐기
       set({ game: state, narrative, busy: false, log: initLog })
     },

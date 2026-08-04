@@ -5,7 +5,7 @@ import ChoicePanel from './ChoicePanel'
 import FreeActionPanel from './FreeActionPanel'
 import LogPanel from './LogPanel'
 import MenuBar from './MenuBar'
-import { InventoryOverlay, NoteOverlay, type OverlayKind } from './OverlayPanels'
+import { ExamineOverlay, InventoryOverlay, NoteOverlay, type OverlayKind } from './OverlayPanels'
 import ScenePanel from './ScenePanel'
 import StatusPanel from './StatusPanel'
 import FxDemoBar, { type ScreenPreview } from './fx/FxDemoBar'
@@ -17,18 +17,27 @@ import EndingScreen from './screens/EndingScreen'
 import LoadingScreen from './screens/LoadingScreen'
 import PrologueScreen from './screens/PrologueScreen'
 import { IS_DEV } from '@/lib/dev'
-import type { GameScreenVM } from './viewModel'
+import type { GameActionId, GameScreenVM } from './viewModel'
+
+/** 화면 → 스토어 액션 브리지 — 매핑은 GameScreenContainer가 소유한다 */
+export interface GameScreenActions {
+  onAction: (id: GameActionId) => void
+  onMove: (nodeId: string) => void
+  onFreeAction: (text: string) => void
+  onUseItem: (slot: number) => void
+}
 
 interface GameScreenProps {
   vm: GameScreenVM
+  actions: GameScreenActions
   onBack: () => void
 }
 
 // 게임 화면 — 상단(지도/씬/로그)은 남는 공간, 하단(상태/자유행동/행동 선택)은 고정 높이로
 // 행동 UI의 위상을 보장한다. 씬 비주얼은 정수배 확대만 (ScenePanel). 최하단 메뉴바.
-// 지금은 정적 뷰모델만 소비하고, FX는 DEV 데모 트리거로 재생한다
-// (스토어의 FxEvent 방출은 khai와 조율 — fx/fxEvents.ts 계약 참조).
-export default function GameScreen({ vm, onBack }: GameScreenProps) {
+// FX는 아직 DEV 데모 트리거로만 재생한다
+// (스토어의 FxEvent 방출은 khai와 조율 — fx/fxEvents.ts 계약 참조, STATE ali-0803c).
+export default function GameScreen({ vm, actions, onBack }: GameScreenProps) {
   const [overlay, setOverlay] = useState<OverlayKind | null>(null)
   const [preview, setPreview] = useState<ScreenPreview | null>(null)
   const fx = useFxQueue()
@@ -46,6 +55,9 @@ export default function GameScreen({ vm, onBack }: GameScreenProps) {
 
   const toggleOverlay = (kind: OverlayKind) =>
     setOverlay((prev) => (prev === kind ? null : kind))
+
+  // 몬스터가 사라지면(처치·해소) 살펴보기 근거도 사라진다 — useEffect 동기화 대신 렌더 중 무효화
+  const activeOverlay = overlay === 'examine' && vm.monsterDetail === null ? null : overlay
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -68,11 +80,14 @@ export default function GameScreen({ vm, onBack }: GameScreenProps) {
         scene={vm.scene}
         fxShake={sceneShake}
         monsterPopInSeq={monsterPopInSeq}
+        onMove={actions.onMove}
+        onHotspot={actions.onAction}
+        onExamineMonster={() => vm.monsterDetail && setOverlay('examine')}
         overlay={
           <>
             <SceneFxLayer event={fxEvent} seq={fxSeq} />
             <AnimatePresence>
-              {overlay !== null && (
+              {activeOverlay !== null && (
                 <motion.div
                   key="overlay-backdrop"
                   className="overlay-backdrop"
@@ -83,11 +98,18 @@ export default function GameScreen({ vm, onBack }: GameScreenProps) {
                   onClick={() => setOverlay(null)}
                 />
               )}
-              {overlay === 'note' && (
+              {activeOverlay === 'note' && (
                 <NoteOverlay notes={vm.notes} onClose={() => setOverlay(null)} />
               )}
-              {overlay === 'inventory' && (
-                <InventoryOverlay inventory={vm.inventory} onClose={() => setOverlay(null)} />
+              {activeOverlay === 'inventory' && (
+                <InventoryOverlay
+                  inventory={vm.inventory}
+                  onClose={() => setOverlay(null)}
+                  onUse={actions.onUseItem}
+                />
+              )}
+              {activeOverlay === 'examine' && vm.monsterDetail && (
+                <ExamineOverlay detail={vm.monsterDetail} onClose={() => setOverlay(null)} />
               )}
             </AnimatePresence>
           </>
@@ -100,11 +122,15 @@ export default function GameScreen({ vm, onBack }: GameScreenProps) {
         healGlow={fxEvent?.type === 'heal'}
         fxSeq={fxSeq}
       />
-      <FreeActionPanel freeAction={vm.status.freeAction} rejectPulse={verdictFx === 'reject'} />
-      <ChoicePanel choices={vm.status.choices} />
+      <FreeActionPanel
+        freeAction={vm.status.freeAction}
+        rejectPulse={verdictFx === 'reject'}
+        onSubmit={actions.onFreeAction}
+      />
+      <ChoicePanel choices={vm.status.choices} onChoose={actions.onAction} />
       <MenuBar
         inventory={vm.inventory}
-        activeOverlay={overlay}
+        activeOverlay={activeOverlay}
         onToggleOverlay={toggleOverlay}
         onBack={onBack}
       />
