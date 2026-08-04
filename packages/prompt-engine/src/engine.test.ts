@@ -530,6 +530,189 @@ describe('배치 — 동시성 상한 안에서 병렬 실행', () => {
   })
 })
 
+// 배치의 벽시계는 평균이 아니라 가장 느린 하나가 정한다. 실호출에서 평균 13초짜리
+// 인카운터 배치에 34.8초 한 건이 섞여 시작 생성 전체를 16초 늘렸다.
+describe('헤지 — 느린 호출을 복제해 꼬리를 자른다', () => {
+  /**
+   * `q{slowIndex}`의 **첫 호출만** 느린 드라이버. 복제본(같은 프롬프트의 두 번째 호출)은
+   * 빠르게 답한다 — 헤지가 실제로 이겼는지 확인하기 위함이다.
+   */
+  function slowAt(slowIndex: number, slowMs: number, fastMs: number) {
+    let seen = 0
+    const seenPrompt = new Map<string, number>()
+    const driver: Driver = {
+      id: 'slow',
+      caps: { structuredOutput: 'json-schema', promptCache: 'none', minCachePrefixTokens: null },
+      async send(req) {
+        seen++
+        const prompt = req.messages.at(-1)?.content ?? ''
+        const nth = (seenPrompt.get(prompt) ?? 0) + 1
+        seenPrompt.set(prompt, nth)
+        const isSlowOne = prompt.includes(`q${slowIndex}`) && nth === 1
+        await new Promise((r) => setTimeout(r, isSlowOne ? slowMs : fastMs))
+        return { text: `{"answer":"${isSlowOne ? 'slow' : 'fast'}"}` }
+      },
+    }
+    return { driver, calls: () => seen }
+  }
+
+  const inputs = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ prompt: `q${i}`, schema: SCHEMA, remember: false as const }))
+
+  it('기준을 넘긴 호출을 복제하고 먼저 온 쪽을 쓴다', async () => {
+    const { driver, calls } = slowAt(3, 400, 5)
+    const s = createPromptEngine({
+      driver,
+      stable: STABLE,
+      // 앞선 호출들이 5ms니 중앙값×2는 10ms — 느린 건이 여기 걸린다
+      policy: { concurrency: 1, hedge: { factor: 2, minMs: 10, max: 2 }, now: () => 0 },
+    }).session()
+
+    const rs = await s.batch(inputs(6))
+    expect(rs.every((r) => r.ok)).toBe(true)
+    // 6건 + 복제 1건
+    expect(calls()).toBe(7)
+    // 느린 원본이 아니라 **복제본의 답**이 쓰였다 — 그래야 꼬리가 잘린 것이다
+    expect((rs[3].value as { answer: string }).answer).toBe('fast')
+  })
+
+  // 첫 파도는 전부 동시에 출발해서 비교할 중앙값이 없다. 여기서 헤지를 포기하면
+  // 정작 가장 흔한 꼬리를 놓친다 — 실측에서 페르소나 7병렬 중 하나가 37.5초로 튀어
+  // 시작 생성 전체를 그 길이로 만들었다.
+  it('동시에 출발한 첫 파도에서도 낙오자를 복제한다', async () => {
+    const { driver, calls } = slowAt(3, 300, 5)
+    const s = createPromptEngine({
+      driver,
+      stable: STABLE,
+      // 6건이 한꺼번에 출발한다 — 끝난 호출이 하나도 없는 상태에서 기준이 필요하다
+      policy: { concurrency: 6, hedge: { factor: 2, minMs: 20, max: 2 }, now: () => 0 },
+    }).session()
+
+    const rs = await s.batch(inputs(6))
+    expect(calls()).toBe(7)
+    expect((rs[3].value as { answer: string }).answer).toBe('fast')
+  })
+
+  it('복제 상한을 넘지 않는다 — 비용이 그만큼 는다', async () => {
+    // 전부 느리면 전부 복제 대상이지만 max에서 멈춰야 한다
+    let seen = 0
+    const driver: Driver = {
+      id: 'all-slow',
+      caps: { structuredOutput: 'json-schema', promptCache: 'none', minCachePrefixTokens: null },
+      async send() {
+        seen++
+        await new Promise((r) => setTimeout(r, 40))
+        return { text: '{"answer":"x"}' }
+      },
+    }
+    const s = createPromptEngine({
+      driver,
+      stable: STABLE,
+      policy: { concurrency: 1, hedge: { factor: 1, minMs: 1, max: 2 }, now: () => 0 },
+    }).session()
+
+    await s.batch(inputs(6))
+    expect(seen).toBeLessThanOrEqual(6 + 2)
+  })
+
+  // 그냥 race를 걸면 빠른 실패가 느린 성공을 이긴다. 실측에서 원본이 60초 제한 시간에
+  // 걸려 실패하자 20초에 띄워둔 복제본을 버리고 그 실패를 채택했다 — 꼬리를 자르려고
+  // 만든 장치가 정작 꼬리에서 무력해졌다.
+  it('원본이 실패하면 아직 도는 복제본의 성공을 쓴다', async () => {
+    let seen = 0
+    const driver: Driver = {
+      id: 'fails-slowly',
+      caps: { structuredOutput: 'json-schema', promptCache: 'none', minCachePrefixTokens: null },
+      async send(req) {
+        const nth = ++seen
+        const isTarget = (req.messages.at(-1)?.content ?? '').includes('q3')
+        if (!isTarget) {
+          await new Promise((r) => setTimeout(r, 5))
+          return { text: '{"answer":"x"}' }
+        }
+        // 원본(첫 q3 호출)은 오래 끌다 실패, 복제본은 정상 응답
+        if (nth <= 4) {
+          await new Promise((r) => setTimeout(r, 120))
+          throw new DriverError('제한 시간 초과', 'network')
+        }
+        await new Promise((r) => setTimeout(r, 5))
+        return { text: '{"answer":"copy"}' }
+      },
+    }
+    const s2 = createPromptEngine({
+      driver,
+      stable: STABLE,
+      policy: { concurrency: 1, hedge: { factor: 2, minMs: 20, max: 2 }, now: () => 0 },
+    }).session()
+
+    const rs = await s2.batch(inputs(6))
+    expect(rs[3].ok, '복제본이 성공했으므로 이 항목은 성공이어야 한다').toBe(true)
+    expect((rs[3].value as { answer: string }).answer).toBe('copy')
+  })
+
+  it('기본은 꺼져 있다 — 켜지 않으면 호출 수가 그대로다', async () => {
+    const { driver, calls } = slowAt(3, 60, 1)
+    const s = createPromptEngine({
+      driver,
+      stable: STABLE,
+      policy: { concurrency: 1, now: () => 0 },
+    }).session()
+
+    await s.batch(inputs(6))
+    expect(calls()).toBe(6)
+  })
+})
+
+// 매달린 호출은 헤지로도 못 막는다 — 헤지는 배치에만 걸리고 ask()는 그대로 기다린다.
+// 실측에서 시작 생성 한 판이 16분(968초) 걸렸다.
+describe('요청 제한 시간', () => {
+  /** 영원히 답하지 않는 드라이버. signal이 오면 그때 거절한다 */
+  const hanging: Driver = {
+    id: 'hanging',
+    caps: { structuredOutput: 'json-schema', promptCache: 'none', minCachePrefixTokens: null },
+    send(req) {
+      return new Promise((_resolve, reject) => {
+        req.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+      })
+    },
+  }
+
+  it('제한 시간을 넘긴 호출은 중단되고 정상적인 실패가 된다', async () => {
+    const s = createPromptEngine({
+      driver: hanging,
+      stable: STABLE,
+      policy: { requestTimeoutMs: 20, now: () => 0 },
+    }).session()
+
+    const r = await s.ask({ prompt: 'q', schema: SCHEMA, remember: false })
+    expect(r.ok).toBe(false)
+    // 왜 실패했는지가 남아야 한다 — 폴백만 나가고 원인을 모르면 고칠 수 없다
+    expect(r.error?.message).toContain('제한 시간')
+  })
+
+  it('제한 시간을 안 주면 기다린다 — 기본은 끔', async () => {
+    const s = createPromptEngine({ driver: hanging, stable: STABLE, policy: { now: () => 0 } }).session()
+    const race = await Promise.race([
+      s.ask({ prompt: 'q', schema: SCHEMA, remember: false }).then(() => 'answered'),
+      new Promise((r) => setTimeout(() => r('still-waiting'), 40)),
+    ])
+    expect(race).toBe('still-waiting')
+  })
+
+  it('호출자가 준 취소도 그대로 통한다', async () => {
+    const ctl = new AbortController()
+    const s = createPromptEngine({
+      driver: hanging,
+      stable: STABLE,
+      policy: { requestTimeoutMs: 5000, now: () => 0 },
+    }).session()
+    const p = s.ask({ prompt: 'q', schema: SCHEMA, remember: false, signal: ctl.signal })
+    ctl.abort()
+    const r = await p
+    expect(r.ok).toBe(false)
+  })
+})
+
 describe('응답 캐시', () => {
   it('같은 일회성 질의는 드라이버를 다시 부르지 않는다', async () => {
     const store = new Map<string, string>()

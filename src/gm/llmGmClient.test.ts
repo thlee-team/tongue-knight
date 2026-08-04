@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest'
 import { createMockDriver, createPromptEngine } from '@tongue-knight/prompt-engine'
 import { createLlmGmClient } from './llmGmClient'
 import { TONGUE_KNIGHT_RULESET as TK } from './ruleset'
+import { countSentences } from '@tongue-knight/prompt-engine/presets/d20'
 import { createSeededRng } from '@/core/rng'
 import { createFreeActionStateFor } from '@/core/freeAction'
 import { derivePersuasionTurn, rollPersuasionDice, startNewGame, submitPersuasion } from './session'
@@ -17,20 +18,29 @@ import type { DriverRequest } from '@tongue-knight/prompt-engine'
 
 const SCENARIO = '버려진 소금 광산. 몬스터들이 나름의 질서로 광산을 운영한다. 마법은 없다.'
 
-/** aux.task / turnType으로 무엇을 묻는지 가려낸다 */
+/**
+ * aux.task / turnType으로 무엇을 묻는지 가려낸다.
+ *
+ * **뒤에서부터 훑는다** — 재요청은 끝에 사유 메시지가 붙어 aux가 든 원본이 뒤로 밀린다.
+ * 마지막 메시지만 보면 재요청이 unknown으로 떨어져 빈 응답을 받는다.
+ */
 function askedFor(req: DriverRequest): string {
-  const last = req.messages[req.messages.length - 1]?.content ?? ''
-  for (const t of ['scenario', 'persona', 'encounter', 'description', 'clue', 'epilogue']) {
-    if (last.includes(`"task": "${t}"`)) return t
+  for (let i = req.messages.length - 1; i >= 0; i--) {
+    const content = req.messages[i]?.content ?? ''
+    for (const t of ['scenario-flavor', 'scenario-boss', 'scenario', 'persona', 'encounter', 'description', 'clue', 'epilogue']) {
+      if (content.includes(`"task": "${t}"`)) return t
+    }
+    if (content.includes('"turnType"')) return 'turn'
   }
-  if (last.includes('"turnType"')) return 'turn'
   return 'unknown'
 }
 
 function idsOf(req: DriverRequest): string[] {
-  const last = req.messages[req.messages.length - 1]?.content ?? ''
-  const m = last.match(/"ids":\s*\[([^\]]*)\]/)
-  return m ? [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]) : []
+  for (let i = req.messages.length - 1; i >= 0; i--) {
+    const m = (req.messages[i]?.content ?? '').match(/"ids":\s*\[([^\]]*)\]/)
+    if (m) return [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1])
+  }
+  return []
 }
 
 function stepsFor(req: DriverRequest, nodeId: string): number {
@@ -39,10 +49,14 @@ function stepsFor(req: DriverRequest, nodeId: string): number {
   return m ? Number(m[1]) : 1
 }
 
-const BRIEF = {
+// 해석은 core(생성이 기다리는 구조)와 flavor(화면 문구)로 나뉘어 나간다
+const FLAVOR = {
   title: '소금 광산의 재개발',
   goal: '광산을 되찾는다',
   prologue: ['광산이 문을 닫은 지 세 해.', '당신은 계약서에 서명했다.'],
+}
+
+const CORE = {
   floors: [1, 2, 3].map((floor) => ({
     floor,
     theme: `${floor}층 갱도`,
@@ -63,9 +77,8 @@ const BRIEF = {
   props: ['소금통', '근무표', '기름등'],
 }
 
-function wiringDriverBrief() {
-  return BRIEF
-}
+/** 무대만 — 해석이 무대·보스로 쪼개져 나가므로 응답도 나뉜다 */
+const STAGE = { floors: CORE.floors, forbidden: CORE.forbidden, props: CORE.props }
 
 const ROLLABLE_FALLBACK = {
   verdict: 'approve',
@@ -81,7 +94,11 @@ function wiringDriver() {
       respond(req) {
         switch (askedFor(req)) {
           case 'scenario':
-            return BRIEF
+            return STAGE
+          case 'scenario-boss':
+            return { boss: CORE.boss }
+          case 'scenario-flavor':
+            return FLAVOR
           case 'persona':
             return {
               personas: idsOf(req).map((id) => ({
@@ -101,9 +118,6 @@ function wiringDriver() {
               details: idsOf(req).map((nodeId) => ({
                 nodeId,
                 intro: '갱도 그늘에서 무언가 움직인다.',
-                hotspots: ['무너진 받침목'],
-                choices: ['말을 건다', '물러선다'],
-                leverage: ['어두움'],
                 fallback: ROLLABLE_FALLBACK,
               })),
             }
@@ -165,6 +179,74 @@ describe('GmClient 계약 적합성', () => {
   })
 })
 
+// 길이 초과는 반려가 아니라 잘라낸다 — 판정 턴에서 재요청은 약 8초를 더 쓰고,
+// GM_TIMEOUT_MS(10초)를 넘겨 폴백이 나간다. 플레이어가 GM 서술 대신 준비된 문구를 본다.
+describe('긴 서술은 잘라서 내보낸다', () => {
+  const long = '하나. 둘. 셋. 넷. 다섯. 여섯.'
+  const PLAYER = { stats: { vitality: 10, attack: 10, defense: 10, tongue: 12, luck: 10 }, hp: 20, inventory: [] }
+
+  function driverWithNarration(narration: string) {
+    return createMockDriver({
+      script: {
+        respond(req) {
+          if (askedFor(req) !== 'turn') return { nodes: [], clues: [] }
+          return {
+            verdict: 'approve',
+            narration,
+            diceRoll: { required: true, stat: 'tongue', dc: 13 },
+            outcomes: { success: long, failure: '상대가 등을 돌린다.' },
+          }
+        },
+      },
+    })
+  }
+
+  it('상한을 넘긴 판정 서술은 잘리고 재요청하지 않는다', async () => {
+    const driver = driverWithNarration(long)
+    const trims: string[] = []
+    const engine = createPromptEngine({ driver, stable: [], policy: { maxRetries: 1, now: () => 0 } })
+    const gm = createLlmGmClient({
+      engine,
+      ruleset: TK,
+      scenario: SCENARIO,
+      onProgress: (stage, detail) => {
+        if (stage === 'turn-trim') trims.push(detail)
+      },
+    })
+
+    const v = await gm.turn({
+      turnId: 't1',
+      turnType: 'free-action',
+      userInput: '말을 건다',
+      player: PLAYER,
+      node: { id: 'f1-n1', floor: 1, kind: 'none' },
+      history: [],
+    })
+
+    expect(countSentences(v.narration ?? '')).toBeLessThanOrEqual(TK.narration.maxSentences)
+    expect(trims.length, '자른 사실을 알린다').toBe(1)
+    const retry = driver.calls
+      .flatMap((c) => c.messages)
+      .find((m) => m.role === 'user' && m.content.includes('승인되지 않았다'))
+    expect(retry, '길이 때문에 재요청하지 않는다').toBeUndefined()
+  })
+
+  it('상한 안이면 그대로 둔다', async () => {
+    const driver = driverWithNarration('짧다. 그뿐이다.')
+    const engine = createPromptEngine({ driver, stable: [], policy: { maxRetries: 1, now: () => 0 } })
+    const gm = createLlmGmClient({ engine, ruleset: TK, scenario: SCENARIO })
+    const v = await gm.turn({
+      turnId: 't2',
+      turnType: 'free-action',
+      userInput: '말을 건다',
+      player: PLAYER,
+      node: { id: 'f1-n1', floor: 1, kind: 'none' },
+      history: [],
+    })
+    expect(v.narration).toBe('짧다. 그뿐이다.')
+  })
+})
+
 describe('시작 생성 (startNewGame 경유)', () => {
   it('core 뼈대의 모든 대상에 생성물이 붙는다', async () => {
     const { gm } = makeClient()
@@ -216,7 +298,11 @@ describe('시작 생성 (startNewGame 경유)', () => {
         respond(req) {
           switch (askedFor(req)) {
             case 'scenario':
-              return wiringDriverBrief()
+              return STAGE
+            case 'scenario-boss':
+              return { boss: CORE.boss }
+            case 'scenario-flavor':
+              return FLAVOR
             case 'encounter':
               return { details: [] } // 인카운터를 통째로 실패시킨다
             case 'persona':

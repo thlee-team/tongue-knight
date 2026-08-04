@@ -195,8 +195,14 @@ export function d20CraftSkills(): Skill[] {
 // ── 라우팅 프리셋 ───────────────────────────────────────────────────────────
 
 import { kindRule, type RouteRule } from '../../provider/route'
+import { qualityProfile, type QualityLevel } from './quality'
 
 export interface D20ModelPlan {
+  /**
+   * 정확도 레벨 — 속도와 품질의 손잡이. 기본 'balanced'.
+   * 아래 개별 값을 지정하면 레벨보다 그쪽이 우선한다.
+   */
+  quality?: QualityLevel
   /** 월드빌드·생성 — 크고 드물다. 품질 우선 */
   craft?: string
   /** 턴 판정 — 짧고 잦다. 지연 우선 */
@@ -205,7 +211,9 @@ export interface D20ModelPlan {
   epilogue?: string
   craftEffort?: string
   turnEffort?: string
-  /** 판정 턴의 확장 사고. 기본 false — 켜면 느려지고 품질 이득은 확인되지 않았다 */
+  /** 생성 축의 확장 사고. 지정하지 않으면 레벨이 정한다 */
+  craftThinking?: boolean
+  /** 판정 턴의 확장 사고. 지정하지 않으면 레벨이 정한다 */
   turnThinking?: boolean
   craftMaxTokens?: number
   turnMaxTokens?: number
@@ -224,15 +232,19 @@ export interface D20ModelPlan {
  * ```
  */
 export function d20Routes(plan: D20ModelPlan = {}): RouteRule[] {
+  // 레벨이 바닥값을 깔고, 개별 지정이 그 위를 덮는다
+  const q = qualityProfile(plan.quality)
   return [
     kindRule('d20-craft', ['world', 'scenario'], {
       model: plan.craft,
-      effort: plan.craftEffort ?? 'medium',
-      maxTokens: plan.craftMaxTokens ?? 8000,
+      effort: plan.craftEffort ?? q.craft.effort,
+      thinking: plan.craftThinking ?? q.craft.thinking,
+      maxTokens: plan.craftMaxTokens ?? q.craft.maxTokens,
     }),
     kindRule('d20-epilogue', ['epilogue'], {
       model: plan.epilogue ?? plan.craft,
-      effort: plan.craftEffort ?? 'medium',
+      effort: plan.craftEffort ?? q.craft.effort,
+      thinking: plan.craftThinking ?? q.craft.thinking,
       maxTokens: 2000,
     }),
     // 판정 턴은 유저가 그대로 기다리는 자리다. 확장 사고를 끄고 effort를 낮추면
@@ -240,9 +252,9 @@ export function d20Routes(plan: D20ModelPlan = {}): RouteRule[] {
     // 오래 생각한다고 규칙을 더 잘 지키는 게 아니다.
     kindRule('d20-turn', ['turn', 'combat', 'trap', 'negotiation', 'boss'], {
       model: plan.turn,
-      effort: plan.turnEffort ?? 'low',
-      thinking: plan.turnThinking ?? false,
-      maxTokens: plan.turnMaxTokens ?? 2000,
+      effort: plan.turnEffort ?? q.turn.effort,
+      thinking: plan.turnThinking ?? q.turn.thinking,
+      maxTokens: plan.turnMaxTokens ?? q.turn.maxTokens,
     }),
   ]
 }

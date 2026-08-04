@@ -25,7 +25,44 @@ export interface ResolvedPolicy {
   model?: string
   effort?: string
   cache: boolean
+  /**
+   * 호출 하나의 제한 시간. 넘기면 중단하고 **정상적인 실패**로 만든다.
+   *
+   * 없으면 매달린 호출이 끝없이 기다린다 — 실측에서 시작 생성 한 판이 16분(968초)
+   * 걸렸다. 헤지는 배치에만 걸리므로 `ask()` 한 건이 멈추면 그 뒤가 통째로 멈춘다.
+   * 중단하면 재요청이나 폴백 계층이 받는다. 0 이하면 끄는 것으로 본다.
+   */
+  requestTimeoutMs?: number
   now: () => number
+}
+
+/**
+ * 제한 시간 안에 끝나지 않으면 중단한다.
+ *
+ * 호출자가 준 signal이 있으면 그쪽 취소도 그대로 전달한다 — 둘 중 먼저 오는 쪽이 이긴다.
+ */
+function withDeadline(
+  ms: number | undefined,
+  outer: AbortSignal | undefined,
+): { signal: AbortSignal | undefined; done: () => void; timedOut: () => boolean } {
+  if (!ms || ms <= 0) return { signal: outer, done: () => {}, timedOut: () => false }
+  const ctl = new AbortController()
+  let fired = false
+  const timer = setTimeout(() => {
+    fired = true
+    ctl.abort()
+  }, ms)
+  const onOuter = () => ctl.abort()
+  outer?.addEventListener('abort', onOuter, { once: true })
+  if (outer?.aborted) ctl.abort()
+  return {
+    signal: ctl.signal,
+    done: () => {
+      clearTimeout(timer)
+      outer?.removeEventListener('abort', onOuter)
+    },
+    timedOut: () => fired,
+  }
 }
 
 function toSections(context: AskInput['context']): PromptSection[] {
@@ -161,16 +198,23 @@ export class Conversation {
         effort: input.effort ?? this.policy.effort,
         thinking: input.thinking,
         cache: input.cache ?? this.policy.cache,
-        signal: input.signal,
       }
 
       attempts++
       let res
+      const deadline = withDeadline(this.policy.requestTimeoutMs, input.signal)
+      req.signal = deadline.signal
       try {
         res = await this.driver.send(req)
       } catch (err) {
-        lastError = err instanceof Error ? err : new Error(String(err))
+        lastError = deadline.timedOut()
+          ? new DriverError(`요청 제한 시간 초과 (${this.policy.requestTimeoutMs}ms)`, 'network')
+          : err instanceof Error
+            ? err
+            : new Error(String(err))
         break // 드라이버 장애는 재요청해도 같다 — 폴백으로 내려간다
+      } finally {
+        deadline.done()
       }
 
       accumulateUsage(usage, res.usage)

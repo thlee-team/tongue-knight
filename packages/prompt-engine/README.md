@@ -132,38 +132,86 @@ import {
 const world = await buildWorld({
   engine, ruleset, skeleton,          // skeleton = core가 만든 맵·몬스터 뼈대
   scenario: '버려진 소금 광산…',       // 유저가 넣는 자유 텍스트
+  quality: 'balanced',                // 정확도 레벨 (아래)
   onProgress: (stage, detail) => setLoading(stage, detail),
 })
 // → { brief, personas, encounters, descriptions, clues, issues, stats }
 ```
 
-시나리오 해석만 선행하고 나머지는 단계 배리어 없이 동시에 만든다. `issues`가 비어
-있어야 정상이다 — 정합성 검사는 LLM이 아니라 **코드**가 한다.
+해석은 **무대(층·금지·소품)** / **보스(균열)** / **문장(제목·목표·프롤로그)** 세 조각으로
+쪼개 동시에 던진다. 생성이 기다리는 것은 무대·보스뿐이고, 프롤로그는 화면에만 쓰이므로
+아무도 기다리지 않는다. 페르소나·묘사는 원문만으로 만들 수 있어 처음부터 함께 출발한다.
+`issues`가 비어 있어야 정상이다 — 정합성 검사는 LLM이 아니라 **코드**가 한다.
+
+## 정확도 레벨
+
+속도와 품질을 한 손잡이로 바꾼다. **레벨은 바닥값이고 개별 지정이 항상 이긴다.**
+
+```ts
+import { qualityProfile, qualityPolicy, qualityRoutes } from '@tongue-knight/prompt-engine/presets/d20'
+
+const level = 'accurate'
+const engine = createPromptEngine({
+  driver, stable, skills,
+  routes: qualityRoutes(qualityProfile(level), { craft: 'claude-opus-5' }),  // 모델은 따로
+  policy: qualityPolicy(level),
+})
+await buildWorld({ engine, ruleset, scenario, skeleton, quality: level })
+```
+
+| | `fast` | `balanced` (기본) | `accurate` |
+|---|---|---|---|
+| 판정 턴 effort · 확장 사고 | low · 끔 | low · 끔 | high · **켬** |
+| 생성 effort · 확장 사고 | low · 끔 | medium · 끔 | high · **켬** |
+| 검증 위반 재요청 | 1회 | 2회 | 2회 |
+| 해석 쪼개기 | 함 | 함 | **안 함** (층 테마와 보스가 서로를 본다) |
+| 느린 호출 헤지 | 켬 | 켬 | **끔** (재현성) |
+
+`d20Routes({ quality })`로도 같은 값이 걸린다. **모델은 이 손잡이에 없다** — 모델 교체는
+비용이 배로 뛰는 결정이라 부수효과로 일어나면 안 된다. `d20Routes({ craft, turn })`로
+따로 지정한다.
 
 ## 속도 장치
 
 실측으로 정했다. 바꿀 때는 벤치를 돌려 회귀를 확인한다.
 
+**지연을 정하는 것은 출력 토큰 수다** — claude-sonnet-5에서 약 50 tok/s에 요청당
+고정 비용 5~8초가 붙는다. 그래서 효과가 큰 순서는 (1) 안 쓰는 출력을 안 만들기,
+(2) 기다려야 하는 것과 아닌 것을 같은 응답에 묶지 않기, (3) 꼬리 자르기다.
+호출 수를 줄이거나 동시성을 올리는 것은 거의 효과가 없다.
+
 | 장치 | 효과 (Sonnet 5 실측) |
 |---|---|
 | 판정 턴 확장 사고 OFF + `effort: low` | 턴 29초 → 10초 |
-| 결과 통보 호출 제거 (outcomes 재사용) | 턴 22.2초 → **8.9초** |
-| 해석과 페르소나·묘사 겹치기 | 시작 생성 74.8초 → **40.4초** |
+| 결과 통보 호출 제거 (outcomes 재사용) | 턴 22.2초 → **중앙 9.1초** (실게임 경로 8회) |
+| 해석과 페르소나·묘사 겹치기 | 시작 생성 74.8초 → 40.4초 |
+| 해석을 무대·보스·문장으로 쪼개기 | 45.1초 → 33.6초 (편차도 함께 감소) |
+| 계약이 안 쓰는 인카운터 필드 제거 | 인카운터 출력 5,700 → 4,300토큰 |
+| 느린 호출 헤지 | 최악값 절단 (37.5초 낙오자 → 복제본 채택) |
+| 길이 위반을 반려 대신 **잘라내기** | 재요청 제거 — 1차 준수율 33% → **100%** |
 | 안정 프리픽스 캐싱 | 매 턴 룰·세계관 재처리 제거 |
 | 스킬 지연 로드 | 인덱스만 상주, 본문은 필요할 때만 |
 | 라우팅 | 턴 판정과 월드 생성을 다른 모델·effort·사고 설정으로 |
-| 배치 | 동시성 상한 안에서 병렬 |
 | 응답 캐시 | 결정론적 질의 재호출 제거 |
 | 구조화 출력 | 파싱 재시도 제거 |
 
 ```bash
 LIVE=1 pnpm vitest run scripts/live-bench.test.ts --disableConsoleIntercept       # 턴
 LIVE=1 pnpm vitest run scripts/live-worldbench.test.ts --disableConsoleIntercept  # 시작 생성
+LIVE=1 pnpm vitest run scripts/live-timeline.test.ts --disableConsoleIntercept    # 호출 타임라인
 ```
 
-**효과가 없어 되돌린 것** — 해석을 두 축으로 쪼개 동시 호출(각 축이 전체와 같은 20초),
-배치 동시성 8→24(이득 0), 청크 1→3(오히려 느려짐). 지연은 출력 길이가 아니라
-**요청당 비용**에 지배된다 — 쪼개기는 항목이 많을 때만 값을 한다.
+**효과가 없어 되돌린 것** — 해석을 같은 크기의 두 축으로 쪼개 동시 호출(각 축이 전체와
+같은 20초), 배치 동시성 8→24(이득 0), 청크 1→3(오히려 느려짐), 확장 사고 OFF만 단독
+적용(45.1→40.7초, 4초뿐).
+
+**주의: 실행 편차가 크다.** 같은 코드로 시작 생성이 26~49초, 판정 턴이 7~14초로
+나온다. 시간대에 따라 중앙값이 30초와 35초 사이를 오간다 — **한 판의 수치로 판단하지
+말고 5회 이상 돌려 중앙값을 본다.** 편차의 원인은 병렬 호출 중 하나가 튀는 것이고,
+헤지가 그 최악값을 줄인다.
+
+측정 시점이 다른 수치를 나란히 놓고 비교하지 마라. 개선 여부를 보려면 **같은 세션에서
+전후를 재라.**
 
 ## 이 게임에 붙이는 법
 
@@ -173,9 +221,12 @@ LIVE=1 pnpm vitest run scripts/live-worldbench.test.ts --disableConsoleIntercept
 ```ts
 import { createLlmGmClient } from '@/gm/llmGmClient'
 
-const gm = createLlmGmClient({ engine, ruleset: TONGUE_KNIGHT_RULESET, scenario })
+const gm = createLlmGmClient({ engine, ruleset: TONGUE_KNIGHT_RULESET, scenario, quality: 'balanced' })
 // 이제 mockGm과 완전히 교체 가능 — session.ts는 어느 쪽이 꽂혔는지 모른다
 ```
+
+`quality`는 여기서 **시작 생성**에만 걸린다. 판정 턴까지 같은 레벨로 맞추려면 엔진을
+만들 때도 넘긴다 — `routes: d20Routes({ quality })`, `policy: qualityPolicy(quality)`.
 
 요청·응답 구조와 이후 플로우는 [GM-ENGINE-INTEGRATION.md](../../docs/GM-ENGINE-INTEGRATION.md).
 

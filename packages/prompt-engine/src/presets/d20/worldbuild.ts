@@ -13,19 +13,24 @@ import type { Validator, Violation } from '../../validate/types'
 import { runValidators } from '../../validate/types'
 import type { D20Ruleset } from './ruleset'
 import { d20StableSections, scenarioSections } from './prompt'
+import { qualityProfile, type QualityLevel } from './quality'
 import {
   clueSchema,
   descriptionSchema,
   encounterDetailSchema,
   normalizeAdjudication,
   personaSchema,
-  scenarioBriefSchema,
+  scenarioBossSchema,
+  scenarioCoreSchema,
+  scenarioFlavorSchema,
+  scenarioStageSchema,
 } from './schemas'
 import {
   completeCoverage,
   countSentences,
   d20RichValidators,
   diceRollWithinRuleset,
+  trimSentences,
   verdictRollConsistency,
 } from './validators'
 
@@ -42,18 +47,50 @@ export interface WorldSkeleton {
 
 // ── 출력 ────────────────────────────────────────────────────────────────────
 
-export interface ScenarioBrief {
-  title: string
-  /** 프롤로그 화면 본문 문단 (ali-0803d) */
-  prologue: string[]
-  premise?: string
-  tone?: string
-  goal: string
-  factions?: { name: string; want: string }[]
+/** 해석 중 **무대** (`scenarioStageSchema`) — 인카운터·묘사가 기다린다 */
+export interface ScenarioStage {
   floors: { floor: number; theme: string; mood: string; monsterTrend: string }[]
-  boss: { name: string; role: string; belief: string; cracks: { id: string; label: string; hint: string }[] }
   forbidden: string[]
   props: string[]
+}
+
+/** 해석 중 **보스** (`scenarioBossSchema`) — 단서가 균열에 걸리므로 단서가 기다린다 */
+export interface ScenarioBoss {
+  boss: { name: string; role: string; belief: string; cracks: { id: string; label: string; hint: string }[] }
+}
+
+/** 해석 중 생성물이 기다리는 전부 (`scenarioCoreSchema`) */
+export interface ScenarioCore extends ScenarioStage, ScenarioBoss {}
+
+/** 해석 중 화면에만 쓰이는 부분 (`scenarioFlavorSchema`) — 아무도 기다리지 않는다 */
+export interface ScenarioFlavor {
+  title: string
+  goal: string
+  /** 프롤로그 화면 본문 문단 (ali-0803d) */
+  prologue: string[]
+}
+
+export interface ScenarioBrief extends ScenarioCore, ScenarioFlavor {
+  premise?: string
+  tone?: string
+  factions?: { name: string; want: string }[]
+}
+
+/**
+ * 두 조각 해석을 합쳐 기존 모양으로 되돌린다.
+ * 한쪽이 실패해도 나머지로 게임은 돌아야 하므로 빠진 자리는 빈 값으로 채운다.
+ */
+export function mergeScenario(core: ScenarioCore | null, flavor: ScenarioFlavor | null): ScenarioBrief | null {
+  if (!core && !flavor) return null
+  return {
+    title: flavor?.title ?? '',
+    goal: flavor?.goal ?? '',
+    prologue: flavor?.prologue ?? [],
+    floors: core?.floors ?? [],
+    boss: core?.boss ?? { name: '', role: '', belief: '', cracks: [] },
+    forbidden: core?.forbidden ?? [],
+    props: core?.props ?? [],
+  }
 }
 
 export interface PersonaOut {
@@ -71,9 +108,10 @@ export interface PersonaOut {
 export interface EncounterOut {
   nodeId: string
   intro: string
-  hotspots: string[]
-  choices: string[]
-  leverage: string[]
+  /** GM 계약이 아직 받지 않는 필드 — `richEncounters`를 켰을 때만 채워진다 */
+  hotspots?: string[]
+  choices?: string[]
+  leverage?: string[]
   fallback: Record<string, unknown>
 }
 
@@ -114,12 +152,19 @@ export interface WorldBuildOptions {
   skeleton: WorldSkeleton
   /** 세계관 등 항상 붙일 공통 섹션 */
   extraStable?: PromptSection[]
-  /** 한 배치에 묶을 항목 수 — 크면 호출이 줄고 응답이 길어진다 */
+  /** 정확도 레벨 — chunkSize의 바닥값을 정한다. 기본 'balanced' */
+  quality?: QualityLevel
+  /** 한 배치에 묶을 항목 수 — 크면 호출이 줄고 응답이 길어진다. 레벨보다 우선한다 */
   chunkSize?: number
+  /** 해석을 무대·보스로 쪼갤 것인가. 지정하지 않으면 레벨이 정한다 */
+  splitInterpretation?: boolean
+  /**
+   * 인카운터에 hotspots·choices·leverage까지 만들 것인가. 기본 false.
+   * GM 계약(`EncounterDetail`)에 자리가 없어 지금은 버려진다 — 켜면 그만큼 느려진다.
+   */
+  richEncounters?: boolean
   onProgress?: (stage: string, detail: string) => void
 }
-
-const CHUNK = 2
 
 function chunk<T>(items: readonly T[], size: number): T[][] {
   const out: T[][] = []
@@ -191,7 +236,10 @@ function fallbackIsRollable(ruleset: D20Ruleset): Validator<unknown> {
  */
 export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuildResult> {
   const { engine, ruleset, scenario, skeleton } = options
-  const chunkSize = options.chunkSize ?? CHUNK
+  const profile = qualityProfile(options.quality)
+  const chunkSize = options.chunkSize ?? profile.chunkSize
+  const splitInterpretation = options.splitInterpretation ?? profile.splitInterpretation
+  const richEncounters = options.richEncounters ?? false
   const progress = options.onProgress ?? (() => {})
   const started = Date.now()
 
@@ -208,11 +256,18 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
 
   // ── 1단계: 시나리오 해석 ──
   //
-  // 해석은 한 호출이고 20초쯤 걸린다(실측). 이걸 기다렸다가 나머지를 시작하면 그 20초가
-  // 통째로 시작 시간에 더해진다. 그런데 **페르소나와 묘사는 해석이 필요 없다** —
-  // 시나리오 원문과 뼈대만 있으면 만들 수 있다. 그래서 해석과 **동시에** 던진다.
+  // 지연을 정하는 것은 호출 수가 아니라 **한 응답의 출력 토큰 수**다(실측 약 50 tok/s,
+  // claude-sonnet-5). 그래서 "기다려야 하는 것"과 "기다릴 필요 없는 것"을 같은 응답에
+  // 묶지 않는 것이 유일하게 효과가 큰 수단이다.
   //
-  // 인카운터·단서는 해석 결과를 쓴다(층 테마·보스 균열). 그건 해석을 기다린다.
+  //   해석 stage (층·금지·소품) ─┬─▶ 인카운터·단서   ← 이것만 기다린다
+  //   해석 boss  (보스·균열)     ─┘
+  //   해석 flavor (제목·목표·프롤로그)   ← 화면에만 쓰인다. 아무도 안 기다린다
+  //   페르소나·묘사                      ← 원문만으로 만든다. 처음부터 같이 출발
+  //
+  // 프롤로그는 화면에만 쓰이는데 출력의 약 30%를 차지했다. 떼어내면 인카운터가
+  // 그만큼 일찍 출발한다. 무대·보스를 다시 나누는 것은 `quality`가 정한다
+  // (`splitInterpretation` — 빠른 대신 층 테마와 보스가 서로를 못 본다).
   const baseStable = [
     ...d20StableSections(ruleset),
     ...(options.extraStable ?? []),
@@ -235,17 +290,63 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
   const encounterChunks = chunk(skeleton.encounters, chunkSize)
   const descriptionChunks = chunk(skeleton.descriptions, chunkSize)
 
-  const briefSession = engine.session({
-    sessionId: 'wb-scenario',
-    stable: [...d20StableSections(ruleset), ...(options.extraStable ?? [])],
-  })
+  // 해석도 같은 안정 구간(원문 포함)을 쓴다 — 페르소나·묘사와 캐시 프리픽스를 공유한다.
+  // 예전에는 별도 세션이라 프리픽스가 갈렸고, 원문을 프롬프트에 또 실어 토큰을 두 번 냈다.
   const earlySession = early('wb-early')
 
-  const briefPromise = briefSession.ask<ScenarioBrief>({
+  const askStage = () =>
+    earlySession.ask<ScenarioStage>({
+      kind: 'world',
+      prompt: [
+        '안정 구간의 시나리오에서 **무대**를 뽑아라.',
+        `층은 정확히 ${skeleton.floors}개다. 층마다 공간 컨셉·분위기·서식 몬스터 경향을 정한다.`,
+        '보스·제목·프롤로그는 여기서 쓰지 않는다.',
+      ].join('\n'),
+      schema: scenarioStageSchema(skeleton.floors),
+      aux: { task: 'scenario', floors: skeleton.floors },
+      remember: false,
+    })
+
+  const askBoss = () =>
+    earlySession.ask<ScenarioBoss>({
+      kind: 'world',
+      prompt: [
+        '안정 구간의 시나리오에서 **보스**를 뽑아라.',
+        `균열은 정확히 ${skeleton.boss.crackCount}개다. 균열은 설득으로 파고들 틈이어야 한다.`,
+        '층 구성·제목·프롤로그는 여기서 쓰지 않는다.',
+      ].join('\n'),
+      schema: scenarioBossSchema(),
+      aux: { task: 'scenario-boss', crackCount: skeleton.boss.crackCount },
+      remember: false,
+    })
+
+  const askCore = () =>
+    earlySession.ask<ScenarioCore>({
+      kind: 'world',
+      prompt: [
+        '안정 구간의 시나리오를 이 게임의 구조로 옮겨라.',
+        `층은 정확히 ${skeleton.floors}개, 보스 균열은 ${skeleton.boss.crackCount}개다.`,
+        '제목·목표·프롤로그는 여기서 쓰지 않는다. 구조만 낸다.',
+      ].join('\n'),
+      schema: scenarioCoreSchema(skeleton.floors),
+      aux: { task: 'scenario', floors: skeleton.floors, crackCount: skeleton.boss.crackCount },
+      remember: false,
+    })
+
+  // 나눠 던지면 각 응답이 짧아 생성이 훨씬 일찍 출발한다. 대신 층 테마와 보스가
+  // 서로를 보지 못한다 — 그 응집이 필요한 레벨은 한 응답으로 받는다.
+  const corePromise = splitInterpretation
+    ? Promise.all([askStage(), askBoss()])
+    : askCore().then((r) => [r] as const)
+
+  const flavorPromise = earlySession.ask<ScenarioFlavor>({
     kind: 'world',
-    prompt: ['아래 시나리오를 이 게임의 구조로 옮겨라.', '', scenario.trim()].join('\n'),
-    schema: scenarioBriefSchema(skeleton.floors),
-    aux: { task: 'scenario', floors: skeleton.floors, crackCount: skeleton.boss.crackCount },
+    prompt: [
+      '안정 구간의 시나리오로 시작 화면 문구를 써라.',
+      '제목과 목표 한 줄, 그리고 플레이어를 이 세계로 데려오는 도입부 문단들.',
+    ].join('\n'),
+    schema: scenarioFlavorSchema(),
+    aux: { task: 'scenario-flavor' },
     remember: false,
   })
 
@@ -305,14 +406,22 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
     })),
   )
 
-  const briefRes = await briefPromise
-  track(briefRes)
+  // 생성이 기다리는 것은 무대·보스뿐이다. flavor는 아래 Promise.all에서 함께 거둔다.
+  const coreParts = await corePromise
+  for (const r of coreParts) track(r)
   const briefMs = Date.now() - started
-  const brief = briefRes.ok ? briefRes.value : null
-  progress('scenario', `${briefMs}ms · ` + (brief ? `해석 완료: ${brief.title}` : '해석 실패'))
+  // 한쪽만 실패해도 나머지로 계속한다 — 보스가 없으면 단서만 못 만들고 층은 산다
+  const core = coreParts.reduce<Partial<ScenarioCore> | null>(
+    (acc, r) => (r.ok ? { ...(acc ?? {}), ...(r.value as object) } : acc),
+    null,
+  ) as ScenarioCore | null
+  progress(
+    'scenario',
+    `${briefMs}ms · ` + (core?.boss ? `해석 완료: ${core.boss.name}` : core ? '해석 일부 실패' : '해석 실패'),
+  )
 
-  // 해석 결과를 안정 구간에 얹은 세션 — 이후 생성물이 같은 세계를 공유하고 캐시도 먹는다
-  const stable = [...baseStable, ...(brief ? scenarioSections(brief) : [])]
+  // 해석 결과를 안정 구간에 얹은 세션 — 이후 생성물이 같은 세계를 공유한다
+  const stable = [...baseStable, ...(core ? scenarioSections(core) : [])]
   const craft = (id: string): PromptSession => engine.session({ sessionId: id, stable })
 
   // ── 2단계: 해석이 필요한 생성 (인카운터·단서) ──
@@ -324,8 +433,9 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
 
   const session = craft('wb-craft')
 
-  // 앞서 띄운 페르소나·묘사는 해석과 겹쳐 이미 진행 중이다. 여기서 함께 기다린다.
-  const [personaResults, descriptionResults, encounterResults, clueResult] = await Promise.all([
+  // 앞서 띄운 해석 flavor·페르소나·묘사는 이미 진행 중이다. 여기서 함께 기다린다.
+  const [flavorRes, personaResults, descriptionResults, encounterResults, clueResult] = await Promise.all([
+    flavorPromise,
     personaPromise,
     descriptionPromise,
 
@@ -334,17 +444,50 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
         kind: 'world' as const,
         // "디테일과 폴백"이라고만 쓰면 모델이 둘을 별개 항목으로 보고 같은 노드를 두 벌
         // 만들거나 없는 노드를 지어낸다(실호출로 확인). 개수와 대상을 못 박는다.
+        // 길이 제한은 **프롬프트에 적어야 지켜진다.** 스키마 description에만 두었더니
+        // 1차 응답의 intro가 매번 상한을 넘겼다(전 구간 품질 체크 3라운드 전부).
         prompt: [
           `아래 ${group.length}개 인카운터의 상황 디테일을 만들어라. 폴백은 각 항목 안의 fallback 필드에 넣는다.`,
           `details 배열은 정확히 ${group.length}개이고, nodeId는 아래 목록의 값만 쓴다.`,
-          ...group.map((e) => `- ${e.nodeId} (${e.floor}층, ${e.kind})`),
+          // 상한을 목록 끝에 한 번만 적으면 안 지켜진다. 실측에서 **보스 노드**의 intro가
+          // 8문장으로 나왔다(상한 5) — 클라이맥스라 모델이 더 쓰려 한다. 노드마다 붙인다.
+          ...group.map(
+            (e) =>
+              `- ${e.nodeId} (${e.floor}층, ${e.kind}) — intro ${ruleset.narration.maxSentencesEvent}문장 이내`,
+          ),
+          '',
+          `intro는 ${ruleset.narration.maxSentencesEvent}문장을 넘기지 마라.`,
+          `마침표·물음표·느낌표로 끝나는 문장을 ${ruleset.narration.maxSentencesEvent}개까지만 쓴다는 뜻이다.`,
+          `fallback.narration은 판정 응답이라 더 짧다 — ${ruleset.narration.maxSentences}문장 이내.`,
         ].join('\n'),
-        schema: encounterDetailSchema(ruleset),
+        schema: encounterDetailSchema(ruleset, richEncounters),
         aux: { task: 'encounter', ids: group.map((e) => e.nodeId) },
         // 폴백은 장애 시 실제로 게임에 나가는 텍스트다. 생성 시점에 규칙을 지키게 해야
         // 나중에 정합성 검사에서 걸려도 고칠 방법이 없다.
         validators: [
           completeCoverage('details', 'nodeId'),
+          // 안전망. 평상시에는 transform이 이미 잘라내 여기까지 오지 않는다 —
+          // 자르기가 망가지면 긴 intro가 그대로 화면에 나가므로 잣대는 남겨 둔다.
+          // 상한은 **사건 상한**(maxSentencesEvent)이다. 인카운터 돌입은 LORE 7절의
+          // "새로운 장소·이벤트"에 해당한다 (평시 상한으로 재면 규칙대로 쓴 서술을
+          // 반려한다 — 굴림 결과에서 똑같은 실수를 한 번 했다, decisions/0009).
+          {
+            name: 'introLength',
+            check: (v: unknown) => {
+              const details = (v as { details?: EncounterOut[] })?.details ?? []
+              return details.flatMap((d) => {
+                const n = countSentences(d.intro ?? '')
+                return n > ruleset.narration.maxSentencesEvent
+                  ? [{
+                      code: 'WB_INTRO_TOO_LONG',
+                      field: `${d.nodeId}.intro`,
+                      detail: `${n}문장 — 상한 ${ruleset.narration.maxSentencesEvent}문장`,
+                      fix: `${d.nodeId}의 intro를 ${ruleset.narration.maxSentencesEvent}문장 이내로 줄여라.`,
+                    }]
+                  : []
+              })
+            },
+          },
           {
             name: 'fallbackNarrationLength',
             check: (v: unknown) => {
@@ -370,25 +513,42 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
         remember: false,
         transform: (v) => {
           const details = keepRequested((v as { details?: EncounterOut[] }).details, 'nodeId', group.map((e) => e.nodeId))
-          for (const d of details) d.fallback = normalizeAdjudication(d.fallback) as Record<string, unknown>
+          for (const d of details) {
+            // 길이 초과는 **반려가 아니라 잘라낸다.**
+            //
+            // 프롬프트로는 여기까지가 한계였다 — 상한을 노드마다 붙이고 세어 보라고까지
+            // 시켜도 6~7문장이 나온다(실측). 인카운터당 준수율이 약 75%라 4개 전부
+            // 1차 통과할 확률은 3분의 1이다. 반려하면 재요청 한 번(약 13초)이 시작
+            // 생성의 임계 경로에 그대로 얹히고, 재요청도 실패하면 **그 노드를 통째로 잃는다.**
+            //
+            // 잘라도 되는 것은 이게 **장면 묘사**이기 때문이다. 뒤 문장을 덜어내도 앞이
+            // 성립한다. 규칙(폴백의 굴림 가능성·능력치 같은 것)은 잘라낼 수 없으니
+            // 그쪽은 그대로 반려한다. 자른 사실은 진행 채널로 알린다 — 조용히 바꾸지 않는다.
+            const cut = trimSentences(d.intro ?? '', ruleset.narration.maxSentencesEvent)
+            if (cut !== d.intro) {
+              progress('craft-trim', `${d.nodeId}.intro를 ${ruleset.narration.maxSentencesEvent}문장으로 줄임`)
+              d.intro = cut
+            }
+            d.fallback = normalizeAdjudication(d.fallback) as Record<string, unknown>
+          }
           return { details }
         },
       })),
     ),
-    skeleton.clues.length > 0 && brief
+    skeleton.clues.length > 0 && core?.boss
       ? session.ask<{ clues: ClueOut[] }>({
           kind: 'world',
           prompt: [
             '아래 단서들의 문구를 만들어라. 각 단서를 보스의 균열 중 하나에 연결한다.',
             ...skeleton.clues.map((c) => `- ${c.id} (${c.floor}층)`),
             '',
-            `균열: ${brief.boss.cracks.map((c) => c.id).join(', ')}`,
+            `균열: ${core.boss.cracks.map((c) => c.id).join(', ')}`,
           ].join('\n'),
           schema: clueSchema(),
           aux: {
             task: 'clue',
             ids: skeleton.clues.map((c) => c.id),
-            crackIds: brief.boss.cracks.map((c) => c.id),
+            crackIds: core.boss.cracks.map((c) => c.id),
           },
           validators: [completeCoverage('clues', 'clueId')],
           remember: false,
@@ -413,11 +573,26 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
       const got = r.ok ? take(r) : undefined
       if (got) into.push(...got)
       else {
-        const why = r.violations.map((v) => v.code).join(',') || r.error?.message || '알 수 없음'
+        // 코드만 흘리면 '무엇을' 어겼는지는 알아도 '얼마나'를 모른다 — 1문장 초과와
+        // 2배 초과는 고칠 방법이 다르다. 필드와 상세를 함께 흘린다
+        const why =
+          r.violations
+            .map((v) => `${v.code}${v.field ? `(${v.field})` : ''}${v.detail ? ` ${v.detail}` : ''}`)
+            .join(' · ') ||
+          r.error?.message ||
+          '알 수 없음'
         failures.push(`${label}: ${why}`)
       }
     }
   }
+
+  track(flavorRes)
+  if (!flavorRes.ok) {
+    const why = flavorRes.violations.map((v) => v.code).join(',') || flavorRes.error?.message || '알 수 없음'
+    failures.push(`scenario-flavor: ${why}`)
+  }
+  // 두 조각을 합쳐 기존 모양으로 되돌린다 — 호출자는 나뉜 것을 몰라도 된다
+  const brief = mergeScenario(core, flavorRes.ok ? flavorRes.value : null)
 
   collect(personaResults, 'persona', (r) => (r as { value?: { personas?: PersonaOut[] } }).value?.personas, personas)
   collect(encounterResults, 'encounter', (r) => (r as { value?: { details?: EncounterOut[] } }).value?.details, encounters)

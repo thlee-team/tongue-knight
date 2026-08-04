@@ -399,6 +399,9 @@ describe('LORE.md 7절 — 서술 길이·메타 발언', () => {
   it('문장 수 세기가 한국어 종결부호를 인식한다', () => {
     expect(countSentences('한 문장이다.')).toBe(1)
     expect(countSentences('하나. 둘. 셋.')).toBe(3)
+    // 소수점은 문장 끝이 아니다 — 두 문장으로 세면 규칙을 지킨 서술이 반려된다
+    expect(countSentences('3.5미터 아래로 갱도가 이어진다.')).toBe(1)
+    expect(countSentences('깊이는 3.5미터다. 밧줄이 필요하다.')).toBe(2)
     expect(countSentences('놀랍다! 정말인가? 그렇다.')).toBe(3)
     expect(countSentences('  ')).toBe(0)
   })

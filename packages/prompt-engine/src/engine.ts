@@ -31,6 +31,18 @@ export interface EnginePolicy {
   cache?: boolean
   /** 배치 동시 실행 상한. 기본 4 */
   concurrency?: number
+  /**
+   * 느린 호출 헤지 — 배치의 벽시계를 정하는 **꼬리**를 자른다. 기본 끔.
+   *
+   * 끝난 호출들의 중앙값 × `factor`(최소 `minMs`)를 넘긴 호출을 복제하고 먼저 오는
+   * 쪽을 쓴다. `max`는 배치당 복제 상한 — 그만큼 토큰을 더 쓴다.
+   */
+  hedge?: { factor?: number; minMs?: number; max?: number }
+  /**
+   * 호출 하나의 제한 시간. 넘기면 중단하고 정상적인 실패로 만들어 폴백 계층에 넘긴다.
+   * 없으면 매달린 호출이 끝없이 기다린다 (실측: 시작 생성 한 판 16분).
+   */
+  requestTimeoutMs?: number
   /** 시계 주입 — 테스트에서 결정론적으로 만들기 위함 */
   now?: () => number
 }
@@ -107,7 +119,15 @@ export interface PromptEngine {
   readonly stabilityIssues: StabilityIssue[]
 }
 
-function resolvePolicy(p: EnginePolicy | undefined): ResolvedPolicy & { concurrency: number } {
+interface ResolvedHedge {
+  factor: number
+  minMs: number
+  max: number
+}
+
+function resolvePolicy(
+  p: EnginePolicy | undefined,
+): ResolvedPolicy & { concurrency: number; hedge?: ResolvedHedge } {
   return {
     maxRetries: p?.maxRetries ?? 1,
     historyTurns: p?.historyTurns ?? 12,
@@ -115,28 +135,113 @@ function resolvePolicy(p: EnginePolicy | undefined): ResolvedPolicy & { concurre
     model: p?.model,
     effort: p?.effort,
     cache: p?.cache ?? true,
+    requestTimeoutMs: p?.requestTimeoutMs,
     concurrency: p?.concurrency ?? 4,
+    hedge: p?.hedge
+      ? { factor: p.hedge.factor ?? 2, minMs: p.hedge.minMs ?? 8000, max: p.hedge.max ?? 2 }
+      : undefined,
     now: p?.now ?? (() => Date.now()),
   }
 }
 
-/** 동시성 상한을 지키며 병렬 실행 */
+/**
+ * 동시성 상한을 지키며 병렬 실행. `hedge`를 주면 **느린 호출을 복제**한다.
+ *
+ * 배치의 벽시계는 평균이 아니라 **가장 느린 하나**가 정한다. 실측(인카운터 8병렬,
+ * claude-sonnet-5)에서 평균 13초짜리 배치에 34.8초 한 건이 섞여 시작 생성 전체를
+ * 16초 늘렸다. 같은 요청을 다시 던지고 먼저 오는 쪽을 쓰면 그 꼬리가 잘린다.
+ *
+ * 이미 끝난 호출들의 중앙값을 기준으로 삼는다 — 절대 시간을 박아두면 모델·시나리오가
+ * 바뀔 때마다 다시 재야 한다. 복제 횟수는 상한을 둔다(비용이 그만큼 는다).
+ */
 async function pooled<I, O>(
   items: readonly I[],
   limit: number,
   fn: (item: I, index: number) => Promise<O>,
+  hedge?: ResolvedHedge,
+  now: () => number = () => Date.now(),
+  /** 성공 판정 — 주면 헤지가 '먼저 온 쪽'이 아니라 '먼저 성공한 쪽'을 고른다 */
+  isOk?: (result: O) => boolean,
 ): Promise<O[]> {
   const out = new Array<O>(items.length)
+  const durations: number[] = []
+  let hedges = 0
   let cursor = 0
+
+  /**
+   * 이 호출을 복제할 시점.
+   *
+   * 끝난 호출들의 중앙값 × factor를 쓰되 `minMs`를 바닥으로 깐다. 바닥이 필요한 이유:
+   * 배치의 첫 파도는 **전부 동시에 출발해서 비교할 중앙값이 없다**. 그때 헤지를
+   * 포기하면 정작 가장 흔한 꼬리(첫 파도의 낙오자)를 놓친다 — 실측에서 페르소나
+   * 7병렬 중 하나가 37.5초로 튀어 시작 생성 전체를 그 길이로 만들었다.
+   */
+  const threshold = (): number => {
+    if (!hedge) return Number.POSITIVE_INFINITY
+    if (durations.length === 0) return hedge.minMs
+    const sorted = [...durations].sort((a, b) => a - b)
+    return Math.max(hedge.minMs, sorted[Math.floor(sorted.length / 2)] * hedge.factor)
+  }
+
+  const runOne = async (item: I, index: number): Promise<O> => {
+    const started = now()
+    const first = fn(item, index)
+    const wait = threshold()
+
+    let result: O
+    if (Number.isFinite(wait)) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      let copyStarted = false
+      const copy = new Promise<O>((resolve, reject) => {
+        timer = setTimeout(() => {
+          if (hedges >= hedge!.max) return
+          hedges++
+          copyStarted = true
+          fn(item, index).then(resolve, reject)
+        }, wait)
+      })
+      // 원본이 끝나면 복제 타이머는 필요 없다 (거절해도 여기서 처리된다)
+      const clear = () => clearTimeout(timer)
+      first.then(clear, clear)
+
+      // **먼저 온 쪽이 아니라 먼저 성공한 쪽**이 이긴다.
+      //
+      // 그냥 race를 걸면 빠른 실패가 느린 성공을 이긴다. 실제로 그랬다 — 원본이 60초
+      // 제한 시간에 걸려 실패하자 20초에 띄워둔 복제본을 버리고 그 실패를 채택했다.
+      // 꼬리를 자르려고 만든 장치가 꼬리에서만 무력해지는 셈이다.
+      try {
+        result = await Promise.race([first, copy])
+        if (copyStarted && isOk && !isOk(result)) result = await pickBetter(result, copy, isOk)
+      } catch (err) {
+        if (!copyStarted) throw err
+        result = await copy
+      }
+    } else {
+      result = await first
+    }
+    durations.push(now() - started)
+    return result
+  }
+
   const workers = Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, async () => {
     for (;;) {
       const i = cursor++
       if (i >= items.length) return
-      out[i] = await fn(items[i], i)
+      out[i] = await runOne(items[i], i)
     }
   })
   await Promise.all(workers)
   return out
+}
+
+/** 실패한 결과를 들고 있을 때, 아직 도는 복제본이 성공하면 그쪽을 쓴다 */
+async function pickBetter<O>(failed: O, copy: Promise<O>, isOk: (r: O) => boolean): Promise<O> {
+  try {
+    const other = await copy
+    return isOk(other) ? other : failed
+  } catch {
+    return failed
+  }
 }
 
 export function createPromptEngine(options: EngineOptions): PromptEngine {
@@ -257,7 +362,14 @@ export function createPromptEngine(options: EngineOptions): PromptEngine {
       },
       ask: askOnce,
       batch: <T>(inputs: readonly EngineAskInput<T>[]) =>
-        pooled(inputs, policy.concurrency, (input) => askOnce<T>(input)),
+        pooled(
+          inputs,
+          policy.concurrency,
+          (input) => askOnce<T>(input),
+          policy.hedge,
+          policy.now,
+          (r) => r.ok,
+        ),
       history: conv.history.bind(conv),
       snapshot: conv.snapshot.bind(conv),
       restore: conv.restore.bind(conv),

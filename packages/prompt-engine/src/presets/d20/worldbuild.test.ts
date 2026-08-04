@@ -12,6 +12,8 @@ import { createPromptEngine } from '../../engine'
 import { createMockDriver } from '../../provider/mock'
 import type { DriverRequest } from '../../provider/driver'
 import type { D20Ruleset } from './ruleset'
+import { encounterDetailSchema } from './schemas'
+import { countSentences } from './validators'
 import { buildWorld, type WorldSkeleton } from './worldbuild'
 
 const RULESET: D20Ruleset = {
@@ -42,12 +44,10 @@ const SKELETON: WorldSkeleton = {
   clues: [],
 }
 
-// scenarioBriefSchema를 실제로 만족해야 한다 — 구조 검증이 켜져 있으므로
-// 필드가 빠지면 여기서부터 재요청으로 떨어진다 (Codex 리뷰 PR #18이 짚은 지점)
-const BRIEF = {
-  title: '테스트 광산',
-  goal: '나가기',
-  prologue: ['광산이 있었다.', '들어갔다.'],
+// 해석은 두 조각으로 나뉘어 나간다 — core(생성이 기다리는 것)와 flavor(화면용).
+// 각 스키마를 실제로 만족해야 한다. 구조 검증이 켜져 있으므로 필드가 빠지면
+// 여기서부터 재요청으로 떨어진다 (Codex 리뷰 PR #18이 짚은 지점)
+const CORE = {
   floors: [{ floor: 1, theme: '입구', mood: '축축하다', monsterTrend: '겁 많은 잡부' }],
   boss: {
     name: '보스',
@@ -57,6 +57,15 @@ const BRIEF = {
   },
   forbidden: ['마법'],
   props: ['곡괭이'],
+}
+
+/** 무대만 — 해석이 무대·보스로 쪼개져 나가므로 응답도 나뉜다 */
+const STAGE = { floors: CORE.floors, forbidden: CORE.forbidden, props: CORE.props }
+
+const FLAVOR = {
+  title: '테스트 광산',
+  goal: '나가기',
+  prologue: ['광산이 있었다.', '들어갔다.'],
 }
 
 const PERSONAS = {
@@ -75,11 +84,19 @@ const PERSONAS = {
   ],
 }
 
-/** 요청의 aux.task로 무엇을 묻는지 가려낸다 (프롬프트 조립에 aux가 들어간다) */
+/**
+ * 요청의 aux.task로 무엇을 묻는지 가려낸다 (프롬프트 조립에 aux가 들어간다).
+ *
+ * **마지막 메시지만 보면 안 된다** — 재요청은 끝에 사유 메시지가 붙어서 aux가 든
+ * 원본 메시지가 뒤로 밀린다. 뒤에서부터 훑어야 재요청도 같은 작업으로 인식된다
+ * (안 그러면 재요청이 default로 떨어져 빈 응답을 받는다).
+ */
 function taskOf(req: DriverRequest): string {
-  const last = req.messages[req.messages.length - 1]?.content ?? ''
-  for (const t of ['scenario', 'persona', 'encounter', 'description', 'clue']) {
-    if (last.includes(`"task": "${t}"`)) return t
+  for (let i = req.messages.length - 1; i >= 0; i--) {
+    const content = req.messages[i]?.content ?? ''
+    for (const t of ['scenario-flavor', 'scenario-boss', 'scenario', 'persona', 'encounter', 'description', 'clue']) {
+      if (content.includes(`"task": "${t}"`)) return t
+    }
   }
   return 'unknown'
 }
@@ -90,9 +107,7 @@ function encounterDetail(fallback: unknown) {
       {
         nodeId: 'n1',
         intro: '광부가 곡괭이를 내려놓는다.',
-        hotspots: ['갱도'],
-        choices: ['말을 건다'],
-        leverage: ['어두움'],
+        // hotspots·choices·leverage는 기본으로 만들지 않는다 (계약이 받지 않는다)
         fallback,
       },
     ],
@@ -124,7 +139,11 @@ function driverWith(fallback: unknown, fixOnRetry: boolean) {
       respond(req) {
         switch (taskOf(req)) {
           case 'scenario':
-            return BRIEF
+            return STAGE
+          case 'scenario-boss':
+            return { boss: CORE.boss }
+          case 'scenario-flavor':
+            return FLAVOR
           case 'persona':
             // 요청받은 id를 하나도 빠뜨리지 않아야 통과한다 (completeCoverage)
             return { personas: idsOf(req).map((id) => ({ ...PERSONAS.personas[0], monsterId: id })) }
@@ -220,6 +239,103 @@ describe('생성된 폴백 (RULES.md 10절)', () => {
   })
 })
 
+// 길이 초과는 반려가 아니라 잘라낸다 — 반려하면 재요청 한 번(약 13초)이 임계 경로에
+// 얹히고, 재요청도 실패하면 그 노드를 통째로 잃는다. 다만 **잘라도 되는 것만** 자른다.
+describe('긴 intro는 잘라내고 규칙 위반은 반려한다', () => {
+  const fiveOk = '하나. 둘. 셋. 넷. 다섯.'
+  const sevenLong = '하나. 둘. 셋. 넷. 다섯. 여섯. 일곱.'
+
+  async function runIntro(intro: string) {
+    const trims: string[] = []
+    const driver = createMockDriver({
+      script: {
+        respond(req) {
+          switch (taskOf(req)) {
+            case 'scenario':
+              return STAGE
+            case 'scenario-boss':
+              return { boss: CORE.boss }
+            case 'scenario-flavor':
+              return FLAVOR
+            case 'persona':
+              return { personas: idsOf(req).map((id) => ({ ...PERSONAS.personas[0], monsterId: id })) }
+            case 'encounter': {
+              const d = encounterDetail(ROLLABLE)
+              d.details[0].intro = intro
+              return d
+            }
+            default:
+              return { nodes: [], clues: [] }
+          }
+        },
+      },
+    })
+    const engine = createPromptEngine({ driver, stable: [], policy: { maxRetries: 1, now: () => 0 } })
+    const result = await buildWorld({
+      engine,
+      ruleset: RULESET,
+      scenario: '광산 이야기',
+      skeleton: SKELETON,
+      onProgress: (stage, detail) => {
+        if (stage === 'craft-trim') trims.push(detail)
+      },
+    })
+    return { result, driver, trims }
+  }
+
+  it('상한을 넘긴 intro는 잘려서 들어간다 — 재요청하지 않는다', async () => {
+    // RULESET.narration.maxSentencesEvent = 2
+    const { result, driver, trims } = await runIntro(sevenLong)
+    expect(countSentences(result.encounters[0].intro)).toBeLessThanOrEqual(RULESET.narration.maxSentencesEvent)
+    // 문장 중간이 아니라 종결부호에서 잘린다
+    expect(result.encounters[0].intro).toBe('하나. 둘.')
+    expect(trims.length, '자른 사실을 알린다 — 조용히 바꾸지 않는다').toBe(1)
+    const retry = driver.calls
+      .flatMap((c) => c.messages)
+      .find((m) => m.role === 'user' && m.content.includes('승인되지 않았다'))
+    expect(retry, '길이 때문에 재요청하지 않는다').toBeUndefined()
+  })
+
+  it('상한 안이면 그대로 둔다', async () => {
+    const { result, trims } = await runIntro('하나. 둘.')
+    expect(result.encounters[0].intro).toBe('하나. 둘.')
+    expect(trims.length).toBe(0)
+  })
+
+  it('규칙 위반은 여전히 반려한다 — 자르기가 삼키면 안 된다', async () => {
+    // 길이는 맞지만 폴백이 굴림을 못 탄다
+    const reason = await rejudgeReason({ verdict: 'reject', narration: '아무 일도 없다.' })
+    expect(reason).toContain('fallback.verdict')
+  })
+
+  it('소수점은 문장 끝으로 세지 않는다', async () => {
+    const { result, trims } = await runIntro('깊이는 3.5미터다. 밧줄이 필요하다.')
+    expect(trims.length, '2문장이므로 자르지 않는다').toBe(0)
+    expect(result.encounters[0].intro).toBe('깊이는 3.5미터다. 밧줄이 필요하다.')
+  })
+
+  void fiveOk
+})
+
+// 인카운터는 시작 생성에서 가장 느린 배치다. 계약이 받지 않는 필드를 만들면 그만큼
+// 느려지는데, 버려지므로 결과물만 봐서는 알 수 없다 — 스키마에서 못 박는다.
+describe('인카운터는 계약이 쓰는 것만 만든다', () => {
+  const fieldsOf = (schema: ReturnType<typeof encounterDetailSchema>) => {
+    const details = (schema.properties as { details: { items: { required: string[] } } }).details
+    return details.items.required
+  }
+
+  it('기본은 intro와 fallback뿐이다 — 나머지는 어댑터가 버린다', () => {
+    expect(fieldsOf(encounterDetailSchema(RULESET))).toEqual(['nodeId', 'intro', 'fallback'])
+  })
+
+  it('rich를 켜면 RULES 3절 선택지·살펴보기용 필드가 돌아온다', () => {
+    expect(fieldsOf(encounterDetailSchema(RULESET, true))).toEqual([
+      'nodeId', 'intro', 'hotspots', 'choices', 'leverage', 'fallback',
+    ])
+  })
+})
+
 describe('요청한 항목만 만든다', () => {
   /** 인카운터 응답을 마음대로 바꾸는 드라이버 */
   function withEncounters(make: (real: ReturnType<typeof encounterDetail>) => object) {
@@ -228,7 +344,11 @@ describe('요청한 항목만 만든다', () => {
         respond(req) {
           switch (taskOf(req)) {
             case 'scenario':
-              return BRIEF
+              return STAGE
+            case 'scenario-boss':
+              return { boss: CORE.boss }
+            case 'scenario-flavor':
+              return FLAVOR
             case 'persona':
               return { personas: idsOf(req).map((id) => ({ ...PERSONAS.personas[0], monsterId: id })) }
             case 'encounter':

@@ -19,7 +19,11 @@ import {
   diceResultSchema,
   epilogueSchema,
   normalizeAdjudication,
+  scenarioSections,
+  trimSentences,
   type D20Ruleset,
+  type QualityLevel,
+  type ScenarioBrief,
   type WorldSkeleton,
 } from '@tongue-knight/prompt-engine/presets/d20'
 import type { Persona, Stats } from '@/core/types'
@@ -45,7 +49,15 @@ export interface LlmGmClientOptions {
   scenario: string
   /** 세이브 슬롯별 대화 맥락 분리 (RULES.md 9절 — 세이브/로드 시 snapshot/restore) */
   sessionId?: string
-  /** 월드빌드 배치 크기. 작을수록 호출이 늘고 응답이 짧아진다 */
+  /**
+   * 정확도 레벨 — 속도와 품질의 손잡이. 기본 'balanced'.
+   *
+   * 여기서는 **시작 생성**에만 걸린다. 판정 턴의 effort·확장 사고는 엔진 라우팅이
+   * 정하므로(`d20Routes({ quality })`), 엔진을 만들 때 같은 레벨을 함께 넘겨야
+   * 손잡이가 양쪽에 걸린다.
+   */
+  quality?: QualityLevel
+  /** 월드빌드 배치 크기. 작을수록 호출이 늘고 응답이 짧아진다. 레벨보다 우선한다 */
   chunkSize?: number
   /**
    * 판정 응답의 성공·실패 서술을 굴림 결과 통보에 재사용한다. 기본 true.
@@ -72,8 +84,28 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
   const useOutcomes = options.useOutcomes !== false
   let session: PromptSession | null = null
 
-  /** 턴 세션은 게임 한 판 내내 유지된다 — 맥락 연속성이 여기에 쌓인다 */
-  const turnSession = (): PromptSession => (session ??= engine.session({ sessionId: `${sessionId}-turn` }))
+  /** 시작 생성이 해석한 이번 판의 세계 — 판정 턴의 안정 구간에 얹는다 */
+  let worldBrief: ScenarioBrief | null = null
+
+  /** 세션마다 붙는 시나리오 원문 — 이 게임이 어느 세계인지 */
+  const scenarioSection = { id: 'scenario-raw', title: '시나리오', body: scenario.trim() }
+
+  /**
+   * 턴 세션은 게임 한 판 내내 유지된다 — 맥락 연속성이 여기에 쌓인다.
+   *
+   * 안정 구간에 **시나리오와 해석 결과를 얹는다.** 안 얹으면 GM이 세계를 모른 채
+   * 판정한다 — 마법이 없는 세계에서 "손끝에 불꽃을 피운다"를 승인하고 불꽃이 피어오르는
+   * 서술까지 붙였다(전 구간 품질 체크로 확인). 층 테마·보스·소품도 여기서 온다.
+   *
+   * 첫 턴에 만든다. 정상 플로우에서는 그 전에 generateWorld가 끝나 있다 — 그래서
+   * 해석 결과가 들어간다. 세이브 로드처럼 생성 없이 턴부터 시작하면 원문만 들어가고,
+   * 어느 쪽이든 세션 수명 동안 바이트가 고정되므로 캐시 프리픽스는 안전하다.
+   */
+  const turnSession = (): PromptSession =>
+    (session ??= engine.session({
+      sessionId: `${sessionId}-turn`,
+      stable: [scenarioSection, ...(worldBrief ? scenarioSections(worldBrief) : [])],
+    }))
 
   /**
    * 판정 턴에서 미리 받아둔 성공·실패 서술.
@@ -94,9 +126,13 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
         ruleset,
         scenario,
         skeleton: toSkeleton(request),
+        quality: options.quality,
         chunkSize: options.chunkSize,
         onProgress: options.onProgress,
       })
+
+      // 판정 턴이 이 세계를 알고 판정하도록 붙들어 둔다 (turnSession 참고)
+      worldBrief = world.brief
 
       const generated: GenerateWorldResponse = {
         personas: Object.fromEntries(world.personas.map((p) => [p.monsterId, toPersona(p)])),
@@ -142,12 +178,38 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
       }
       const r = await turnSession().ask<RichAdjudication>({
         kind: routeKind(request),
-        prompt: turnPrompt(request, ruleset.narration.maxSentencesEvent),
+        prompt: turnPrompt(request, ruleset.narration.maxSentences, ruleset.narration.maxSentencesEvent),
         context: request.history.length > 0 ? contextFrom(request.history) : undefined,
         aux: turnAux(request),
         schema: isResult ? diceResultSchema(ruleset) : adjudicationSchema(ruleset),
         validators: isResult ? d20ResultValidators(ruleset) : d20RichValidators(ruleset),
-        transform: (v) => normalizeAdjudication(v) as RichAdjudication,
+        // 길이 초과는 **반려가 아니라 잘라낸다.**
+        //
+        // 판정 턴에서 재요청은 약 8초를 더 쓴다 — session.ts의 GM_TIMEOUT_MS(10초)를
+        // 넘겨 폴백이 나가고, 플레이어는 GM 서술 대신 준비된 문구를 본다. 길이 하나로
+        // 그 대가를 치를 이유가 없다. 서술은 뒤 문장을 덜어내도 앞이 성립한다.
+        //
+        // 자르기로 규칙 위반이 덮이지는 않는다 — 성패를 확정했거나 없는 개념을 쓴
+        // 문장은 짧아져도 그대로 남고, 검증기가 자른 뒤에도 돈다.
+        transform: (v) => {
+          const value = normalizeAdjudication(v) as RichAdjudication
+          const limit = isResult ? ruleset.narration.maxSentencesEvent : ruleset.narration.maxSentences
+          if (typeof value.narration === 'string') {
+            const cut = trimSentences(value.narration, limit)
+            if (cut !== value.narration) {
+              options.onProgress?.('turn-trim', `${request.turnId}: 서술을 ${limit}문장으로 줄임`)
+              value.narration = cut
+            }
+          }
+          // 성공·실패 서술도 그대로 화면에 나간다 (굴림 결과 통보에 재사용된다)
+          const out = value.outcomes
+          if (out) {
+            for (const key of ['success', 'failure'] as const) {
+              if (typeof out[key] === 'string') out[key] = trimSentences(out[key], limit)
+            }
+          }
+          return value
+        },
         turnId: request.turnId,
       })
 
@@ -189,7 +251,7 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
       const r = await engine
         .session({
           sessionId: `${sessionId}-epilogue`,
-          stable: [{ id: 'scenario-raw', title: '시나리오', body: scenario.trim() }],
+          stable: [scenarioSection, ...(worldBrief ? scenarioSections(worldBrief) : [])],
         })
         .ask<{ epilogue: string }>({
         kind: 'epilogue',
@@ -324,12 +386,15 @@ function routeKind(request: GMTurnRequest): string {
   }
 }
 
-function turnPrompt(request: GMTurnRequest, maxResultSentences: number): string {
+function turnPrompt(request: GMTurnRequest, maxSentences: number, maxResultSentences: number): string {
   switch (request.turnType) {
     case 'free-action':
     case 'negotiation':
     case 'combat-persuasion':
-      return request.userInput
+      // 상한은 안정 구간에도 적혀 있지만 그것만으로는 17%가 넘겼다(전 구간 품질 체크).
+      // 굴림 결과 턴은 매번 다시 말해주고 100%를 지킨다 — 같은 한 줄을 여기에도 붙인다.
+      // 괄호 메모가 아니라 **명령형**으로 쓴다 — 굴림 결과 턴이 그 형태로 100%를 지킨다
+      return [request.userInput, '', `narration은 ${maxSentences}문장 이내로 쓴다.`].join('\n')
     case 'dice-result': {
       const { diceResult: r } = request
       return [
