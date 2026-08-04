@@ -19,9 +19,9 @@ const phase = useGameStore(selectPhase)
 | `loading` | 로딩 | GM 시작 생성 대기 | — |
 | `explore` | 탐사 | 맵·인접 노드 | `move(id)`, `goNextFloor()`, `pickup()`, `collectClue()` |
 | `description` | 묘사 | 서술 로그·리액션 | `advanceDescription()` (+ explore 액션) |
-| `combat` | 전투 | 몬스터·HP | `attack()`, `flee()`, `persuade(text)` |
-| `trap-choice` | 함정 (지각 성공) | 해제 시도 여부 선택지 2개 | `resolveTrapHere(true/false)`, `persuade(text)` |
-| `persuasion` | 교섭 | 대화 로그·입력창·물러서기 | `persuade(text)`, `leaveEncounter()` |
+| `combat` | 전투 | 몬스터·HP | `attack()`, `flee()`, `persuade(text)`, `rollDice()` |
+| `trap-choice` | 함정 (지각 성공) | 해제 시도 여부 선택지 2개 | `resolveTrapHere(true/false)`, `persuade(text)`, `rollDice()` |
+| `persuasion` | 교섭 | 대화 로그·입력창·물러서기 | `persuade(text)`, `rollDice()`, `leaveEncounter()` |
 | `ending` | 엔딩 | 에필로그(`epilogue`) | 사망 시 `loadFrom(point)` 3종 |
 
 - 국면 판별을 직접 하지 말 것: `combat !== null`·`node.content.type` 조합 해석은 스토어/셀렉터 몫.
@@ -45,14 +45,23 @@ function GameScreen() {
 
 ## 3. 액션 규약
 
-- **비동기 액션은 `newGame`·`persuade` 둘.** 진행 중엔 `busy`가 true — 입력을 잠근다.
+- **비동기 액션은 `newGame`·`persuade`·`rollDice` 셋.** 진행 중엔 `busy`가 true — 입력을 잠근다.
   늦게 온 GM 응답은 스토어가 turnSeq로 알아서 폐기하므로 UI는 신경 쓰지 않는다.
 - **전투 진행은 `attack()` 호출 단위**: 한 번 호출 = 현재 턴 주체(플레이어든 몬스터든)의
   공격 1회. **몬스터 선공·반격 턴도 UI가 `attack()`을 호출해야 진행된다** — 연출 페이스를
   UI가 소유하기 위한 설계다. 몬스터 턴을 자동 진행하려면 `combat.turn === 'monster'`일 때
   연출 후 이어서 호출하면 된다.
+- **설득은 2단계다 (RULES.md 3절 주사위 대기 — ali 기획)**: `persuade(text)`는 GM verdict
+  까지만 진행한다. approve면 `freeAction.phase === 'awaiting-dice'`로 멈추며, **주사위는
+  `rollDice()`로 유저가 확정**해야 굴러간다 (판정 라인·결과 서술·정산이 이때 방출).
+  굴림 버튼 활성 조건은 `selectCanRollDice`. **사용횟수는 승인 시점에 이미 차감**되어
+  있고, 대기 중에도 남은 횟수가 있으면 `persuade`로 새 제안 제출 가능(기존 대기 굴림
+  파기). 장면을 진행·전환하는 행동(`leaveEncounter`·이동·공격·`advanceDescription`·
+  함정 해제)은 대기 굴림을 파기하고, 무비용 부가 행동(`pickup`·`collectClue`·
+  `useInventoryItem`)은 유지한다 (RULES 3절 파기 기준).
 - **자유행동 입력창은 상시 노출 + 비활성화 제어** (STATE-ali 결정): 활성 조건은
-  `selectCanPersuade` 하나만 본다 (사용 3회·재시도 소진·busy·국면을 모두 반영).
+  `selectCanPersuade` 하나만 본다 (사용 3회·재시도 소진·busy·국면을 모두 반영 —
+  주사위 대기 중 재제안 가능도 포함).
 - `move`는 인접 노드만 성공한다. 실패 사유는 `log`에 쌓인다 — 버튼 자체를
   `selectCanMove`+`selectAdjacentNodeIds`로 제한하면 실패 UX가 없다.
 - **함정은 2단계다 (RULES.md 5절)**: 진입 시 지각 판정이 자동으로 굴러가고, 지각 **실패면

@@ -60,6 +60,12 @@ async function autoPlay(seed: number): Promise<boolean> {
     }
     if (!s.game) return false
 
+    // 0. 승인된 설득의 굴림 대기 — 유저가 굴림 확정 (RULES.md 3절 주사위 대기)
+    if (s.freeAction?.phase === 'awaiting-dice' && s.pendingRoll) {
+      await s.rollDice()
+      continue
+    }
+
     // 1. 전투 중 — 공격 반복
     if (s.combat && s.combat.status === 'ongoing') {
       s.attack()
@@ -351,11 +357,13 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
       if (useGameStore.getState().game!.currentNodeId !== found.nodeId) continue
 
       await useGameStore.getState().persuade(PERSUADE_INPUT)
-      const log = useGameStore.getState().log
-      const verdictEntry = [...log].reverse().find((e) => e.cue?.type === 'verdict')
+      const verdictEntry = [...useGameStore.getState().log].reverse().find((e) => e.cue?.type === 'verdict')
       expect(verdictEntry, `seed=${seed}`).toBeDefined()
       if (verdictEntry!.cue!.type !== 'verdict' || verdictEntry!.cue!.verdict !== 'approve') continue
-      // approve면 구조화 판정 라인이 있어야 한다 (설득 주사위 — 굴림 연출의 유일한 데이터원)
+      // approve → 주사위 대기 — 유저의 굴림 확정 후 구조화 판정 라인이 방출된다 (RULES.md 3절)
+      expect(useGameStore.getState().freeAction?.phase, `seed=${seed}`).toBe('awaiting-dice')
+      await useGameStore.getState().rollDice()
+      const log = useGameStore.getState().log
       const diceToken = [...log]
         .reverse()
         .flatMap((e) => e.tokens)
@@ -411,6 +419,7 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
         })
         const logStart = useGameStore.getState().log.length
         await useGameStore.getState().persuade(PERSUADE_INPUT)
+        await useGameStore.getState().rollDice() // 굴림 확정 — 재판단 흐름은 이 단계에서
         const cued = useGameStore
           .getState()
           .log.slice(logStart)
@@ -466,6 +475,7 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
         useGameStore.setState({ gm: stubWithHp(-3) })
         let logStart = useGameStore.getState().log.length
         await useGameStore.getState().persuade(PERSUADE_INPUT)
+        await useGameStore.getState().rollDice() // stateChanges 정산은 굴림 단계에서
         const damageToken = useGameStore
           .getState()
           .log.slice(logStart)
@@ -477,6 +487,7 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
         useGameStore.setState({ gm: stubWithHp(4) })
         logStart = useGameStore.getState().log.length
         await useGameStore.getState().persuade(PERSUADE_INPUT)
+        await useGameStore.getState().rollDice()
         const healToken = useGameStore
           .getState()
           .log.slice(logStart)
@@ -504,6 +515,92 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     expect(s.game!.currentNodeId).toBe(floor3.endNodeId)
     expect(s.log.some((e) => e.cue?.type === 'boss-intro')).toBe(true)
     useGameStore.setState({ combat: null, freeAction: null }) // 다음 테스트 오염 방지 — 보스 전투 세션 정리
+  })
+
+  it('주사위 대기 중 새 제안 제출 — 기존 대기 굴림 파기, 사용은 각각 차감 (RULES.md 3절)', async () => {
+    for (let seed = 0; seed < 12; seed++) {
+      await useGameStore.getState().newGame(seed)
+      const game = useGameStore.getState().game!
+      let found: { floor: 1 | 2 | 3; nodeId: string; neighbor: string } | null = null
+      for (const floor of game.map) {
+        const node = floor.nodes.find((n) => n.content.type === 'description')
+        if (node) {
+          found = { floor: floor.floor, nodeId: node.id, neighbor: node.adjacent[0] }
+          break
+        }
+      }
+      if (!found) continue
+      const staged = structuredClone(game)
+      staged.currentFloor = found.floor
+      staged.currentNodeId = found.neighbor
+      staged.resolvedNodeIds.push(found.neighbor)
+      useGameStore.setState({ game: staged, combat: null, trapSession: null, freeAction: null, ending: null })
+      useGameStore.getState().move(found.nodeId)
+      if (useGameStore.getState().game!.currentNodeId !== found.nodeId) continue
+
+      await useGameStore.getState().persuade(PERSUADE_INPUT) // approve (mock 결정적)
+      let s = useGameStore.getState()
+      expect(s.freeAction, `seed=${seed}`).toMatchObject({ phase: 'awaiting-dice', usesLeft: 2 })
+      expect(s.pendingRoll, `seed=${seed}`).not.toBeNull()
+
+      await useGameStore.getState().persuade(PERSUADE_INPUT) // 대기 중 재제안 — 파기 + 새 사용 차감
+      s = useGameStore.getState()
+      expect(s.freeAction, `seed=${seed}`).toMatchObject({ phase: 'awaiting-dice', usesLeft: 1 })
+      expect(s.game!.freeActionUsed[`${found.nodeId}#description`], `seed=${seed}`).toBe(2)
+
+      await useGameStore.getState().rollDice() // 최신 제안으로 굴림 완결
+      s = useGameStore.getState()
+      expect(s.pendingRoll, `seed=${seed}`).toBeNull()
+      if (s.freeAction) expect(s.freeAction.usesLeft, `seed=${seed}`).toBe(1) // 굴림은 추가 차감 없음
+      return
+    }
+    throw new Error('묘사 노드 시드를 찾지 못함')
+  })
+
+  it('장면 진행 행동은 대기 굴림을 파기하고, 무비용 부가 행동은 유지한다 (RULES.md 3절 파기 기준)', async () => {
+    for (let seed = 0; seed < 12; seed++) {
+      await useGameStore.getState().newGame(seed)
+      const game = useGameStore.getState().game!
+      let found: { floor: 1 | 2 | 3; nodeId: string; neighbor: string } | null = null
+      for (const floor of game.map) {
+        const node = floor.nodes.find((n) => n.content.type === 'description')
+        if (node) {
+          found = { floor: floor.floor, nodeId: node.id, neighbor: node.adjacent[0] }
+          break
+        }
+      }
+      if (!found) continue
+      const staged = structuredClone(game)
+      staged.currentFloor = found.floor
+      staged.currentNodeId = found.neighbor
+      staged.resolvedNodeIds.push(found.neighbor)
+      staged.player.inventory[0] = { id: 'test-potion', name: '회복 물약', heal: 5 }
+      staged.player.hp = 20 // 아이템 사용이 가능하도록
+      useGameStore.setState({ game: staged, combat: null, trapSession: null, freeAction: null, ending: null })
+      useGameStore.getState().move(found.nodeId)
+      if (useGameStore.getState().game!.currentNodeId !== found.nodeId) continue
+
+      await useGameStore.getState().persuade(PERSUADE_INPUT) // approve → 대기
+      if (useGameStore.getState().freeAction?.phase !== 'awaiting-dice') continue
+
+      // 무비용 부가 행동(아이템 사용)은 대기 굴림 유지 — 물약 마시고 굴려도 된다
+      useGameStore.getState().useInventoryItem(0)
+      let s = useGameStore.getState()
+      expect(s.pendingRoll, `seed=${seed}`).not.toBeNull()
+      expect(s.freeAction?.phase, `seed=${seed}`).toBe('awaiting-dice')
+
+      // 장면 진행 행동(묘사 진행)은 대기 굴림 파기 — 추가 차감 없음
+      const usesBefore = s.freeAction!.usesLeft
+      useGameStore.getState().advanceDescription()
+      s = useGameStore.getState()
+      expect(s.pendingRoll, `seed=${seed}`).toBeNull()
+      // 후속 인카운터가 발동됐다면 freeAction은 새 컨텍스트로 교체됨 — 파기 확인은 pendingRoll로 충분
+      if (s.freeAction && s.freeAction.phase === 'idle') {
+        expect(s.freeAction.usesLeft, `seed=${seed}`).toBe(usesBefore) // 파기는 환불도 추가 차감도 없음
+      }
+      return
+    }
+    throw new Error('묘사 노드 시드를 찾지 못함')
   })
 
   it('fxCutoffId: 로드 재발동 로그는 경계 이후로 보존된다 (Codex 리뷰 PR #22)', async () => {
