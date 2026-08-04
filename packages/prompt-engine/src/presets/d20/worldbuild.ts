@@ -455,9 +455,17 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
               `- ${e.nodeId} (${e.floor}층, ${e.kind}) — intro ${ruleset.narration.maxSentencesEvent}문장 이내`,
           ),
           '',
-          `intro는 ${ruleset.narration.maxSentencesEvent}문장을 넘기지 마라. 보스도 예외가 아니다.`,
+          `intro는 ${ruleset.narration.maxSentencesEvent}문장을 넘기지 마라.`,
           `마침표·물음표·느낌표로 끝나는 문장을 ${ruleset.narration.maxSentencesEvent}개까지만 쓴다는 뜻이다.`,
-          `쓰기 전에 몇 문장으로 나눌지 정하고, 다 쓴 뒤 세어 보라.`,
+          // 보스만 계속 넘겼다(8 → 7 → 6문장). 숫자를 반복해봐야 줄어드는 폭이 준다 —
+          // **무엇을 빼면 되는지**를 알려준다. 보스의 신념·균열은 어차피 판정 턴에서
+          // 드러나야 하는 것이라 intro에 넣으면 그때 쓸 카드를 미리 태우는 셈이다.
+          ...(group.some((e) => e.kind === 'boss')
+            ? [
+                '보스 intro는 **등장과 첫 인상까지만** 쓴다. 보스의 신념·균열·과거는 여기서',
+                '설명하지 마라 — 그건 플레이어가 판정 턴에 파고들어 알아낼 것이다.',
+              ]
+            : []),
           `fallback.narration은 판정 응답이라 더 짧다 — ${ruleset.narration.maxSentences}문장 이내.`,
         ].join('\n'),
         schema: encounterDetailSchema(ruleset, richEncounters),
