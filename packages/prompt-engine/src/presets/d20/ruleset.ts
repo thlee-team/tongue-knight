@@ -36,7 +36,16 @@ export interface D20Ruleset {
   checks: CheckDef[]
   /** `⌊(score − base) / divisor⌋` — d20 기본값은 base 10, divisor 2 */
   modifier: { base: number; divisor: number }
-  dc: { min: number; max: number; bands: DcBand[] }
+  dc: {
+    min: number
+    max: number
+    bands: DcBand[]
+    /**
+     * 난이도 등급별 허용 DC 폭. 게임이 정하는 값이며, 주면 검증기가 이것을 쓴다.
+     * 주지 않으면 SRD 관행값(schemas.ts DIFFICULTY_RANGE)으로 떨어진다.
+     */
+    difficultyRanges?: Record<string, [number, number]>
+  }
   stateChange: {
     /** 1회 변화량 절대값 상한 */
     clamp: number

@@ -9,7 +9,7 @@
 import type { PromptEngine, PromptSession } from '../../engine'
 import type { DriverUsage } from '../../provider/driver'
 import type { PromptSection } from '../../prompt/layers'
-import type { Violation } from '../../validate/types'
+import type { Validator, Violation } from '../../validate/types'
 import { runValidators } from '../../validate/types'
 import type { D20Ruleset } from './ruleset'
 import { d20StableSections, scenarioSections } from './prompt'
@@ -21,7 +21,13 @@ import {
   personaSchema,
   scenarioBriefSchema,
 } from './schemas'
-import { completeCoverage, countSentences, d20RichValidators } from './validators'
+import {
+  completeCoverage,
+  countSentences,
+  d20RichValidators,
+  diceRollWithinRuleset,
+  verdictRollConsistency,
+} from './validators'
 
 // ── 입력: core가 주는 뼈대 ──────────────────────────────────────────────────
 
@@ -122,6 +128,39 @@ function chunk<T>(items: readonly T[], size: number): T[][] {
 }
 
 /**
+ * 생성된 폴백이 주사위 경로를 탈 수 있는가 (RULES 10절 — "verdict는 주사위 결과로 결정").
+ * 폴백은 LLM이 죽었을 때 대신 나가는 응답이므로, 여기서 굴림을 빠뜨리면 장애 시점에
+ * 플레이어의 자유행동이 굴려보지도 못하고 잘린다. 판정 응답과 같은 잣대로 본다.
+ */
+function fallbackIsRollable(ruleset: D20Ruleset): Validator<unknown> {
+  const checks = [verdictRollConsistency(), diceRollWithinRuleset(ruleset)]
+  return {
+    name: 'fallbackIsRollable',
+    check(value) {
+      const details = (value as { details?: EncounterOut[] })?.details ?? []
+      return details.flatMap((d) => {
+        const fb = d.fallback ?? {}
+        const found = checks
+          .flatMap((c) => c.check(fb, { sessionId: '', turnId: '' }))
+          .map((v) => ({ ...v, field: `${d.nodeId}.fallback.${v.field ?? ''}` }))
+        const outcomes = (fb as { outcomes?: { success?: unknown; failure?: unknown } }).outcomes
+        // 빈 문자열도 없는 것과 같다 — 굴림 결과에 보여줄 말이 없다
+        const filled = (v: unknown) => typeof v === 'string' && v.trim().length > 0
+        if (!filled(outcomes?.success) || !filled(outcomes?.failure)) {
+          found.push({
+            code: 'WB_FALLBACK_NO_OUTCOMES',
+            field: `${d.nodeId}.fallback.outcomes`,
+            detail: '성공·실패 서술이 없어 주사위 결과를 서술할 수 없다',
+            fix: `${d.nodeId}의 fallback.outcomes에 success와 failure 서술을 모두 넣어라.`,
+          })
+        }
+        return found
+      })
+    },
+  }
+}
+
+/**
  * 시나리오 → 게임 한 판.
  *
  * 1단계(해석)는 순차, 2단계(생성)는 배치 병렬. 어느 단계가 실패해도 나머지는 계속 진행하고
@@ -197,7 +236,11 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
     session.batch<{ personas: PersonaOut[] }>(
       monsterChunks.map((group) => ({
         kind: 'world' as const,
-        prompt: `아래 몬스터들의 페르소나를 만들어라.\n${group.map((m) => `- ${m.id} (${m.floor}층${m.id === skeleton.boss.id ? ', 보스' : ''})`).join('\n')}`,
+        prompt: [
+          `아래 ${group.length}명의 페르소나를 만들어라. personas 배열은 정확히 ${group.length}개이고,`,
+          'monsterId는 아래 목록의 값만 쓴다.',
+          ...group.map((m) => `- ${m.id} (${m.floor}층${m.id === skeleton.boss.id ? ', 보스' : ''})`),
+        ].join('\n'),
         schema: personaSchema(),
         aux: { task: 'persona', ids: group.map((m) => m.id) },
         validators: [completeCoverage('personas', 'monsterId')],
@@ -207,8 +250,14 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
     session.batch<{ details: EncounterOut[] }>(
       encounterChunks.map((group) => ({
         kind: 'world' as const,
-        prompt: `아래 인카운터의 상황 디테일과 폴백 응답을 만들어라.\n${group.map((e) => `- ${e.nodeId} (${e.floor}층, ${e.kind})`).join('\n')}`,
-        schema: encounterDetailSchema(),
+        // "디테일과 폴백"이라고만 쓰면 모델이 둘을 별개 항목으로 보고 같은 노드를 두 벌
+        // 만들거나 없는 노드를 지어낸다(실호출로 확인). 개수와 대상을 못 박는다.
+        prompt: [
+          `아래 ${group.length}개 인카운터의 상황 디테일을 만들어라. 폴백은 각 항목 안의 fallback 필드에 넣는다.`,
+          `details 배열은 정확히 ${group.length}개이고, nodeId는 아래 목록의 값만 쓴다.`,
+          ...group.map((e) => `- ${e.nodeId} (${e.floor}층, ${e.kind})`),
+        ].join('\n'),
+        schema: encounterDetailSchema(ruleset),
         aux: { task: 'encounter', ids: group.map((e) => e.nodeId) },
         // 폴백은 장애 시 실제로 게임에 나가는 텍스트다. 생성 시점에 규칙을 지키게 해야
         // 나중에 정합성 검사에서 걸려도 고칠 방법이 없다.
@@ -232,6 +281,9 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
               })
             },
           },
+          // 폴백 자체를 판정 응답으로서 검증한다 — RULES 10절 "verdict는 주사위 결과로
+          // 결정". 굴림 없는 폴백은 자유행동을 굴려보지도 못하게 막는다.
+          fallbackIsRollable(ruleset),
         ],
         remember: false,
         transform: (v) => {
@@ -246,7 +298,11 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
     session.batch<{ nodes: DescriptionOut[] }>(
       descriptionChunks.map((group) => ({
         kind: 'world' as const,
-        prompt: `아래 묘사 노드의 서술을 만들어라. 각 노드는 요청한 단계 수만큼 만든다.\n${group.map((d) => `- ${d.nodeId} (${d.floor}층, ${d.steps}단계)`).join('\n')}`,
+        prompt: [
+          `아래 ${group.length}개 묘사 노드의 서술을 만들어라. 각 노드는 요청한 단계 수만큼 만든다.`,
+          `nodes 배열은 정확히 ${group.length}개이고, nodeId는 아래 목록의 값만 쓴다.`,
+          ...group.map((d) => `- ${d.nodeId} (${d.floor}층, ${d.steps}단계)`),
+        ].join('\n'),
         schema: descriptionSchema(),
         aux: { task: 'description', ids: group.map((d) => d.nodeId) },
         validators: [

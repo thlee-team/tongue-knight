@@ -197,8 +197,7 @@ export function personaSchema(): JsonSchema {
 }
 
 /** 인카운터 상황 디테일 + 폴백 (RULES 10절 — 생성 시점에 폴백을 함께 만든다) */
-export function encounterDetailSchema(_ruleset?: D20Ruleset): JsonSchema {
-  void _ruleset
+export function encounterDetailSchema(ruleset: D20Ruleset): JsonSchema {
   return obj(['details'], {
     details: {
       type: 'array',
@@ -208,11 +207,34 @@ export function encounterDetailSchema(_ruleset?: D20Ruleset): JsonSchema {
         hotspots: strArray('살펴볼 수 있는 지점'),
         choices: strArray('플레이어에게 제시할 선택지'),
         leverage: strArray('이 자리에서 활용 가능한 환경 요소'),
-        // 폴백은 장애 시 대신 나가는 안전한 기본값이다. 판정 스키마 전체를 중첩하면
-        // 응답이 비대해져 잘린다(실호출로 확인). reject + 서술이면 충분하다.
-        fallback: obj(['verdict', 'narration'], {
-          verdict: { type: 'string', enum: ['reject'], description: '항상 reject' },
-          narration: str('이 인카운터에서 자연스러운 안전한 서술. 2문장 이내'),
+        // 폴백은 LLM 장애 때 **실제로 게임에 나가는 응답**이다. RULES 10절이
+        // "verdict는 주사위 결과로 결정"이라고 정했으므로 approve + 주사위가 필수다.
+        // reject로 굳히면 플레이어의 자유행동이 굴림 없이 잘리고 사용 횟수만 소모된다.
+        // 다만 판정 스키마 전체를 중첩하면 응답이 비대해져 잘리므로(실호출로 확인)
+        // 주사위 경로에 필요한 최소 필드만 받는다.
+        fallback: obj(['verdict', 'narration', 'diceRoll', 'outcomes'], {
+          verdict: {
+            type: 'string',
+            enum: ['approve'],
+            description: '항상 approve — 성패는 주사위가 정한다',
+          },
+          narration: str('시도를 받아들이는 서술. 성패를 확정하지 말 것. 2문장 이내'),
+          diceRoll: obj(['required', 'stat', 'dc'], {
+            required: { type: 'boolean', description: '항상 true' },
+            stat: {
+              type: 'string',
+              enum: abilityKeys(ruleset),
+              description: '이 인카운터에서 무난하게 쓰일 능력치',
+            },
+            dc: {
+              type: 'integer',
+              description: `이 인카운터의 표준 난이도. ${ruleset.dc.min} 이상 ${ruleset.dc.max} 이하의 정수`,
+            },
+          }),
+          outcomes: obj(['success', 'failure'], {
+            success: str('주사위가 성공했을 때의 서술. 2문장 이내'),
+            failure: str('실패했을 때의 서술. 막다른 길이 아니라 상황이 달라지게. 2문장 이내'),
+          }),
         }),
       }),
     },

@@ -537,6 +537,111 @@ describe('응답 캐시', () => {
     expect(b.cached).toBe(true)
     expect(driver.calls.length).toBe(1)
   })
+
+  // Codex 리뷰 PR #18 — 키에 프롬프트·aux만 넣으면 맥락이 다른 답이 재사용된다
+  it('맥락이 다르면 캐시가 적중하지 않는다', async () => {
+    const store = new Map<string, string>()
+    const driver = createMockDriver({ script: sequenceScript([{ answer: '광산' }, { answer: '탑' }]) })
+    const s = createPromptEngine({
+      driver,
+      stable: STABLE,
+      policy: { now: () => 0 },
+      cache: { get: (k) => store.get(k), set: (k, v) => void store.set(k, v) },
+    }).session()
+
+    const base = { prompt: '여기가 어디냐', schema: SCHEMA, remember: false as const }
+    const a = await s.ask<{ answer: string }>({ ...base, context: '지금 있는 곳은 광산이다.' })
+    const b = await s.ask<{ answer: string }>({ ...base, context: '지금 있는 곳은 탑이다.' })
+
+    expect(a.cached).toBe(false)
+    expect(b.cached).toBe(false)
+    expect(b.value.answer).toBe('탑')
+    expect(driver.calls.length).toBe(2)
+  })
+
+  it('스키마·모델이 다르면 캐시가 적중하지 않는다', async () => {
+    const store = new Map<string, string>()
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'x' }, { answer: 'y' }, { answer: 'z' }]) })
+    const s = createPromptEngine({
+      driver,
+      stable: STABLE,
+      policy: { now: () => 0 },
+      cache: { get: (k) => store.get(k), set: (k, v) => void store.set(k, v) },
+    }).session()
+
+    await s.ask({ prompt: 'q', schema: SCHEMA, remember: false })
+    const other = { ...SCHEMA, required: ['answer'], properties: { answer: { type: 'number' } } }
+    const b = await s.ask({ prompt: 'q', schema: other, remember: false })
+    const c = await s.ask({ prompt: 'q', schema: SCHEMA, model: '다른모델', remember: false })
+
+    expect(b.cached).toBe(false)
+    expect(c.cached).toBe(false)
+    expect(driver.calls.length).toBe(3)
+  })
+
+  it('캐시 적중이라도 이번 호출의 검증기를 통과해야 쓴다', async () => {
+    const store = new Map<string, string>()
+    const driver = createMockDriver({ script: sequenceScript([{ answer: '짧다' }, { answer: '충분히 긴 답변' }]) })
+    const s = createPromptEngine({
+      driver,
+      stable: STABLE,
+      policy: { now: () => 0 },
+      cache: { get: (k) => store.get(k), set: (k, v) => void store.set(k, v) },
+    }).session()
+
+    const base = { prompt: 'q', schema: SCHEMA, remember: false as const }
+    await s.ask(base) // 검증기 없이 저장 — '짧다'가 캐시에 남는다
+
+    const minLength: Validator<{ answer: string }> = {
+      name: 'minLength',
+      check: (v) =>
+        v.answer.length < 5 ? [{ code: 'TOO_SHORT', detail: '너무 짧다', fix: '더 길게' }] : [],
+    }
+    const r = await s.ask<{ answer: string }>({ ...base, validators: [minLength] })
+
+    expect(r.cached).toBe(false) // 캐시된 '짧다'는 버려진다
+    expect(r.value.answer).toBe('충분히 긴 답변')
+    expect(driver.calls.length).toBe(2)
+  })
+})
+
+describe('라우팅된 드라이버', () => {
+  // Codex 리뷰 PR #18 — 라우팅 턴의 이력이 세션에 돌아오지 않으면 다음 턴이 앞을 모른다
+  it('다른 드라이버가 답한 턴도 세션 이력에 남는다', async () => {
+    const main = createMockDriver({ script: sequenceScript([{ answer: '기본' }]) })
+    const alt = createMockDriver({ script: sequenceScript([{ answer: '보조' }]) })
+    const s = createPromptEngine({
+      driver: main,
+      drivers: { alt },
+      stable: STABLE,
+      policy: { now: () => 0 },
+      routes: [kindRule('to-alt', ['turn'], { driver: 'alt' })],
+    }).session()
+
+    await s.ask({ prompt: '첫 턴', kind: 'turn', schema: SCHEMA })
+    expect(s.history().map((m) => m.role)).toEqual(['user', 'assistant'])
+    expect(s.history()[1].content).toContain('보조')
+
+    await s.ask({ prompt: '둘째 턴', schema: SCHEMA })
+    // 기본 드라이버가 보낸 메시지에 앞 턴이 들어 있어야 한다
+    expect(main.calls[0].messages.length).toBe(3)
+    expect(JSON.stringify(main.calls[0].messages)).toContain('보조')
+  })
+
+  it('remember:false 턴은 라우팅되어도 이력을 남기지 않는다', async () => {
+    const main = createMockDriver({ script: sequenceScript([{ answer: '기본' }]) })
+    const alt = createMockDriver({ script: sequenceScript([{ answer: '보조' }]) })
+    const s = createPromptEngine({
+      driver: main,
+      drivers: { alt },
+      stable: STABLE,
+      policy: { now: () => 0 },
+      routes: [kindRule('to-alt', ['turn'], { driver: 'alt' })],
+    }).session()
+
+    await s.ask({ prompt: '일회성', kind: 'turn', schema: SCHEMA, remember: false })
+    expect(s.history()).toEqual([])
+  })
 })
 
 describe('취소', () => {

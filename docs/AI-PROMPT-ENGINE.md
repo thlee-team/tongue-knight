@@ -160,9 +160,20 @@ d20에서 GM은 **판정자이지 해결자가 아니다.** 검증기가 이 경
 | `RULE_CLAMP_EXCEEDED` / `RULE_UNKNOWN_STATE_KEY` / `RULE_STATE_NOT_NUMBER` | 상태 변화 한계 |
 | `RULE_ITEMS_SHAPE` / `RULE_INVENTORY_OVERFLOW` | 아이템 형태·상한 |
 | `RULE_FORBIDDEN_CONCEPT` | 룰셋에 없는 개념 유입 (다른 규칙서 침범) |
+| `ROLE_DIFFICULTY_MISMATCH` | 말한 난이도와 DC가 어긋남. 폭은 **주입된 룰셋**(`dc.difficultyRanges`)이 정한다 |
 | `TONE_TOO_LONG` / `TONE_META` / `TONE_EMPTY` | 서술 규약 |
+| `CRAFT_MISSING_ITEMS` / `CRAFT_EXTRA_ITEMS` / `CRAFT_DUPLICATE_ITEMS` | 배치 생성이 요청한 항목을 **빠짐없이, 그것만, 하나씩** 만들었는가 |
+| `WB_FALLBACK_NO_OUTCOMES` | 생성된 폴백에 성공·실패 서술이 없음 (굴림 결과를 서술할 수 없다) |
 
 모든 위반에 재요청용 교정 지시(`fix`)가 붙는다.
+
+### 생성된 폴백은 주사위를 탄다
+
+RULES.md 10절이 "인카운터 생성시 fallback 값도 함께 생성됨 … verdict는 주사위 결과로
+결정"이라고 정했다. 따라서 인카운터 폴백은 `approve` + `diceRoll` + `outcomes`로 만든다.
+`reject`로 굳히면 LLM 장애 시 플레이어의 자유행동이 굴려보지도 못하고 잘리고 사용 횟수만
+소모된다. 판정 스키마 전체를 중첩하면 응답이 잘리므로(실호출로 확인) 주사위 경로에 필요한
+최소 필드만 받고, 나머지는 `fallbackIsRollable` 검증기가 생성 시점에 강제한다.
 
 ## 7. 설정 주입 (.env)
 
@@ -174,14 +185,16 @@ d20에서 GM은 **판정자이지 해결자가 아니다.** 검증기가 이 경
 
 ## 8. 검증 현황
 
-`pnpm test` — 316 tests / 20 files 통과.
+`pnpm test` — 412 tests / 29 files 통과.
 
 | 파일 | 대상 | 케이스 |
 |---|---|---|
 | `src/gm/ruleMaster.test.ts` | **d20 룰마스터 역할** (메인) | 112 (유효 응답 시드 fan-out 300회 포함) |
-| `packages/prompt-engine/src/engine.test.ts` | 엔진 코어 | 56 |
-| `src/gm/scenarioInjection.test.ts` | 룰·세계관 주입 | 26 |
+| `packages/prompt-engine/src/engine.test.ts` | 엔진 코어 | 61 |
+| `packages/prompt-engine/src/presets/d20/worldbuild.test.ts` | 생성된 폴백·항목 개수 규약 (RULES 10절) | 10 |
+| `src/gm/scenarioInjection.test.ts` | 룰·세계관 주입 | 27 |
 | `src/gm/fullPlaythrough.test.ts` | 풀 시나리오 (시작→클리어) | 10 (시드 20판 반복) |
+| `scripts/stress-eval.test.ts` (`STRESS=1`) | 검증기 오탐·미검출 | 46,000 |
 
 ## 9. 사용 플로우
 

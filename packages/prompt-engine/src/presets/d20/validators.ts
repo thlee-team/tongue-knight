@@ -388,20 +388,25 @@ interface RichAdjudication extends AdjudicationLike {
 /**
  * GM이 말한 난이도 등급과 실제 DC가 어긋나지 않는가.
  * "쉬움"이라 해놓고 DC 25를 주는 것은 판단의 내적 모순이다.
+ *
+ * 등급별 폭은 **주입된 룰셋이 정한다**(`ruleset.dc.difficultyRanges`). 룰셋이 정하지
+ * 않았을 때만 SRD 관행값(DIFFICULTY_RANGE)을 쓴다 — 이 패키지가 게임의 난이도를
+ * 임의로 규정하지 않기 위한 것이다 (Codex 리뷰 PR #18).
  */
-export function difficultyMatchesDc(): Validator<RichAdjudication> {
+export function difficultyMatchesDc(ruleset?: D20Ruleset): Validator<RichAdjudication> {
+  const ranges = ruleset?.dc.difficultyRanges ?? DIFFICULTY_RANGE
   return {
     name: 'difficultyMatchesDc',
     check(value) {
       if (!isRecord(value.diceRoll) || typeof value.difficulty !== 'string') return []
       const level = value.difficulty as DifficultyLevel
-      const range = DIFFICULTY_RANGE[level]
+      const range = ranges[level]
       if (!range) {
         return [{
           code: 'RULE_UNKNOWN_DIFFICULTY',
           field: 'difficulty',
           detail: `알 수 없는 난이도 등급: ${value.difficulty}`,
-          fix: `difficulty는 ${Object.keys(DIFFICULTY_RANGE).join(', ')} 중 하나여야 한다.`,
+          fix: `difficulty는 ${Object.keys(ranges).join(', ')} 중 하나여야 한다.`,
         }]
       }
       const dc = value.diceRoll.dc
@@ -489,17 +494,20 @@ export function leverageSane(maxAdjustment = 6): Validator<RichAdjudication> {
 export function d20RichValidators(ruleset: D20Ruleset): Validator<RichAdjudication>[] {
   return [
     ...(d20GmValidators(ruleset) as Validator<RichAdjudication>[]),
-    difficultyMatchesDc(),
+    difficultyMatchesDc(ruleset),
     outcomesDeclared(),
     leverageSane(),
   ]
 }
 
 /**
- * 요청한 항목을 빠짐없이 채웠는가.
+ * 요청한 항목을 **빠짐없이, 그리고 그것만** 채웠는가.
  *
  * 배치 생성에서 모델이 일부만 만들고 끝내는 일이 실제로 일어난다(실호출로 확인).
- * 누락은 조용히 지나가면 게임에 구멍이 남으므로 재요청 대상으로 잡는다.
+ * 반대로 요청하지 않은 항목을 지어내기도 한다 — 프롬프트의 낱말을 식별자로 오해해
+ * `fallback-safe`, `f2-n6-alt` 같은 유령 노드를 만든다(실호출로 확인). 이런 항목은
+ * core의 맵에 대응하는 노드가 없어 영영 쓰이지 않고, 대신 진짜 노드가 밀려 빠진다.
+ * 둘 다 게임에 구멍을 내므로 재요청 대상으로 잡는다.
  *
  * @param listKey 응답에서 배열이 담긴 키 (예: 'details')
  * @param idKey   배열 항목의 식별자 키 (예: 'nodeId')
@@ -520,17 +528,45 @@ export function completeCoverage(listKey: string, idKey: string, auxKey = 'ids')
           fix: `${listKey}에 요청한 ${want.length}개 항목을 모두 담아라.`,
         }]
       }
-      const got = new Set(
-        list.map((item) => (isRecord(item) ? item[idKey] : undefined)).filter((v): v is string => typeof v === 'string'),
-      )
-      const missing = (want as unknown[]).filter((id) => typeof id === 'string' && !got.has(id))
-      if (missing.length === 0) return []
-      return [{
-        code: 'CRAFT_MISSING_ITEMS',
-        field: listKey,
-        detail: `요청 ${want.length}개 중 ${missing.length}개 누락: ${missing.join(', ')}`,
-        fix: `누락된 항목을 반드시 포함해 다시 만들어라: ${missing.join(', ')}. 요청한 것은 하나도 빠뜨리지 않는다.`,
-      }]
+      const ids = list
+        .map((item) => (isRecord(item) ? item[idKey] : undefined))
+        .filter((v): v is string => typeof v === 'string')
+      const got = new Set(ids)
+      const wanted = new Set((want as unknown[]).filter((id): id is string => typeof id === 'string'))
+      const duplicated = [...got].filter((id) => ids.filter((x) => x === id).length > 1)
+      const missing = [...wanted].filter((id) => !got.has(id))
+      const extra = [...got].filter((id) => !wanted.has(id))
+
+      const out: Violation[] = []
+      if (missing.length > 0) {
+        out.push({
+          code: 'CRAFT_MISSING_ITEMS',
+          field: listKey,
+          detail: `요청 ${wanted.size}개 중 ${missing.length}개 누락: ${missing.join(', ')}`,
+          fix: `누락된 항목을 반드시 포함해 다시 만들어라: ${missing.join(', ')}. 요청한 것은 하나도 빠뜨리지 않는다.`,
+        })
+      }
+      if (extra.length > 0) {
+        out.push({
+          code: 'CRAFT_EXTRA_ITEMS',
+          field: listKey,
+          detail: `요청하지 않은 항목 ${extra.length}개: ${extra.join(', ')}`,
+          fix:
+            `요청하지 않은 항목을 빼라: ${extra.join(', ')}. ${idKey}는 요청받은 목록에 있는 값만 쓴다 — ` +
+            `새 식별자를 지어내지 않는다.`,
+        })
+      }
+      if (duplicated.length > 0) {
+        out.push({
+          code: 'CRAFT_DUPLICATE_ITEMS',
+          field: listKey,
+          detail: `중복된 항목: ${duplicated.join(', ')} (총 ${ids.length}개, 요청은 ${wanted.size}개)`,
+          fix:
+            `${duplicated.join(', ')}이(가) 두 번 이상 들어 있다. ${listKey}는 요청한 ${wanted.size}개로 ` +
+            `${idKey}마다 정확히 하나씩만 담아라.`,
+        })
+      }
+      return out
     },
   }
 }

@@ -214,7 +214,12 @@ describe.runIf(wants('encounter'))('인카운터 디테일 생성', () => {
     report('인카운터 디테일', [
       `ok=${r.ok} ${r.elapsedMs}ms 생성 ${ds.length}/${targets.length}`,
       ...ds.map((d) => `${d.nodeId}: 선택지 ${d.choices.length} 핫스팟 ${d.hotspots.length} 활용 ${d.leverage.length}`),
+      ...ds.map((d) => {
+        const fb = d.fallback as { verdict?: string; diceRoll?: { stat?: string; dc?: number } }
+        return `${d.nodeId} 폴백: ${fb.verdict} ${fb.diceRoll?.stat ?? '-'} DC${fb.diceRoll?.dc ?? '-'}`
+      }),
       `폴백 규칙 위반: ${fallbackIssues.length === 0 ? '없음' : fallbackIssues.join(', ')}`,
+      `토큰 out ${r.usage.outputTokens ?? 0}`,
     ])
 
     expect(r.ok).toBe(true)
@@ -222,6 +227,18 @@ describe.runIf(wants('encounter'))('인카운터 디테일 생성', () => {
     for (const d of ds) {
       expect(d.choices.length, `${d.nodeId} 선택지 없음`).toBeGreaterThan(0)
       expect(d.leverage.length, `${d.nodeId} 활용 요소 없음`).toBeGreaterThan(0)
+      // RULES 10절 — 폴백의 verdict는 주사위 결과로 결정된다. 굴림 없는 폴백은
+      // 장애 시 자유행동을 굴려보지도 못하게 잘라먹는다.
+      const fb = d.fallback as {
+        verdict?: string
+        diceRoll?: { required?: boolean; stat?: string; dc?: number }
+        outcomes?: { success?: string; failure?: string }
+      }
+      expect(fb.verdict, `${d.nodeId} 폴백이 approve가 아니다`).toBe('approve')
+      expect(fb.diceRoll?.required, `${d.nodeId} 폴백에 굴림이 없다`).toBe(true)
+      expect(typeof fb.diceRoll?.dc, `${d.nodeId} 폴백 DC 없음`).toBe('number')
+      expect(fb.outcomes?.success, `${d.nodeId} 폴백 성공 서술 없음`).toBeTruthy()
+      expect(fb.outcomes?.failure, `${d.nodeId} 폴백 실패 서술 없음`).toBeTruthy()
     }
     expect(fallbackIssues, '폴백이 규칙을 어기면 장애 시 더 큰 문제가 된다').toEqual([])
   })

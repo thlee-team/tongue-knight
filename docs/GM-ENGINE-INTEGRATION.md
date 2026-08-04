@@ -119,11 +119,16 @@ const result = await buildWorld({
   "personas":     [{ "monsterId": "m-f1-1", "name": "그릭", "role": "…", "personality": "…",
                      "want": "…", "weakness": "…", "quirk": "…", "flaw": "…", "talkable": true }],
   "encounters":   [{ "nodeId": "f1-n3", "intro": "…", "hotspots": ["…"], "choices": ["…"],
-                     "leverage": ["…"], "fallback": { "verdict": "reject", "narration": "…" } }],
+                     "leverage": ["…"],
+                     // 폴백은 **주사위를 탈 수 있는 형태**로 온다 (RULES 10절
+                     // "verdict는 주사위 결과로 결정"). reject로 굳은 폴백은 오지 않는다
+                     "fallback": { "verdict": "approve", "narration": "…",
+                                   "diceRoll": { "required": true, "stat": "tongue", "dc": 13 },
+                                   "outcomes": { "success": "…", "failure": "…" } } }],
   "descriptions": [{ "nodeId": "f1-n2", "steps": ["…", "…"] }],
   "clues":        [{ "clueId": "clue-1", "crackId": "recognition", "text": "…" }],
   "issues":       [],                      // 정합성 문제. 비어 있어야 정상
-  "stats":        { "calls": 14, "elapsedMs": 45825, "cacheReadTokens": 14121, "fallbacks": 0 }
+  "stats":        { "calls": 17, "elapsedMs": 72000, "cacheReadTokens": 36596, "fallbacks": 0 }
 }
 ```
 
@@ -132,7 +137,7 @@ const result = await buildWorld({
 | GmClient 필드 | 엔진 결과 |
 |---|---|
 | `personas[monsterId]` | `personas[]` → `{ name, role, personality, want, weakness, habit: quirk, flaw }` |
-| `encounterDetails[nodeId]` | `encounters[]` → `{ intro, fallback }` (hotspots·choices·leverage는 확장 시 추가) |
+| `encounterDetails[nodeId]` | `encounters[]` → `{ intro, fallback }` (hotspots·choices·leverage는 확장 시 추가). `fallback`은 `GMResponse` 그대로 쓸 수 있다 — approve + diceRoll이라 `session.ts`의 주사위 경로를 그대로 탄다 |
 | `descriptionDetails[nodeId]` | `descriptions[].steps` — **chain 길이와 일치**(엔진이 검증기로 보장) |
 | (프롤로그 — 계약 확장 시) | `brief.prologue[]` → `PrologueContent.paragraphs`, `brief.title`·`goal` → title·objective |
 | `clueTexts[clueId]` | `clues[].text` |
@@ -144,7 +149,9 @@ const result = await buildWorld({
 3. `brief.title` / `goal` / `floors[].theme`은 프롤로그 화면 데이터로 쓸 수 있다 (ali-0803d)
 4. `personas`를 core 상태에 반영 (`applyPersonas`)
 
-> `stats.elapsedMs` 45.8초(Haiku 기준). 로딩 화면이 필수다.
+> `stats.elapsedMs` 69~75초(Haiku 기준, 2회 실측). 로딩 화면이 필수다.
+> 폴백을 주사위 경로에 맞추면서 45.8초 → 약 72초로 늘었다 — 규칙 준수가 먼저지만
+> 시작 시간 단축은 여전히 열린 문제다 (STATE-ray '막힌 것').
 
 ---
 

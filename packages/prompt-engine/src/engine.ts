@@ -16,6 +16,8 @@ import { alwaysSkillSections, selectSkills, skillIndexSection } from './prompt/s
 import { Conversation } from './session/conversation'
 import type { ResolvedPolicy } from './session/conversation'
 import type { AskInput, AskResult } from './session/types'
+import type { Validator } from './validate/types'
+import { runValidators } from './validate/types'
 
 export interface EnginePolicy {
   /** 검증 위반 시 재요청 횟수. 기본 1 (RULES.md 10절 "재판단 1회"와 같은 정책값) */
@@ -185,40 +187,54 @@ export function createPromptEngine(options: EngineOptions): PromptEngine {
         cache: input.cache ?? decision.cache,
       }
 
-      // 응답 캐시 — 맥락을 남기지 않는 결정론적 질의에만 적용한다
+      // 응답 캐시 — 맥락을 남기지 않는 결정론적 질의에만 적용한다.
+      // 키에는 응답을 바꿀 수 있는 입력을 **전부** 넣는다. 하나라도 빠지면
+      // 다른 맥락으로 만든 답이 재사용된다 (Codex 리뷰 PR #18).
       const cacheable = options.cache !== undefined && input.remember === false
-      const cacheKey = cacheable
-        ? `${conv.fingerprint}|${driver.id}|${merged.model ?? ''}|${JSON.stringify(merged.aux ?? {})}|${input.prompt}`
-        : null
+      const cacheKey = cacheable ? cacheSignature(conv.fingerprint, driver.id, merged) : null
       if (cacheKey) {
         const hit = options.cache!.get(cacheKey)
         if (hit !== undefined) {
           const parsed = input.schema ? safeJson(hit) : hit
-          return {
-            ok: true,
-            value: (input.transform ? input.transform(parsed) : parsed) as T,
-            source: 'llm',
+          const value = (input.transform ? input.transform(parsed) : parsed) as T
+          const turnId = input.turnId ?? conv.nextTurnId()
+          // 캐시된 값도 이번 호출의 검증기를 통과해야 한다 — 저장 시점의 검증기와
+          // 다를 수 있으므로, 통과하지 못하면 적중을 버리고 정상 경로로 내려간다.
+          const violations = runValidators(value, (input.validators ?? []) as readonly Validator<T>[], {
             sessionId: conv.id,
-            turnId: input.turnId ?? conv.nextTurnId(),
-            violations: [],
-            attempts: 0,
-            usage: {} as DriverUsage,
-            elapsedMs: 0,
-            raw: hit,
-            skillsLoaded: picked.selection.loaded,
-            route: decision.rule,
-            cached: true,
+            turnId,
+            aux: input.aux,
+          })
+          if (violations.length === 0) {
+            return {
+              ok: true,
+              value,
+              source: 'llm',
+              sessionId: conv.id,
+              turnId,
+              violations: [],
+              attempts: 0,
+              usage: {} as DriverUsage,
+              elapsedMs: 0,
+              raw: hit,
+              skillsLoaded: picked.selection.loaded,
+              route: decision.rule,
+              cached: true,
+            }
           }
         }
       }
 
-      const sessionForDriver =
-        driver === options.driver
-          ? conv
-          : new Conversation(conv.id, { driver, stable, policy }, opts?.meta ?? {})
-      if (sessionForDriver !== conv) sessionForDriver.restore(conv.snapshot())
+      const routed = driver !== options.driver
+      const sessionForDriver = routed
+        ? new Conversation(conv.id, { driver, stable, policy }, opts?.meta ?? {})
+        : conv
+      if (routed) sessionForDriver.restore(conv.snapshot())
 
       const res = await sessionForDriver.ask<T>(merged)
+      // 라우팅으로 다른 드라이버를 썼어도 그 턴은 이 세션의 대화다 — 이력을 돌려놓지
+      // 않으면 다음 턴이 직전 GM 응답을 모른 채 진행된다 (Codex 리뷰 PR #18).
+      if (routed && input.remember !== false) conv.restore(sessionForDriver.snapshot())
       if (cacheKey && res.ok && res.raw) options.cache!.set(cacheKey, res.raw)
 
       return {
@@ -274,6 +290,27 @@ function mergeContext(
     }
   }
   return [...skillSections, ...existing]
+}
+
+/**
+ * 응답 캐시 키. 프롬프트가 같아도 맥락·스키마·모델이 다르면 답이 달라지므로
+ * 요청을 결정짓는 값을 모두 담는다. (context에는 선택된 스킬 본문도 병합돼 있다)
+ */
+function cacheSignature(fingerprint: string, driverId: string, input: AskInput<unknown>): string {
+  return JSON.stringify([
+    fingerprint,
+    driverId,
+    input.prompt,
+    input.role ?? 'user',
+    input.context ?? null,
+    input.aux ?? null,
+    input.extraStable ?? null,
+    input.schema ?? null,
+    input.schemaName ?? null,
+    input.model ?? null,
+    input.effort ?? null,
+    input.maxTokens ?? null,
+  ])
 }
 
 function safeJson(text: string): unknown {
