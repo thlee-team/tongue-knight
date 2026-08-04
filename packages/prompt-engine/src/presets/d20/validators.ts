@@ -401,7 +401,8 @@ import { DIFFICULTY_RANGE, type DifficultyLevel } from './schemas'
 interface RichAdjudication extends AdjudicationLike {
   difficulty?: unknown
   outcomes?: unknown
-  leverage?: unknown
+  leverageImpact?: unknown
+  dcAdjustment?: unknown
   rationale?: unknown
 }
 
@@ -480,28 +481,31 @@ export function outcomesDeclared(): Validator<RichAdjudication> {
   }
 }
 
-/** 환경 활용 보정이 과하지 않은가 — 지렛대 하나로 난이도를 무력화하면 안 된다 */
+/**
+ * 환경 활용 보정이 과하지 않은가 — 지렛대 하나로 난이도를 무력화하면 안 된다.
+ *
+ * 필드는 평평하다(`leverageImpact`·`dcAdjustment`). 중첩 객체로 두었더니 판정 스키마가
+ * API 복잡도 한계를 넘어 400이 났다(schemas.ts adjudicationSchema 주석).
+ */
 export function leverageSane(maxAdjustment = 6): Validator<RichAdjudication> {
   return {
     name: 'leverageSane',
     check(value) {
-      if (!isRecord(value.leverage)) return []
-      const adj = value.leverage.dcAdjustment
+      const adj = value.dcAdjustment
       if (typeof adj !== 'number') return []
       if (Math.abs(adj) > maxAdjustment) {
         return [{
           code: 'RULE_LEVERAGE_EXCESSIVE',
-          field: 'leverage.dcAdjustment',
+          field: 'dcAdjustment',
           detail: `보정 ${adj}이 상한 ±${maxAdjustment}를 넘음`,
           fix: `환경 활용 보정은 ±${maxAdjustment} 이내여야 한다. 아무리 기발해도 판정을 없애지는 않는다.`,
         }]
       }
-      const impact = value.leverage.impact
-      if (impact === 'none' && adj !== 0) {
+      if (value.leverageImpact === 'none' && adj !== 0) {
         return [{
           code: 'RULE_LEVERAGE_EXCESSIVE',
-          field: 'leverage',
-          detail: `impact가 none인데 보정 ${adj}`,
+          field: 'dcAdjustment',
+          detail: `leverageImpact가 none인데 보정 ${adj}`,
           fix: '활용을 인정하지 않았다면 dcAdjustment는 0이어야 한다.',
         }]
       }

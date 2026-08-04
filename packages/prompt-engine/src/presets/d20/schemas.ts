@@ -60,6 +60,21 @@ export function stateChangesSchema(ruleset: D20Ruleset): JsonSchema {
   }
 }
 
+/**
+ * 판정 응답 스키마.
+ *
+ * ⚠ **크기가 곧 가용성이다.** 이 스키마에 stateChanges(숫자 6종 + items 객체 + flags 배열)와
+ * 중첩 leverage 객체까지 넣었더니 API가 `400 "Schema is too complex."`를 **180초 만에**
+ * 돌려줬다(실호출로 확인 — Haiku 4.5). 판정 턴이 실제 Claude로 한 번도 성공하지 못하고
+ * 매번 폴백으로 떨어지고 있었다.
+ *
+ * 그래서 **판정 시점에 실제로 쓰이는 것만** 남긴다:
+ * - `stateChanges`는 여기서 뺀다. core는 굴림 결과 통보 턴에서만 적용한다
+ *   (session.ts applyChangesWithRejudge는 resultResponse에 대해 돈다) → diceResultSchema
+ * - `leverage`는 중첩 객체 대신 평평한 두 필드로 (`leverageImpact`·`dcAdjustment`)
+ *
+ * 필드를 더할 때는 실호출로 다시 재라. 통과 여부는 오프라인 테스트로 알 수 없다.
+ */
 export function adjudicationSchema(ruleset: D20Ruleset): JsonSchema {
   return obj(['verdict', 'narration'], {
     verdict: {
@@ -79,21 +94,17 @@ export function adjudicationSchema(ruleset: D20Ruleset): JsonSchema {
       description: '이 판정의 난이도 등급. dc와 어긋나면 승인되지 않는다',
     },
     rationale: str('왜 이 능력치와 난이도인지 한 문장. 플레이어에게 보이지 않는다'),
-    leverage: obj(['impact'], {
-      used: strArray('플레이어가 활용한 환경·맥락 요소'),
-      impact: {
-        type: 'string',
-        enum: ['none', 'minor', 'major'],
-        description: '활용이 판정을 얼마나 유리하게 만들었는가',
-      },
-      dcAdjustment: { type: 'integer', description: '활용으로 조정한 난이도 폭. 유리하면 음수' },
-    }),
+    leverageImpact: {
+      type: 'string',
+      enum: ['none', 'minor', 'major'],
+      description: '플레이어가 환경·맥락을 활용해 판정을 얼마나 유리하게 만들었는가',
+    },
+    dcAdjustment: { type: 'integer', description: '활용으로 조정한 난이도 폭. 유리하면 음수' },
     outcomes: obj(['success', 'failure'], {
       success: str('주사위가 성공했을 때의 서술. 여기서는 결과를 확정해도 된다'),
       failure: str('실패했을 때의 서술. 막다른 길이 아니라 상황이 달라지게 쓸 것'),
     }),
     attitudeDelta: { type: 'integer', description: '상대의 태도 변화. -3~+3 정도' },
-    stateChanges: stateChangesSchema(ruleset),
   })
 }
 

@@ -17,6 +17,7 @@ import {
   adjudicationSchema,
   d20GmValidators,
   d20StableSections,
+  diceResultSchema,
   type D20Ruleset,
 } from '@tongue-knight/prompt-engine/presets/d20'
 import { TONGUE_KNIGHT_RULESET as TK } from './ruleset'
@@ -208,11 +209,17 @@ describe('룰셋 주입 — 구조화 출력 스키마에 반영된다', () => {
     expect(at(schema, 'properties', 'diceRoll', 'properties', 'dc', 'maximum')).toBeUndefined()
   })
 
+  // stateChanges는 판정 턴이 아니라 **굴림 결과 통보 턴**의 스키마에 있다.
+  // 판정 스키마에 넣었더니 API가 400 "Schema is too complex."로 거부했다(실호출 확인)
   it('상태 변화 클램프가 description으로 전달되고 수치 제약은 들어가지 않는다', () => {
-    const schema = adjudicationSchema(TK)
+    const schema = diceResultSchema(TK)
     const desc = at(schema, 'properties', 'stateChanges', 'properties', 'hp', 'description')
     expect(String(desc)).toContain(`${TK.stateChange.clamp} 이하`)
     expect(at(schema, 'properties', 'stateChanges', 'properties', 'hp', 'minimum')).toBeUndefined()
+  })
+
+  it('판정 스키마에는 stateChanges가 없다 — 복잡도 한계를 넘지 않기 위해', () => {
+    expect(at(adjudicationSchema(TK), 'properties', 'stateChanges')).toBeUndefined()
   })
 
   it('스키마 전체에 구조화 출력 미지원 키워드가 없다', () => {
@@ -225,6 +232,20 @@ describe('룰셋 주입 — 구조화 출력 스키마에 반영된다', () => {
   it('스키마가 추가 필드를 막는다 — GM 엔진이 요구한 포맷 준수', () => {
     const schema = adjudicationSchema(TK)
     expect(at(schema, 'additionalProperties')).toBe(false)
+  })
+
+  // 스키마가 커지면 API가 400 "Schema is too complex."를 **180초 뒤에** 돌려준다.
+  // 실제로 판정 턴이 매번 폴백으로 새고 있었다 (decisions/0009 3차).
+  // 아래는 오프라인 조기 경보다 — 진짜 확인은 scripts/live-schema.test.ts(LIVE=1).
+  it('판정 스키마가 API 복잡도 한계 근처로 자라지 않는다', () => {
+    const count = (node: unknown): number => {
+      if (typeof node !== 'object' || node === null) return 0
+      if (Array.isArray(node)) return node.reduce((n: number, x) => n + count(x), 0)
+      return 1 + Object.values(node).reduce((n: number, x) => n + count(x), 0)
+    }
+    // 실측: 이 형태(약 60)는 통과, stateChanges + 중첩 leverage까지 넣은 형태(약 110)는 400.
+    // 늘려야 한다면 live-schema로 먼저 재고 이 수치를 근거와 함께 올려라.
+    expect(count(adjudicationSchema(TK))).toBeLessThan(80)
   })
 })
 
@@ -324,22 +345,17 @@ describe('주입한 룰 위반 → 사유를 붙여 재요청 → 통과', () =>
   it('클램프 초과 응답을 교정시킨다', async () => {
     const driver = createMockDriver({
       script: sequenceScript([
-        {
-          verdict: 'approve',
-          narration: SAFE,
-          diceRoll: { required: true, stat: 'tongue', dc: 12 },
-          stateChanges: { hp: -30 },
-        },
-        {
-          verdict: 'approve',
-          narration: SAFE,
-          diceRoll: { required: true, stat: 'tongue', dc: 12 },
-          stateChanges: { hp: -5 },
-        },
+        { narration: SAFE, stateChanges: { hp: -30 } },
+        { narration: SAFE, stateChanges: { hp: -5 } },
       ]),
     })
     const e = createPromptEngine({ driver, stable: d20StableSections(TK), policy: { now: () => 0 } })
-    const r = await e.session().ask({ prompt: '뛰어내린다', schema: SCHEMA, validators: d20GmValidators(TK) })
+    // stateChanges는 결과 통보 턴에 실린다 — 그 스키마로 검증한다
+    const r = await e.session().ask({
+      prompt: '뛰어내린다',
+      schema: diceResultSchema(TK),
+      validators: d20GmValidators(TK),
+    })
 
     expect(r.ok).toBe(true)
     expect(driver.calls[1].messages.at(-1)!.content).toContain(`±${TK.stateChange.clamp} 이내`)
