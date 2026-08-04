@@ -8,9 +8,10 @@
 // GMResponse는 PROJECT.md 초안을 따른다. 이 파일의 인터페이스 변경은 사전 승인 대상
 // (AGENTS.md). 미확정 항목은 [열린 결정]으로 표시.
 
-import type { BossCrack, EncounterKind, FollowUpContent, Item, Persona, Stats, Verdict } from '@/core/types'
+import type { BossCrack, EncounterKind, EndingInfo, FollowUpContent, Item, Persona, Stats, Verdict } from '@/core/types'
 import type { CheckKind, CheckResult } from '@/core/dice'
 import type { StateChanges } from '@/core/stateChanges'
+import type { GMEffect } from '@/core/gmEffects'
 
 // ── GMResponse (PROJECT.md 초안) ────────────────────────────────────────────
 
@@ -26,8 +27,15 @@ export interface GMResponse {
    */
   diceRoll?: { required: boolean; stat: keyof Stats; dc: number }
   /**
-   * [열린 결정] 초안은 hp/items/flags만 — RULES.md 10절 "스탯(HP 포함) ±5"를 근거로
-   * 스탯 키 5종을 포함한 core StateChanges를 사용 중. khai·ray 합의 필요
+   * GM 행위 목록 (RULES.md 10절, decisions/0010) — 스키마가 곧 권한.
+   * dice-result·rejudge 응답에서만 적용되고, core가 상태 기준으로 검증한다
+   * (위반 시 재판단). 흐름 제어형(spawn-encounter/teleport/ending)은 응답당 최대 1개.
+   */
+  effects?: GMEffect[]
+  /**
+   * @deprecated effects로 전환 중인 구 채널 (decisions/0010 전환 절차) — core가
+   * effects로 변환해 같은 경로로 적용한다. effects가 함께 오면 effects가 우선.
+   * ray의 프롬프트 스키마 전환 완료 후 제거 예정 (제거 요청은 ray → khai)
    */
   stateChanges?: StateChanges
 }
@@ -84,14 +92,32 @@ interface GMTurnRequestBase {
   /** 늦게 온 응답 폐기용 — 응답에 에코된다 (비동기 턴 검증, AGENTS.md 리뷰 규칙) */
   turnId: string
   player: { stats: Stats; hp: number; inventory: (Item | null)[] }
-  /** 'start'·'end'·'none'은 탐사 중 자유행동 — 몬스터 없는 장면 (RULES.md 3절 가능 시점) */
-  node: { id: string; floor: number; kind: EncounterKind | 'boss' | 'description' | 'start' | 'end' | 'none' }
+  /**
+   * 'start'·'end'·'none'은 탐사 중 자유행동 — 몬스터 없는 장면 (RULES.md 3절 가능 시점).
+   * spawned: GM spawn-encounter로 소환된 장면 — 노드에 준비된 인트로·폴백과 무관한
+   * 독립 인카운터 (khai 결정 2026-08-05)
+   */
+  node: { id: string; floor: number; kind: EncounterKind | 'boss' | 'description' | 'start' | 'end' | 'none'; spawned?: boolean }
   /** 대상 몬스터 (전투·교섭·보스) */
   monster?: { id: string; stats: Stats; persona: Persona | null }
   /** 보스전 컨텍스트 — 활성 균열 + 수집한 노트 (RULES.md 9절: DC 보정 없이 GM 참고) */
   boss?: { cracks: BossCrack[]; notes: string[] }
   /** 자유행동 잔여 (RULES.md 3절) */
   freeAction?: { usesLeft: number; retriesLeft: number | null }
+  /**
+   * effects 대상 후보 (RULES.md 10절, decisions/0010) — GM은 이 목록 안에서만 ID를
+   * 고른다. core는 목록과 무관하게 상태 기준으로 재검증한다 (환각 방어 이중화)
+   */
+  candidates?: {
+    /**
+     * adjust-monster-hp·stun-monster 대상 후보 (생존 개체 전부 — 현재 조우 상대·보스 포함).
+     * spawn-encounter는 이 목록을 쓰지 않는다 — 소환수는 GM이 페르소나를 창조해
+     * 제시하는 신규 개체다 (khai 결정 2026-08-04)
+     */
+    monsters: string[]
+    /** teleport·reveal-nodes 대상 노드 (전 층 전체) */
+    nodes: string[]
+  }
   /** 최근 대화·서술 이력 (연속성) */
   history: string[]
 }
@@ -122,7 +148,8 @@ export interface GMTurnResponse extends GMResponse {
 // ── 3. 에필로그 ──────────────────────────────────────────────────────────────
 
 export interface EpilogueRequest {
-  ending: 'clear' | 'death'
+  /** 통합 엔딩 정보 — type은 삽화 구분, cause는 종료 사유 (RULES.md 9절, decisions/0011) */
+  ending: EndingInfo
   /** RULES.md 10절 플레이 이력 */
   history: {
     persuasionSuccess: number

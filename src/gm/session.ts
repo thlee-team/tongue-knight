@@ -6,12 +6,18 @@
 //   stateChanges 검증 → (위반 시) 재판단 1회 → (재실패 시) 미적용
 // 폴백 계층 (RULES.md 10절): GM 실패 → 사전 생성 fallback → 하드코딩 최종 안전망
 
-import type { GameState, Verdict } from '@/core/types'
+import type { GameState, TriggeredEncounter, Verdict } from '@/core/types'
 import type { Rng } from '@/core/rng'
 import { isValidDc, performCheck, type CheckResult } from '@/core/dice'
 import { initializeGame, type InitLogger } from '@/core/initializeGame'
-import { markEncounterResolved } from '@/core/exploration'
-import { applyStateChanges, validateStateChanges } from '@/core/stateChanges'
+import { markEncounterResolved, resolveActiveEncounter } from '@/core/exploration'
+import {
+  applyEffects,
+  effectsFromStateChanges,
+  validateEffects,
+  type EffectContext,
+  type GMEffect,
+} from '@/core/gmEffects'
 import { recordApprovedAction, recordPersuadedMonster, recordPersuasion } from '@/core/notes'
 import {
   applyVerdict,
@@ -21,7 +27,7 @@ import {
   submitRetry,
   type FreeActionState,
 } from '@/core/freeAction'
-import { checkEnding, type Ending } from '@/core/ending'
+import { checkEnding, type EndingInfo } from '@/core/ending'
 import { activeTrap } from '@/core/trap'
 import { applyPersonas, buildGenerateWorldRequest, createMockGm } from './mockGm'
 import { FALLBACK_EXPLORE_NARRATION, FALLBACK_PROLOGUE, pickFallbackEpilogue } from './fallbackContent'
@@ -151,7 +157,11 @@ export interface PersuasionResult {
   check?: CheckResult
   /** 최종 설득 성공 (approve + 주사위 성공) */
   success: boolean
-  ending: Ending | null
+  ending: EndingInfo | null
+  /** GM effects가 발동시킨 인카운터 (spawn-encounter·teleport) */
+  triggered: TriggeredEncounter | null
+  /** teleport 발생 여부 — 같은 노드 재진입 포함 (스토어의 함정 세션·컨텍스트 정리 기준) */
+  teleported: boolean
 }
 
 /** approve 시 굴림 대기 정보 — rollPersuasionDice로 완결한다 (굴림 확정은 유저 결정, RULES.md 3절) */
@@ -235,10 +245,14 @@ export interface RollPersuasionResult {
   narrations: string[]
   check: CheckResult
   success: boolean
-  ending: Ending | null
+  ending: EndingInfo | null
+  /** GM effects(spawn-encounter·teleport)가 발동시킨 인카운터 — 스토어가 세션 시작으로 소비 */
+  triggered: TriggeredEncounter | null
+  /** teleport 발생 여부 — 같은 노드 재진입 포함 (스토어의 함정 세션·컨텍스트 정리 기준) */
+  teleported: boolean
 }
 
-/** 설득 2단계: 유저가 굴림을 확정 → 주사위 → 결과 통보 → stateChanges 검증·정산 → 해소 */
+/** 설득 2단계: 유저가 굴림을 확정 → 주사위 → 결과 통보 → effects 검증·정산 → 해소 */
 export async function rollPersuasionDice(args: RollPersuasionArgs): Promise<RollPersuasionResult> {
   const { gm, rng, pendingRoll } = args
   const timeoutMs = args.timeoutMs ?? GM_TIMEOUT_MS
@@ -247,6 +261,10 @@ export async function rollPersuasionDice(args: RollPersuasionArgs): Promise<Roll
   if (fa.phase !== 'awaiting-dice') throw new Error(`굴림 불가: phase=${fa.phase}`)
   const narrations: string[] = []
   const base = buildTurnBase(state, { monsterId: pendingRoll.monsterId, freeAction: fa, history: args.history })
+  // 전투 중 여부 — effects 검증 컨텍스트 (spawn/teleport 차단 — RULES.md 10절)
+  const effectCtx: EffectContext = {
+    engagedMonsterId: pendingRoll.turnType === 'combat-persuasion' ? (pendingRoll.monsterId ?? null) : null,
+  }
 
   // 스탯은 GM 제안과 무관하게 core가 판정 종류로 결정한다 — 설득 판정 = 말빨 (RULES.md 2·6절)
   // 주사위는 core가 굴리고 GM에는 결과만 통보 (조작 불가 보장 — 10절)
@@ -259,24 +277,26 @@ export async function rollPersuasionDice(args: RollPersuasionArgs): Promise<Roll
   )
   narrations.push(resultResponse.narration)
 
-  const applied = await applyChangesWithRejudge(gm, state, resultResponse, base, `${args.turnId}:rejudge`, timeoutMs)
-  state = applied.state
-  if (applied.rejected) {
+  const settled = await settleEffectsWithRejudge(gm, state, resultResponse, base, effectCtx, `${args.turnId}:rejudge`, timeoutMs)
+  if (settled.rejected) {
     // 재판단조차 실패 → 최종 reject (RULES.md 10절) — 결과 미적용·성공 기록·해소 없음
     narrations.push('GM의 결과가 규칙을 벗어나 승인되지 않았다. 시도는 무효로 처리된다.')
     state = recordPersuasion(state, false)
     fa = completeDiceRoll(fa)
-    return { state, freeAction: fa, verdict: 'reject', narrations, check, success: false, ending: checkEnding(state) }
+    return { state, freeAction: fa, verdict: 'reject', narrations, check, success: false, ending: checkEnding(state), triggered: null, teleported: false }
   }
 
   state = recordPersuasion(state, check.success)
   if (check.success) state = recordApprovedAction(state, pendingRoll.userInput)
   fa = completeDiceRoll(fa)
 
+  // 해소는 effects 적용 **전에**, 원래 노드 기준으로 — teleport가 현재 위치를 바꾸고
+  // spawn이 새 pending을 세우므로, 뒤에 하면 엉뚱한 노드 해소·pending 소실이 생긴다
   if (check.success) {
     if (pendingRoll.turnType !== 'free-action') {
-      // 교섭·전투 설득 성공 = 해당 인카운터 해소 + 설득 몬스터 기록 (RULES.md 6절, 9절)
-      state = markEncounterResolved(state, state.currentNodeId)
+      // 교섭·전투 설득 성공 = 해당 인카운터 해소 + 설득 몬스터 기록 (RULES.md 6절, 9절).
+      // 소환 전투(pending.spawned)는 pending만 걷어내고 노드의 원래 조우는 보존한다
+      state = resolveActiveEncounter(state)
       if (pendingRoll.monsterId) state = recordPersuadedMonster(state, pendingRoll.monsterId)
     } else if (activeTrap(state) !== null) {
       // 활성 함정에서의 자유행동 성공("함정을 뛰어넘는다" 등) = 함정 해소 —
@@ -285,14 +305,36 @@ export async function rollPersuasionDice(args: RollPersuasionArgs): Promise<Roll
     }
   }
 
-  return { state, freeAction: fa, verdict: 'approve', narrations, check, success: check.success, ending: checkEnding(state) }
+  let triggered: TriggeredEncounter | null = null
+  let teleported = false
+  // 성공 해소가 이미 활성 인카운터(소환 포함)를 끝낸 턴에는 동봉된 resolve-encounter를
+  // 버린다 — 같은 의도의 중복이고, 남겨두면 적용 시점엔 pending이 사라진 뒤라 노드의
+  // '원래' 조우로 낙하해 상대하지도 않은 조우가 무단 해소된다 (서브에이전트 리뷰 PR #30)
+  const effectsToApply =
+    settled.effects && check.success && pendingRoll.turnType !== 'free-action'
+      ? settled.effects.filter((e) => e.type !== 'resolve-encounter')
+      : settled.effects
+  if (effectsToApply && effectsToApply.length > 0) {
+    // 해소 반영 후 상태는 검증 시점보다 제약이 느슨해질 뿐이라(pending 해제 등) 재검증은
+    // 통과가 보장되지만, 만약을 대비해 실패 시 정산만 조용히 생략한다 (성공·해소는 유지)
+    try {
+      const applied = applyEffects(state, effectsToApply, effectCtx, rng)
+      state = applied.state
+      triggered = applied.triggered
+      teleported = applied.teleported
+    } catch {
+      narrations.push('GM의 정산 일부가 규칙을 벗어나 적용되지 않았다.')
+    }
+  }
+
+  return { state, freeAction: fa, verdict: 'approve', narrations, check, success: check.success, ending: checkEnding(state), triggered, teleported }
 }
 
 /** 설득 시도 1회 전체 사이클 — 제출 + 즉시 굴림 (시뮬레이션·테스트 편의용 합성) */
 export async function runPersuasion(args: PersuasionArgs): Promise<PersuasionResult> {
   const submitted = await submitPersuasion(args)
   if (submitted.verdict === 'reject' || !submitted.pendingRoll) {
-    return { ...submitted, gmVerdict: 'reject', success: false, ending: null }
+    return { ...submitted, gmVerdict: 'reject', success: false, ending: null, triggered: null, teleported: false }
   }
   const rolled = await rollPersuasionDice({
     gm: args.gm,
@@ -314,6 +356,8 @@ export async function runPersuasion(args: PersuasionArgs): Promise<PersuasionRes
     check: rolled.check,
     success: rolled.success,
     ending: rolled.ending,
+    triggered: rolled.triggered,
+    teleported: rolled.teleported,
   }
 }
 
@@ -325,7 +369,7 @@ export async function runPersuasion(args: PersuasionArgs): Promise<PersuasionRes
 export async function runEpilogue(
   gm: GmClient,
   state: GameState,
-  ending: Ending,
+  ending: EndingInfo,
   deathContext?: EpilogueRequest['deathContext'],
   timeoutMs: number = GM_TIMEOUT_MS,
 ): Promise<string> {
@@ -357,12 +401,24 @@ function buildTurnBase(state: GameState, args: Pick<PersuasionArgs, 'monsterId' 
         : node.content.type
   const monster = args.monsterId ? state.monsters[args.monsterId] : undefined
   const isBoss = args.monsterId === state.boss.monsterId
+  // GM 소환 장면 표식 — 노드에 준비된 인트로·폴백과 무관한 독립 인카운터임을 알린다
+  const spawnedScene =
+    state.pendingFollowUpEncounter?.kind !== 'boss' && state.pendingFollowUpEncounter?.spawned !== undefined
   return {
     player: { stats: state.player.stats, hp: state.player.hp, inventory: state.player.inventory },
-    node: { id: node.id, floor: floor.floor, kind },
+    node: { id: node.id, floor: floor.floor, kind, ...(spawnedScene ? { spawned: true } : {}) },
     monster: monster ? { id: monster.id, stats: monster.stats, persona: monster.persona } : undefined,
     boss: isBoss ? { cracks: state.boss.cracks, notes: state.notes } : undefined,
     freeAction: { usesLeft: args.freeAction.usesLeft, retriesLeft: args.freeAction.retriesLeft },
+    // effects 대상 후보 (RULES.md 10절) — GM은 이 안에서만 ID를 고른다 (core가 재검증).
+    // monsters는 장면 조작(약화·기절) 대상이라 현재 조우 상대·보스도 포함한다
+    // (소환은 목록 무관 — GM이 신규 개체를 창조해 제시)
+    candidates: {
+      monsters: Object.values(state.monsters)
+        .filter((m) => m.hp > 0)
+        .map((m) => m.id),
+      nodes: state.map.flatMap((f) => f.nodes.map((n) => n.id)),
+    },
     history: args.history ?? [],
   }
 }
@@ -401,7 +457,10 @@ function fallbackTurn(request: GMTurnRequest, narrative: WorldNarrative | null):
     request.node.kind === 'trap' ||
     request.node.kind === 'negotiation' ||
     request.node.kind === 'boss'
-  const prepared = encounterScene ? narrative?.encounterDetails[request.node.id]?.fallback : undefined
+  // GM 소환 장면은 독립 인카운터 — 노드에 준비된 폴백은 원래 배치 상대를 전제하므로
+  // 재사용하지 않고 최종 안전망으로 간다 (khai 결정 2026-08-05)
+  const prepared =
+    encounterScene && !request.node.spawned ? narrative?.encounterDetails[request.node.id]?.fallback : undefined
   if (prepared) return { turnId: request.turnId, ...structuredClone(prepared) }
   // 최종 안전망 — 하드코딩. verdict는 주사위 결과로 결정되도록 approve + diceRoll.
   // 보스는 준비 fallback이 없으므로 여기서도 보스 난이도를 유지한다
@@ -417,22 +476,42 @@ function fallbackTurn(request: GMTurnRequest, narrative: WorldNarrative | null):
   }
 }
 
+/** 응답에서 적용할 effects 추출 — effects 우선, 구 stateChanges는 어댑터 변환 (decisions/0010) */
+function responseEffects(response: GMTurnResponse): GMEffect[] | null {
+  // GM 응답은 외부 입력 — null은 "없음"으로, 배열이 아닌 값은 그대로 검증에 태워
+  // 재판단으로 반려한다 (.length·for...of 예외로 스토어가 busy에 갇히면 안 된다 —
+  // Codex 리뷰 PR #30)
+  if (response.effects !== undefined && response.effects !== null) {
+    if (!Array.isArray(response.effects)) return [response.effects] as unknown as GMEffect[]
+    // effects 필드가 존재하면 빈 배열도 "명시적 정산 철회"다 — 구 stateChanges로
+    // 폴백하면 GM이 철회한 변화가 적용된다 (Codex 리뷰 PR #30)
+    return response.effects.length > 0 ? response.effects : null
+  }
+  if (response.stateChanges) {
+    const converted = effectsFromStateChanges(response.stateChanges)
+    if (converted.length > 0) return converted
+  }
+  return null
+}
+
 /**
- * stateChanges 검증 → 위반 시 재판단 1회 → 재실패 시 미적용 + rejected 플래그 (RULES.md 10절).
+ * effects 검증 → 위반 시 재판단 1회 → 재실패 시 미적용 + rejected 플래그 (RULES.md 10절).
  * rejected는 호출자가 최종 reject 흐름(성공 기록·해소 취소)으로 처리한다.
+ * 적용은 호출자 몫 — 성공 시 해소를 원래 노드에 먼저 반영해야 하기 때문 (rollPersuasionDice)
  */
-async function applyChangesWithRejudge(
+async function settleEffectsWithRejudge(
   gm: GmClient,
   state: GameState,
   response: GMTurnResponse,
   base: ReturnType<typeof buildTurnBase>,
+  ctx: EffectContext,
   turnId: string,
   timeoutMs: number,
-): Promise<{ state: GameState; rejected: boolean }> {
-  const changes = response.stateChanges
-  if (!changes) return { state, rejected: false }
-  const validation = validateStateChanges(changes)
-  if (validation.ok) return { state: applyStateChanges(state, changes), rejected: false }
+): Promise<{ effects: GMEffect[] | null; rejected: boolean }> {
+  const effects = responseEffects(response)
+  if (!effects) return { effects: null, rejected: false }
+  const validation = validateEffects(state, effects, ctx)
+  if (validation.ok) return { effects, rejected: false }
 
   let retry: GMTurnResponse
   try {
@@ -446,16 +525,15 @@ async function applyChangesWithRejudge(
       timeoutMs,
     )
   } catch {
-    return { state, rejected: true } // 재판단 호출 실패·시간 초과 → reject
+    return { effects: null, rejected: true } // 재판단 호출 실패·시간 초과 → reject
   }
-  // 재판단 응답도 turnId 에코를 검증한다 — 늦은/오배송 응답의 stateChanges 반영 방지
-  if (retry.turnId !== turnId) return { state, rejected: true }
-  // GM이 재판단에서 명시적으로 reject하면 최종 거절이다 (stateChanges 유효 여부와 무관)
-  if (retry.verdict === 'reject') return { state, rejected: true }
-  // approve + 변화 철회(stateChanges 없음) = 변화 없이 승인 유지
-  if (!retry.stateChanges) return { state, rejected: false }
-  if (validateStateChanges(retry.stateChanges).ok) {
-    return { state: applyStateChanges(state, retry.stateChanges), rejected: false }
-  }
-  return { state, rejected: true } // 재판단조차 위반 → reject
+  // 재판단 응답도 turnId 에코를 검증한다 — 늦은/오배송 응답의 정산 반영 방지
+  if (retry.turnId !== turnId) return { effects: null, rejected: true }
+  // GM이 재판단에서 명시적으로 reject하면 최종 거절이다 (effects 유효 여부와 무관)
+  if (retry.verdict === 'reject') return { effects: null, rejected: true }
+  // approve + 변화 철회(정산 없음) = 변화 없이 승인 유지
+  const retryEffects = responseEffects(retry)
+  if (!retryEffects) return { effects: null, rejected: false }
+  if (validateEffects(state, retryEffects, ctx).ok) return { effects: retryEffects, rejected: false }
+  return { effects: null, rejected: true } // 재판단조차 위반 → reject
 }

@@ -488,7 +488,7 @@ describe('에필로그', () => {
   it('시나리오가 안정 구간에 실린다 — 없는 인물을 지어내지 않게', async () => {
     const { gm, driver } = makeClient()
     await gm.epilogue({
-      ending: 'death',
+      ending: { type: 'gameover', cause: 'player-death' },
       history: {
         persuasionSuccess: 0,
         persuasionFail: 2,
@@ -505,7 +505,7 @@ describe('에필로그', () => {
   it('엔딩 문구를 돌려준다', async () => {
     const { gm } = makeClient()
     const r = await gm.epilogue({
-      ending: 'clear',
+      ending: { type: 'clear', cause: 'boss-persuaded' },
       history: {
         persuasionSuccess: 3,
         persuasionFail: 1,

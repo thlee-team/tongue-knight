@@ -80,12 +80,12 @@ describe('mock GM 데모 — 전체 플로우 출력', () => {
     log('')
     log('══ 4. 에필로그 ══')
     const clear = await gm.epilogue({
-      ending: 'clear',
+      ending: { type: 'clear', cause: 'boss-persuaded' },
       history: { ...state.playHistory, persuasionSuccess: 4, persuadedMonsterIds: [monsterId, state.boss.monsterId], defeatedMonsterIds: ['m-x'], reachedFloor: 3 },
     })
     log(`클리어: ${clear.epilogue}`)
     const death = await gm.epilogue({
-      ending: 'death',
+      ending: { type: 'gameover', cause: 'player-death' },
       history: { ...state.playHistory, persuasionSuccess: 1 },
       deathContext: { floor: 2, nodeId: 'f2-n4', cause: '함정' },
     })

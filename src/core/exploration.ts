@@ -27,6 +27,31 @@ export function isEncounterResolved(state: GameState, nodeId: string): boolean {
   return state.resolvedNodeIds.includes(nodeId)
 }
 
+/**
+ * 활성 인카운터 해소 — 소환(pending.spawned)은 **pending 소멸이 곧 해소**이고 노드의
+ * 해소 상태(resolvedNodeIds)는 건드리지 않는다 (RULES.md 10절 소환 독립 — 소환을 해결해도
+ * 노드에 원래 배치된 조우는 남아서, 미해소였다면 다음 진입·장면에서 그대로 이어진다).
+ * 소환이 아니면 기존 markEncounterResolved와 동일하다.
+ */
+export function resolveActiveEncounter(state: GameState): GameState {
+  const pending = state.pendingFollowUpEncounter
+  if (pending && pending.kind !== 'boss' && pending.spawned) {
+    const next = structuredClone(state)
+    next.pendingFollowUpEncounter = null
+    return next
+  }
+  return markEncounterResolved(state, pending?.nodeId ?? state.currentNodeId)
+}
+
+/** 소환 인카운터 해소 — 해당 하위 id의 pending만 걷어낸다 (전투 승리·도망 경로용) */
+export function resolveSpawnedEncounter(state: GameState, spawnId: string): GameState {
+  const pending = state.pendingFollowUpEncounter
+  if (!pending || pending.kind === 'boss' || pending.spawned?.id !== spawnId) return state
+  const next = structuredClone(state)
+  next.pendingFollowUpEncounter = null
+  return next
+}
+
 /** 인카운터 해소 표시 (전투 승리·도망, 함정 통과, 교섭 종결 등). 후속 인카운터 대기도 푼다 */
 export function markEncounterResolved(state: GameState, nodeId: string): GameState {
   const alreadyResolved = state.resolvedNodeIds.includes(nodeId)
@@ -80,9 +105,39 @@ export function abandonNegotiation(state: GameState): { ok: boolean; state: Game
   return { ok: true, state: markEncounterResolved(state, state.currentNodeId) }
 }
 
-/** 현재 노드가 층의 End Node인가 (다음 층 이동 가능 여부) */
+/**
+ * GM teleport 행위 — 인접·층을 무시한 강제 이동 (RULES.md 10절, decisions/0010).
+ * 진입 시맨틱(발견 표시·스냅샷 저장·인카운터 발동)은 일반 이동과 동일하다.
+ * 전투 중·pending 인카운터 존재 시 불가 검증은 gmEffects.validateEffects 몫.
+ */
+export function teleportToNode(state: GameState, nodeId: string): { state: GameState; triggered?: TriggeredEncounter } {
+  const floor = state.map.find((f) => f.nodes.some((n) => n.id === nodeId))
+  if (!floor) throw new Error(`teleport 불가: 알 수 없는 노드 ${nodeId}`)
+  const next = structuredClone(state)
+  next.currentFloor = floor.floor
+  next.playHistory.reachedFloor = Math.max(next.playHistory.reachedFloor, floor.floor)
+  const entered = enterNode(next, nodeId)
+  // 순간이동으로 처음 밟는 층도 "이 층 처음" 로드 지점이 있어야 한다 — 없으면 이 층의
+  // gameover 후 floor-start 로드가 예외를 던진다 (Codex 리뷰 PR #30). 이미 있으면 유지 —
+  // 재순간이동 지점은 층 처음이 아니다 (사다리 진입의 항상-덮어쓰기와 다른 의미)
+  if (!entered.state.saves.floorStart[floor.floor]) {
+    entered.state.saves.floorStart[floor.floor] = captureState(entered.state)
+  }
+  return entered
+}
+
+/**
+ * 현재 노드가 층의 End Node인가 (다음 층 이동 가능 여부).
+ * 미해소 pending 인카운터(GM 소환 포함)가 있으면 불가 — moveToNode와 같은 원칙으로
+ * core가 강제한다. 안 막으면 pending이 층을 넘어 floorStart 스냅샷에 박제된다
+ * (서브에이전트 리뷰 PR #30)
+ */
 export function canAdvanceFloor(state: GameState): boolean {
-  return state.currentNodeId === currentFloorMap(state).endNodeId && state.currentFloor < 3
+  return (
+    state.pendingFollowUpEncounter === null &&
+    state.currentNodeId === currentFloorMap(state).endNodeId &&
+    state.currentFloor < 3
+  )
 }
 
 /** End Node에서 다음 층 시작 노드로 이동 */

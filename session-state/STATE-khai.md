@@ -3,30 +3,57 @@
 마지막 갱신: 2026-08-04
 
 ## 지금 하는 일
-mock-gm-directive 브랜치 — 전체 게임 흐름 테스트용 mock GM 지시 입력 (khai 결정):
-자유행동 입력에 `!승인 DC / 성공: 정산 / 실패: 정산 / 멘트: 문구` 형태 지시를 쓰면
-mock GM이 그대로 응답한다 (승인 시점에 양 갈래 정산 확정, 주사위가 갈래 선택).
-테스터 가이드 docs/MOCK-GM-GUIDE.md 신설. **임시 도구 — LLM 연동 시 제거 예정, DEV
-게이트 없음(khai 결정)**. PR 예정. (free-action-anywhere PR #25는 머지 완료)
+gm-effects-channel 브랜치 — **GM 행위 채널(effects) + 엔딩 통합** (khai 결정,
+decisions/0010·0011, RULES 9·10절 갱신):
+`GMResponse.effects` 판별 유니온 신설(스키마가 곧 권한 — stats/items/flags/note/
+adjust-monster-hp/stun-monster/resolve-encounter/reveal-nodes/spawn-encounter/teleport/
+ending). core `src/core/gmEffects.ts`가 검증(상태 기준·흐름형 1개·±5 일반화)·적용
+(정산→장면→흐름 고정 순서)·전이 반환. 요청에 `candidates`(몬스터·노드 후보) 동봉.
+엔딩은 `EndingInfo { type: clear|gameover, cause }` 단일 상태로 통합, GM 강제 엔딩
+(`gmEnding`)이 core 판정보다 우선. stateChanges는 어댑터 경유 유지(deprecated) —
+ray 스키마 전환 완료 후 제거 (khai-0804j). PR 예정. (mock-gm-directive PR #26 머지 완료)
 
 ## 다음 할 일
-- [ ] mock-gm-directive PR 생성·머지 → 팀 전체 흐름 테스트
+- [ ] gm-effects-channel PR 생성·머지
+- [ ] ray의 stateChanges 제거 요청 대기 → 요청 오면 인터페이스·어댑터 제거로 전환 종료
+      (decisions/0010 전환 절차 3)
+- [ ] mock 지시 문법의 effects 확장 검토 — 테스터가 소환·텔레포트·엔딩도 지정 가능하게
+      (`!승인 / 성공: 이동(f2-n3)` 등). 필요해지면 MOCK-GM-GUIDE와 함께 갱신
+- [ ] effects 미구현 후속 후보(권한 필요 시 스키마+구현 동시 추가 — decisions/0010):
+      판정 보정(축복/저주), 자유행동 횟수 증감, 함정 설치/해제, 몬스터 스탯 변경, 페르소나 변화
 - [ ] 시나리오 정적 콘텐츠 반영 (2026-08-04 합의된 설정: 페르소나 2종 추가(덜컹·무르),
       균열별 단서 텍스트, 유형별 인트로 다양화 — mock generateWorld 쪽. 지시 입력과 별개 커밋)
 - [ ] 게임 시작 시 생성 항목 정리 계속 — 남은 빈칸: 아이템 종류(회복 물약뿐, RULES 7절 대조),
       묘사 후속 비율(25×4 mock), 밸런싱 수치(몬스터·함정·보스·보물 — 밸런싱 시점으로 미룸)
-- [ ] **복잡한 교섭(아이템을 거는 시도) 지원 4건** — 2026-08-04 설계 논의 결과, 시기 미정:
+- [ ] **복잡한 교섭(아이템을 거는 시도) 지원 잔여** — 2026-08-04 설계 논의 결과, 시기 미정:
       ① GM 턴 요청에 인카운터 내 대화 이력 구조화 (GM 역제안을 다음 시도가 기억 — ray 합의 대상)
-      ② stateChanges items.remove 인벤토리 실재 검증 → 없는 아이템이면 rejudge
+      ② items 제거의 인벤토리 실재 검증 → 없는 아이템이면 rejudge
          (환각 방어 — 현재는 조용히 무시되어 서사·상태 불일치. core + 게이트 테스트)
-      ③ 정산 시점 규약 명문화 — stateChanges는 dice-result 응답에서만 적용(현 구현),
-         verdict 응답의 것은 버려짐. reject = 무비용. RULES 10절 + 프롬프트 규칙에 명시
       ④ 비소모 아이템(칼 등) 종류 추가 — 위 "아이템 종류 정리"와 동일 작업
+      (③ 정산 시점 규약 명문화는 gm-effects-channel에서 완료 — RULES 10절 "effects는
+      dice-result·rejudge 응답에서만 적용")
       참고: 인벤토리는 이미 GM 턴 요청에 전달됨, items add/remove 채널·실패 시 정산도 이미 동작
 - [ ] GM 인터페이스 열린 결정 ray와 합의 (khai-0803a)
 - [ ] 몬테카를로 밸런싱 목표 밴드(생존율·전투 턴 수) 결정 — 밸런싱 시점에, decisions/ 기록
 
 ## ali에게 전달
+- khai-0804k **엔딩 통합 + GM effects 신설 (gm-effects-channel)** — ① 스토어 `ending`이
+  문자열(`'clear'|'death'`)에서 **`EndingInfo { type: 'clear'|'gameover', cause }` 객체**로
+  변경. EndingScreen·fxEvents·mockFxFixtures의 참조는 khai가 기계적으로만 치환해 둠
+  (`ending === 'clear'` → `ending.type === 'clear'` — 화면 구조 무변경, 확인 요망).
+  GM이 임의 사유로 엔딩을 낼 수 있으므로 gameover가 사망이 아닐 수 있음 (cause 참고 가능).
+  ② 신규 로그 문구 3종(연출 매핑은 ali 몫): 종료 라인 `— 모험이 끝났다 —`(기존 `— 사망 —`
+  대체), 기절 스킵 `…이(가) 혼란에 빠져 움직이지 못한다.`, 텔레포트 `시야가 뒤틀리더니,
+  발밑이 낯선 땅이다.` ③ GM effects로 전투 밖에서도 인카운터 팝인(spawn)·위치/층 변경
+  (teleport)·fog 제거(reveal)가 일어날 수 있음 — 상태 diff 기반 useLiveFx라면 추가 작업
+  없이 흡수될 것으로 예상, 실플레이에서 확인 요망.
+  ④ **[이관] PR #30 Codex P1**: EndingScreen이 비사망 gameover(도망 승인 등)에도 해골·
+  "사망 엔딩"·"혓바닥이 굳었다"를 표시 — 사망 표현을 `cause === 'player-death'`일 때만
+  쓰거나 실패 문구를 중립화하는 결정은 화면·연출 소유자인 ali 몫
+  (https://github.com/thlee-team/tongue-knight/pull/30#discussion_r3713249421)
+  ⑤ GM 소환 몬스터는 **런타임에 새로 등록되는 개체**다 (id `m-gm-N`, decisions/0010
+  추가 결정) — 몬스터 스프라이트/표시가 초기화 시점 id 목록을 전제하면 깨질 수 있으니
+  id 해시 등 임의 id를 수용하는지 확인 요망
 - khai-0804h **자유행동이 탐사 중에도 열림 (RULES 3절 가능 시점, khai 확정)** —
   빈 칸·시작·층 사다리·해소된 노드에서도 `selectCanPersuade`가 true가 된다 ("그냥 땅을
   파본다"). UI는 셀렉터만 보므로 추가 작업 없음 — 탐사 화면에서 입력창이 활성으로 바뀌는
@@ -60,6 +87,33 @@ mock GM이 그대로 응답한다 (승인 시점에 양 갈래 정산 확정, �
 - khai-0803b (기존) 스토어 연결 가이드는 docs/UI-STORE-GUIDE.md — core 연동 슬라이스 때 필독 유지
 
 ## ray에게 전달
+- khai-0804j **[요청] GM 응답 스키마를 stateChanges → effects로 전환** (khai 결정,
+  decisions/0010 — 프롬프트 출력 규칙 반영 요청):
+  1. `GMResponse.effects?: GMEffect[]` 신설 — 행위 유니온·한도표는 `src/core/gmEffects.ts`
+     와 **RULES.md 10절 표** 참고. 프롬프트가 effects로 정산·장면 조작·흐름 제어를 출력하게
+     전환해 달라. 요점: 흐름 제어형(spawn-encounter/teleport/ending)은 응답당 최대 1개,
+     ID는 요청에 동봉되는 `candidates`(monsters/nodes) 안에서만, effects는 dice-result·
+     rejudge 응답에서만 적용됨(verdict 응답의 정산은 core가 버림), 위반은 rejudge로 반려.
+     **spawn-encounter는 ID 참조가 아니라 GM이 소환수 페르소나(7필드 전부)와 돌입 서술
+     (intro)을 창조해 제시**한다 — 인카운터 전체가 독립(노드 준비물 재사용 없음), 스탯·
+     드랍은 core 절차 생성 (khai 결정, decisions/0010 추가 결정). 소환 장면의 후속 턴
+     요청에는 `node.spawned: true`가 실린다. 수치 정산(stats·adjust-monster-hp)은 응답 내
+     대상별 합산으로 ±5가 검증된다.
+     "승인 성향·명분 요구" 같은 재량 가이드는 프롬프트 몫 — core는 상한만 강제.
+     **속도 캐시(PR #31)와의 연동 주의**: 판정 응답의 outcomes를 재사용해 dice-result
+     호출을 생략하는 구조라면, effects 전환 시 **성공/실패 갈래별 effects도 판정 응답에서
+     미리 받아 캐시에 실어야** 한다 (effects는 dice-result 응답에서만 적용되므로 —
+     mock 지시의 양 갈래 사전 확정과 동일 구조). 구체 지점: llmGmClient의
+     RichAdjudication에 effects 필드가 없고 turnAux가 candidates를 싣지 않아, 현재는
+     프롬프트가 effects를 내도 어댑터에서 버려진다 — 전환 시 두 곳 모두 손봐야 함
+  2. 전환 기간에는 기존 `stateChanges`도 동작한다 (core가 effects로 변환하는 어댑터 유지,
+     effects가 함께 오면 effects 우선). 회복 아이템 `이름(N)` 표기(khai-0804i)는 effects의
+     items에도 동일 적용
+  3. `EpilogueRequest.ending`이 `'clear'|'death'` → `EndingInfo { type: 'clear'|'gameover',
+     cause: string }`로 변경 — cause(종료 사유)를 에필로그 문구에 반영해 달라
+  4. **전환 완료 시 khai에게 "stateChanges 인터페이스 제거" 요청을 보내 달라** (STATE-ray
+     경유). 그 요청을 khai가 수행하면 전환이 완전 종료된다 (decisions/0010 전환 절차 —
+     이 마지막 단계까지가 요청 범위다)
 - khai-0803a core↔AI 인터페이스 초안 완성 — src/gm/types.ts (호출 3종: 시작 생성 /
   GM 턴 / 에필로그), mock GM(src/gm/mockGm.ts)이 같은 계약을 구현.
   생성물 데모: `pnpm vitest run --disableConsoleIntercept -t "mock GM 데모"`.
@@ -92,22 +146,22 @@ mock GM이 그대로 응답한다 (승인 시점에 양 갈래 정산 확정, �
   stateChanges는 core가 버림 — approve 응답에 아이템 소비를 싣지 말 것)
 
 ## 최근 결정 사항 (최근 5개)
+- GM 행위 채널(effects) 전환 (khai 2026-08-04, decisions/0010): 스키마가 곧 권한 —
+  판별 유니온 11종, 상태 기준 검증·±5 일반화·흐름형 1개 제한·candidates 동봉.
+  stateChanges는 ray 전환 완료 후 제거 (전환 절차: khai-0804j → ray 완료 통지 →
+  ray가 khai에게 제거 요청 → 제거로 종료)
+- 엔딩 통합 (khai 2026-08-04, decisions/0011): 종료 상태는 ending 단일,
+  `type: clear|gameover`는 삽화 구분·`cause`는 사유. GM은 effects의 ending으로 임의
+  시점·임의 사유 종료 가능 (core 판정보다 우선). GM 약화로 몬스터 처치 불가(HP 하한 1),
+  보스 소환 불가, 전투 중 spawn/teleport 불가
 - 자유행동 가능 시점(RULES 3절 확정, khai 2026-08-04): 선택 가능한 모든 "내 턴"에 열림
-  (탐사 포함). 컨텍스트당 3회·재시도 2회·승인 시 주사위 예외 없음 유지. GM의 몬스터 소환
-  반응은 미지원 — 프롬프트 구체화 때 고민 (기록 불요 결정)
+  (탐사 포함). 컨텍스트당 3회·재시도 2회·승인 시 주사위 예외 없음 유지
 - 설득 주사위 대기(RULES 3절 확정): approve 시점에 사용횟수 즉시 차감(승인 낚시 파밍
   방지), 굴림 확정은 유저 결정(rollDice), 대기 중 남은 횟수로 재제안 가능·이탈/이동/공격
   시 대기 굴림 파기(환불 없음)
-- 복잡한 교섭 정산 규약(방향 확정, 구현 시기 미정): reject = 행동 미발생·무비용,
-  비용·보상 정산은 dice-result 응답의 stateChanges로만 — 주사위 실패 시에도 적용됨
-  (물약은 던져졌다). 현 session.ts 구현과 일치, 문서 명문화만 남음
-- 교섭 인카운터에도 배치 시점에 상대 몬스터 배정 (전투와 동일 밴드·드랍 — 결렬 후 전투
-  전환 대비). 교섭 판정은 6절대로 GM 제시 DC 기반 유지, 상대 스탯은 GM 참고 정보 (PR #16)
-- 교섭은 leaveEncounter(물러서기)로 언제든 결렬 종결 — 해소·재발동 없음(전투 도망과 동형),
-  자유행동 소진 소프트락 방지. 판정 스탯은 GM 제안 무관 core가 종류로 고정(설득=말빨),
-  재판단 실패는 최종 reject로 전파 (Codex 리뷰 PR #12 반영)
-- 스토어는 얇은 위임 계층 (게임 로직은 core/session 소유), 비동기 GM 응답은 turnSeq로
-  도착 시점 검증 — 늦은 응답이 지나간 턴을 덮어쓰지 않음
+- 복잡한 교섭 정산 규약(확정): reject = 행동 미발생·무비용, 비용·보상 정산은 dice-result
+  응답에서만 — 주사위 실패 시에도 적용됨 (물약은 던져졌다). RULES 10절에 effects 기준으로
+  명문화 완료
 
 ## 막힌 것 / 주의
 - GM LLM 프로바이더 미정 — Lambda 구현 전 결정 필요 (STATE-ali와 공통)

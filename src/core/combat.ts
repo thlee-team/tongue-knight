@@ -9,7 +9,7 @@
 
 import type { GameState } from './types'
 import { modifier, rollD20 } from './dice'
-import { markEncounterResolved } from './exploration'
+import { markEncounterResolved, resolveSpawnedEncounter } from './exploration'
 import { captureState } from './snapshot'
 import type { Rng } from './rng'
 
@@ -21,6 +21,11 @@ export interface CombatSession {
   monsterId: string
   turn: CombatSide
   status: CombatStatus
+  /**
+   * GM 소환 전투의 하위 식별자 (TriggeredEncounter.spawned.id) — 있으면 승리·도망 해소가
+   * 노드가 아니라 소환 pending만 걷어낸다 (노드에 원래 배치된 조우 보존 — RULES.md 10절)
+   */
+  spawnId?: string
 }
 
 export interface InitiativeResult {
@@ -54,13 +59,16 @@ export function rollInitiative(rng: Rng): InitiativeResult {
   }
 }
 
-/** 전투 세션 시작 (인카운터 발동 시) */
-export function startCombat(rng: Rng, nodeId: string, monsterId: string): {
+/** 전투 세션 시작 (인카운터 발동 시). spawnId는 GM 소환 전투일 때만 */
+export function startCombat(rng: Rng, nodeId: string, monsterId: string, spawnId?: string): {
   combat: CombatSession
   initiative: InitiativeResult
 } {
   const initiative = rollInitiative(rng)
-  return { combat: { nodeId, monsterId, turn: initiative.first, status: 'ongoing' }, initiative }
+  return {
+    combat: { nodeId, monsterId, turn: initiative.first, status: 'ongoing', ...(spawnId ? { spawnId } : {}) },
+    initiative,
+  }
 }
 
 /** 단일 공격 해소 — 명중 판정 없이 한 굴림으로 피해까지 확정 (플레이어·몬스터 동일 공식) */
@@ -71,17 +79,29 @@ export function resolveAttack(rng: Rng, attackerAttack: number, defenderDefense:
   return { roll, attackValue, damage, evaded: damage === 0 }
 }
 
+export interface AttackStep {
+  state: GameState
+  combat: CombatSession
+  /** 공격이 수행됐을 때만 존재 — stunSkipped 턴에는 없다 */
+  result?: AttackResult
+  /** 몬스터가 기절(GM stun-monster)로 턴을 넘겼다 — 잔여 턴 감소 후 반환 (RULES.md 10절) */
+  stunSkipped?: { monsterId: string; remaining: number }
+}
+
 /** 현재 턴 주체의 공격 1회 수행 후 턴 교대. 사망/처치 시 상태 종결 */
-export function performAttack(
-  state: GameState,
-  combat: CombatSession,
-  rng: Rng,
-): { state: GameState; combat: CombatSession; result: AttackResult } {
+export function performAttack(state: GameState, combat: CombatSession, rng: Rng): AttackStep {
   if (combat.status !== 'ongoing') throw new Error(`종결된 전투에 공격 시도: ${combat.status}`)
 
   let next = structuredClone(state)
   const monster = next.monsters[combat.monsterId]
   const nextCombat: CombatSession = { ...combat }
+
+  // 기절한 몬스터는 턴을 스킵한다 — 주사위 미소비 (같은 시드의 이후 굴림이 밀리지 않게 명시)
+  if (combat.turn === 'monster' && (monster.stunnedTurns ?? 0) > 0) {
+    monster.stunnedTurns = (monster.stunnedTurns ?? 0) - 1
+    nextCombat.turn = 'player'
+    return { state: next, combat: nextCombat, stunSkipped: { monsterId: monster.id, remaining: monster.stunnedTurns } }
+  }
 
   if (combat.turn === 'player') {
     const result = { attacker: 'player' as const, ...resolveAttack(rng, next.player.stats.attack, monster.stats.defense) }
@@ -92,7 +112,8 @@ export function performAttack(
       // 사전 생성된 처치 드랍을 노드에 남긴다 (RULES.md 7절) — 회수는 pickupTreasure
       const node = next.map.flatMap((f) => f.nodes).find((n) => n.id === combat.nodeId)
       if (node) node.treasure.push(...monster.drops)
-      next = markEncounterResolved(next, combat.nodeId)
+      // 소환 전투 해소는 노드가 아니라 소환 pending만 — 원래 배치 조우 보존 (RULES.md 10절)
+      next = combat.spawnId ? resolveSpawnedEncounter(next, combat.spawnId) : markEncounterResolved(next, combat.nodeId)
     } else {
       nextCombat.turn = 'monster'
     }
@@ -119,7 +140,11 @@ export function fleeCombat(state: GameState, combat: CombatSession): { state: Ga
   const fled: CombatSession = { ...combat, status: 'fled' }
 
   if (combat.monsterId !== state.boss.monsterId) {
-    return { state: markEncounterResolved(state, combat.nodeId), combat: fled }
+    // 소환 전투 도망도 해당 소환만 해소 — 노드에 원래 배치된 조우는 남는다 (RULES.md 10절)
+    return {
+      state: combat.spawnId ? resolveSpawnedEncounter(state, combat.spawnId) : markEncounterResolved(state, combat.nodeId),
+      combat: fled,
+    }
   }
 
   // 보스전 후퇴 — 미해소 인카운터 위에서는 이동이 차단되므로 core가 직접 물린다

@@ -21,7 +21,7 @@ import { collectClueAtCurrentNode } from '@/core/notes'
 import { pickupTreasure, consumeItem } from '@/core/inventory'
 import { loadSave, type LoadPoint } from '@/core/snapshot'
 import { L, recentPlayerText, type LogCue, type LogEntry, type LogEntryKind, type LogToken } from '@/core/log'
-import { checkEnding, type Ending } from '@/core/ending'
+import { checkEnding, type EndingInfo } from '@/core/ending'
 import { createMockGm } from '@/gm/mockGm'
 import {
   derivePersuasionTurn,
@@ -55,7 +55,7 @@ export interface GameStore {
    */
   fxCutoffId: number
   busy: boolean
-  ending: Ending | null
+  ending: EndingInfo | null
   epilogue: string | null
   /** 비동기 턴 검증용 시퀀스 — 늦게 온 응답 폐기 */
   turnSeq: number
@@ -112,12 +112,18 @@ export const useGameStore = create<GameStore>((set, get) => {
     const ending = checkEnding(game)
     if (ending && get().ending === null) {
       set({ ending, combat: null, trapSession: null, freeAction: null, pendingRoll: null })
-      pushLog('event', ending === 'clear' ? '— 클리어! —' : '— 사망 —')
+      // type은 삽화·문구 구분일 뿐 종료 상태는 ending 단일 (RULES.md 9절, decisions/0011)
+      pushLog('event', ending.type === 'clear' ? '— 클리어! —' : '— 모험이 끝났다 —')
       const seq = get().turnSeq + 1
       set({ turnSeq: seq })
+      // player-death(기계 사유)는 액션이 준 라벨을, GM 자유 사유는 ending.cause를 쓴다
       const deathContext =
-        ending === 'death'
-          ? { floor: game.currentFloor, nodeId: game.currentNodeId, cause: deathCause ?? '알 수 없는 위험' }
+        ending.type === 'gameover'
+          ? {
+              floor: game.currentFloor,
+              nodeId: game.currentNodeId,
+              cause: ending.cause === 'player-death' ? (deathCause ?? '알 수 없는 위험') : ending.cause,
+            }
           : undefined
       void runEpilogue(get().gm, game, ending, deathContext).then((epilogue) => {
         if (get().turnSeq === seq) {
@@ -143,14 +149,21 @@ export const useGameStore = create<GameStore>((set, get) => {
   /** 인카운터 발동 공통 처리 — 자유행동 초기화(소비 이력 반영), 전투/함정이면 세션 시작 */
   const onTriggered = (triggered: TriggeredEncounter) => {
     set({ freeAction: createFreeActionStateFor(get().game!), pendingRoll: null })
-    const intro = get().narrative?.encounterDetails[triggered.nodeId]?.intro
+    // GM 소환은 독립 인카운터 — 노드에 준비된 인트로 대신 GM이 스폰 시점에 준 돌입 서술을
+    // 쓴다 (같은 노드의 원래 상대 인트로가 재생되면 안 된다 — Codex 리뷰 PR #30)
+    const intro =
+      triggered.kind !== 'boss' && triggered.spawned
+        ? triggered.spawned.intro
+        : get().narrative?.encounterDetails[triggered.nodeId]?.intro
     if (intro) {
       // 보스 등장 서술이라는 사실을 cue로 동봉 (ali-0804c ② — 연출 매핑은 UI 소유)
       if (triggered.kind === 'boss') pushCued('narration', { type: 'boss-intro' }, intro)
       else pushLog('narration', intro)
     }
     if ((triggered.kind === 'combat' || triggered.kind === 'boss') && triggered.monsterId) {
-      const { combat, initiative } = startCombat(get().rng, triggered.nodeId, triggered.monsterId)
+      // 소환 전투는 spawnId를 세션에 실어 해소가 노드가 아니라 소환 pending을 향하게 한다
+      const spawnId = triggered.kind !== 'boss' ? triggered.spawned?.id : undefined
+      const { combat, initiative } = startCombat(get().rng, triggered.nodeId, triggered.monsterId, spawnId)
       set({ combat })
       const monster = get().game!.monsters[triggered.monsterId]
       pushLog(
@@ -236,7 +249,8 @@ export const useGameStore = create<GameStore>((set, get) => {
 
     goNextFloor() {
       const game = get().game
-      if (!game || get().busy || get().ending || !canAdvanceFloor(game)) return
+      // 전투 중 층 이동 금지 — 세션이 층을 넘어 잔존하는 경로 차단 (pending은 core가 차단)
+      if (!game || get().busy || get().ending || get().combat?.status === 'ongoing' || !canAdvanceFloor(game)) return
       const next = advanceFloor(game)
       // 층 시작 노드도 "내 턴" — 새 컨텍스트로 초기화 (대기 굴림은 파기, RULES.md 3절)
       set({ freeAction: createFreeActionStateFor(next), pendingRoll: null })
@@ -254,6 +268,12 @@ export const useGameStore = create<GameStore>((set, get) => {
       const step = performAttack(game, combat, get().rng)
       set({ combat: step.combat })
       const monster = game.monsters[combat.monsterId]
+      if (step.stunSkipped || !step.result) {
+        // 기절 스킵 — 공격 굴림 없음, 몬스터 턴이 그대로 넘어간다 (GM stun-monster, RULES.md 10절)
+        pushLog('event', L.monster(monster), '이(가) 혼란에 빠져 움직이지 못한다.')
+        commit(step.state)
+        return
+      }
       const isPlayerAttack = step.result.attacker === 'player'
       const attackerToken: LogToken = isPlayerAttack ? '플레이어' : L.monster(monster)
       const defense = isPlayerAttack ? monster.stats.defense : game.player.stats.defense
@@ -373,6 +393,18 @@ export const useGameStore = create<GameStore>((set, get) => {
       const hpDelta = result.state.player.hp - game.player.hp
       if (hpDelta < 0) pushLog('event', L.damage(-hpDelta, 'player'), ' — ', L.hp(result.state.player.hp))
       if (hpDelta > 0) pushLog('event', L.heal(hpDelta), ' — ', L.hp(result.state.player.hp))
+      // GM effects로 몬스터 HP·기절이 변해도 수치 토큰 라인을 방출한다 — 서술 문장만으로는
+      // 연출·미터 소비 데이터가 없다 (플레이어 HP와 동일 원칙, Codex 리뷰 PR #22)
+      for (const [id, before] of Object.entries(game.monsters)) {
+        const after = result.state.monsters[id]
+        if (!after) continue
+        const monsterDelta = after.hp - before.hp
+        if (monsterDelta < 0) pushLog('event', L.monster(after), ' — ', L.damage(-monsterDelta, 'monster'))
+        if (monsterDelta > 0) pushLog('event', L.monster(after), ' — ', L.heal(monsterDelta))
+        if ((after.stunnedTurns ?? 0) > (before.stunnedTurns ?? 0)) {
+          pushLog('event', L.monster(after), '이(가) 혼란에 빠졌다.')
+        }
+      }
       if (result.success && pendingRoll.turnType !== 'free-action') {
         // 인카운터 해소 후에도 "내 턴" — 같은 노드 컨텍스트의 잔여 횟수로 재초기화 (RULES.md 3절)
         set({ combat: null, freeAction: createFreeActionStateFor(result.state) })
@@ -384,7 +416,33 @@ export const useGameStore = create<GameStore>((set, get) => {
         set({ trapSession: null, freeAction: createFreeActionStateFor(result.state) })
         pushLog('check-success', '함정을 벗어났다.')
       }
+      // GM effects 후처리 — 세션 정리는 상태 데이터·세션 결과 플래그로만 판단
+      const combatNow = get().combat
+      if (combatNow) {
+        // 해소 신호는 전투 종류별로 하나만 본다 — 소환 전투에 노드 해소 이력(과거에 해소된
+        // 노드 위 소환)을 OR로 얹으면 비해소 턴마다 세션이 잘못 정리되어 pending만 남는
+        // 소프트락이 된다 (서브에이전트 리뷰 PR #30)
+        const pendingNow = result.state.pendingFollowUpEncounter
+        const cleared =
+          combatNow.spawnId !== undefined
+            ? // 소환 전투: 해당 spawnId pending의 소멸이 해소 신호 (RULES.md 10절)
+              !(pendingNow && pendingNow.kind !== 'boss' && pendingNow.spawned?.id === combatNow.spawnId)
+            : result.state.resolvedNodeIds.includes(combatNow.nodeId)
+        if (cleared) {
+          // resolve-encounter가 이 전투를 해소 (성공 해소 분기가 이미 정리했으면 여긴 안 온다)
+          set({ combat: null, freeAction: createFreeActionStateFor(result.state) })
+          pushLog('event', '상대가 물러난다 — 인카운터 해소.')
+        }
+      }
+      if (result.teleported) {
+        // teleport — 같은 노드 재진입 포함. 기존 함정 세션은 무효, 새 컨텍스트로 초기화
+        // (위치 비교가 아니라 teleport 자체가 기준 — Codex 리뷰 PR #30, RULES.md 10절)
+        set({ trapSession: null, freeAction: createFreeActionStateFor(result.state) })
+        pushLog('event', '시야가 뒤틀리더니, 발밑이 낯선 땅이다.')
+      }
       commit(result.state, '설득 실패의 대가')
+      // spawn-encounter·teleport가 발동시킨 인카운터 — 엔딩이 아니면 세션 시작
+      if (result.triggered && !get().ending) onTriggered(result.triggered)
     },
 
     leaveEncounter() {

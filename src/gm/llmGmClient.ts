@@ -193,10 +193,11 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
         })
         .ask<{ epilogue: string }>({
         kind: 'epilogue',
+        // ending은 통합 EndingInfo — type은 삽화 구분, cause가 실제 종료 사유다 (RULES.md 9절)
         prompt:
-          request.ending === 'clear'
+          request.ending.type === 'clear'
             ? '이 모험의 마무리를 써라. 플레이어가 이 시나리오의 목표를 이뤘다. 시나리오에 실제로 등장한 인물·장소만 쓴다.'
-            : '이 모험의 마무리를 써라. 플레이어는 도중에 쓰러졌다. 시나리오에 실제로 등장한 인물·장소만 쓴다.',
+            : `이 모험의 마무리를 써라. 플레이어의 모험은 실패로 끝났다 (사유: ${request.ending.cause}). 시나리오에 실제로 등장한 인물·장소만 쓴다.`,
         aux: { task: 'epilogue', ending: request.ending, ...request.history, death: request.deathContext },
         schema: epilogueSchema(),
         remember: false,

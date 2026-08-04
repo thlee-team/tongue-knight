@@ -138,7 +138,12 @@ function deriveSceneDescription(
 ): string {
   const { game, phase, narrative } = input
   if (encounterNodeId) {
-    const intro = narrative?.encounterDetails[encounterNodeId]?.intro
+    // GM 소환 인카운터는 독립 — 노드의 준비 인트로 대신 스폰 시점 돌입 서술 (decisions/0010)
+    const pending = game.pendingFollowUpEncounter
+    const intro =
+      pending?.kind !== 'boss' && pending?.spawned && pending.nodeId === encounterNodeId
+        ? pending.spawned.intro
+        : narrative?.encounterDetails[encounterNodeId]?.intro
     if (intro) return intro
     if (phase === 'combat') return '적의가 느껴진다. 상대가 이쪽을 노려보고 있다.'
     if (phase === 'trap-choice') return '발밑이 수상하다. 잘못 디디면 큰일이 날 것 같다.'

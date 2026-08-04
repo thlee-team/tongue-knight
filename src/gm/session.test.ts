@@ -628,8 +628,8 @@ describe('runEpilogue', () => {
   it('GM 실패 시 범용 폴백 변형 중 하나를 출력한다 (엔딩별 풀)', async () => {
     const broken: GmClient = { ...createMockGm(), epilogue: () => Promise.reject(new Error('LLM down')) }
     const state = newGame()
-    expect(FALLBACK_EPILOGUES.clear).toContain(await runEpilogue(broken, state, 'clear'))
-    expect(FALLBACK_EPILOGUES.death).toContain(await runEpilogue(broken, state, 'death'))
+    expect(FALLBACK_EPILOGUES.clear).toContain(await runEpilogue(broken, state, { type: 'clear', cause: 'boss-persuaded' }))
+    expect(FALLBACK_EPILOGUES.gameover).toContain(await runEpilogue(broken, state, { type: 'gameover', cause: 'player-death' }))
   })
 
   it('폴백 선택은 플레이 이력에 따라 다른 변형이 나오고, 같은 이력이면 결정적이다', async () => {
@@ -638,13 +638,13 @@ describe('runEpilogue', () => {
     for (let n = 0; n < 20; n++) {
       const state = newGame()
       state.playHistory.persuasionSuccess = n // 이력이 다르면 변형이 갈릴 수 있다
-      picks.add(await runEpilogue(broken, state, 'clear'))
+      picks.add(await runEpilogue(broken, state, { type: 'clear', cause: 'boss-persuaded' }))
     }
     expect(picks.size).toBeGreaterThan(1) // 항상 같은 문구만 나오면 다양성이 없다
     for (const pick of picks) expect(FALLBACK_EPILOGUES.clear).toContain(pick)
     // 같은 이력 → 같은 문구 (결정적 — 게임 RNG 미소비, 재현 가능)
     const same = newGame()
-    expect(await runEpilogue(broken, same, 'death')).toBe(await runEpilogue(broken, same, 'death'))
+    expect(await runEpilogue(broken, same, { type: 'gameover', cause: 'player-death' })).toBe(await runEpilogue(broken, same, { type: 'gameover', cause: 'player-death' }))
   })
 })
 
@@ -679,6 +679,238 @@ describe('GM 호출 타임아웃 — pending인 채 매달리면 폴백으로 (�
 
   it('epilogue가 매달리면 범용 폴백으로 넘어간다', async () => {
     const hanging: GmClient = { ...createMockGm(), epilogue: NEVER }
-    expect(FALLBACK_EPILOGUES.clear).toContain(await runEpilogue(hanging, newGame(), 'clear', undefined, 20))
+    expect(FALLBACK_EPILOGUES.clear).toContain(await runEpilogue(hanging, newGame(), { type: 'clear', cause: 'boss-persuaded' }, undefined, 20))
+  })
+})
+
+describe('GM effects 채널 (RULES.md 10절, decisions/0010)', () => {
+  it('dice-result 요청에 effects 대상 후보(candidates)가 동봉된다', async () => {
+    const state = newGame()
+    let seen: GMTurnRequest | null = null
+    const gm = stubGm({
+      'free-action': APPROVE_DC1,
+      'dice-result': (req) => {
+        seen = req
+        return { turnId: req.turnId, verdict: 'approve', narration: '흘러간다.' }
+      },
+    })
+    await runPersuasion({
+      gm, rng: createSeededRng(1), state, narrative: null,
+      freeAction: createFreeActionState(), turnType: 'free-action',
+      userInput: '주변을 크게 소리치며 살펴본다', turnId: 't1',
+    })
+    expect(seen!.candidates).toBeDefined()
+    const totalNodes = state.map.flatMap((f) => f.nodes).length
+    expect(seen!.candidates!.nodes).toHaveLength(totalNodes)
+    // 장면 조작(약화·기절) 대상 후보 — 보스·현재 조우 상대 포함 (소환은 목록 무관 — GM 창조)
+    expect(seen!.candidates!.monsters).toContain(state.boss.monsterId)
+  })
+
+  it('teleport effect가 적용된다 — 위치·층·발견이 진입 시맨틱으로 갱신', async () => {
+    const state = newGame()
+    const target = state.map[1].startNodeId // 2층 시작 노드 — 인카운터 없음 (발동 없음)
+    const gm = stubGm({
+      'free-action': APPROVE_DC1,
+      'dice-result': (req) => ({
+        turnId: req.turnId, verdict: 'approve', narration: '공간이 접힌다.',
+        effects: [{ type: 'teleport', nodeId: target }],
+      }),
+    })
+    const result = await runPersuasion({
+      gm, rng: createSeededRng(1), state, narrative: null,
+      freeAction: createFreeActionState(), turnType: 'free-action',
+      userInput: '벽의 균열에 대고 이동 주문을 왼다', turnId: 't1',
+    })
+    expect(result.success).toBe(true)
+    expect(result.state.currentNodeId).toBe(target)
+    expect(result.state.currentFloor).toBe(2)
+    expect(result.state.discoveredNodeIds).toContain(target)
+    expect(result.triggered).toBeNull()
+  })
+
+  it('spawn-encounter effect — GM 창조 페르소나로 신규 몬스터가 등록되고 전투가 발동한다', async () => {
+    const state = newGame()
+    const persona = {
+      name: '뼈다귀 스켈레톤 덜그럭',
+      role: '파묻힌 광부의 유해',
+      personality: '잠을 깨우면 몹시 언짢아한다',
+      want: '도로 흙 속에서 자는 것',
+      weakness: '자장가 비슷한 소리에 약하다',
+      habit: '턱뼈를 딱딱 부딪친다',
+      flaw: '자기 갈비뼈 개수를 세다 만다',
+    }
+    const gm = stubGm({
+      'free-action': APPROVE_DC1,
+      'dice-result': (req) => ({
+        turnId: req.turnId, verdict: 'approve', narration: '땅속에서 뼈 소리가 난다.',
+        effects: [{ type: 'spawn-encounter', persona, intro: '흙더미가 들썩이더니 뼈다귀 손이 불쑥 튀어나온다.' }],
+      }),
+    })
+    const result = await runPersuasion({
+      gm, rng: createSeededRng(1), state, narrative: null,
+      freeAction: createFreeActionState(), turnType: 'free-action',
+      userInput: '괜히 땅을 한번 파본다', turnId: 't1',
+    })
+    const monsterId = result.triggered!.monsterId!
+    expect(state.monsters[monsterId]).toBeUndefined() // 초기화 개체 재사용 아님 (khai 결정)
+    expect(result.state.monsters[monsterId].persona).toEqual(persona)
+    // spawned 표식 + GM 돌입 서술 — 노드 준비 인트로를 재사용하지 않는 독립 인카운터
+    expect(result.triggered).toEqual({
+      kind: 'combat',
+      nodeId: state.currentNodeId,
+      monsterId,
+      spawned: { id: monsterId, intro: '흙더미가 들썩이더니 뼈다귀 손이 불쑥 튀어나온다.' },
+    })
+    expect(result.state.pendingFollowUpEncounter).toEqual(result.triggered)
+  })
+
+  it('ending effect — GM 강제 엔딩이 결과 ending으로 반환된다 (decisions/0011)', async () => {
+    const state = newGame()
+    const gm = stubGm({
+      'free-action': APPROVE_DC1,
+      'dice-result': (req) => ({
+        turnId: req.turnId, verdict: 'approve', narration: '당신은 광산을 등졌다.',
+        effects: [{ type: 'ending', ending: { type: 'gameover', cause: '겁에 질려 광산을 떠났다' } }],
+      }),
+    })
+    const result = await runPersuasion({
+      gm, rng: createSeededRng(1), state, narrative: null,
+      freeAction: createFreeActionState(), turnType: 'free-action',
+      userInput: '너무 무서워서 도망가고 싶다고 빈다', turnId: 't1',
+    })
+    expect(result.ending).toEqual({ type: 'gameover', cause: '겁에 질려 광산을 떠났다' })
+  })
+
+  it('한도 위반 effects는 재판단으로 가고, 철회(정산 없음)면 승인은 유지된다', async () => {
+    const state = newGame()
+    let rejudged = false
+    const gm = stubGm({
+      'free-action': APPROVE_DC1,
+      'dice-result': (req) => ({
+        turnId: req.turnId, verdict: 'approve', narration: '강한 힘이 몰아친다.',
+        effects: [{ type: 'stats', changes: { hp: -9 } }], // ±5 위반
+      }),
+      rejudge: (req) => {
+        rejudged = true
+        expect(req.turnType === 'rejudge' && req.rejudge.reason).toContain('hp=-9')
+        return { turnId: req.turnId, verdict: 'approve', narration: '아니, 그 정도는 아니었다.' }
+      },
+    })
+    const result = await runPersuasion({
+      gm, rng: createSeededRng(1), state, narrative: null,
+      freeAction: createFreeActionState(), turnType: 'free-action',
+      userInput: '천장을 곡괭이로 힘껏 두드린다', turnId: 't1',
+    })
+    expect(rejudged).toBe(true)
+    expect(result.verdict).toBe('approve')
+    expect(result.state.player.hp).toBe(state.player.hp) // 위반 정산 미적용
+  })
+
+  it('빈 effects는 명시적 정산 철회다 — 함께 온 구 stateChanges로 폴백하지 않는다 (Codex 리뷰 PR #30)', async () => {
+    const state = newGame()
+    const gm = stubGm({
+      'free-action': APPROVE_DC1,
+      'dice-result': (req) => ({
+        turnId: req.turnId, verdict: 'approve', narration: '아무 일도 없었다.',
+        effects: [], // 새 채널의 명시적 철회
+        stateChanges: { hp: -3 }, // 전환기 잔재 — 무시되어야 한다
+      }),
+    })
+    const result = await runPersuasion({
+      gm, rng: createSeededRng(1), state, narrative: null,
+      freeAction: createFreeActionState(), turnType: 'free-action',
+      userInput: '벽을 괜히 한번 두드려 본다', turnId: 't1',
+    })
+    expect(result.state.player.hp).toBe(state.player.hp)
+  })
+
+  it('effects가 배열이 아니면 예외 없이 재판단으로 반려된다 — busy 잠김 방지 (Codex 리뷰 PR #30)', async () => {
+    const state = newGame()
+    let rejudged = false
+    const gm = stubGm({
+      'free-action': APPROVE_DC1,
+      'dice-result': (req) => ({
+        turnId: req.turnId, verdict: 'approve', narration: '무언가 이상하다.',
+        effects: { length: 1 } as unknown as never, // 배열 아님 — 잘못된 LLM/중계 응답
+      }),
+      rejudge: (req) => {
+        rejudged = true
+        return { turnId: req.turnId, verdict: 'approve', narration: '없던 일로 하자.' }
+      },
+    })
+    const result = await runPersuasion({
+      gm, rng: createSeededRng(1), state, narrative: null,
+      freeAction: createFreeActionState(), turnType: 'free-action',
+      userInput: '천장의 균열을 유심히 살펴본다', turnId: 't1',
+    })
+    expect(rejudged).toBe(true)
+    expect(result.verdict).toBe('approve')
+    expect(result.state.player.hp).toBe(state.player.hp)
+  })
+
+  it('effects: null은 "없음"으로 취급되어 구 stateChanges가 적용된다 (관대한 파싱)', async () => {
+    const state = newGame()
+    const gm = stubGm({
+      'free-action': APPROVE_DC1,
+      'dice-result': (req) => ({
+        turnId: req.turnId, verdict: 'approve', narration: '돌부리에 긁혔다.',
+        effects: null as unknown as never,
+        stateChanges: { hp: -1 },
+      }),
+    })
+    const result = await runPersuasion({
+      gm, rng: createSeededRng(1), state, narrative: null,
+      freeAction: createFreeActionState(), turnType: 'free-action',
+      userInput: '어두운 갱도 안쪽으로 발을 내딛는다', turnId: 't1',
+    })
+    expect(result.state.player.hp).toBe(state.player.hp - 1)
+  })
+
+  it('설득 성공과 resolve-encounter가 함께 와도 노드의 원래 조우는 보존된다 (셀프리뷰)', async () => {
+    // 미해소 교섭 노드 위에서 소환된 전투 중 설득 성공 — GM이 "물러난다" 서술과 함께
+    // resolve-encounter를 동봉하는 그럴듯한 응답
+    const { state: negoState, monsterId: negoMonster } = negotiationFixture()
+    const spawned = structuredClone(negoState)
+    const summonId = 'm-gm-test'
+    spawned.monsters[summonId] = { ...structuredClone(spawned.monsters[negoMonster]), id: summonId }
+    spawned.pendingFollowUpEncounter = {
+      kind: 'combat',
+      nodeId: spawned.currentNodeId,
+      monsterId: summonId,
+      spawned: { id: summonId, intro: '흙이 들썩인다.' },
+    }
+    const gm = stubGm({
+      'dice-result': (req) => ({
+        turnId: req.turnId, verdict: 'approve', narration: '소환수가 물러난다.',
+        effects: [{ type: 'resolve-encounter' }],
+      }),
+    })
+    const result = await rollPersuasionDice({
+      gm, rng: createSeededRng(1), state: spawned, narrative: null,
+      freeAction: { phase: 'awaiting-dice', usesLeft: 2, retriesLeft: null },
+      pendingRoll: { dc: 1, turnType: 'combat-persuasion', monsterId: summonId, userInput: '항복을 받아낸다' },
+      turnId: 't9',
+    })
+    expect(result.success).toBe(true)
+    expect(result.state.pendingFollowUpEncounter).toBeNull() // 소환은 해소됐다
+    expect(result.state.resolvedNodeIds).not.toContain(negoState.currentNodeId) // 원래 교섭 보존
+  })
+
+  it('구 stateChanges는 어댑터로 변환되어 같은 경로로 적용된다 (전환기 호환)', async () => {
+    const state = newGame()
+    const gm = stubGm({
+      'free-action': APPROVE_DC1,
+      'dice-result': (req) => ({
+        turnId: req.turnId, verdict: 'approve', narration: '은빛이 반짝인다.',
+        stateChanges: { hp: -2, items: { add: ['은 조각'] } },
+      }),
+    })
+    const result = await runPersuasion({
+      gm, rng: createSeededRng(1), state, narrative: null,
+      freeAction: createFreeActionState(), turnType: 'free-action',
+      userInput: '바닥 자갈을 헤집어 은맥을 찾는다', turnId: 't1',
+    })
+    expect(result.state.player.hp).toBe(state.player.hp - 2)
+    expect(result.state.player.inventory.some((s) => s?.name === '은 조각')).toBe(true)
   })
 })

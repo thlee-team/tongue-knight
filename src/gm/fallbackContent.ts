@@ -2,7 +2,7 @@
 // 톤·설정은 LORE.md를 따른다 (광산 던전·말빨 기사·"약간"의 사례금).
 // 원문은 ali의 화면 데모 픽스처(components/game/fx/mockFxFixtures.ts)에서 승격했다.
 
-import type { Ending } from '@/core/ending'
+import type { EndingInfo } from '@/core/ending'
 import type { PlayHistory } from '@/core/types'
 import type { WorldPrologue } from './types'
 
@@ -47,15 +47,17 @@ export const FALLBACK_EXPLORE_NARRATION = '아무 일도 일어나지 않는다 
  */
 // 클리어는 보스 처치·설득 둘 다 포함하고(core/ending.ts), 사망 원인도 전투·함정·설득 대가로
 // 다양하다 — 모든 변형은 해소·사망 방식을 특정하지 않는 중립 문구여야 한다 (Codex 리뷰 PR #20)
-export const FALLBACK_EPILOGUES: Record<Ending, string[]> = {
+export const FALLBACK_EPILOGUES: Record<EndingInfo['type'], string[]> = {
   clear: [
     '광산에는 다시 곡괭이 소리가 울린다. 안에서 무슨 일이 있었는지 마을 사람들이 물을 때마다 당신은 웃기만 했고, 소문은 알아서 부풀었다.',
     '혓바닥 전사는 광산을 되찾았다. 마을에 도는 무용담은 절반쯤 과장이지만, 굳이 정정하지 않기로 했다.',
     '몬스터 문제는 해결되었다. 촌장은 계약서의 "성공 사례금 약간" 조항을 짚으며 정말 약간만 내밀었다. 다음부터는 계약서를 제대로 읽기로 했다.',
     '갱도의 몬스터 문제는 어떤 식으로든 해결되었다. 촌장이 비결을 물었지만, 당신은 영업 비밀이라고만 답했다.',
   ],
-  death: [
-    '혓바닥 전사는 광산 어딘가에서 혀를 깨물고 말았다. 다음 모험가는 말주변이 더 낫기를.',
+  // gameover는 사망 외에도 GM 강제 종료(도망 승인 등)를 포함한다 (decisions/0011) —
+  // 변형은 죽음을 특정하지 않는 "이야기가 끝났다" 톤을 유지한다
+  gameover: [
+    '혓바닥 전사의 모험은 광산 어딘가에서 끝났다. 다음 모험가는 말주변이 더 낫기를.',
     '광산은 수다스러운 손님을 오래 붙잡아두지 않았다. 당신의 이야기는 갱도 어딘가에서 끝났다.',
     '광산은 조용해졌고, 당신도 조용해졌다. 마을 게시판에는 다음 날 의뢰서가 다시 붙었다 — 이번에는 "말재주 무관"이라는 조건과 함께.',
   ],
@@ -67,8 +69,8 @@ export const FALLBACK_EPILOGUES: Record<Ending, string[]> = {
  * 비결정적으로 달라진다 (Codex 리뷰 PR #20) — 장식용 선택은 RNG 없이 상태에서 유도한다.
  * 판마다 이력이 다르므로 출력 다양성은 유지된다.
  */
-export function pickFallbackEpilogue(ending: Ending, history: PlayHistory): string {
-  const pool = FALLBACK_EPILOGUES[ending]
+export function pickFallbackEpilogue(ending: EndingInfo, history: PlayHistory): string {
+  const pool = FALLBACK_EPILOGUES[ending.type]
   const index =
     (history.persuasionSuccess * 7 +
       history.persuasionFail * 5 +
