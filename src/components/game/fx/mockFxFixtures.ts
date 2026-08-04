@@ -8,14 +8,14 @@ export const MOCK_LOADING_LINES = LOADING_LINES
 export const MOCK_PROLOGUE = FALLBACK_PROLOGUE
 
 export const MOCK_ENDING_CLEAR: EndingSequenceProps = {
-  ending: 'clear',
+  ending: { type: 'clear', cause: 'boss-persuaded' },
   epilogue:
     '두목은 곡괭이를 내려놓고 무대로 떠났다. 몬스터들은 광산 관리 조합을 만들었고, 당신의 이름은 계약서 맨 아래 보증인 칸에 남았다. 사례금은 약간이었다. 정말 약간.',
   summary: { reachedFloor: 3, persuasionSuccess: 7, persuasionFail: 3 },
 }
 
 export const MOCK_ENDING_DEATH: EndingSequenceProps = {
-  ending: 'death',
+  ending: { type: 'gameover', cause: 'player-death' },
   epilogue:
     '마지막 순간까지 당신은 말을 멈추지 않았다. 고블린은 훗날 회고했다 — "말은 청산유수였는데, 곤봉이 더 빨랐지."',
   summary: { reachedFloor: 2, persuasionSuccess: 4, persuasionFail: 5 },

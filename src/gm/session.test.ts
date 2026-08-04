@@ -628,8 +628,8 @@ describe('runEpilogue', () => {
   it('GM 실패 시 범용 폴백 변형 중 하나를 출력한다 (엔딩별 풀)', async () => {
     const broken: GmClient = { ...createMockGm(), epilogue: () => Promise.reject(new Error('LLM down')) }
     const state = newGame()
-    expect(FALLBACK_EPILOGUES.clear).toContain(await runEpilogue(broken, state, 'clear'))
-    expect(FALLBACK_EPILOGUES.death).toContain(await runEpilogue(broken, state, 'death'))
+    expect(FALLBACK_EPILOGUES.clear).toContain(await runEpilogue(broken, state, { type: 'clear', cause: 'boss-persuaded' }))
+    expect(FALLBACK_EPILOGUES.gameover).toContain(await runEpilogue(broken, state, { type: 'gameover', cause: 'player-death' }))
   })
 
   it('폴백 선택은 플레이 이력에 따라 다른 변형이 나오고, 같은 이력이면 결정적이다', async () => {
@@ -638,13 +638,13 @@ describe('runEpilogue', () => {
     for (let n = 0; n < 20; n++) {
       const state = newGame()
       state.playHistory.persuasionSuccess = n // 이력이 다르면 변형이 갈릴 수 있다
-      picks.add(await runEpilogue(broken, state, 'clear'))
+      picks.add(await runEpilogue(broken, state, { type: 'clear', cause: 'boss-persuaded' }))
     }
     expect(picks.size).toBeGreaterThan(1) // 항상 같은 문구만 나오면 다양성이 없다
     for (const pick of picks) expect(FALLBACK_EPILOGUES.clear).toContain(pick)
     // 같은 이력 → 같은 문구 (결정적 — 게임 RNG 미소비, 재현 가능)
     const same = newGame()
-    expect(await runEpilogue(broken, same, 'death')).toBe(await runEpilogue(broken, same, 'death'))
+    expect(await runEpilogue(broken, same, { type: 'gameover', cause: 'player-death' })).toBe(await runEpilogue(broken, same, { type: 'gameover', cause: 'player-death' }))
   })
 })
 
@@ -679,6 +679,6 @@ describe('GM 호출 타임아웃 — pending인 채 매달리면 폴백으로 (�
 
   it('epilogue가 매달리면 범용 폴백으로 넘어간다', async () => {
     const hanging: GmClient = { ...createMockGm(), epilogue: NEVER }
-    expect(FALLBACK_EPILOGUES.clear).toContain(await runEpilogue(hanging, newGame(), 'clear', undefined, 20))
+    expect(FALLBACK_EPILOGUES.clear).toContain(await runEpilogue(hanging, newGame(), { type: 'clear', cause: 'boss-persuaded' }, undefined, 20))
   })
 })

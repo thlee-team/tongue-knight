@@ -244,7 +244,7 @@ describe('mock GM — 에필로그', () => {
   }
 
   it('클리어: 플레이 이력이 반영된다', async () => {
-    const response = await gm.epilogue({ ending: 'clear', history })
+    const response = await gm.epilogue({ ending: { type: 'clear', cause: 'boss-persuaded' }, history })
     expect(response.epilogue).toContain('2층')
     expect(response.epilogue).toContain('1') // 처치 수
     expect(response.epilogue).toContain('2') // 설득 수
@@ -252,7 +252,7 @@ describe('mock GM — 에필로그', () => {
 
   it('사망: 코믹 톤 한 줄 + 사망 맥락 반영 (LORE.md 6절)', async () => {
     const response = await gm.epilogue({
-      ending: 'death',
+      ending: { type: 'gameover', cause: 'player-death' },
       history,
       deathContext: { floor: 1, nodeId: 'f1-n3', cause: '함정' },
     })

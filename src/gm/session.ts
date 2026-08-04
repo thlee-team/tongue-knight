@@ -21,7 +21,7 @@ import {
   submitRetry,
   type FreeActionState,
 } from '@/core/freeAction'
-import { checkEnding, type Ending } from '@/core/ending'
+import { checkEnding, type EndingInfo } from '@/core/ending'
 import { activeTrap } from '@/core/trap'
 import { applyPersonas, buildGenerateWorldRequest, createMockGm } from './mockGm'
 import { FALLBACK_EXPLORE_NARRATION, FALLBACK_PROLOGUE, pickFallbackEpilogue } from './fallbackContent'
@@ -151,7 +151,7 @@ export interface PersuasionResult {
   check?: CheckResult
   /** 최종 설득 성공 (approve + 주사위 성공) */
   success: boolean
-  ending: Ending | null
+  ending: EndingInfo | null
 }
 
 /** approve 시 굴림 대기 정보 — rollPersuasionDice로 완결한다 (굴림 확정은 유저 결정, RULES.md 3절) */
@@ -235,7 +235,7 @@ export interface RollPersuasionResult {
   narrations: string[]
   check: CheckResult
   success: boolean
-  ending: Ending | null
+  ending: EndingInfo | null
 }
 
 /** 설득 2단계: 유저가 굴림을 확정 → 주사위 → 결과 통보 → stateChanges 검증·정산 → 해소 */
@@ -325,7 +325,7 @@ export async function runPersuasion(args: PersuasionArgs): Promise<PersuasionRes
 export async function runEpilogue(
   gm: GmClient,
   state: GameState,
-  ending: Ending,
+  ending: EndingInfo,
   deathContext?: EpilogueRequest['deathContext'],
   timeoutMs: number = GM_TIMEOUT_MS,
 ): Promise<string> {

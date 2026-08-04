@@ -23,6 +23,16 @@ export type EncounterKind = 'combat' | 'trap' | 'negotiation'
 export type Verdict = 'approve' | 'reject'
 
 /**
+ * 엔딩 정보 — 종료 상태는 ending 단일이고 type은 삽화(엔딩 화면 표현) 구분일 뿐이다
+ * (RULES.md 9절 엔딩 통합, decisions/0009)
+ */
+export interface EndingInfo {
+  type: 'clear' | 'gameover'
+  /** 종료 사유 — 에필로그 생성·폴백 선택 입력 (boss-defeated / player-death / GM 자유 문자열) */
+  cause: string
+}
+
+/**
  * 묘사의 후속 콘텐츠 (RULES.md 0절)
  * - 묘사에는 후속이 반드시 따라온다. 묘사→묘사 연쇄는 트리 구조라 유한하게 종결된다.
  * - 이벤트는 판정 없이 결과 확정(확정 보상) — 묘사의 후속으로만 존재한다.
@@ -179,6 +189,8 @@ export interface GameState {
   notes: string[]
   /** GM stateChanges.flags 저장소 (GMResponse 초안 — PROJECT.md) */
   flags: Record<string, boolean>
+  /** GM이 강제한 엔딩 — checkEnding이 최우선으로 반환 (decisions/0009) */
+  gmEnding: EndingInfo | null
   playHistory: PlayHistory
   saves: SaveSlots
   currentFloor: 1 | 2 | 3

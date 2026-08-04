@@ -1,11 +1,11 @@
 import { motion } from 'framer-motion'
 import { Skull, Sparkles } from 'lucide-react'
-import type { Ending } from '@/core/ending'
+import type { EndingInfo } from '@/core/ending'
 import type { LoadPoint } from '@/core/snapshot'
 import { useTypewriter } from './useTypewriter'
 
 interface EndingScreenProps {
-  ending: Ending
+  ending: EndingInfo
   /** null = GM 에필로그 생성 대기 중 — 도착 전에는 완료 액션을 잠근다 (늦은 응답 폐기 방지) */
   epilogue: string | null
   /** 플레이 요약 (core PlayHistory에서 유도 — RULES.md 10절 기록 항목) */
@@ -25,7 +25,8 @@ const LOAD_CHOICES: { point: LoadPoint; label: string }[] = [
 // 엔딩 시퀀스 — 삽화 페이드인 → 에필로그 타이핑 → 플레이 요약 → 분기 CTA (ART.md)
 export default function EndingScreen({ ending, epilogue, summary, onTitle, onLoadFrom }: EndingScreenProps) {
   const { shown, done } = useTypewriter(epilogue ?? '', 24)
-  const isClear = ending === 'clear'
+  // 분기는 삽화 구분(type)만 본다 — 종료 상태는 ending 단일 (decisions/0009)
+  const isClear = ending.type === 'clear'
   // 에필로그 도착 전에는 타이핑 완료로 치지 않는다 — 버튼을 먼저 누르면 turnSeq가 바뀌어
   // 진행 중인 에필로그 응답이 폐기된다 (Codex 리뷰 P1)
   const ready = epilogue !== null && done

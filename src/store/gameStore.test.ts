@@ -156,7 +156,7 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     expect(reached).toBe(true)
 
     const s = useGameStore.getState()
-    expect(s.ending === 'clear' || s.ending === 'death').toBe(true)
+    expect(s.ending?.type === 'clear' || s.ending?.type === 'gameover').toBe(true)
     expect(s.epilogue).not.toBeNull()
     expect(s.log.length).toBeGreaterThan(10)
   }, 30000)
@@ -167,7 +167,7 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     // 사망 상태를 구성해 엔딩 처리 검증 (스토어 경유 사망은 스모크에서 커버)
     const dying = structuredClone(game)
     dying.player.hp = 0
-    useGameStore.setState({ game: dying, ending: 'death', epilogue: '사망 문구', combat: null, freeAction: null })
+    useGameStore.setState({ game: dying, ending: { type: 'gameover', cause: 'player-death' }, epilogue: '사망 문구', combat: null, freeAction: null })
 
     useGameStore.getState().loadFrom('encounter-entry')
     const s = useGameStore.getState()
@@ -269,7 +269,7 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     // 사망 → 게임 시작 지점 로드 — 시작 노드(비묘사·비인카운터)에서도 초기화된다
     const dying = structuredClone(advanced.game!)
     dying.player.hp = 0
-    useGameStore.setState({ game: dying, ending: 'death', epilogue: '사망 문구', combat: null, freeAction: null })
+    useGameStore.setState({ game: dying, ending: { type: 'gameover', cause: 'player-death' }, epilogue: '사망 문구', combat: null, freeAction: null })
     useGameStore.getState().loadFrom('game-start')
     const loaded = useGameStore.getState()
     expect(loaded.ending).toBeNull()
@@ -775,7 +775,7 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     useGameStore.setState({ game: staged, combat: null, trapSession: null, freeAction: null, ending: null })
 
     useGameStore.getState().move(found.nodeId) // 진입 → 지각 실패 → 회피 실패 → 사망
-    expect(useGameStore.getState().ending).toBe('death')
+    expect(useGameStore.getState().ending).toEqual({ type: 'gameover', cause: 'player-death' })
     for (let i = 0; i < 10 && !useGameStore.getState().epilogue; i++) await flush()
     expect(useGameStore.getState().epilogue).toContain('함정') // cause 전달 확인
     expect(useGameStore.getState().epilogue).toContain(`${found.floor}층`)

@@ -21,7 +21,7 @@ import { collectClueAtCurrentNode } from '@/core/notes'
 import { pickupTreasure, consumeItem } from '@/core/inventory'
 import { loadSave, type LoadPoint } from '@/core/snapshot'
 import { L, recentPlayerText, type LogCue, type LogEntry, type LogEntryKind, type LogToken } from '@/core/log'
-import { checkEnding, type Ending } from '@/core/ending'
+import { checkEnding, type EndingInfo } from '@/core/ending'
 import { createMockGm } from '@/gm/mockGm'
 import {
   derivePersuasionTurn,
@@ -55,7 +55,7 @@ export interface GameStore {
    */
   fxCutoffId: number
   busy: boolean
-  ending: Ending | null
+  ending: EndingInfo | null
   epilogue: string | null
   /** 비동기 턴 검증용 시퀀스 — 늦게 온 응답 폐기 */
   turnSeq: number
@@ -112,12 +112,18 @@ export const useGameStore = create<GameStore>((set, get) => {
     const ending = checkEnding(game)
     if (ending && get().ending === null) {
       set({ ending, combat: null, trapSession: null, freeAction: null, pendingRoll: null })
-      pushLog('event', ending === 'clear' ? '— 클리어! —' : '— 사망 —')
+      // type은 삽화·문구 구분일 뿐 종료 상태는 ending 단일 (RULES.md 9절, decisions/0009)
+      pushLog('event', ending.type === 'clear' ? '— 클리어! —' : '— 모험이 끝났다 —')
       const seq = get().turnSeq + 1
       set({ turnSeq: seq })
+      // player-death(기계 사유)는 액션이 준 라벨을, GM 자유 사유는 ending.cause를 쓴다
       const deathContext =
-        ending === 'death'
-          ? { floor: game.currentFloor, nodeId: game.currentNodeId, cause: deathCause ?? '알 수 없는 위험' }
+        ending.type === 'gameover'
+          ? {
+              floor: game.currentFloor,
+              nodeId: game.currentNodeId,
+              cause: ending.cause === 'player-death' ? (deathCause ?? '알 수 없는 위험') : ending.cause,
+            }
           : undefined
       void runEpilogue(get().gm, game, ending, deathContext).then((epilogue) => {
         if (get().turnSeq === seq) {

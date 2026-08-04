@@ -134,7 +134,7 @@ export function createMockGm(): GmClient {
 
     epilogue(request: EpilogueRequest): Promise<EpilogueResponse> {
       const { history } = request
-      if (request.ending === 'clear') {
+      if (request.ending.type === 'clear') {
         return Promise.resolve({
           epilogue:
             `혓바닥 전사는 ${history.reachedFloor}층 광산의 몬스터 문제를 해결했다. ` +

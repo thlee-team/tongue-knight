@@ -8,7 +8,7 @@
 // GMResponse는 PROJECT.md 초안을 따른다. 이 파일의 인터페이스 변경은 사전 승인 대상
 // (AGENTS.md). 미확정 항목은 [열린 결정]으로 표시.
 
-import type { BossCrack, EncounterKind, FollowUpContent, Item, Persona, Stats, Verdict } from '@/core/types'
+import type { BossCrack, EncounterKind, EndingInfo, FollowUpContent, Item, Persona, Stats, Verdict } from '@/core/types'
 import type { CheckKind, CheckResult } from '@/core/dice'
 import type { StateChanges } from '@/core/stateChanges'
 
@@ -122,7 +122,8 @@ export interface GMTurnResponse extends GMResponse {
 // ── 3. 에필로그 ──────────────────────────────────────────────────────────────
 
 export interface EpilogueRequest {
-  ending: 'clear' | 'death'
+  /** 통합 엔딩 정보 — type은 삽화 구분, cause는 종료 사유 (RULES.md 9절, decisions/0009) */
+  ending: EndingInfo
   /** RULES.md 10절 플레이 이력 */
   history: {
     persuasionSuccess: number
