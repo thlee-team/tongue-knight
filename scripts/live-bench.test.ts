@@ -40,6 +40,14 @@ const ENABLED = process.env.LIVE === '1' && Boolean(CRED)
 
 const MODELS = (process.env.BENCH_MODELS ?? 'claude-sonnet-5').split(',')
 const RUNS = Number(process.env.BENCH_RUNS ?? 5)
+/**
+ * 턴 전에 시작 생성을 먼저 돌린다 (`BENCH_WORLD=1`).
+ *
+ * 실제 게임은 항상 이 상태다 — 판정 턴의 안정 구간에 **해석 결과**(층 테마·보스·소품)가
+ * 얹혀 있다. 안 돌리면 시나리오 원문만 든 더 가벼운 프롬프트를 재게 되어, 실제보다
+ * 낙관적인 수치가 나온다. 캐시 프리픽스라 영향이 적어야 하지만 그건 재봐야 아는 것이다.
+ */
+const WARM_WORLD = process.env.BENCH_WORLD === '1'
 
 /** 게임이 쓰는 GM_TIMEOUT_MS — 이걸 넘는 턴은 실제 게임에서 폴백이 나간다 */
 const BUDGET_MS = 10_000
@@ -89,6 +97,33 @@ async function makeGm(model: string, useOutcomes: boolean) {
   return { gm, fails }
 }
 
+/** 시작 생성을 한 번 돌려 턴 세션 안정 구간에 해석 결과가 실리게 한다 */
+async function warmWorld(gm: Awaited<ReturnType<typeof makeGm>>['gm']) {
+  await gm.generateWorld({
+    monsters: [
+      { id: 'm-f1-1', stats: PLAYER_STATS, floor: 1 },
+      { id: 'm-f1-2', stats: PLAYER_STATS, floor: 1 },
+      { id: 'm-f2-1', stats: PLAYER_STATS, floor: 2 },
+    ],
+    boss: {
+      monsterId: 'boss-1',
+      stats: PLAYER_STATS,
+      nodeId: 'f3-n1',
+      cracks: [
+        { id: 'recognition', label: '인정욕구', hint: '아무도 고마워하지 않는다', revealed: false },
+        { id: 'ledger', label: '장부', hint: '숫자가 맞지 않는다', revealed: false },
+        { id: 'fear', label: '두려움', hint: '혼자 남는 것', revealed: false },
+      ],
+    },
+    clues: [{ id: 'clue-1', crackId: 'recognition', floor: 1 }],
+    encounters: [
+      { nodeId: 'f1-n2', floor: 1, kind: 'negotiation' },
+      { nodeId: 'f1-n5', floor: 1, kind: 'combat' },
+    ],
+    descriptions: [{ nodeId: 'f1-n1', floor: 1, chain: ['none', 'none'] }],
+  })
+}
+
 function report(label: string, times: number[], fails: string[]) {
   const sorted = [...times].sort((a, b) => a - b)
   const avg = Math.round(times.reduce((a, b) => a + b, 0) / Math.max(1, times.length))
@@ -106,9 +141,10 @@ describe.runIf(ENABLED)('게임 경로 턴 속도', () => {
     { timeout: 60 * 60 * 1000 },
     async () => {
       for (const model of MODELS) {
-        console.log(`\n──── ${model} ────`)
+        console.log(`\n──── ${model}${WARM_WORLD ? ' · 시작 생성 후(실게임 경로)' : ' · 시작 생성 없이'} ────`)
         for (const useOutcomes of [true, false]) {
           const { gm, fails } = await makeGm(model, useOutcomes)
+          if (WARM_WORLD) await warmWorld(gm)
           const times: number[] = []
           for (let i = 0; i < RUNS; i++) {
             const t = Date.now()
