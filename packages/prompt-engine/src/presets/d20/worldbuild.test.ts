@@ -13,6 +13,7 @@ import { createMockDriver } from '../../provider/mock'
 import type { DriverRequest } from '../../provider/driver'
 import type { D20Ruleset } from './ruleset'
 import { encounterDetailSchema } from './schemas'
+import { countSentences } from './validators'
 import { buildWorld, type WorldSkeleton } from './worldbuild'
 
 const RULESET: D20Ruleset = {
@@ -238,13 +239,14 @@ describe('생성된 폴백 (RULES.md 10절)', () => {
   })
 })
 
-// intro는 인카운터에 들어설 때마다 화면에 그대로 나간다. 스키마에 '3문장 이내'라고
-// 적어두는 것만으로는 지켜지지 않는다(실호출로 확인) — 폴백만 재고 정작 매번 보이는
-// 쪽을 안 재고 있었다.
-describe('인카운터 intro도 서술 상한을 지킨다', () => {
-  it('상한을 넘긴 intro는 재요청된다', async () => {
-    let calls = 0
-    const long = '광부가 곡괭이를 내려놓는다. 그가 고개를 든다. 눈이 마주친다. 그가 입을 연다.'
+// 길이 초과는 반려가 아니라 잘라낸다 — 반려하면 재요청 한 번(약 13초)이 임계 경로에
+// 얹히고, 재요청도 실패하면 그 노드를 통째로 잃는다. 다만 **잘라도 되는 것만** 자른다.
+describe('긴 intro는 잘라내고 규칙 위반은 반려한다', () => {
+  const fiveOk = '하나. 둘. 셋. 넷. 다섯.'
+  const sevenLong = '하나. 둘. 셋. 넷. 다섯. 여섯. 일곱.'
+
+  async function runIntro(intro: string) {
+    const trims: string[] = []
     const driver = createMockDriver({
       script: {
         respond(req) {
@@ -258,10 +260,9 @@ describe('인카운터 intro도 서술 상한을 지킨다', () => {
             case 'persona':
               return { personas: idsOf(req).map((id) => ({ ...PERSONAS.personas[0], monsterId: id })) }
             case 'encounter': {
-              const detail = encounterDetail(ROLLABLE)
-              // 첫 응답만 길게 낸다 — 재요청 사유를 보기 위함
-              if (calls++ === 0) detail.details[0].intro = long
-              return detail
+              const d = encounterDetail(ROLLABLE)
+              d.details[0].intro = intro
+              return d
             }
             default:
               return { nodes: [], clues: [] }
@@ -270,15 +271,50 @@ describe('인카운터 intro도 서술 상한을 지킨다', () => {
       },
     })
     const engine = createPromptEngine({ driver, stable: [], policy: { maxRetries: 1, now: () => 0 } })
-    const result = await buildWorld({ engine, ruleset: RULESET, scenario: '광산 이야기', skeleton: SKELETON })
+    const result = await buildWorld({
+      engine,
+      ruleset: RULESET,
+      scenario: '광산 이야기',
+      skeleton: SKELETON,
+      onProgress: (stage, detail) => {
+        if (stage === 'craft-trim') trims.push(detail)
+      },
+    })
+    return { result, driver, trims }
+  }
 
+  it('상한을 넘긴 intro는 잘려서 들어간다 — 재요청하지 않는다', async () => {
+    // RULESET.narration.maxSentencesEvent = 2
+    const { result, driver, trims } = await runIntro(sevenLong)
+    expect(countSentences(result.encounters[0].intro)).toBeLessThanOrEqual(RULESET.narration.maxSentencesEvent)
+    // 문장 중간이 아니라 종결부호에서 잘린다
+    expect(result.encounters[0].intro).toBe('하나. 둘.')
+    expect(trims.length, '자른 사실을 알린다 — 조용히 바꾸지 않는다').toBe(1)
     const retry = driver.calls
       .flatMap((c) => c.messages)
       .find((m) => m.role === 'user' && m.content.includes('승인되지 않았다'))
-    expect(retry?.content).toContain('WB_INTRO_TOO_LONG')
-    // 재요청이 통과했으니 짧은 intro가 게임에 들어간다
-    expect(result.encounters[0].intro).not.toBe(long)
+    expect(retry, '길이 때문에 재요청하지 않는다').toBeUndefined()
   })
+
+  it('상한 안이면 그대로 둔다', async () => {
+    const { result, trims } = await runIntro('하나. 둘.')
+    expect(result.encounters[0].intro).toBe('하나. 둘.')
+    expect(trims.length).toBe(0)
+  })
+
+  it('규칙 위반은 여전히 반려한다 — 자르기가 삼키면 안 된다', async () => {
+    // 길이는 맞지만 폴백이 굴림을 못 탄다
+    const reason = await rejudgeReason({ verdict: 'reject', narration: '아무 일도 없다.' })
+    expect(reason).toContain('fallback.verdict')
+  })
+
+  it('소수점은 문장 끝으로 세지 않는다', async () => {
+    const { result, trims } = await runIntro('깊이는 3.5미터다. 밧줄이 필요하다.')
+    expect(trims.length, '2문장이므로 자르지 않는다').toBe(0)
+    expect(result.encounters[0].intro).toBe('깊이는 3.5미터다. 밧줄이 필요하다.')
+  })
+
+  void fiveOk
 })
 
 // 인카운터는 시작 생성에서 가장 느린 배치다. 계약이 받지 않는 필드를 만들면 그만큼

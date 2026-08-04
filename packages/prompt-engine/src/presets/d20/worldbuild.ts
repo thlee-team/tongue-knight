@@ -195,6 +195,27 @@ function keepRequested<T>(items: T[] | undefined, idKey: keyof T, wanted: readon
 }
 
 /**
+ * 앞에서부터 `max`문장만 남긴다. 종결부호를 포함해 자르므로 문장이 잘리지 않는다.
+ * 숫자 사이 마침표는 소수점이라 문장 끝으로 세지 않는다 (countSentences와 같은 기준).
+ */
+function trimSentences(text: string, max: number): string {
+  const trimmed = text.trim()
+  if (trimmed.length === 0 || countSentences(trimmed) <= max) return trimmed
+  const re = /[.!?…。]+/g
+  let seen = 0
+  let m: RegExpExecArray | null
+  while ((m = re.exec(trimmed)) !== null) {
+    // 소수점은 문장 끝이 아니다
+    const before = trimmed[m.index - 1]
+    const after = trimmed[m.index + m[0].length]
+    if (m[0] === '.' && /\d/.test(before ?? '') && /\d/.test(after ?? '')) continue
+    seen++
+    if (seen === max) return trimmed.slice(0, m.index + m[0].length)
+  }
+  return trimmed
+}
+
+/**
  * 생성된 폴백이 주사위 경로를 탈 수 있는가 (RULES 10절 — "verdict는 주사위 결과로 결정").
  * 폴백은 LLM이 죽었을 때 대신 나가는 응답이므로, 여기서 굴림을 빠뜨리면 장애 시점에
  * 플레이어의 자유행동이 굴려보지도 못하고 잘린다. 판정 응답과 같은 잣대로 본다.
@@ -457,15 +478,6 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
           '',
           `intro는 ${ruleset.narration.maxSentencesEvent}문장을 넘기지 마라.`,
           `마침표·물음표·느낌표로 끝나는 문장을 ${ruleset.narration.maxSentencesEvent}개까지만 쓴다는 뜻이다.`,
-          // 보스만 계속 넘겼다(8 → 7 → 6문장). 숫자를 반복해봐야 줄어드는 폭이 준다 —
-          // **무엇을 빼면 되는지**를 알려준다. 보스의 신념·균열은 어차피 판정 턴에서
-          // 드러나야 하는 것이라 intro에 넣으면 그때 쓸 카드를 미리 태우는 셈이다.
-          ...(group.some((e) => e.kind === 'boss')
-            ? [
-                '보스 intro는 **등장과 첫 인상까지만** 쓴다. 보스의 신념·균열·과거는 여기서',
-                '설명하지 마라 — 그건 플레이어가 판정 턴에 파고들어 알아낼 것이다.',
-              ]
-            : []),
           `fallback.narration은 판정 응답이라 더 짧다 — ${ruleset.narration.maxSentences}문장 이내.`,
         ].join('\n'),
         schema: encounterDetailSchema(ruleset, richEncounters),
@@ -474,13 +486,11 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
         // 나중에 정합성 검사에서 걸려도 고칠 방법이 없다.
         validators: [
           completeCoverage('details', 'nodeId'),
-          // intro는 인카운터에 들어설 때 **화면에 그대로 나가는 서술**이다. 아무도
-          // 길이를 재지 않고 있었다 — 폴백만 재면서 정작 매번 보이는 쪽을 놓쳤다.
-          //
+          // 안전망. 평상시에는 transform이 이미 잘라내 여기까지 오지 않는다 —
+          // 자르기가 망가지면 긴 intro가 그대로 화면에 나가므로 잣대는 남겨 둔다.
           // 상한은 **사건 상한**(maxSentencesEvent)이다. 인카운터 돌입은 LORE 7절의
-          // "새로운 장소·이벤트"에 해당한다. 평시 상한으로 재면 규칙대로 쓴 서술이
-          // 반려되어 재요청을 쓰고, 그래도 안 줄이면 그 노드를 잃는다 —
-          // 굴림 결과에서 똑같은 실수를 한 번 했다(decisions/0009).
+          // "새로운 장소·이벤트"에 해당한다 (평시 상한으로 재면 규칙대로 쓴 서술을
+          // 반려한다 — 굴림 결과에서 똑같은 실수를 한 번 했다, decisions/0009).
           {
             name: 'introLength',
             check: (v: unknown) => {
@@ -523,7 +533,24 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
         remember: false,
         transform: (v) => {
           const details = keepRequested((v as { details?: EncounterOut[] }).details, 'nodeId', group.map((e) => e.nodeId))
-          for (const d of details) d.fallback = normalizeAdjudication(d.fallback) as Record<string, unknown>
+          for (const d of details) {
+            // 길이 초과는 **반려가 아니라 잘라낸다.**
+            //
+            // 프롬프트로는 여기까지가 한계였다 — 상한을 노드마다 붙이고 세어 보라고까지
+            // 시켜도 6~7문장이 나온다(실측). 인카운터당 준수율이 약 75%라 4개 전부
+            // 1차 통과할 확률은 3분의 1이다. 반려하면 재요청 한 번(약 13초)이 시작
+            // 생성의 임계 경로에 그대로 얹히고, 재요청도 실패하면 **그 노드를 통째로 잃는다.**
+            //
+            // 잘라도 되는 것은 이게 **장면 묘사**이기 때문이다. 뒤 문장을 덜어내도 앞이
+            // 성립한다. 규칙(폴백의 굴림 가능성·능력치 같은 것)은 잘라낼 수 없으니
+            // 그쪽은 그대로 반려한다. 자른 사실은 진행 채널로 알린다 — 조용히 바꾸지 않는다.
+            const cut = trimSentences(d.intro ?? '', ruleset.narration.maxSentencesEvent)
+            if (cut !== d.intro) {
+              progress('craft-trim', `${d.nodeId}.intro를 ${ruleset.narration.maxSentencesEvent}문장으로 줄임`)
+              d.intro = cut
+            }
+            d.fallback = normalizeAdjudication(d.fallback) as Record<string, unknown>
+          }
           return { details }
         },
       })),
