@@ -38,6 +38,8 @@ export interface WorldSkeleton {
 
 export interface ScenarioBrief {
   title: string
+  /** 프롤로그 화면 본문 문단 (ali-0803d) */
+  prologue: string[]
   premise?: string
   tone?: string
   goal: string
@@ -331,6 +333,9 @@ export function checkWorldConsistency(
         code: 'WB_FLOOR_COUNT',
         detail: `층 설계 ${brief.floors.length}개 — 뼈대는 ${skeleton.floors}층`,
       })
+    }
+    if (!Array.isArray(brief.prologue) || brief.prologue.length === 0) {
+      issues.push({ code: 'WB_NO_PROLOGUE', detail: '프롤로그 문단이 비어 있다 — 시작 화면이 채워지지 않는다' })
     }
     if (brief.boss.cracks.length !== skeleton.boss.crackCount) {
       issues.push({

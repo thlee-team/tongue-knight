@@ -134,6 +134,7 @@ export function d20StableSections(r: D20Ruleset): PromptSection[] {
 /** 시나리오 해석 결과를 안정 구간 섹션으로. 한 판 동안 바뀌지 않는다. */
 export function scenarioSections(brief: {
   title?: string
+  prologue?: string[]
   premise?: string
   tone?: string
   goal?: string

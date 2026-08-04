@@ -133,9 +133,15 @@ export function scenarioBriefSchema(floors: number): JsonSchema {
   // 시나리오 **원문은 안정 구간에 그대로 들어간다.** 여기서는 원문만으로는 얻을 수 없는,
   // 게임이 구조적으로 요구하는 것만 뽑는다 — 층별 테마·보스 균열·세계의 경계·활용 요소.
   // 제목/배경/톤까지 다시 쓰게 하면 해석 호출이 길어지고, 원문에 이미 있는 것을 반복하게 된다.
-  return obj(['title', 'goal', 'floors', 'boss', 'forbidden', 'props'], {
+  return obj(['title', 'goal', 'prologue', 'floors', 'boss', 'forbidden', 'props'], {
     title: str('이 모험의 제목. 짧게'),
     goal: str('플레이어의 클리어 목표 한 줄'),
+    // 프롤로그 화면 본문 (ali-0803d) — 게임 시작 시 세계관을 보여주는 문단들
+    prologue: {
+      type: 'array',
+      description: '시작 화면에 보여줄 도입부. 2~3개 문단, 각 문단 2~3문장. 플레이어를 이 세계로 데려온다',
+      items: { type: 'string' },
+    },
     floors: {
       type: 'array',
       description: `층별 설계. 정확히 ${floors}개`,

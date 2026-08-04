@@ -1,5 +1,9 @@
 # GM-ENGINE-INTEGRATION.md — GM 코어 ↔ 프롬프트 엔진 연동 스펙
 
+> **작업 순서**: ray가 엔진과 이 스펙을 만드는 것이 선행이고(완료), 이 문서를 보고
+> `src/gm/llmGmClient.ts`를 만들어 `session.ts`에 꽂는 것이 **khai 작업**이다
+> (`src/gm/` 소유권이 khai). 막히는 지점은 ray에게 넘긴다.
+>
 > `src/gm/llmGmClient.ts`를 구현할 때 이 문서대로 하면 된다.
 > 엔진 내부는 `docs/AI-PROMPT-ENGINE.md`, 호출 흐름은 `docs/AI-ENGINE-FLOW.md`.
 >
@@ -100,9 +104,10 @@ const result = await buildWorld({
 
 ```jsonc
 {
-  "brief": {                               // 시나리오 해석 — 프롤로그 데이터로도 쓸 수 있다
+  "brief": {                               // 시나리오 해석 — 프롤로그 데이터로도 쓴다
     "title": "버려진 소금 광산",
     "goal": "광산의 몬스터 문제를 해결하라",
+    "prologue": ["…문단1…", "…문단2…"],     // PrologueContent.paragraphs (ali-0803d)
     "floors": [{ "floor": 1, "theme": "…", "mood": "…", "monsterTrend": "…" }],
     "boss": {
       "name": "광산장", "role": "…", "belief": "부하들에게 일자리를 줬다",
@@ -129,6 +134,7 @@ const result = await buildWorld({
 | `personas[monsterId]` | `personas[]` → `{ name, role, personality, want, weakness, habit: quirk, flaw }` |
 | `encounterDetails[nodeId]` | `encounters[]` → `{ intro, fallback }` (hotspots·choices·leverage는 확장 시 추가) |
 | `descriptionDetails[nodeId]` | `descriptions[].steps` — **chain 길이와 일치**(엔진이 검증기로 보장) |
+| (프롤로그 — 계약 확장 시) | `brief.prologue[]` → `PrologueContent.paragraphs`, `brief.title`·`goal` → title·objective |
 | `clueTexts[clueId]` | `clues[].text` |
 
 **이후 플로우**
