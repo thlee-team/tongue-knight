@@ -80,7 +80,12 @@ interface LogEntry {
   tokens: LogToken[]            // 순서대로 이어 붙이면 한 줄
   cue?: LogCue                  // 연출 계기 (verdict / boss-intro) — 없으면 순수 텍스트 줄
 }
-type LogToken = string | { text: string; tag: LogTag; ref?: string; check?: DiceTokenData; amount?: number }
+type LogToken = string | {
+  text: string; tag: LogTag; ref?: string
+  check?: DiceTokenData              // dice 토큰 — 굴림 상세
+  amount?: number                    // damage/heal 토큰 — 피해·회복량
+  target?: 'player' | 'monster'      // damage 토큰 — 피해를 받은 쪽
+}
 type LogTag = 'monster' | 'item' | 'damage' | 'heal' | 'dice' | 'node' | 'clue'
 ```
 
