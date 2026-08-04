@@ -187,6 +187,7 @@ export function createPromptEngine(options: EngineOptions): PromptEngine {
         context: mergeContext(input.context, picked.sections),
         model: input.model ?? decision.model,
         effort: input.effort ?? decision.effort,
+        thinking: input.thinking ?? decision.thinking,
         maxTokens: input.maxTokens ?? decision.maxTokens,
         cache: input.cache ?? decision.cache,
       }
@@ -313,6 +314,7 @@ function cacheSignature(fingerprint: string, driverId: string, input: AskInput<u
     input.schemaName ?? null,
     input.model ?? null,
     input.effort ?? null,
+    input.thinking ?? null,
     input.maxTokens ?? null,
   ])
 }

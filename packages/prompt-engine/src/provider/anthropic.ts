@@ -6,6 +6,7 @@
 
 import type { Driver, DriverRequest, DriverResponse } from './driver'
 import { DriverError } from './driver'
+import { OAUTH_SYSTEM_PREFIX, type AnthropicAuthMode } from './anthropic-auth'
 
 /** @anthropic-ai/sdk 의 messages.create 만 구조적으로 요구한다 */
 export interface AnthropicLike {
@@ -38,6 +39,12 @@ export interface AnthropicDriverOptions {
   maxTokens?: number
   /** 적응형 사고 사용. 기본 true — 끄면 도구 호출이 평문으로 새는 실패 모드가 있다. */
   thinking?: boolean
+  /**
+   * 자격증명 방식. `'oauth'`면 OAuth가 요구하는 system 블록을 맨 앞에 붙인다.
+   * 붙이지 않으면 상위 모델이 429로 거부된다 (anthropic-auth.ts OAUTH_SYSTEM_PREFIX).
+   * `resolveAnthropicAuth()`가 돌려주는 `mode`를 그대로 넘기면 된다.
+   */
+  authMode?: AnthropicAuthMode
 }
 
 const DEFAULT_MODEL = 'claude-opus-5'
@@ -87,13 +94,20 @@ export function createAnthropicDriver(options: AnthropicDriverOptions): Driver {
       const conversation = req.messages.filter((m) => m.role !== 'system')
       const operator = req.messages.filter((m) => m.role === 'system')
 
+      // OAuth 토큰은 이 블록이 **맨 앞에** 있어야 상위 모델을 열어준다. 없으면 429다
+      // (anthropic-auth.ts OAUTH_SYSTEM_PREFIX — 실측으로 확인).
+      // 상수라 캐시 프리픽스의 바이트 안정성은 그대로다.
+      const prefix =
+        options.authMode === 'oauth' ? [{ type: 'text', text: OAUTH_SYSTEM_PREFIX }] : []
+
       const params: Record<string, unknown> = {
         model,
         max_tokens: req.maxTokens ?? options.maxTokens ?? DEFAULT_MAX_TOKENS,
         system:
-          req.cache === false && operator.length === 0
+          req.cache === false && operator.length === 0 && prefix.length === 0
             ? req.system
             : [
+                ...prefix,
                 req.cache === false
                   ? { type: 'text', text: req.system }
                   : { type: 'text', text: req.system, cache_control: { type: 'ephemeral' } },
@@ -103,7 +117,9 @@ export function createAnthropicDriver(options: AnthropicDriverOptions): Driver {
       }
 
       // 이전 세대 모델에 adaptive/effort를 보내면 400이 난다 — 모델 능력에 맞춰 생략한다
-      if (adaptive && options.thinking !== false) params.thinking = { type: 'adaptive' }
+      // 요청이 지정하면 그쪽이 우선한다 — 라우팅으로 판정 턴만 끌 수 있어야 한다
+      const useThinking = req.thinking ?? options.thinking !== false
+      if (adaptive && useThinking) params.thinking = { type: 'adaptive' }
       if (adaptive && req.effort) params.output_config = { effort: req.effort }
       if (req.schema) {
         // `format`은 type과 schema만 받는다. name을 넣으면 400 (Extra inputs are not permitted).

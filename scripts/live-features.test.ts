@@ -98,13 +98,13 @@ const SKELETON: WorldSkeleton = {
 }
 
 async function makeEngine(stable: PromptSection[]) {
-  const { clientOptions } = resolveAnthropicAuth(CRED!)
+  const { mode, clientOptions } = resolveAnthropicAuth(CRED!)
   const mod = (await import('@anthropic-ai/sdk')) as unknown as {
     default: new (o: Record<string, unknown>) => AnthropicLike
   }
   const client = new mod.default(clientOptions as unknown as Record<string, unknown>)
   return createPromptEngine({
-    driver: createAnthropicDriver({ client, model: MODEL, maxTokens: 8000 }),
+    driver: createAnthropicDriver({ client, model: MODEL, maxTokens: 8000 , authMode: mode }),
     stable,
     skills: d20Skills(TK),
     // 생성은 크고 드물게, 판정은 짧고 잦게 — 성격이 다르면 설정도 달라야 한다

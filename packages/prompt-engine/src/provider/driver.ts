@@ -22,6 +22,11 @@ export interface DriverRequest {
   maxTokens?: number
   model?: string
   effort?: string
+  /**
+   * 확장 사고 사용 여부. 지정하지 않으면 드라이버 기본값을 따른다.
+   * 판정처럼 짧고 잦은 요청은 끄는 편이 훨씬 빠르다 (실측 29초 → 10초).
+   */
+  thinking?: boolean
   /** 안정 구간 캐시 사용 여부 (지원 드라이버만) */
   cache?: boolean
   signal?: AbortSignal
