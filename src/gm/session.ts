@@ -339,14 +339,13 @@ export async function runEpilogue(
 function buildTurnBase(state: GameState, args: Pick<PersuasionArgs, 'monsterId' | 'freeAction' | 'history'>) {
   const floor = state.map[state.currentFloor - 1]
   const node = floor.nodes.find((n) => n.id === state.currentNodeId)!
-  // GM에 전달하는 노드 유형도 pending 후속 인카운터를 우선한다 (derivePersuasionTurn과 동일 순위)
+  // GM에 전달하는 노드 유형도 pending 후속 인카운터를 우선한다 (derivePersuasionTurn과 동일 순위).
+  // 비인카운터 노드는 콘텐츠 유형 그대로 — description/start/end/none (탐사 중 자유행동, RULES.md 3절)
   const kind = state.pendingFollowUpEncounter
     ? state.pendingFollowUpEncounter.kind
     : node.content.type === 'encounter'
       ? node.content.kind
-      : node.content.type === 'boss'
-        ? ('boss' as const)
-        : ('description' as const)
+      : node.content.type
   const monster = args.monsterId ? state.monsters[args.monsterId] : undefined
   const isBoss = args.monsterId === state.boss.monsterId
   return {
@@ -389,11 +388,12 @@ function fallbackTurn(request: GMTurnRequest, narrative: WorldNarrative | null):
   const prepared = narrative?.encounterDetails[request.node.id]?.fallback
   if (prepared) return { turnId: request.turnId, ...structuredClone(prepared) }
   // 최종 안전망 — 하드코딩. verdict는 주사위 결과로 결정되도록 approve + diceRoll.
-  // 보스는 준비 fallback이 없으므로 여기서도 보스 난이도를 유지한다
+  // 보스는 준비 fallback이 없으므로 여기서도 보스 난이도를 유지한다.
+  // 몬스터 없는 장면(탐사 자유행동)은 준비 fallback 자체가 없어 항상 여기로 온다
   return {
     turnId: request.turnId,
     verdict: 'approve',
-    narration: '상대가 잠시 머뭇거린다. 기회는 있어 보인다.',
+    narration: request.monster ? '상대가 잠시 머뭇거린다. 기회는 있어 보인다.' : '주변이 잠시 고요해진다. 될지 안 될지는 해봐야 안다.',
     diceRoll: {
       required: true,
       stat: 'tongue',

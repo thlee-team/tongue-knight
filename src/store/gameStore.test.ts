@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { useGameStore } from './gameStore'
+import { selectCanPersuade } from './selectors'
 import { plainText } from '@/core/log'
 import { currentFloorMap } from '@/core/exploration'
 import type { FollowUpContent, GameState } from '@/core/types'
@@ -175,7 +176,7 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     expect(s.game!.player.hp).toBe(30)
   })
 
-  it('묘사 노드 진입 시 자유행동이 초기화되고, 일반 노드 진입 시 제거된다 (RULES.md 3절)', async () => {
+  it('묘사·빈 칸 어느 노드로 진입해도 자유행동이 컨텍스트별로 초기화된다 (RULES.md 3절 가능 시점)', async () => {
     // 시드를 훑어 묘사 노드와 일반(none) 노드에 인접한 상황을 각각 검증
     let checkedDescription = false
     let checkedPlain = false
@@ -188,23 +189,75 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
           const staged = structuredClone(game)
           staged.currentFloor = floor.floor
           staged.currentNodeId = node.adjacent[0]
-          // 직전 인카운터의 자유행동이 남아 있는 상황을 재현
+          // 직전 컨텍스트의 자유행동이 남아 있는 상황을 재현
           useGameStore.setState({ game: staged, freeAction: { phase: 'idle', usesLeft: 1, retriesLeft: null }, ending: null, combat: null })
           useGameStore.getState().move(node.id)
           const after = useGameStore.getState()
           if (after.game!.currentNodeId !== node.id) continue // 진입 노드가 인카운터였던 경우 등
-          if (node.content.type === 'description') {
-            expect(after.freeAction, `seed=${seed} node=${node.id}`).toEqual({ phase: 'idle', usesLeft: 3, retriesLeft: null })
-            checkedDescription = true
-          } else {
-            expect(after.freeAction, `seed=${seed} node=${node.id}`).toBeNull()
-            checkedPlain = true
-          }
+          // 빈 칸도 "내 턴" — 새 컨텍스트의 3회로 초기화 (소비 이력 없음 기준, 이전 세션 값 미승계)
+          expect(after.freeAction, `seed=${seed} node=${node.id}`).toEqual({ phase: 'idle', usesLeft: 3, retriesLeft: null })
+          if (node.content.type === 'description') checkedDescription = true
+          else checkedPlain = true
         }
         if (checkedDescription && checkedPlain) break
       }
     }
     expect(checkedDescription && checkedPlain).toBe(true)
+  })
+
+  it('시작 노드에서도 자유행동 전체 사이클이 돈다 — node.kind가 GM에 그대로 전달된다 (RULES.md 3절 가능 시점)', async () => {
+    const original = useGameStore.getState().gm
+    try {
+      await useGameStore.getState().newGame(42)
+      // 새 게임 직후 = 시작 노드, "내 턴" — 자유 입력이 열려 있다
+      expect(selectCanPersuade(useGameStore.getState())).toBe(true)
+      const kinds: string[] = []
+      useGameStore.setState({
+        gm: {
+          generateWorld: (r) => original.generateWorld(r),
+          epilogue: (r) => original.epilogue(r),
+          turn: (r) => {
+            kinds.push(r.node.kind)
+            return original.turn(r)
+          },
+        },
+      })
+      await useGameStore.getState().persuade(PERSUADE_INPUT)
+      const submitted = useGameStore.getState()
+      expect(submitted.freeAction!.phase).toBe('awaiting-dice') // mock GM은 구체적 입력을 승인
+      expect(submitted.freeAction!.usesLeft).toBe(2) // 승인 시점 차감
+      await useGameStore.getState().rollDice()
+      const rolled = useGameStore.getState()
+      expect(rolled.freeAction!.phase).toBe('idle')
+      expect(rolled.pendingRoll).toBeNull()
+      // 몬스터 없는 장면 유형이 계약 그대로 GM에 전달된다 ('description' 뭉개기 금지)
+      expect(kinds.length).toBeGreaterThan(0)
+      expect(kinds.every((k) => k === 'start'), `kinds=${kinds.join(',')}`).toBe(true)
+    } finally {
+      useGameStore.setState({ gm: original }) // 다른 테스트 오염 방지
+    }
+  })
+
+  it('층 이동·비묘사 노드 로드 직후에도 자유행동이 열린다 (RULES.md 3절 가능 시점)', async () => {
+    await useGameStore.getState().newGame(42)
+    const game = useGameStore.getState().game!
+    // 1층 끝 노드(사다리)에 서 있는 상황 → 층 이동
+    const staged = structuredClone(game)
+    staged.currentNodeId = staged.map[0].endNodeId
+    useGameStore.setState({ game: staged, freeAction: null, combat: null, ending: null })
+    useGameStore.getState().goNextFloor()
+    const advanced = useGameStore.getState()
+    expect(advanced.game!.currentFloor).toBe(2)
+    expect(advanced.freeAction).toEqual({ phase: 'idle', usesLeft: 3, retriesLeft: null })
+
+    // 사망 → 게임 시작 지점 로드 — 시작 노드(비묘사·비인카운터)에서도 초기화된다
+    const dying = structuredClone(advanced.game!)
+    dying.player.hp = 0
+    useGameStore.setState({ game: dying, ending: 'death', epilogue: '사망 문구', combat: null, freeAction: null })
+    useGameStore.getState().loadFrom('game-start')
+    const loaded = useGameStore.getState()
+    expect(loaded.ending).toBeNull()
+    expect(loaded.freeAction).toEqual({ phase: 'idle', usesLeft: 3, retriesLeft: null })
   })
 
   it('교섭에서 물러서면 결렬 종결(해소)되고 이동이 풀린다', async () => {
@@ -227,7 +280,8 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     useGameStore.getState().leaveEncounter()
     const s = useGameStore.getState()
     expect(s.game!.resolvedNodeIds).toContain(staged.currentNodeId)
-    expect(s.freeAction).toBeNull()
+    // 결렬 후에도 "내 턴" — 노드 컨텍스트의 잔여 횟수로 재초기화 (소비 이력 기준, RULES.md 3절)
+    expect(s.freeAction).toEqual({ phase: 'idle', usesLeft: 3, retriesLeft: null })
     expect(plainText(s.log.at(-1)!)).toContain('교섭 결렬')
   })
 
@@ -278,7 +332,8 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
       const s = useGameStore.getState()
       if (s.game!.playHistory.defeatedMonsterIds.includes(stagedAt.monsterId)) {
         expect(s.combat).toBeNull() // 승리 — 전투 세션 정리 (잔존 시 교섭 이탈 차단 부작용)
-        expect(s.freeAction).toBeNull() // 자유행동 세션도 정리
+        // 해소된 노드도 "내 턴" — 노드 컨텍스트의 잔여 횟수로 재초기화 (RULES.md 3절)
+        expect(s.freeAction).toEqual({ phase: 'idle', usesLeft: 3, retriesLeft: null })
         // 전투 공격 굴림도 구조화 check를 동봉한다 (ali-0804c ① — Codex 리뷰 PR #22)
         const attackChecks = s.log
           .flatMap((e) => e.tokens)

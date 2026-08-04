@@ -74,7 +74,7 @@ export interface GenerateWorldResponse {
 // ── 2. GM 턴 ────────────────────────────────────────────────────────────────
 
 export type GMTurnType =
-  | 'free-action' // 자유행동 (인카운터/묘사 공통)
+  | 'free-action' // 자유행동 (모든 "내 턴" 공통 — 인카운터·묘사·탐사, RULES.md 3절)
   | 'negotiation' // 교섭 인카운터 대화
   | 'combat-persuasion' // 전투 중 설득 (페르소나에 따라 — RULES.md 4절)
   | 'dice-result' // core가 굴린 주사위 결과 통보 → 결과 서술 (RULES.md 10절)
@@ -84,7 +84,8 @@ interface GMTurnRequestBase {
   /** 늦게 온 응답 폐기용 — 응답에 에코된다 (비동기 턴 검증, AGENTS.md 리뷰 규칙) */
   turnId: string
   player: { stats: Stats; hp: number; inventory: (Item | null)[] }
-  node: { id: string; floor: number; kind: EncounterKind | 'boss' | 'description' }
+  /** 'start'·'end'·'none'은 탐사 중 자유행동 — 몬스터 없는 장면 (RULES.md 3절 가능 시점) */
+  node: { id: string; floor: number; kind: EncounterKind | 'boss' | 'description' | 'start' | 'end' | 'none' }
   /** 대상 몬스터 (전투·교섭·보스) */
   monster?: { id: string; stats: Stats; persona: Persona | null }
   /** 보스전 컨텍스트 — 활성 균열 + 수집한 노트 (RULES.md 9절: DC 보정 없이 GM 참고) */

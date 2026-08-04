@@ -60,7 +60,7 @@ export function selectPlayer(s: GameStore): PlayerState | null {
   return s.game?.player ?? null
 }
 
-/** 자유행동 입력창 활성화 조건 — "상시 노출 + 평상시 비활성화" UI 결정과 정합 (STATE-ali) */
+/** 자유행동 입력창 활성화 조건 — 선택 가능한 모든 "내 턴"에 열린다 (탐사 포함, RULES.md 3절 가능 시점) */
 export function selectCanPersuade(s: GameStore): boolean {
   if (!s.game || s.busy || s.ending !== null || !s.freeAction) return false
   return canAttempt(s.freeAction) || s.freeAction.phase === 'rejected'

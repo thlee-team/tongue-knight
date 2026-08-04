@@ -1,12 +1,14 @@
 // 자유행동 상태기계 (RULES.md 3절)
-// - 인카운터(또는 묘사)당 사용횟수 3회. 사용 1회 = 최초 입력 + reject 시 재시도 최대 2회
+// - 선택 가능한 모든 "내 턴"에 열린다 — 인카운터·묘사만이 아니라 탐사 중(빈 칸·시작·층 사다리)도
+// - 컨텍스트(노드 체류/묘사/후속 인카운터 각각)당 사용횟수 3회.
+//   사용 1회 = 최초 입력 + reject 시 재시도 최대 2회
 // - verdict는 approve/reject 2종 (tell_me_more 없음)
 // - approve → 사용횟수 즉시 차감 + 주사위 대기(굴림 확정은 유저의 결정 — ali 기획).
 //   주사위까지 성공해야 결과 적용. 대기 중에도 남은 횟수가 있으면 새 제안 제출 가능
 //   (기존 대기 굴림 파기 — 이미 차감된 사용은 환불 없음)
 // - reject → 재시도 소진 시 해당 사용횟수 차감 후 기존 선택지 복귀
 // - 사용횟수 3회 소진 시 자유행동 선택지가 사라진다 (canAttempt = false)
-// 인스턴스는 인카운터/묘사 하나당 하나씩 만든다. GM 통신·결과 적용은 호출자 몫.
+// 인스턴스는 컨텍스트 하나당 하나씩 만든다. GM 통신·결과 적용은 호출자 몫.
 
 import type { GameState, Verdict } from './types'
 
@@ -31,8 +33,9 @@ export function createFreeActionState(): FreeActionState {
 }
 
 /**
- * 자유행동 소비 이력 키 — 컨텍스트별로 분리한다 (RULES.md 3절: 인카운터/묘사당 각 3회).
- * 같은 노드라도 묘사·묘사 후속 인카운터·노드 인카운터는 별개 컨텍스트다.
+ * 자유행동 소비 이력 키 — 컨텍스트별로 분리한다 (RULES.md 3절: 컨텍스트당 각 3회).
+ * 같은 노드라도 묘사·묘사 후속 인카운터·노드 체류(인카운터 포함)는 별개 컨텍스트다.
+ * 빈 칸·시작·층 사다리 등 비인카운터 노드도 node.id로 키가 잡힌다 (탐사 중 자유행동).
  */
 export function freeActionContextKey(state: GameState): string {
   const pending = state.pendingFollowUpEncounter

@@ -152,15 +152,21 @@ function mockTurn(request: GMTurnRequest): GMResponse {
   switch (request.turnType) {
     case 'dice-result': {
       const result = request.diceResult
+      // 몬스터 없는 장면(탐사 자유행동 — start/end/none)은 상대를 전제하지 않는 문구로
+      const solo = !request.monster
       if (result.success) {
         return {
           verdict: 'approve',
-          narration: `주사위가 ${result.total}. 시도가 먹혀들었다. 상대의 태도가 눈에 띄게 누그러진다.`,
+          narration: solo
+            ? `주사위가 ${result.total}. 시도가 먹혀들었다. 기대한 대로 흘러간다.`
+            : `주사위가 ${result.total}. 시도가 먹혀들었다. 상대의 태도가 눈에 띄게 누그러진다.`,
         }
       }
       return {
         verdict: 'approve',
-        narration: `주사위가 ${result.total}. 아슬아슬하게 빗나갔다. 상대의 표정이 굳는다.`,
+        narration: solo
+          ? `주사위가 ${result.total}. 아슬아슬하게 빗나갔다. 괜한 짓이었나.`
+          : `주사위가 ${result.total}. 아슬아슬하게 빗나갔다. 상대의 표정이 굳는다.`,
         stateChanges: { hp: -2 }, // mock 실패 핸디캡 (RULES.md 6절 — GM이 제시)
       }
     }
@@ -172,18 +178,23 @@ function mockTurn(request: GMTurnRequest): GMResponse {
     case 'free-action':
     case 'negotiation':
     case 'combat-persuasion': {
-      // 설득 시도 판정
+      // 설득 시도 판정 — 몬스터 없는 장면(탐사 자유행동)은 상대 없는 문구로
+      const solo = !request.monster
       const input = request.userInput.trim()
       if (input.length < MOCK_APPROVE_MIN_LENGTH) {
         return {
           verdict: 'reject',
-          narration: '상대가 갸웃한다. 그 말만으로는 마음이 움직이지 않는 모양이다. 조금 더 구체적으로 말해보자.',
+          narration: solo
+            ? '그 정도로는 아무 일도 일어날 것 같지 않다. 조금 더 구체적으로 말해보자.'
+            : '상대가 갸웃한다. 그 말만으로는 마음이 움직이지 않는 모양이다. 조금 더 구체적으로 말해보자.',
         }
       }
       const dc = Math.min(DC_MAX, Math.max(DC_MIN, request.node.kind === 'boss' ? MOCK_BOSS_DC : MOCK_DEFAULT_DC))
       return {
         verdict: 'approve',
-        narration: '그럴듯한 말이다. 상대가 귀를 기울이기 시작한다. 이제 혀끝에 운을 실어보자.',
+        narration: solo
+          ? '해볼 만한 시도다. 어떻게 될지는 운에 달렸다 — 혀끝에 운을 실어보자.'
+          : '그럴듯한 말이다. 상대가 귀를 기울이기 시작한다. 이제 혀끝에 운을 실어보자.',
         diceRoll: { required: true, stat: 'tongue', dc },
       }
     }
