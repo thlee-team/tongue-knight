@@ -615,6 +615,41 @@ describe('헤지 — 느린 호출을 복제해 꼬리를 자른다', () => {
     expect(seen).toBeLessThanOrEqual(6 + 2)
   })
 
+  // 그냥 race를 걸면 빠른 실패가 느린 성공을 이긴다. 실측에서 원본이 60초 제한 시간에
+  // 걸려 실패하자 20초에 띄워둔 복제본을 버리고 그 실패를 채택했다 — 꼬리를 자르려고
+  // 만든 장치가 정작 꼬리에서 무력해졌다.
+  it('원본이 실패하면 아직 도는 복제본의 성공을 쓴다', async () => {
+    let seen = 0
+    const driver: Driver = {
+      id: 'fails-slowly',
+      caps: { structuredOutput: 'json-schema', promptCache: 'none', minCachePrefixTokens: null },
+      async send(req) {
+        const nth = ++seen
+        const isTarget = (req.messages.at(-1)?.content ?? '').includes('q3')
+        if (!isTarget) {
+          await new Promise((r) => setTimeout(r, 5))
+          return { text: '{"answer":"x"}' }
+        }
+        // 원본(첫 q3 호출)은 오래 끌다 실패, 복제본은 정상 응답
+        if (nth <= 4) {
+          await new Promise((r) => setTimeout(r, 120))
+          throw new DriverError('제한 시간 초과', 'network')
+        }
+        await new Promise((r) => setTimeout(r, 5))
+        return { text: '{"answer":"copy"}' }
+      },
+    }
+    const s2 = createPromptEngine({
+      driver,
+      stable: STABLE,
+      policy: { concurrency: 1, hedge: { factor: 2, minMs: 20, max: 2 }, now: () => 0 },
+    }).session()
+
+    const rs = await s2.batch(inputs(6))
+    expect(rs[3].ok, '복제본이 성공했으므로 이 항목은 성공이어야 한다').toBe(true)
+    expect((rs[3].value as { answer: string }).answer).toBe('copy')
+  })
+
   it('기본은 꺼져 있다 — 켜지 않으면 호출 수가 그대로다', async () => {
     const { driver, calls } = slowAt(3, 60, 1)
     const s = createPromptEngine({

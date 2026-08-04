@@ -160,6 +160,8 @@ async function pooled<I, O>(
   fn: (item: I, index: number) => Promise<O>,
   hedge?: ResolvedHedge,
   now: () => number = () => Date.now(),
+  /** 성공 판정 — 주면 헤지가 '먼저 온 쪽'이 아니라 '먼저 성공한 쪽'을 고른다 */
+  isOk?: (result: O) => boolean,
 ): Promise<O[]> {
   const out = new Array<O>(items.length)
   const durations: number[] = []
@@ -189,17 +191,31 @@ async function pooled<I, O>(
     let result: O
     if (Number.isFinite(wait)) {
       let timer: ReturnType<typeof setTimeout> | undefined
+      let copyStarted = false
       const copy = new Promise<O>((resolve, reject) => {
         timer = setTimeout(() => {
           if (hedges >= hedge!.max) return
           hedges++
+          copyStarted = true
           fn(item, index).then(resolve, reject)
         }, wait)
       })
-      // 먼저 온 쪽이 이긴다. 진 쪽은 그대로 버려진다 — 거절해도 여기서 처리된다
+      // 원본이 끝나면 복제 타이머는 필요 없다 (거절해도 여기서 처리된다)
       const clear = () => clearTimeout(timer)
       first.then(clear, clear)
-      result = await Promise.race([first, copy])
+
+      // **먼저 온 쪽이 아니라 먼저 성공한 쪽**이 이긴다.
+      //
+      // 그냥 race를 걸면 빠른 실패가 느린 성공을 이긴다. 실제로 그랬다 — 원본이 60초
+      // 제한 시간에 걸려 실패하자 20초에 띄워둔 복제본을 버리고 그 실패를 채택했다.
+      // 꼬리를 자르려고 만든 장치가 꼬리에서만 무력해지는 셈이다.
+      try {
+        result = await Promise.race([first, copy])
+        if (copyStarted && isOk && !isOk(result)) result = await pickBetter(result, copy, isOk)
+      } catch (err) {
+        if (!copyStarted) throw err
+        result = await copy
+      }
     } else {
       result = await first
     }
@@ -216,6 +232,16 @@ async function pooled<I, O>(
   })
   await Promise.all(workers)
   return out
+}
+
+/** 실패한 결과를 들고 있을 때, 아직 도는 복제본이 성공하면 그쪽을 쓴다 */
+async function pickBetter<O>(failed: O, copy: Promise<O>, isOk: (r: O) => boolean): Promise<O> {
+  try {
+    const other = await copy
+    return isOk(other) ? other : failed
+  } catch {
+    return failed
+  }
 }
 
 export function createPromptEngine(options: EngineOptions): PromptEngine {
@@ -336,7 +362,14 @@ export function createPromptEngine(options: EngineOptions): PromptEngine {
       },
       ask: askOnce,
       batch: <T>(inputs: readonly EngineAskInput<T>[]) =>
-        pooled(inputs, policy.concurrency, (input) => askOnce<T>(input), policy.hedge, policy.now),
+        pooled(
+          inputs,
+          policy.concurrency,
+          (input) => askOnce<T>(input),
+          policy.hedge,
+          policy.now,
+          (r) => r.ok,
+        ),
       history: conv.history.bind(conv),
       snapshot: conv.snapshot.bind(conv),
       restore: conv.restore.bind(conv),
