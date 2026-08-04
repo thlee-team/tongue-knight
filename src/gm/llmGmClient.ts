@@ -20,6 +20,7 @@ import {
   epilogueSchema,
   normalizeAdjudication,
   type D20Ruleset,
+  type QualityLevel,
   type WorldSkeleton,
 } from '@tongue-knight/prompt-engine/presets/d20'
 import type { Persona, Stats } from '@/core/types'
@@ -45,7 +46,15 @@ export interface LlmGmClientOptions {
   scenario: string
   /** 세이브 슬롯별 대화 맥락 분리 (RULES.md 9절 — 세이브/로드 시 snapshot/restore) */
   sessionId?: string
-  /** 월드빌드 배치 크기. 작을수록 호출이 늘고 응답이 짧아진다 */
+  /**
+   * 정확도 레벨 — 속도와 품질의 손잡이. 기본 'balanced'.
+   *
+   * 여기서는 **시작 생성**에만 걸린다. 판정 턴의 effort·확장 사고는 엔진 라우팅이
+   * 정하므로(`d20Routes({ quality })`), 엔진을 만들 때 같은 레벨을 함께 넘겨야
+   * 손잡이가 양쪽에 걸린다.
+   */
+  quality?: QualityLevel
+  /** 월드빌드 배치 크기. 작을수록 호출이 늘고 응답이 짧아진다. 레벨보다 우선한다 */
   chunkSize?: number
   /**
    * 판정 응답의 성공·실패 서술을 굴림 결과 통보에 재사용한다. 기본 true.
@@ -94,6 +103,7 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
         ruleset,
         scenario,
         skeleton: toSkeleton(request),
+        quality: options.quality,
         chunkSize: options.chunkSize,
         onProgress: options.onProgress,
       })

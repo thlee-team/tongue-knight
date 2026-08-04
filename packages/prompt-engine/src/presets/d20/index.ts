@@ -13,12 +13,19 @@ export {
   narrationOnlySchema,
   normalizeAdjudication,
   personaSchema,
+  scenarioBossSchema,
   scenarioBriefSchema,
+  scenarioCoreSchema,
+  scenarioFlavorSchema,
+  scenarioStageSchema,
   stateChangesSchema,
 } from './schemas'
 export type { DifficultyLevel } from './schemas'
 export { d20AdjudicationSkills, d20CraftSkills, d20Routes, d20Skills } from './skills'
 export type { D20ModelPlan } from './skills'
+
+export { DEFAULT_QUALITY, qualityPolicy, qualityProfile, qualityRoutes } from './quality'
+export type { QualityAxis, QualityLevel, QualityProfile } from './quality'
 
 export {
   adjudicationProcedureSection,
@@ -49,13 +56,17 @@ export {
   outcomesDeclared,
 } from './validators'
 
-export { buildWorld, checkWorldConsistency } from './worldbuild'
+export { buildWorld, checkWorldConsistency, mergeScenario } from './worldbuild'
 export type {
   ClueOut,
   DescriptionOut,
   EncounterOut,
   PersonaOut,
   ScenarioBrief,
+  ScenarioBoss,
+  ScenarioCore,
+  ScenarioFlavor,
+  ScenarioStage,
   WorldBuildOptions,
   WorldBuildResult,
   WorldSkeleton,
