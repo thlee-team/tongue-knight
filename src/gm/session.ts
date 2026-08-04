@@ -386,9 +386,12 @@ function buildTurnBase(state: GameState, args: Pick<PersuasionArgs, 'monsterId' 
         : node.content.type
   const monster = args.monsterId ? state.monsters[args.monsterId] : undefined
   const isBoss = args.monsterId === state.boss.monsterId
+  // GM 소환 장면 표식 — 노드에 준비된 인트로·폴백과 무관한 독립 인카운터임을 알린다
+  const spawnedScene =
+    state.pendingFollowUpEncounter?.kind !== 'boss' && state.pendingFollowUpEncounter?.spawned !== undefined
   return {
     player: { stats: state.player.stats, hp: state.player.hp, inventory: state.player.inventory },
-    node: { id: node.id, floor: floor.floor, kind },
+    node: { id: node.id, floor: floor.floor, kind, ...(spawnedScene ? { spawned: true } : {}) },
     monster: monster ? { id: monster.id, stats: monster.stats, persona: monster.persona } : undefined,
     boss: isBoss ? { cracks: state.boss.cracks, notes: state.notes } : undefined,
     freeAction: { usesLeft: args.freeAction.usesLeft, retriesLeft: args.freeAction.retriesLeft },
@@ -439,7 +442,10 @@ function fallbackTurn(request: GMTurnRequest, narrative: WorldNarrative | null):
     request.node.kind === 'trap' ||
     request.node.kind === 'negotiation' ||
     request.node.kind === 'boss'
-  const prepared = encounterScene ? narrative?.encounterDetails[request.node.id]?.fallback : undefined
+  // GM 소환 장면은 독립 인카운터 — 노드에 준비된 폴백은 원래 배치 상대를 전제하므로
+  // 재사용하지 않고 최종 안전망으로 간다 (khai 결정 2026-08-05)
+  const prepared =
+    encounterScene && !request.node.spawned ? narrative?.encounterDetails[request.node.id]?.fallback : undefined
   if (prepared) return { turnId: request.turnId, ...structuredClone(prepared) }
   // 최종 안전망 — 하드코딩. verdict는 주사위 결과로 결정되도록 approve + diceRoll.
   // 보스는 준비 fallback이 없으므로 여기서도 보스 난이도를 유지한다

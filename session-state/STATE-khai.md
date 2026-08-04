@@ -94,9 +94,11 @@ ray 스키마 전환 완료 후 제거 (khai-0804j). PR 예정. (mock-gm-directi
      전환해 달라. 요점: 흐름 제어형(spawn-encounter/teleport/ending)은 응답당 최대 1개,
      ID는 요청에 동봉되는 `candidates`(monsters/nodes) 안에서만, effects는 dice-result·
      rejudge 응답에서만 적용됨(verdict 응답의 정산은 core가 버림), 위반은 rejudge로 반려.
-     **spawn-encounter는 ID 참조가 아니라 GM이 소환수 페르소나(7필드 전부)를 창조해
-     제시**한다 — 스탯·드랍은 core 절차 생성 (khai 결정, decisions/0010 추가 결정).
-     수치 정산(stats·adjust-monster-hp)은 응답 내 대상별 합산으로 ±5가 검증된다.
+     **spawn-encounter는 ID 참조가 아니라 GM이 소환수 페르소나(7필드 전부)와 돌입 서술
+     (intro)을 창조해 제시**한다 — 인카운터 전체가 독립(노드 준비물 재사용 없음), 스탯·
+     드랍은 core 절차 생성 (khai 결정, decisions/0010 추가 결정). 소환 장면의 후속 턴
+     요청에는 `node.spawned: true`가 실린다. 수치 정산(stats·adjust-monster-hp)은 응답 내
+     대상별 합산으로 ±5가 검증된다.
      "승인 성향·명분 요구" 같은 재량 가이드는 프롬프트 몫 — core는 상한만 강제.
      **속도 캐시(PR #31)와의 연동 주의**: 판정 응답의 outcomes를 재사용해 dice-result
      호출을 생략하는 구조라면, effects 전환 시 **성공/실패 갈래별 effects도 판정 응답에서

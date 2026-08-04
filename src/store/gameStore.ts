@@ -149,7 +149,12 @@ export const useGameStore = create<GameStore>((set, get) => {
   /** 인카운터 발동 공통 처리 — 자유행동 초기화(소비 이력 반영), 전투/함정이면 세션 시작 */
   const onTriggered = (triggered: TriggeredEncounter) => {
     set({ freeAction: createFreeActionStateFor(get().game!), pendingRoll: null })
-    const intro = get().narrative?.encounterDetails[triggered.nodeId]?.intro
+    // GM 소환은 독립 인카운터 — 노드에 준비된 인트로 대신 GM이 스폰 시점에 준 돌입 서술을
+    // 쓴다 (같은 노드의 원래 상대 인트로가 재생되면 안 된다 — Codex 리뷰 PR #30)
+    const intro =
+      triggered.kind !== 'boss' && triggered.spawned
+        ? triggered.spawned.intro
+        : get().narrative?.encounterDetails[triggered.nodeId]?.intro
     if (intro) {
       // 보스 등장 서술이라는 사실을 cue로 동봉 (ali-0804c ② — 연출 매핑은 UI 소유)
       if (triggered.kind === 'boss') pushCued('narration', { type: 'boss-intro' }, intro)

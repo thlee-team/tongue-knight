@@ -274,7 +274,7 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
           turn: (req) =>
             Promise.resolve(
               req.turnType === 'dice-result'
-                ? { turnId: req.turnId, verdict: 'approve' as const, narration: '땅속에서 뼈 소리가 난다.', effects: [{ type: 'spawn-encounter' as const, persona }] }
+                ? { turnId: req.turnId, verdict: 'approve' as const, narration: '땅속에서 뼈 소리가 난다.', effects: [{ type: 'spawn-encounter' as const, persona, intro: '흙더미가 들썩이더니 뼈다귀 손이 불쑥 튀어나온다.' }] }
                 : { turnId: req.turnId, verdict: 'approve' as const, narration: '해보아라.', diceRoll: { required: true, stat: 'tongue' as const, dc: 1 } },
             ),
         },
@@ -287,6 +287,8 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
       expect(beforeIds.has(spawnedId)).toBe(false) // GM 창조 신규 개체 (khai 결정)
       expect(s.game!.monsters[spawnedId].persona).toEqual(persona)
       expect(s.game!.pendingFollowUpEncounter?.monsterId).toBe(spawnedId)
+      // 독립 인카운터 — 노드 준비 인트로 대신 GM 스폰 돌입 서술이 로그에 실린다
+      expect(s.log.some((e) => plainText(e).includes('뼈다귀 손이 불쑥'))).toBe(true)
     } finally {
       useGameStore.setState({ gm: original })
     }

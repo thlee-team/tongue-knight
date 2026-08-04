@@ -39,7 +39,12 @@ export function createFreeActionState(): FreeActionState {
  */
 export function freeActionContextKey(state: GameState): string {
   const pending = state.pendingFollowUpEncounter
-  if (pending) return `${pending.nodeId}#follow-up`
+  if (pending) {
+    // GM 소환은 같은 노드라도 매번 독립 인카운터 — 소환 개체 id로 컨텍스트를 구분해
+    // 이전 소환 전투의 소비 횟수를 물려받지 않는다 (RULES.md 3절, Codex 리뷰 PR #30)
+    if (pending.kind !== 'boss' && pending.spawned) return `${pending.nodeId}#spawn-${pending.monsterId}`
+    return `${pending.nodeId}#follow-up`
+  }
   const node = state.map[state.currentFloor - 1].nodes.find((n) => n.id === state.currentNodeId)!
   return node.content.type === 'description' ? `${node.id}#description` : node.id
 }

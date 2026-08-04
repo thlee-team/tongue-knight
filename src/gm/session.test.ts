@@ -743,7 +743,7 @@ describe('GM effects 채널 (RULES.md 10절, decisions/0010)', () => {
       'free-action': APPROVE_DC1,
       'dice-result': (req) => ({
         turnId: req.turnId, verdict: 'approve', narration: '땅속에서 뼈 소리가 난다.',
-        effects: [{ type: 'spawn-encounter', persona }],
+        effects: [{ type: 'spawn-encounter', persona, intro: '흙더미가 들썩이더니 뼈다귀 손이 불쑥 튀어나온다.' }],
       }),
     })
     const result = await runPersuasion({
@@ -754,7 +754,13 @@ describe('GM effects 채널 (RULES.md 10절, decisions/0010)', () => {
     const monsterId = result.triggered!.monsterId!
     expect(state.monsters[monsterId]).toBeUndefined() // 초기화 개체 재사용 아님 (khai 결정)
     expect(result.state.monsters[monsterId].persona).toEqual(persona)
-    expect(result.triggered).toEqual({ kind: 'combat', nodeId: state.currentNodeId, monsterId })
+    // spawned 표식 + GM 돌입 서술 — 노드 준비 인트로를 재사용하지 않는 독립 인카운터
+    expect(result.triggered).toEqual({
+      kind: 'combat',
+      nodeId: state.currentNodeId,
+      monsterId,
+      spawned: { intro: '흙더미가 들썩이더니 뼈다귀 손이 불쑥 튀어나온다.' },
+    })
     expect(result.state.pendingFollowUpEncounter).toEqual(result.triggered)
   })
 

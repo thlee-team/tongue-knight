@@ -33,11 +33,13 @@ export type GMEffect =
   | { type: 'reveal-nodes'; nodeIds: string[] }
   // ── 흐름 제어형 (응답당 최대 1개) ──
   /**
-   * 소환 몬스터는 초기화 때 배치된 개체가 아니라 **GM이 이 판정에서 창조한 신규 개체**다
-   * (khai 결정 2026-08-04 — 기존 개체 재사용은 원본 인카운터와 상태를 공유해 모순 발생).
-   * GM은 페르소나(서사)만 제시하고 스탯·드랍은 core가 절차 생성한다 (RULES.md 4절 역할 분담)
+   * 소환은 노드에 준비된 것과 무관한 **독립 인카운터** — 몬스터도 인트로도 초기화 생성물을
+   * 재사용하지 않고 GM이 스폰 시점에 전부 창조한다 (khai 결정 2026-08-04·05 — 기존 개체
+   * 재사용은 원본 인카운터와 상태를 공유해 모순 발생).
+   * GM은 페르소나(서사)·돌입 서술(intro)을 제시하고 스탯·드랍은 core가 절차 생성한다
+   * (RULES.md 4절 역할 분담)
    */
-  | { type: 'spawn-encounter'; persona: Persona }
+  | { type: 'spawn-encounter'; persona: Persona; intro: string }
   | { type: 'teleport'; nodeId: string }
   | { type: 'ending'; ending: EndingInfo }
 
@@ -157,6 +159,10 @@ export function validateEffects(
         // 소환수는 GM이 창조하는 신규 개체 — 페르소나 7필드가 전부 채워져야 한다 (LORE.md 4절)
         if (!isValidPersona(effect.persona)) {
           violations.push('spawn-encounter.persona (형태 불일치 — name/role/personality/want/weakness/habit/flaw 필수)')
+        }
+        // 독립 인카운터 — 노드의 준비 인트로를 재사용하지 않으므로 돌입 서술도 GM 몫
+        if (typeof effect.intro !== 'string' || effect.intro.trim().length === 0) {
+          violations.push('spawn-encounter.intro (빈 돌입 서술 — 소환 장면 묘사 필수)')
         }
         if (ctx.engagedMonsterId) violations.push('spawn-encounter: 전투 중에는 소환 불가')
         if (state.pendingFollowUpEncounter) violations.push('spawn-encounter: 미해소 인카운터가 이미 대기 중')
@@ -282,7 +288,13 @@ export function applyEffects(state: GameState, effects: GMEffect[], ctx: EffectC
         const monster = createBalancedMonster(rng, monsterId)
         monster.persona = structuredClone(effect.persona)
         next.monsters[monsterId] = monster
-        const spawned: TriggeredEncounter = { kind: 'combat', nodeId: next.currentNodeId, monsterId }
+        // spawned 표식 + GM 돌입 서술 동봉 — 소비자(로그·장면 서술·폴백)가 노드 준비물 대신 쓴다
+        const spawned: TriggeredEncounter = {
+          kind: 'combat',
+          nodeId: next.currentNodeId,
+          monsterId,
+          spawned: { intro: effect.intro.trim() },
+        }
         // pending 재사용 — 해소 전 이동 차단·해소 경로가 묘사 후속 인카운터와 동형 (core/followUp)
         next.pendingFollowUpEncounter = spawned
         triggered = spawned

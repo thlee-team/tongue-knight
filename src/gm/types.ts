@@ -92,8 +92,12 @@ interface GMTurnRequestBase {
   /** 늦게 온 응답 폐기용 — 응답에 에코된다 (비동기 턴 검증, AGENTS.md 리뷰 규칙) */
   turnId: string
   player: { stats: Stats; hp: number; inventory: (Item | null)[] }
-  /** 'start'·'end'·'none'은 탐사 중 자유행동 — 몬스터 없는 장면 (RULES.md 3절 가능 시점) */
-  node: { id: string; floor: number; kind: EncounterKind | 'boss' | 'description' | 'start' | 'end' | 'none' }
+  /**
+   * 'start'·'end'·'none'은 탐사 중 자유행동 — 몬스터 없는 장면 (RULES.md 3절 가능 시점).
+   * spawned: GM spawn-encounter로 소환된 장면 — 노드에 준비된 인트로·폴백과 무관한
+   * 독립 인카운터 (khai 결정 2026-08-05)
+   */
+  node: { id: string; floor: number; kind: EncounterKind | 'boss' | 'description' | 'start' | 'end' | 'none'; spawned?: boolean }
   /** 대상 몬스터 (전투·교섭·보스) */
   monster?: { id: string; stats: Stats; persona: Persona | null }
   /** 보스전 컨텍스트 — 활성 균열 + 수집한 노트 (RULES.md 9절: DC 보정 없이 GM 참고) */

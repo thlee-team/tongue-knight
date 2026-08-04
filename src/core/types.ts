@@ -45,7 +45,18 @@ export type FollowUpContent =
 
 /** 진입·후속 진행으로 발동한 인카운터 정보 */
 export type TriggeredEncounter =
-  | { kind: EncounterKind; nodeId: string; monsterId?: string; trapId?: string }
+  | {
+      kind: EncounterKind
+      nodeId: string
+      monsterId?: string
+      trapId?: string
+      /**
+       * GM spawn-encounter 소환 표식 — 소환은 노드에 준비된 것과 무관한 **독립 인카운터**라
+       * 노드의 준비 인트로·폴백을 재사용하지 않고 GM이 스폰 시점에 준 돌입 서술을 쓴다
+       * (khai 결정 2026-08-05, decisions/0010)
+       */
+      spawned?: { intro: string }
+    }
   | { kind: 'boss'; nodeId: string; monsterId: string }
 
 /** 노드 콘텐츠 (RULES.md 0절) — 이벤트는 묘사의 후속으로만 등장하므로 배치 대상 아님 */

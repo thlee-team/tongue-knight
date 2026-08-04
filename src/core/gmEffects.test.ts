@@ -8,6 +8,7 @@ import { createSeededRng, type Rng } from './rng'
 import { checkEnding } from './ending'
 import { performAttack } from './combat'
 import { loadSave } from './snapshot'
+import { freeActionContextKey, remainingFreeActionUses } from './freeAction'
 import {
   applyEffects,
   effectsFromStateChanges,
@@ -32,6 +33,8 @@ const SPAWN_PERSONA: Persona = {
   habit: '턱뼈를 딱딱 부딪친다',
   flaw: '자기 갈비뼈 개수를 세다 만다',
 }
+/** 소환 돌입 서술 — 독립 인카운터라 노드 인트로 대신 GM이 스폰 시점에 제공 */
+const SPAWN_INTRO = '흙더미가 들썩이더니 뼈다귀 손이 불쑥 튀어나온다.'
 
 function newGame(seed = 42): GameState {
   return initializeGame({ rng: createSeededRng(seed), log: () => {} })
@@ -91,7 +94,7 @@ describe('validateEffects (RULES.md 10절 한도표)', () => {
   it('전투 중에는 spawn·teleport가 불가하다', () => {
     const state = newGame()
     const engaged: EffectContext = { engagedMonsterId: normalMonsterId(state) }
-    const spawn = validateEffects(state, [{ type: 'spawn-encounter', persona: SPAWN_PERSONA }], engaged)
+    const spawn = validateEffects(state, [{ type: 'spawn-encounter', persona: SPAWN_PERSONA, intro: SPAWN_INTRO }], engaged)
     const teleport = validateEffects(state, [{ type: 'teleport', nodeId: state.map[0].nodes[1].id }], engaged)
     expect(spawn.ok).toBe(false)
     expect(teleport.ok).toBe(false)
@@ -123,16 +126,23 @@ describe('validateEffects (RULES.md 10절 한도표)', () => {
     expect(validateEffects(state, [{ type: 'stats', changes: { hp: -3 } }, { type: 'stats', changes: { hp: -2 } }], CTX).ok).toBe(true)
   })
 
-  it('spawn-encounter는 페르소나 7필드가 전부 있어야 한다 — 소환수는 GM 창조 개체 (khai 결정)', () => {
+  it('spawn-encounter는 페르소나 7필드·돌입 서술이 전부 있어야 한다 — 소환은 GM이 전부 창조 (khai 결정)', () => {
     const state = newGame()
-    const missing = validateEffects(
+    const missingPersona = validateEffects(
       state,
-      [{ type: 'spawn-encounter', persona: { name: '덜그럭' } as unknown as Persona }],
+      [{ type: 'spawn-encounter', persona: { name: '덜그럭' } as unknown as Persona, intro: SPAWN_INTRO }],
       CTX,
     )
-    expect(missing.ok).toBe(false)
-    if (!missing.ok) expect(missing.rejudgeReason).toContain('persona')
-    expect(validateEffects(state, [{ type: 'spawn-encounter', persona: SPAWN_PERSONA }], CTX).ok).toBe(true)
+    expect(missingPersona.ok).toBe(false)
+    if (!missingPersona.ok) expect(missingPersona.rejudgeReason).toContain('persona')
+    const missingIntro = validateEffects(
+      state,
+      [{ type: 'spawn-encounter', persona: SPAWN_PERSONA, intro: '  ' } as GMEffect],
+      CTX,
+    )
+    expect(missingIntro.ok).toBe(false)
+    if (!missingIntro.ok) expect(missingIntro.rejudgeReason).toContain('intro')
+    expect(validateEffects(state, [{ type: 'spawn-encounter', persona: SPAWN_PERSONA, intro: SPAWN_INTRO }], CTX).ok).toBe(true)
   })
 
   it('보스 노드의 resolve-encounter는 위반이다 — 클리어 수단 소실 소프트락 방지', () => {
@@ -253,7 +263,7 @@ describe('applyEffects (RULES.md 10절)', () => {
   it('spawn-encounter: GM 페르소나 + core 절차 스탯의 신규 개체가 등록되고 전투가 발동한다', () => {
     const state = newGame()
     const before = Object.keys(state.monsters).length
-    const { state: next, triggered } = applyEffects(state, [{ type: 'spawn-encounter', persona: SPAWN_PERSONA }], CTX, rng4())
+    const { state: next, triggered } = applyEffects(state, [{ type: 'spawn-encounter', persona: SPAWN_PERSONA, intro: SPAWN_INTRO }], CTX, rng4())
     // 신규 개체 — 초기화 몬스터를 재사용하지 않으므로 원본 인카운터와 상태를 공유하지 않는다
     expect(Object.keys(next.monsters)).toHaveLength(before + 1)
     const spawnedId = triggered!.monsterId!
@@ -261,18 +271,42 @@ describe('applyEffects (RULES.md 10절)', () => {
     const spawned = next.monsters[spawnedId]
     expect(spawned.persona).toEqual(SPAWN_PERSONA) // 페르소나는 GM 제시
     expect(spawned.hp).toBe(spawned.stats.vitality) // 스탯·드랍은 절차 생성 (RULES.md 4절)
-    expect(triggered).toEqual({ kind: 'combat', nodeId: state.currentNodeId, monsterId: spawnedId })
+    // spawned 표식 + GM 돌입 서술 동봉 — 소비자가 노드 준비 인트로를 재사용하지 않는 근거
+    expect(triggered).toEqual({
+      kind: 'combat',
+      nodeId: state.currentNodeId,
+      monsterId: spawnedId,
+      spawned: { intro: SPAWN_INTRO },
+    })
     expect(next.pendingFollowUpEncounter).toEqual(triggered)
+  })
+
+  it('소환 인카운터는 자유행동 컨텍스트도 독립이다 — 같은 노드 재소환이 잔여 횟수를 물려받지 않는다 (Codex 리뷰 PR #30)', () => {
+    const state = structuredClone(newGame())
+    // 이 노드의 체류·후속 컨텍스트를 이미 소진한 상황
+    state.freeActionUsed[state.currentNodeId] = 3
+    state.freeActionUsed[`${state.currentNodeId}#follow-up`] = 3
+    const first = applyEffects(state, [{ type: 'spawn-encounter', persona: SPAWN_PERSONA, intro: SPAWN_INTRO }], CTX, rng4()).state
+    const firstKey = freeActionContextKey(first)
+    expect(firstKey).toContain('#spawn-') // 소환 개체 id 포함 컨텍스트
+    expect(remainingFreeActionUses(first)).toBe(3) // 새 인카운터 = 새 3회
+    // 첫 소환을 소진·해소한 뒤 같은 노드에 재소환 — 또 다른 독립 컨텍스트
+    const consumed = structuredClone(first)
+    consumed.freeActionUsed[firstKey] = 3
+    consumed.pendingFollowUpEncounter = null
+    const second = applyEffects(consumed, [{ type: 'spawn-encounter', persona: SPAWN_PERSONA, intro: SPAWN_INTRO }], CTX, rng4()).state
+    expect(freeActionContextKey(second)).not.toBe(firstKey)
+    expect(remainingFreeActionUses(second)).toBe(3)
   })
 
   it('spawn-encounter ID는 기존과 충돌하지 않고, 같은 시드면 재현된다', () => {
     const state = newGame()
-    const first = applyEffects(state, [{ type: 'spawn-encounter', persona: SPAWN_PERSONA }], CTX, rng4())
-    const again = applyEffects(state, [{ type: 'spawn-encounter', persona: SPAWN_PERSONA }], CTX, rng4())
+    const first = applyEffects(state, [{ type: 'spawn-encounter', persona: SPAWN_PERSONA, intro: SPAWN_INTRO }], CTX, rng4())
+    const again = applyEffects(state, [{ type: 'spawn-encounter', persona: SPAWN_PERSONA, intro: SPAWN_INTRO }], CTX, rng4())
     expect(first.triggered!.monsterId).toBe(again.triggered!.monsterId) // 결정적
     // 소환된 상태에서 또 소환하면(다음 턴) 새 ID
     const resolved = { ...first.state, pendingFollowUpEncounter: null }
-    const second = applyEffects(resolved, [{ type: 'spawn-encounter', persona: SPAWN_PERSONA }], CTX, rng4())
+    const second = applyEffects(resolved, [{ type: 'spawn-encounter', persona: SPAWN_PERSONA, intro: SPAWN_INTRO }], CTX, rng4())
     expect(second.triggered!.monsterId).not.toBe(first.triggered!.monsterId)
   })
 
