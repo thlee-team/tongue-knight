@@ -115,14 +115,19 @@ type LogTag = 'monster' | 'item' | 'damage' | 'heal' | 'dice' | 'node' | 'clue'
 별도 FxEvent 채널은 없다. 스토어는 사실(로그)만 방출하고, **어떤 연출로 표현할지의
 매핑은 UI(GameScreen) 소유**다.
 
-- **구조화 데이터**: `dice` 토큰의 `check`(kind/roll/modifier/total/dc/success) →
-  d20 굴림 연출. `damage` 토큰의 `amount`+`target` — **붉은 비네트는 `target === 'player'`
-  일 때만** (몬스터 피격은 별도 연출 재량). `heal` 토큰의 `amount`는 실제 회복량
-  (현재 HP 표시 토큰에는 amount가 없다). `text`는 렌더 폴백 그대로 유지 —
-  연출 없이도 줄은 항상 읽힌다.
-- **cue**: 토큰으로 못 나르는 계기. `{ type: 'verdict', verdict }`(GM 판정 서술 줄 —
-  초상화 리액션·스탬프), `{ type: 'boss-intro' }`(보스 등장 서술 줄 — 진동·줌인).
-  설득 판정은 별도 판정 라인(`판정 — 말빨 (…)`, dice 토큰 포함)으로 방출된다.
+- **구조화 데이터의 의미** (어떤 연출로 쓸지는 전적으로 UI 소유 — 여기는 해석 정의만):
+  - `dice.check` = 판정 상세 (kind/roll/modifier/total/dc/success). 굴림 주체는 항상
+    플레이어, 판정 종류는 `kind`로 구분한다
+  - `damage.amount` = 피해량, `damage.target` = **피해를 받은 쪽** ('player' | 'monster')
+  - `heal.amount` = **실제 회복량** — 현재 HP 표시 토큰에는 amount가 없다 (절대 HP와
+    혼동 방지)
+  - `text`는 렌더 폴백 — 구조화 데이터를 안 써도 줄은 항상 읽힌다
+- **cue** = 토큰으로 못 나르는 사실:
+  - `{ type: 'verdict', verdict }` = 이 줄이 GM 판정 서술이고 그 판정이 approve/reject
+    였다는 사실. 재판단으로 최종 거절로 뒤집히면 마지막 거절 안내 줄에 reject cue가
+    따로 붙는다 (첫 줄 cue는 최초 판정)
+  - `{ type: 'boss-intro' }` = 이 줄이 보스 등장 서술이라는 사실
+  - 설득 판정은 별도 판정 라인(dice 토큰 포함)으로 방출된다
 - **소비 포인터**: `id`는 세션 내 전역 단조 증가라(새 게임·로드에도 리셋되지 않음)
   마지막 소비 id 이후의 diff만 FX 큐에 넣으면 된다. **구독 시작·새 게임·로드 직후에는
   포인터를 현재 마지막 id로 리셋**해 백로그 리플레이를 방지한다.

@@ -26,9 +26,9 @@ export interface TaggedToken {
   ref?: string
   /** 판정 상세 (dice 토큰) — 굴림 연출용. 렌더는 text만 써도 된다 (ali-0804c ①) */
   check?: DiceTokenData
-  /** 피해·회복량 (damage/heal 토큰) — 비네트/글로우 연출용 (ali-0804c ①) */
+  /** 피해·회복량 (damage/heal 토큰) — 연출용 수치 데이터 (ali-0804c ①) */
   amount?: number
-  /** 피해 대상 (damage 토큰) — 플레이어 피해만 비네트 대상 (Codex 리뷰 PR #22) */
+  /** 피해를 받은 쪽 (damage 토큰) — 대상 없는 피해량은 해석이 갈린다 (Codex 리뷰 PR #22) */
   target?: 'player' | 'monster'
 }
 
@@ -39,8 +39,8 @@ export type LogToken = string | TaggedToken
  * 어떤 연출로 표현할지의 매핑은 UI 소유 — 여기는 사실만 기록한다.
  */
 export type LogCue =
-  | { type: 'verdict'; verdict: Verdict } // GM 판정 — 초상화 리액션·스탬프 훅
-  | { type: 'boss-intro' } // 보스 등장 서술 — 진동·줌인 훅
+  | { type: 'verdict'; verdict: Verdict } // 이 줄이 GM 판정 서술이라는 사실 + 판정 값
+  | { type: 'boss-intro' } // 이 줄이 보스 등장 서술이라는 사실
 
 /** 줄 수준 톤 — 토큰 태그와 독립적으로 줄 전체의 색/스타일을 정한다 */
 export type LogEntryKind =
@@ -83,11 +83,11 @@ export const L = {
   itemName(name: string): TaggedToken {
     return { text: name, tag: 'item' }
   },
-  /** target 필수 — 대상 없는 피해량은 소비자(비네트=플레이어 피해)가 오해석한다 */
+  /** target 필수 — 대상 없는 피해량은 누가 맞았는지 해석할 수 없다 */
   damage(amount: number, target: 'player' | 'monster'): TaggedToken {
     return { text: `피해 ${amount}`, tag: 'damage', amount, target }
   },
-  /** 실제 회복량 — 글로우 연출은 이 amount를 쓴다 (절대 HP 아님, Codex 리뷰 PR #22) */
+  /** 실제 회복량 (절대 HP 아님 — Codex 리뷰 PR #22) */
   heal(amount: number): TaggedToken {
     return { text: `회복 ${amount}`, tag: 'heal', amount }
   },

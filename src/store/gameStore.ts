@@ -114,7 +114,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     set({ freeAction: createFreeActionStateFor(get().game!) })
     const intro = get().narrative?.encounterDetails[triggered.nodeId]?.intro
     if (intro) {
-      // 보스 등장 서술은 진동·줌인 연출 계기를 동봉 (ali-0804c ②)
+      // 보스 등장 서술이라는 사실을 cue로 동봉 (ali-0804c ② — 연출 매핑은 UI 소유)
       if (triggered.kind === 'boss') pushCued('narration', { type: 'boss-intro' }, intro)
       else pushLog('narration', intro)
     }
@@ -220,7 +220,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const attackerToken: LogToken = isPlayerAttack ? '플레이어' : L.monster(monster)
       const tokens: LogToken[] = [attackerToken, '의 공격 (', L.roll(step.result.attackValue), ')']
       if (step.result.evaded) tokens.push(' — 회피됨')
-      // 피해 대상 = 피격자 — 플레이어 공격이면 몬스터가 맞는다 (비네트는 player 대상만)
+      // 피해 대상 = 피격자 — 플레이어 공격이면 몬스터가 맞는다
       else tokens.push(' — ', L.damage(step.result.damage, isPlayerAttack ? 'monster' : 'player'))
       // 줄 톤은 플레이어 기준 — 내 공격 적중·적 공격 회피가 성공(초록)
       pushLog(isPlayerAttack !== step.result.evaded ? 'check-success' : 'check-fail', ...tokens)
