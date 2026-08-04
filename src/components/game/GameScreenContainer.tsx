@@ -53,14 +53,6 @@ export default function GameScreenContainer({ onBackToTitle }: GameScreenContain
   // 이름이 use*라 react-hooks 린트가 훅으로 오인 — 지역 별칭으로 회피 (core consumeItem 개명과 동일 사유)
   const applyInventoryItem = useGameStore((s) => s.useInventoryItem)
 
-  // 몬스터 턴 자동 진행 — attack() 한 번 = 현재 턴 주체의 공격 1회이므로, 몬스터 턴이면
-  // 연출 여유를 두고 UI가 이어서 호출한다 (docs/UI-STORE-GUIDE.md 액션 규약. 페이스는 UI 소유)
-  useEffect(() => {
-    if (!combat || combat.status !== 'ongoing' || combat.turn !== 'monster' || busy) return
-    const timer = window.setTimeout(attack, 600)
-    return () => window.clearTimeout(timer)
-  }, [combat, busy, attack])
-
   // 파생 값은 렌더 중 계산 (useEffect 동기화 금지 — AGENTS.md 리뷰 규칙).
   // 입력이 전부 안정 참조라 game 스냅샷이 바뀔 때만 재계산된다
   const vm = useMemo(
@@ -87,6 +79,16 @@ export default function GameScreenContainer({ onBackToTitle }: GameScreenContain
   // 실플레이 연출 구동 — 로그 diff + 상태 diff (매핑·소비 규약은 fx/logFx·fx/useLiveFx).
   // 인카운터 식별은 vm이 이미 확정한 활성 몬스터를 재사용한다 (국면 재판정 금지)
   const fx = useFxQueue()
+
+  // 몬스터 턴 자동 진행 — attack() 한 번 = 현재 턴 주체의 공격 1회이므로, 몬스터 턴이면
+  // UI가 이어서 호출한다 (docs/UI-STORE-GUIDE.md 액션 규약: "연출 후 이어서" — 페이스는
+  // UI 소유). FX 큐가 빌 때까지 기다렸다가 한 박자 두고 진행 — 굴림·피격 연출과 겹치지 않는다
+  const fxIdle = fx.current === null
+  useEffect(() => {
+    if (!combat || combat.status !== 'ongoing' || combat.turn !== 'monster' || busy || !fxIdle) return
+    const timer = window.setTimeout(attack, 450)
+    return () => window.clearTimeout(timer)
+  }, [combat, busy, fxIdle, attack])
   const monsterVM = vm?.scene.monster ?? null
   const isBossEncounter = monsterVM !== null && game !== null && monsterVM.monsterId === game.boss.monsterId
   const encounterKind =
@@ -98,8 +100,10 @@ export default function GameScreenContainer({ onBackToTitle }: GameScreenContain
     floorName: vm?.map.floorName ?? '',
     encounterKey: encounterKind !== null ? `${encounterKind}:${monsterVM!.monsterId}` : null,
     encounterKind,
+    monsterId: encounterKind !== null ? monsterVM!.monsterId : null,
     monsterName: monsterVM?.name ?? null,
     bossName: (game && game.monsters[game.boss.monsterId]?.persona?.name) ?? '보스',
+    monsterHpById: game?.monsters ?? null, // 처치 판별 (전투 종료 시점 HP 0)
   })
 
   if (!vm) return null

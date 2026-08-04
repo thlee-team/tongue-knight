@@ -12,29 +12,36 @@ interface DiceRollFxProps {
 /** 재생 단계 — 굴림 → 눈금 확정 → 수정치 합산 → 성공/실패 스탬프 (ART.md 주사위 연출) */
 type Stage = 'rolling' | 'settled' | 'sum' | 'stamp'
 
+/** variant별 타이밍 — quick은 자동 굴림(공격·지각·회피)용 압축 롤 (fxEvents 계약) */
+const TIMINGS = {
+  full: { spin: 900, sum: 400, stamp: 800 },
+  quick: { spin: 350, sum: 180, stamp: 380 },
+} as const
+
 export default function DiceRollFx({ event }: DiceRollFxProps) {
   const reducedMotion = useReducedMotion() ?? false
   const [stage, setStage] = useState<Stage>(reducedMotion ? 'stamp' : 'rolling')
   const [spinning, setSpinning] = useState(!reducedMotion)
+  const timing = TIMINGS[event.variant]
 
   // 굴림 지속 시간만 고정 — 이후 감속·스냅은 캔버스가 물리로 진행하고,
   // 결과 단계(눈금 확정→합산→스탬프)는 실제 안착 신호(onSettled) 이후에만 연다 (ART.md 순서)
   useEffect(() => {
     if (reducedMotion) return
-    const timer = window.setTimeout(() => setSpinning(false), 900)
+    const timer = window.setTimeout(() => setSpinning(false), timing.spin)
     return () => window.clearTimeout(timer)
-  }, [reducedMotion])
+  }, [reducedMotion, timing.spin])
 
   const onSettled = useCallback(() => setStage('settled'), [])
 
   useEffect(() => {
     if (stage !== 'settled') return
     const timers = [
-      window.setTimeout(() => setStage('sum'), 400),
-      window.setTimeout(() => setStage('stamp'), 800),
+      window.setTimeout(() => setStage('sum'), timing.sum),
+      window.setTimeout(() => setStage('stamp'), timing.stamp),
     ]
     return () => timers.forEach((t) => window.clearTimeout(t))
-  }, [stage])
+  }, [stage, timing])
 
   return (
     <div className="fx-dice-backdrop" role="status" aria-label="주사위 판정">

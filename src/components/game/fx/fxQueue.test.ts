@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { EMPTY_FX_QUEUE, advanceFx, clearFx, enqueueFx, replaceFx } from './fxQueue'
 import { fxDuration, type FxEvent } from './fxEvents'
 
-const dice: FxEvent = { type: 'dice-roll', label: '말빨', roll: 14, modifier: 0, dc: 12, success: true }
+const dice: FxEvent = { type: 'dice-roll', label: '말빨', roll: 14, modifier: 0, dc: 12, success: true, variant: 'full' }
 const verdict: FxEvent = { type: 'verdict', verdict: 'approve' }
 const damage: FxEvent = { type: 'damage', amount: 5 }
 

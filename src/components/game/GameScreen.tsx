@@ -55,6 +55,8 @@ export default function GameScreen({ vm, fx, actions, onBack }: GameScreenProps)
   // 전투·보스 돌입 = 씬 안의 몬스터 스프라이트가 위에서 스프링 낙하로 등장 (seq로 재생마다 리마운트)
   const monsterPopInSeq =
     fxEvent?.type === 'encounter-start' && fxEvent.kind !== 'trap' ? fxSeq : null
+  // 몬스터 피격 = 스프라이트 플래시+떨림 (피해 숫자는 SceneFxLayer가 같은 이벤트로 재생)
+  const monsterHitSeq = fxEvent?.type === 'monster-hit' ? fxSeq : null
 
   const toggleOverlay = (kind: OverlayKind) =>
     setOverlay((prev) => (prev === kind ? null : kind))
@@ -86,6 +88,7 @@ export default function GameScreen({ vm, fx, actions, onBack }: GameScreenProps)
         scene={vm.scene}
         fxShake={sceneShake}
         monsterPopInSeq={monsterPopInSeq}
+        monsterHitSeq={monsterHitSeq}
         onMove={actions.onMove}
         onAction={actions.onAction}
         onExamineMonster={() => vm.monsterDetail && setOverlay('examine')}

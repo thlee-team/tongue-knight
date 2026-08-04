@@ -17,7 +17,20 @@ export type FxEvent =
       modifier: number
       dc: number
       success: boolean
+      /**
+       * full = 유저 결정 굴림(설득·해제)의 정식 롤, quick = 자동 굴림(공격·지각·회피)의
+       * 압축 롤 — 모든 d20에 굴림 연출을 붙이되(ali 기획) 자동 진행 페이스를 지킨다
+       */
+      variant: 'full' | 'quick'
     }
+  /** 주도권 대결 굴림 — 양쪽 d20 동시 롤 → 눈금 확정 → 주도권 스탬프 (RULES.md 4절 턴 순서.
+      표기는 '주도권' — '선공'은 전투를 강제하는 어감이라 설득 컨셉과 안 맞음, ali 결정) */
+  | { type: 'initiative-roll'; playerRoll: number; monsterRoll: number; first: 'player' | 'monster'; monsterName?: string }
+  /** 몬스터 피격 — 스프라이트 플래시+떨림, 피해 숫자 팝 (타격감 — ali 기획) */
+  | { type: 'monster-hit'; amount: number }
+  /** 몬스터 처치 — 스프라이트 플래시 → 붕괴 + 파편 (막타의 monster-hit을 승격 — 전투 종결감).
+      씬의 실제 스프라이트는 처치 즉시 사라지므로 연출 레이어가 대역 스프라이트로 재생한다 */
+  | { type: 'monster-defeat'; monsterName?: string; amount?: number }
   /** 인카운터 돌입 — 전투/교섭·보스는 몬스터 팝인, 함정은 씬 떨림 (ART.md) */
   | { type: 'encounter-start'; kind: EncounterKind | 'boss'; monsterName?: string }
   /** GM verdict 리액션 — approve: 초상화 만족 / reject: 셰이크 + 당황 + 입력창 포커스 복귀 */
@@ -46,8 +59,18 @@ export interface EndingSequenceProps {
 export function fxDuration(event: FxEvent, reducedMotion: boolean): number {
   switch (event.type) {
     case 'dice-roll':
-      // 굴림 900ms + 감속·스냅(~650ms) + 눈금 확정·합산·스탬프 표시 여유
+      // full: 굴림 900ms + 감속·스냅(~650ms) + 눈금 확정·합산·스탬프 표시 여유.
+      // quick: 굴림 350ms로 압축 — 자동 전투 턴 페이스 보호 (감속·스냅은 물리라 동일)
+      if (event.variant === 'quick') return reducedMotion ? 700 : 1700
       return reducedMotion ? 900 : 2800
+    case 'initiative-roll':
+      // 양쪽 동시 압축 롤 + 주도권 스탬프 여유
+      return reducedMotion ? 1000 : 2200
+    case 'monster-hit':
+      return reducedMotion ? 300 : 600
+    case 'monster-defeat':
+      // 플래시 → 붕괴 → 파편 소산까지
+      return reducedMotion ? 500 : 1300
     case 'encounter-start':
       return reducedMotion ? 400 : 800
     case 'verdict':

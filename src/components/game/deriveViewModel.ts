@@ -131,6 +131,8 @@ function deriveMonsterSprite(monster: Monster | null): MonsterSpriteVM | null {
     monsterId: monster.id,
     name: monster.persona?.name ?? '정체불명의 몬스터',
     spriteHint: '몬스터 스프라이트 128×128',
+    hp: monster.hp,
+    maxHp: monster.stats.vitality,
   }
 }
 

@@ -1,50 +1,93 @@
 // 로그 → FX 매핑 게이트 테스트 — 소비 규약(docs/UI-STORE-GUIDE.md 4절)과
-// 연출 확정 스펙(ART.md 연출 절, RULES.md 3절 주사위 대기)을 대조한다.
-// 구조화 데이터(cue·check·amount·target)만 해석해야 한다 — 텍스트 패턴 매칭 금지
+// 연출 확정 스펙(ART.md 연출 절, RULES.md 3·4절)을 대조한다.
+// 구조화 데이터(cue·check·amount·target·토큰 태그)만 해석해야 한다 — 텍스트 패턴 매칭 금지
 
 import { describe, expect, it } from 'vitest'
 import { L, type LogEntry } from '@/core/log'
+import type { Monster } from '@/core/types'
 import { collectNewLogFx, fxEventsFromEntry } from './logFx'
 
 const CTX = { bossName: '갱도 밑의 왕' }
+
+const MONSTER: Monster = {
+  id: 'm-1',
+  stats: { vitality: 20, attack: 12, defense: 3, tongue: 8, luck: 10 },
+  hp: 20,
+  persona: { name: '골골이', role: '', personality: '', want: '', weakness: '', habit: '', flaw: '' },
+  drops: [],
+}
 
 function entry(overrides: Partial<LogEntry>): LogEntry {
   return { id: 1, channel: 'player', kind: 'event', tokens: [], ...overrides }
 }
 
-describe('fxEventsFromEntry — 판정 굴림', () => {
-  it('설득 판정 라인(negotiation check)은 d20 풀 롤 — 말빨 표기 (RULES.md 3절 유저 굴림)', () => {
+describe('fxEventsFromEntry — 판정 굴림 (모든 d20에 굴림 연출 — ali 기획)', () => {
+  it('설득 판정(negotiation)은 풀 롤 — 유저 결정 굴림 (RULES.md 3절)', () => {
     const dice = L.dice({ kind: 'negotiation', roll: 12, modifier: 2, total: 14, dc: 10, success: true })
     const events = fxEventsFromEntry(entry({ kind: 'check-success', tokens: ['판정 — 말빨 (', dice, ')'] }), CTX)
-    expect(events).toEqual([{ type: 'dice-roll', label: '말빨', roll: 12, modifier: 2, dc: 10, success: true }])
+    expect(events).toEqual([
+      { type: 'dice-roll', label: '말빨', roll: 12, modifier: 2, dc: 10, success: true, variant: 'full' },
+    ])
   })
 
-  it('함정 해제 판정(trapDisarm)도 유저 결정 굴림 — 풀 롤 재생', () => {
+  it('함정 해제 판정(trapDisarm)도 유저 결정 굴림 — 풀 롤', () => {
     const dice = L.dice({ kind: 'trapDisarm', roll: 8, modifier: 1, total: 9, dc: 12, success: false })
     const events = fxEventsFromEntry(entry({ tokens: ['해제 실패 (', dice, ')'] }), CTX)
-    expect(events).toEqual([{ type: 'dice-roll', label: '해제', roll: 8, modifier: 1, dc: 12, success: false }])
+    expect(events).toEqual([
+      { type: 'dice-roll', label: '해제', roll: 8, modifier: 1, dc: 12, success: false, variant: 'full' },
+    ])
   })
 
-  it('자동 굴림(attack·trapEvade)은 풀 롤을 재생하지 않는다 — 자동 전투 페이스 보호', () => {
+  it('자동 굴림(공격·회피)은 압축 롤(quick) — 자동 전투 페이스 보호', () => {
     const attack = L.attackRoll({ roll: 13, modifier: -1, total: 12, defense: 3, hit: true })
     const evade = L.dice({ kind: 'trapEvade', roll: 5, modifier: 0, total: 5, dc: 10, success: false })
-    expect(fxEventsFromEntry(entry({ tokens: ['공격 (', attack, ')'] }), CTX)).toEqual([])
-    expect(fxEventsFromEntry(entry({ tokens: ['회피 (', evade, ')'] }), CTX)).toEqual([])
+    expect(fxEventsFromEntry(entry({ tokens: ['플레이어의 공격 (', attack, ')'] }), CTX)).toEqual([
+      { type: 'dice-roll', label: '공격', roll: 13, modifier: -1, dc: 4, success: true, variant: 'quick' },
+    ])
+    expect(fxEventsFromEntry(entry({ tokens: ['회피 (', evade, ')'] }), CTX)).toEqual([
+      { type: 'dice-roll', label: '회피', roll: 5, modifier: 0, dc: 10, success: false, variant: 'quick' },
+    ])
   })
 
-  it('지각 판정은 함정 발동 사실 — 씬 떨림 돌입 (ART.md: 함정은 팝인 대신 떨림)', () => {
+  it('몬스터 토큰이 있는 공격 라인은 상대의 공격 표기 (가이드 4절 — 같은 줄 문맥으로 주체 구분)', () => {
+    const attack = L.attackRoll({ roll: 15, modifier: 1, total: 16, defense: 2, hit: true })
+    const events = fxEventsFromEntry(
+      entry({ tokens: [L.monster(MONSTER), '의 공격 (', attack, ') — ', L.damage(14, 'player')] }),
+      CTX,
+    )
+    expect(events).toEqual([
+      { type: 'dice-roll', label: '상대의 공격', roll: 15, modifier: 1, dc: 3, success: true, variant: 'quick' },
+      { type: 'damage', amount: 14 },
+    ])
+  })
+
+  it('지각 판정은 함정 발동 신호 — 씬 떨림만, 주사위 생략 (수동 판정 — ali 결정)', () => {
     const perception = L.dice({ kind: 'perception', roll: 15, modifier: 0, total: 15, dc: 10, success: true })
     const events = fxEventsFromEntry(entry({ tokens: ['수상한 낌새 (', perception, ')'] }), CTX)
     expect(events).toEqual([{ type: 'encounter-start', kind: 'trap' }])
   })
+
+  it('check 없는 dice 토큰 2개 = 주도권 대결 굴림 — 순서는 플레이어→몬스터, 승자는 값 비교 (RULES.md 4절)', () => {
+    const events = fxEventsFromEntry(
+      entry({
+        tokens: ['전투 개시! ', L.monster(MONSTER), ' — 선공: 몬스터 (', L.roll(9), ' vs ', L.roll(14), ')'],
+      }),
+      CTX,
+    )
+    expect(events).toEqual([
+      { type: 'initiative-roll', playerRoll: 9, monsterRoll: 14, first: 'monster', monsterName: '골골이' },
+    ])
+  })
 })
 
-describe('fxEventsFromEntry — 피해·회복', () => {
-  it('플레이어 피격만 비네트 — target=monster 피해는 연출 없음', () => {
+describe('fxEventsFromEntry — 피해·회복·피격', () => {
+  it('플레이어 피격 = 비네트, 몬스터 피격 = 스프라이트 피격 연출 (타격감 — ali 기획)', () => {
     expect(fxEventsFromEntry(entry({ tokens: [L.damage(7, 'player')] }), CTX)).toEqual([
       { type: 'damage', amount: 7 },
     ])
-    expect(fxEventsFromEntry(entry({ tokens: [L.damage(7, 'monster')] }), CTX)).toEqual([])
+    expect(fxEventsFromEntry(entry({ tokens: [L.damage(7, 'monster')] }), CTX)).toEqual([
+      { type: 'monster-hit', amount: 7 },
+    ])
   })
 
   it('회복은 실제 회복량(amount)만 — 현재 HP 표시 토큰(amount 없음)은 연출 아님', () => {

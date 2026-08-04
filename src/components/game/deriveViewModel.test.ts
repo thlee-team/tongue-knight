@@ -116,6 +116,10 @@ describe('deriveViewModel — 전투 국면 (RULES.md 4절)', () => {
     expect(vm.scene.encounterActions.map((a) => a.id)).toEqual(['attack', 'flee'])
     expect(vm.scene.moveTargets).toEqual([])
     expect(vm.scene.monster?.monsterId).toBe(input.combat!.monsterId)
+    // 몬스터 생명력은 공개 정보 (RULES.md 3절) — 체력바 표기용 hp/maxHp 동봉
+    const monster = input.game.monsters[input.combat!.monsterId]
+    expect(vm.scene.monster?.hp).toBe(monster.hp)
+    expect(vm.scene.monster?.maxHp).toBe(monster.stats.vitality)
   })
 
   it('살펴보기 공개 범위 — 이름/성격/말버릇/생명력/공격력/방어력만, 말빨·운 비공개 (RULES.md 3절)', () => {

@@ -1,20 +1,23 @@
 // 로그 스트림 → FX 이벤트 매핑 — 연출 매핑은 UI 소유 (ali-0804c 합의).
 // 스토어는 사실(LogEntry)만 방출하고, 어떤 연출로 표현할지는 여기서 결정한다.
-// 로그 텍스트 패턴 매칭 금지 — 구조화 데이터(cue·check·amount·target)만 해석한다
-// (docs/UI-STORE-GUIDE.md 4절 FX 소비 규약).
+// 로그 텍스트 패턴 매칭 금지 — 구조화 데이터(cue·check·amount·target·토큰 태그)만
+// 해석한다 (docs/UI-STORE-GUIDE.md 4절 FX 소비 규약).
 
-import { plainText, type LogEntry } from '@/core/log'
+import { plainText, type LogEntry, type TaggedToken } from '@/core/log'
 import type { FxEvent } from './fxEvents'
 
 /**
- * d20 풀 롤 연출을 재생하는 판정 종류와 표기 — 유저가 직접 결정한 굴림만
- * (RULES.md 3절: 주사위 연출은 유저의 굴림 행동에 붙는다).
- * 자동 굴림(attack·perception·trapEvade)은 로그 라인·피해/회복 피드백이 담당한다 —
- * 자동 진행되는 전투 턴마다 풀 롤(2.8초)을 재생하면 큐가 실플레이를 못 따라간다
+ * 판정 종류별 d20 롤 표기·변형 — d20 굴림에 주사위 연출을 붙인다 (ali 기획).
+ * 유저가 직접 결정한 굴림(설득·해제)은 full, 자동 굴림(공격·회피)은 quick으로
+ * 압축해 자동 전투 턴 페이스를 지킨다 (몬스터 턴 진행은 연출 종료에 맞춰 이어진다).
+ * 예외: 지각은 몰래 이뤄지는 수동 판정이라 주사위를 생략한다 — 씬 떨림 + 로그 표기만
+ * (2026-08-04 ali 결정. 피해 직결 판정인 회피는 유지)
  */
-const DICE_FX_LABELS: Record<string, string> = {
-  negotiation: '말빨',
-  trapDisarm: '해제',
+const DICE_FX: Record<string, { label: string; variant: 'full' | 'quick' }> = {
+  negotiation: { label: '말빨', variant: 'full' },
+  trapDisarm: { label: '해제', variant: 'full' },
+  attack: { label: '공격', variant: 'quick' },
+  trapEvade: { label: '회피', variant: 'quick' },
 }
 
 export interface LogFxContext {
@@ -30,20 +33,42 @@ export function fxEventsFromEntry(entry: LogEntry, ctx: LogFxContext): FxEvent[]
   if (entry.cue?.type === 'boss-intro') {
     events.push({ type: 'boss-intro', monsterName: ctx.bossName, line: plainText(entry) })
   }
-  for (const token of entry.tokens) {
-    if (typeof token === 'string') continue
+
+  const tagged = entry.tokens.filter((t): t is TaggedToken => typeof t !== 'string')
+  // 몬스터 토큰이 같은 줄에 있으면 공격 굴림의 주체는 몬스터다 (전투 라인은 공격자 표기가
+  // 플레이어=평문/몬스터=토큰 — UI-STORE-GUIDE 4절 "같은 줄의 문맥으로 구분")
+  const hasMonsterToken = tagged.some((t) => t.tag === 'monster')
+  // check 없는 dice 토큰 2개 = 주도권 대결 굴림 (가이드 4절: 기준값 없는 비교 굴림).
+  // 방출 순서는 플레이어 → 몬스터, 동점은 core가 재굴림하므로 승자는 값 비교로 확정된다
+  const plainRolls = tagged.filter((t) => t.tag === 'dice' && !t.check)
+  if (plainRolls.length === 2) {
+    const playerRoll = Number(plainRolls[0].text)
+    const monsterRoll = Number(plainRolls[1].text)
+    events.push({
+      type: 'initiative-roll',
+      playerRoll,
+      monsterRoll,
+      first: playerRoll > monsterRoll ? 'player' : 'monster',
+      monsterName: tagged.find((t) => t.tag === 'monster')?.text,
+    })
+  }
+
+  for (const token of tagged) {
     if (token.check) {
-      const label = DICE_FX_LABELS[token.check.kind]
-      if (label) {
-        const { roll, modifier, dc, success } = token.check
-        events.push({ type: 'dice-roll', label, roll, modifier, dc, success })
-      }
-      // 지각 판정 = 함정 발동 사실 → 씬 떨림 (ART.md: 함정은 팝인 대신 떨림).
+      // 지각 판정 = 함정 발동 사실 → 굴림 전에 씬 떨림 (ART.md: 함정은 팝인 대신 떨림).
       // 지각 실패 자동 해소 경로에는 국면 진입이 없어 로그가 유일한 돌입 신호다
       if (token.check.kind === 'perception') events.push({ type: 'encounter-start', kind: 'trap' })
+      const fx = DICE_FX[token.check.kind]
+      if (fx) {
+        const { roll, modifier, dc, success } = token.check
+        const label = token.check.kind === 'attack' && hasMonsterToken ? '상대의 공격' : fx.label
+        events.push({ type: 'dice-roll', label, roll, modifier, dc, success, variant: fx.variant })
+      }
     }
-    if (token.tag === 'damage' && token.amount !== undefined && token.target === 'player') {
-      events.push({ type: 'damage', amount: token.amount }) // 비네트는 플레이어 피격 전용
+    if (token.tag === 'damage' && token.amount !== undefined) {
+      // 플레이어 피격 = 비네트, 몬스터 피격 = 스프라이트 플래시+떨림+피해 숫자 (타격감)
+      if (token.target === 'player') events.push({ type: 'damage', amount: token.amount })
+      if (token.target === 'monster') events.push({ type: 'monster-hit', amount: token.amount })
     }
     if (token.tag === 'heal' && token.amount !== undefined) {
       events.push({ type: 'heal', amount: token.amount }) // amount 없는 heal 토큰은 HP 표시용

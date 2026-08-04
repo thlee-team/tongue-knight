@@ -61,6 +61,9 @@ export interface MonsterSpriteVM {
   name: string
   /** 스프라이트 에셋 도입 전까지 플레이스홀더 표기용 */
   spriteHint: string
+  /** 생명력은 공개 정보 (RULES.md 3절 살펴보기 공개 범위) — 스프라이트 위 체력바 표기 */
+  hp: number
+  maxHp: number
 }
 
 export interface SceneVM {

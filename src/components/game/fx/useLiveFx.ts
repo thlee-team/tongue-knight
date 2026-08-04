@@ -1,4 +1,4 @@
-// 실플레이 FX 구동 — 로그 diff 소비(포인터) + 게임 상태 diff(인카운터 돌입·층 전환).
+// 실플레이 FX 구동 — 로그 diff 소비(포인터) + 게임 상태 diff(인카운터 돌입·층 전환·처치).
 // 큐잉만 담당한다: 매핑은 logFx, 재생 페이스는 useFxQueue, 렌더는 Scene/ScreenFxLayer 소유.
 // 소비 규약은 docs/UI-STORE-GUIDE.md 4절 — 포인터 초기값·리셋 기준은 스토어의 fxCutoffId
 // ("현재 마지막 id로 리셋"하면 로드가 재발동시킨 인카운터 연출이 삼켜진다).
@@ -20,8 +20,19 @@ export interface LiveFxInput {
    */
   encounterKey: string | null
   encounterKind: 'combat' | 'negotiation' | null
+  monsterId: string | null
   monsterName: string | null
   bossName: string
+  /** 처치 판별용 몬스터 HP 조회 — 전투 인카운터가 끝난 순간 상대 HP 0이면 처치다 */
+  monsterHpById: Record<string, { hp: number }> | null
+}
+
+/** 직전 렌더의 활성 인카운터 — 처치(전투 종료 + HP 0) 판별에 쓴다 */
+interface ActiveEncounter {
+  key: string
+  kind: 'combat' | 'negotiation'
+  monsterId: string
+  monsterName: string | null
 }
 
 export function useLiveFx(
@@ -29,11 +40,11 @@ export function useLiveFx(
   clear: () => void,
   input: LiveFxInput,
 ) {
-  const { log, fxCutoffId, floor, floorName, encounterKey, encounterKind, monsterName, bossName } = input
+  const { log, fxCutoffId, floor, floorName, encounterKey, encounterKind, monsterId, monsterName, bossName, monsterHpById } = input
   const boundaryRef = useRef(fxCutoffId)
   const pointerRef = useRef(fxCutoffId) // 구독 시작 시 포인터 = fxCutoffId (가이드 4절)
   const floorRef = useRef(floor)
-  const encounterRef = useRef<string | null>(null)
+  const encounterRef = useRef<ActiveEncounter | null>(null)
 
   useEffect(() => {
     if (boundaryRef.current !== fxCutoffId) {
@@ -53,15 +64,40 @@ export function useLiveFx(
     }
     floorRef.current = floor
     // 인카운터 돌입 — 전투/교섭 몬스터 팝인 (함정 떨림은 지각 판정 로그가 신호 — logFx)
-    if (encounterKey !== null && encounterKey !== encounterRef.current && encounterKind !== null) {
+    const prevEncounter = encounterRef.current
+    if (encounterKey !== null && encounterKey !== prevEncounter?.key && encounterKind !== null) {
       events.push({ type: 'encounter-start', kind: encounterKind, monsterName: monsterName ?? undefined })
     }
-    encounterRef.current = encounterKey
+    encounterRef.current =
+      encounterKey !== null && encounterKind !== null && monsterId !== null
+        ? { key: encounterKey, kind: encounterKind, monsterId, monsterName }
+        : null
     // 로그 diff — 마지막 소비 id 이후만 큐잉 (id는 세션 내 전역 단조증가)
     events.push(...collectNewLogFx(log, pointerRef.current, { bossName }))
     if (log.length > 0) {
       pointerRef.current = Math.max(pointerRef.current, log[log.length - 1].id)
     }
+    // 처치 — 전투 인카운터가 사라졌는데 상대 HP가 0이면 쓰러진 것이다 (도망은 HP > 0).
+    // 막타의 monster-hit을 처치 연출로 승격한다: 씬의 실제 스프라이트는 처치 즉시
+    // 사라지므로(스토어 상태) 피격 연출이 붙을 대상이 없다 — 대역 스프라이트 붕괴로 대체.
+    // 보스 처치는 이 경로가 아니라 클리어 엔딩 화면이 종결을 맡는다 (encounterKey에서 제외)
+    if (
+      prevEncounter !== null &&
+      prevEncounter.kind === 'combat' &&
+      encounterKey === null &&
+      (monsterHpById?.[prevEncounter.monsterId]?.hp ?? 1) <= 0
+    ) {
+      let amount: number | undefined
+      for (let i = events.length - 1; i >= 0; i--) {
+        const event = events[i]
+        if (event.type === 'monster-hit') {
+          amount = event.amount
+          events.splice(i, 1)
+          break
+        }
+      }
+      events.push({ type: 'monster-defeat', monsterName: prevEncounter.monsterName ?? undefined, amount })
+    }
     if (events.length > 0) play(...events)
-  }, [play, clear, log, fxCutoffId, floor, floorName, encounterKey, encounterKind, monsterName, bossName])
+  }, [play, clear, log, fxCutoffId, floor, floorName, encounterKey, encounterKind, monsterId, monsterName, bossName, monsterHpById])
 }

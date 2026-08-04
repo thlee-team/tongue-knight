@@ -11,6 +11,8 @@ interface ScenePanelProps {
   fxShake?: boolean
   /** 전투·보스 돌입 팝인 — 재생 시퀀스 (null=평상시). 값이 바뀔 때마다 낙하 재생 */
   monsterPopInSeq?: number | null
+  /** 몬스터 피격 — 스프라이트 플래시+떨림 재생 시퀀스 (피해 숫자는 SceneFxLayer) */
+  monsterHitSeq?: number | null
   onMove: (nodeId: string) => void
   onAction: (id: GameActionId) => void
   /** 씬 몬스터 클릭 — 개체 살펴보기 (RULES.md 3절: 무제한 무료, 턴 소비 없음) */
@@ -58,6 +60,7 @@ export default function ScenePanel({
   overlay,
   fxShake,
   monsterPopInSeq = null,
+  monsterHitSeq = null,
   onMove,
   onAction,
   onExamineMonster,
@@ -106,25 +109,50 @@ export default function ScenePanel({
           aria-hidden
         >
           {scene.monster && (
-            <div className="absolute inset-x-0 bottom-10 flex justify-center">
-              {/* 팝인 재생 시 리마운트되어 위에서 스프링 낙하 (씬 안의 스프라이트 자체가 등장).
-                  클릭 = 개체 살펴보기 (RULES.md 3절) */}
-              <motion.button
-                type="button"
-                key={monsterPopInSeq !== null ? `pop-in-${monsterPopInSeq}` : 'idle'}
-                className="flex h-32 w-32 cursor-pointer flex-col items-center justify-center gap-1 bg-[oklch(0.24_0.03_300)] shadow-[inset_0_0_0_2px_var(--line-hard)] hover:shadow-[inset_0_0_0_2px_var(--lantern)]"
-                initial={monsterPopInSeq !== null ? { y: -200, opacity: 0 } : false}
-                animate={{ y: 0, opacity: 1 }}
-                transition={{ type: 'spring', stiffness: 300, damping: 13 }}
-                onClick={onExamineMonster}
-                aria-label={`${scene.monster.name} 살펴보기`}
-                title="클릭해서 살펴본다"
-              >
-                <Ghost size={40} className="text-[oklch(0.7_0.06_300)]" aria-hidden />
-                <span className="font-pixel text-[11px] text-[oklch(0.7_0.06_300)]">
-                  {scene.monster.name} — {scene.monster.spriteHint}
+            <div className="absolute inset-x-0 bottom-10 flex flex-col items-center gap-1.5">
+              {/* 몬스터 체력바 — 생명력은 공개 정보 (RULES.md 3절), 바 + 현재/최대 표기 */}
+              <div className="flex w-32 flex-col items-center gap-0.5">
+                <div
+                  className="hp-bar h-2 w-full"
+                  role="meter"
+                  aria-label={`${scene.monster.name} 생명력`}
+                  aria-valuenow={scene.monster.hp}
+                  aria-valuemin={0}
+                  aria-valuemax={scene.monster.maxHp}
+                >
+                  <div
+                    className="hp-bar-fill hp-bar-fill--monster"
+                    style={{ width: `${(scene.monster.hp / scene.monster.maxHp) * 100}%` }}
+                  />
+                </div>
+                <span className="font-pixel text-[10px] text-[--ink-dim]">
+                  {scene.monster.hp}/{scene.monster.maxHp}
                 </span>
-              </motion.button>
+              </div>
+              {/* 피격 재생: 래퍼 리마운트로 플래시+떨림 애니메이션 재시작 (연속 피격 대응).
+                  팝인 재생 시 리마운트되어 위에서 스프링 낙하 (씬 안의 스프라이트 자체가 등장).
+                  클릭 = 개체 살펴보기 (RULES.md 3절) */}
+              <div
+                key={monsterHitSeq !== null ? `hit-${monsterHitSeq}` : 'no-hit'}
+                className={monsterHitSeq !== null ? 'fx-monster-hit' : undefined}
+              >
+                <motion.button
+                  type="button"
+                  key={monsterPopInSeq !== null ? `pop-in-${monsterPopInSeq}` : 'idle'}
+                  className="flex h-32 w-32 cursor-pointer flex-col items-center justify-center gap-1 bg-[oklch(0.24_0.03_300)] shadow-[inset_0_0_0_2px_var(--line-hard)] hover:shadow-[inset_0_0_0_2px_var(--lantern)]"
+                  initial={monsterPopInSeq !== null ? { y: -200, opacity: 0 } : false}
+                  animate={{ y: 0, opacity: 1 }}
+                  transition={{ type: 'spring', stiffness: 300, damping: 13 }}
+                  onClick={onExamineMonster}
+                  aria-label={`${scene.monster.name} 살펴보기`}
+                  title="클릭해서 살펴본다"
+                >
+                  <Ghost size={40} className="text-[oklch(0.7_0.06_300)]" aria-hidden />
+                  <span className="font-pixel text-[11px] text-[oklch(0.7_0.06_300)]">
+                    {scene.monster.name} — {scene.monster.spriteHint}
+                  </span>
+                </motion.button>
+              </div>
             </div>
           )}
         </div>
