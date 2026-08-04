@@ -24,7 +24,7 @@ import {
 import { checkEnding, type Ending } from '@/core/ending'
 import { activeTrap } from '@/core/trap'
 import { applyPersonas, buildGenerateWorldRequest, createMockGm } from './mockGm'
-import { FALLBACK_PROLOGUE, pickFallbackEpilogue } from './fallbackContent'
+import { FALLBACK_EXPLORE_NARRATION, FALLBACK_PROLOGUE, pickFallbackEpilogue } from './fallbackContent'
 import type { EpilogueRequest, GenerateWorldResponse, GmClient, GMTurnRequest, GMTurnResponse } from './types'
 
 /** GM diceRoll 누락·범위 밖 DC일 때 쓰는 보정 DC (폴백) */
@@ -107,6 +107,9 @@ export function derivePersuasionTurn(
     return { turnType: 'free-action', monsterId: pending.monsterId }
   }
   const node = state.map[state.currentFloor - 1].nodes.find((n) => n.id === state.currentNodeId)!
+  // 해소된 인카운터 노드는 상대가 떠난 탐사 장면 — 교섭으로 재분류하면 떠난 monsterId로
+  // GM 요청이 가고, 성공 시 인카운터 해소 흐름을 다시 탄다 (RULES.md 3절 가능 시점, PR #25 리뷰)
+  if (state.resolvedNodeIds.includes(node.id)) return { turnType: 'free-action' }
   if (node.content.type === 'encounter' && node.content.kind === 'negotiation') {
     return { turnType: 'negotiation', monsterId: node.content.monsterId }
   }
@@ -339,14 +342,19 @@ export async function runEpilogue(
 function buildTurnBase(state: GameState, args: Pick<PersuasionArgs, 'monsterId' | 'freeAction' | 'history'>) {
   const floor = state.map[state.currentFloor - 1]
   const node = floor.nodes.find((n) => n.id === state.currentNodeId)!
-  // GM에 전달하는 노드 유형도 pending 후속 인카운터를 우선한다 (derivePersuasionTurn과 동일 순위)
+  // GM에 전달하는 노드 유형도 pending 후속 인카운터를 우선한다 (derivePersuasionTurn과 동일 순위).
+  // 비인카운터 노드는 콘텐츠 유형 그대로 — description/start/end/none (탐사 중 자유행동, RULES.md 3절).
+  // 해소된 인카운터·보스 노드는 상대가 떠난 장면이므로 none으로 전달 (derivePersuasionTurn과 동일 기준)
+  const resolved = state.resolvedNodeIds.includes(node.id)
   const kind = state.pendingFollowUpEncounter
     ? state.pendingFollowUpEncounter.kind
     : node.content.type === 'encounter'
-      ? node.content.kind
-      : node.content.type === 'boss'
-        ? ('boss' as const)
-        : ('description' as const)
+      ? resolved
+        ? ('none' as const)
+        : node.content.kind
+      : node.content.type === 'boss' && resolved
+        ? ('none' as const)
+        : node.content.type
   const monster = args.monsterId ? state.monsters[args.monsterId] : undefined
   const isBoss = args.monsterId === state.boss.monsterId
   return {
@@ -385,15 +393,22 @@ function fallbackTurn(request: GMTurnRequest, narrative: WorldNarrative | null):
         : `주사위가 ${request.diceResult.total}. 시도가 빗나갔다.`,
     }
   }
-  // 인카운터 생성 시 만들어 둔 fallback 우선 (RULES.md 10절)
-  const prepared = narrative?.encounterDetails[request.node.id]?.fallback
+  // 인카운터 생성 시 만들어 둔 fallback 우선 (RULES.md 10절) — 단, 활성 인카운터 장면에서만.
+  // 해소된 노드(none)·묘사·빈 칸의 자유행동은 노드 ID가 같아도 상대를 전제한 인카운터
+  // 폴백을 쓰지 않는다 (Codex 리뷰 PR #25 — kind는 buildTurnBase가 해소 여부를 반영해 전달)
+  const encounterScene =
+    request.node.kind === 'combat' ||
+    request.node.kind === 'trap' ||
+    request.node.kind === 'negotiation' ||
+    request.node.kind === 'boss'
+  const prepared = encounterScene ? narrative?.encounterDetails[request.node.id]?.fallback : undefined
   if (prepared) return { turnId: request.turnId, ...structuredClone(prepared) }
   // 최종 안전망 — 하드코딩. verdict는 주사위 결과로 결정되도록 approve + diceRoll.
   // 보스는 준비 fallback이 없으므로 여기서도 보스 난이도를 유지한다
   return {
     turnId: request.turnId,
     verdict: 'approve',
-    narration: '상대가 잠시 머뭇거린다. 기회는 있어 보인다.',
+    narration: request.monster ? '상대가 잠시 머뭇거린다. 기회는 있어 보인다.' : FALLBACK_EXPLORE_NARRATION,
     diceRoll: {
       required: true,
       stat: 'tongue',

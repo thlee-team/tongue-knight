@@ -3,13 +3,14 @@
 마지막 갱신: 2026-08-04
 
 ## 지금 하는 일
-dice-await 브랜치 — ali-0803e 구현: 설득 '주사위 대기' 국면. runPersuasion을
-submitPersuasion(verdict까지, approve 시 사용 즉시 차감+대기) / rollPersuasionDice(유저
-굴림 확정→정산·해소)로 분리, 스토어 rollDice() 액션·pendingRoll·selectCanRollDice 추가,
-RULES 3절 보완. PR 예정. (log-fx PR #22는 머지 완료)
+free-action-anywhere 브랜치 — 자유행동 가능 시점 확장 (khai 확정 2026-08-04):
+자유 입력은 선택 가능한 모든 "내 턴"에 열린다 — 인카운터·묘사만이 아니라 탐사 중
+(빈 칸·시작·층 사다리·해소된 노드)에도. 컨텍스트당 3회·재시도 2회·주사위 필수는 유지.
+스토어 freeAction 초기화 일원화 + GMTurnRequest.node.kind에 start/end/none 추가 +
+RULES 3절 "가능 시점" 신설. PR 예정. (dice-await PR #24는 머지 완료)
 
 ## 다음 할 일
-- [ ] dice-await PR 생성·머지
+- [ ] free-action-anywhere PR 생성·머지
 - [ ] 게임 시작 시 생성 항목 정리 계속 — 남은 빈칸: 아이템 종류(회복 물약뿐, RULES 7절 대조),
       묘사 후속 비율(25×4 mock), 밸런싱 수치(몬스터·함정·보스·보물 — 밸런싱 시점으로 미룸)
 - [ ] **복잡한 교섭(아이템을 거는 시도) 지원 4건** — 2026-08-04 설계 논의 결과, 시기 미정:
@@ -24,6 +25,10 @@ RULES 3절 보완. PR 예정. (log-fx PR #22는 머지 완료)
 - [ ] 몬테카를로 밸런싱 목표 밴드(생존율·전투 턴 수) 결정 — 밸런싱 시점에, decisions/ 기록
 
 ## ali에게 전달
+- khai-0804h **자유행동이 탐사 중에도 열림 (RULES 3절 가능 시점, khai 확정)** —
+  빈 칸·시작·층 사다리·해소된 노드에서도 `selectCanPersuade`가 true가 된다 ("그냥 땅을
+  파본다"). UI는 셀렉터만 보므로 추가 작업 없음 — 탐사 화면에서 입력창이 활성으로 바뀌는
+  것이 의도된 동작. 흐름은 동일 2단계(persuade→rollDice), 가이드 3절 갱신분 참고
 - khai-0804f **ali-0803e 구현 완료 — 설득 2단계 전환, UI에 굴림 버튼 필요**:
   `persuade`는 verdict까지만, approve면 `freeAction.phase==='awaiting-dice'`로 멈춤.
   굴림 확정은 새 액션 **`rollDice()`** (활성 조건 `selectCanRollDice`) — 판정 라인·결과
@@ -71,12 +76,19 @@ RULES 3절 보완. PR 예정. (log-fx PR #22는 머지 완료)
   시작 생성 프롬프트가 이번 판 세계관 프롤로그(title/paragraphs/objective)를 생성해야 함.
   objective는 LORE.md "현재 목표 문구"와 일치시킬 것. 에필로그는 기존 계약대로 GM 생성이
   정본이고, 실패 시 범용 폴백 변형 중 랜덤 출력(gm/fallbackContent.ts)으로 바뀜
+- khai-0804g **GMTurnRequest.node.kind 확장** — `'start' | 'end' | 'none'` 추가 (탐사 중
+  자유행동, RULES 3절 가능 시점). 몬스터 없는 장면의 자유 입력 턴에서 이 값이 온다 —
+  프롬프트가 장면 유형별 반응(아이템 발견·아무 일 없음 등)을 다뤄야 함. 몬스터 소환 같은
+  반응 폭 확장은 프롬프트 구체화 때 다시 논의 (지금은 stateChanges 기존 채널만)
 - khai-0804a (예고) 복잡한 교섭(아이템을 거는 시도) 지원 시 GM 턴 요청에 **인카운터 내
   대화 이력** 필드를 추가할 예정 — 열린 결정 ③(호출 구성)과 함께 논의하고 싶음.
   프롬프트 규약 관련: stateChanges 정산은 dice-result 응답에서만 유효 (verdict 응답의
   stateChanges는 core가 버림 — approve 응답에 아이템 소비를 싣지 말 것)
 
 ## 최근 결정 사항 (최근 5개)
+- 자유행동 가능 시점(RULES 3절 확정, khai 2026-08-04): 선택 가능한 모든 "내 턴"에 열림
+  (탐사 포함). 컨텍스트당 3회·재시도 2회·승인 시 주사위 예외 없음 유지. GM의 몬스터 소환
+  반응은 미지원 — 프롬프트 구체화 때 고민 (기록 불요 결정)
 - 설득 주사위 대기(RULES 3절 확정): approve 시점에 사용횟수 즉시 차감(승인 낚시 파밍
   방지), 굴림 확정은 유저 결정(rollDice), 대기 중 남은 횟수로 재제안 가능·이탈/이동/공격
   시 대기 굴림 파기(환불 없음)
@@ -90,8 +102,6 @@ RULES 3절 보완. PR 예정. (log-fx PR #22는 머지 완료)
   재판단 실패는 최종 reject로 전파 (Codex 리뷰 PR #12 반영)
 - 스토어는 얇은 위임 계층 (게임 로직은 core/session 소유), 비동기 GM 응답은 turnSeq로
   도착 시점 검증 — 늦은 응답이 지나간 턴을 덮어쓰지 않음
-- 보스전 도망: 해소하지 않고 직전 노드로 후퇴, 재진입 시 재발동 (4절 도망=해소는 일반 전투만
-  — 소프트락 방지, Codex 리뷰 반영)
 
 ## 막힌 것 / 주의
 - GM LLM 프로바이더 미정 — Lambda 구현 전 결정 필요 (STATE-ali와 공통)

@@ -33,6 +33,15 @@ export const FALLBACK_PROLOGUE: WorldPrologue = {
 }
 
 /**
+ * 탐사(비인카운터) 장면 자유행동의 GM 실패 폴백 서술 — 상대를 전제하지 않는다.
+ * 인카운터의 준비 폴백(encounterDetails[].fallback)과 별개다: 해소된 노드·묘사·빈 칸의
+ * 자유행동에 노드 ID가 같다는 이유로 상대를 전제한 인카운터 폴백을 쓰면 안 된다
+ * (RULES.md 3절 가능 시점, Codex 리뷰 PR #25)
+ */
+// 폴백도 approve + diceRoll이라 이 멘트 뒤에 굴림이 이어진다 — 단정형이 아니라 여지를 남긴다
+export const FALLBACK_EXPLORE_NARRATION = '아무 일도 일어나지 않는다 — 아직은.'
+
+/**
  * 에필로그 폴백 — 엔딩 에필로그는 GM이 플레이 이력을 보고 생성하는 게 정본이고,
  * 이건 GM 실패·시간 초과 시 어떤 판에든 들어맞는 범용 문구다. 변형 중 랜덤 1개 출력.
  */

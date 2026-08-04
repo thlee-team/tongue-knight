@@ -17,7 +17,7 @@ const phase = useGameStore(selectPhase)
 |---|---|---|---|
 | `title` | 타이틀 | 시작 버튼 | `newGame(seed)` |
 | `loading` | 로딩 | GM 시작 생성 대기 | — |
-| `explore` | 탐사 | 맵·인접 노드 | `move(id)`, `goNextFloor()`, `pickup()`, `collectClue()` |
+| `explore` | 탐사 | 맵·인접 노드 | `move(id)`, `goNextFloor()`, `pickup()`, `collectClue()`, `persuade(text)`, `rollDice()` |
 | `description` | 묘사 | 서술 로그·리액션 | `advanceDescription()` (+ explore 액션) |
 | `combat` | 전투 | 몬스터·HP | `attack()`, `flee()`, `persuade(text)`, `rollDice()` |
 | `trap-choice` | 함정 (지각 성공) | 해제 시도 여부 선택지 2개 | `resolveTrapHere(true/false)`, `persuade(text)`, `rollDice()` |
@@ -62,6 +62,11 @@ function GameScreen() {
 - **자유행동 입력창은 상시 노출 + 비활성화 제어** (STATE-ali 결정): 활성 조건은
   `selectCanPersuade` 하나만 본다 (사용 3회·재시도 소진·busy·국면을 모두 반영 —
   주사위 대기 중 재제안 가능도 포함).
+  **탐사 중에도 열린다 (RULES 3절 가능 시점, 2026-08-04)**: 인카운터·묘사만이 아니라
+  빈 칸·시작·층 사다리·해소된 노드에서도 자유 입력이 가능하다 ("그냥 땅을 파본다").
+  사용횟수는 컨텍스트(노드 체류·묘사·후속 인카운터 각각)당 3회 영속 — 재방문 리필 없음.
+  흐름은 동일한 2단계(persuade → rollDice)이고, 몬스터 없는 장면이라는 것 외에 UI가
+  따로 분기할 것은 없다.
 - `move`는 인접 노드만 성공한다. 실패 사유는 `log`에 쌓인다 — 버튼 자체를
   `selectCanMove`+`selectAdjacentNodeIds`로 제한하면 실패 UX가 없다.
 - **함정은 2단계다 (RULES.md 5절)**: 진입 시 지각 판정이 자동으로 굴러가고, 지각 **실패면
