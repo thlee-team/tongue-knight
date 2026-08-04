@@ -1,0 +1,314 @@
+// 월드빌드 게이트 — 생성된 폴백이 게임 규칙을 지키는가.
+//
+// 폴백은 LLM이 죽었을 때 **실제로 게임에 나가는 응답**이다. RULES.md 10절이
+// "인카운터 생성시 fallback 값도 함께 생성됨. 이 값을 이용함. verdict는 주사위 결과로 결정"
+// 이라고 정했으므로, 굴림 없는 폴백은 생성 시점에 걸러야 한다. 나중에는 고칠 방법이 없다.
+//
+// 룰셋은 여기서도 **주입**한다 — 프리셋이 난이도·능력치를 스스로 정하지 않는다는 것이
+// 이 패키지의 경계이고, 테스트도 같은 경로로 확인한다.
+
+import { describe, expect, it } from 'vitest'
+import { createPromptEngine } from '../../engine'
+import { createMockDriver } from '../../provider/mock'
+import type { DriverRequest } from '../../provider/driver'
+import type { D20Ruleset } from './ruleset'
+import { buildWorld, type WorldSkeleton } from './worldbuild'
+
+const RULESET: D20Ruleset = {
+  id: 'test-d20',
+  abilities: [
+    { key: 'tongue', label: '말빨' },
+    { key: 'grit', label: '깡' },
+  ],
+  checks: [{ id: 'persuade', ability: 'tongue', label: '설득' }],
+  modifier: { base: 10, divisor: 2 },
+  dc: { min: 5, max: 30, bands: [{ dc: 15, label: '보통' }] },
+  stateChange: { clamp: 5, numericKeys: ['hp'], objectKeys: ['items', 'flags'] },
+  inventory: { slots: 6 },
+  narration: { maxSentences: 3, maxSentencesEvent: 2 },
+  freeAction: { uses: 3, retriesPerUse: 1 },
+  features: { advantage: false, criticals: false, proficiency: false, conditions: false },
+  resolution: ['해소는 인카운터를 끝내는 것이다.'],
+  forbiddenConcepts: [],
+  metaTerms: [],
+}
+
+const SKELETON: WorldSkeleton = {
+  floors: 1,
+  monsters: [{ id: 'm1', floor: 1 }],
+  boss: { id: 'boss', crackCount: 1 },
+  encounters: [{ nodeId: 'n1', floor: 1, kind: 'negotiation' }],
+  descriptions: [],
+  clues: [],
+}
+
+// scenarioBriefSchema를 실제로 만족해야 한다 — 구조 검증이 켜져 있으므로
+// 필드가 빠지면 여기서부터 재요청으로 떨어진다 (Codex 리뷰 PR #18이 짚은 지점)
+const BRIEF = {
+  title: '테스트 광산',
+  goal: '나가기',
+  prologue: ['광산이 있었다.', '들어갔다.'],
+  floors: [{ floor: 1, theme: '입구', mood: '축축하다', monsterTrend: '겁 많은 잡부' }],
+  boss: {
+    name: '보스',
+    role: '광산장',
+    belief: '부하들에게 일자리를 줬다',
+    cracks: [{ id: 'c1', label: '외로움', hint: '아무도 고마워하지 않는다' }],
+  },
+  forbidden: ['마법'],
+  props: ['곡괭이'],
+}
+
+const PERSONAS = {
+  personas: [
+    {
+      monsterId: 'm1',
+      name: '광부',
+      role: '파는 자',
+      personality: '무뚝뚝',
+      want: '휴식',
+      weakness: '허리',
+      quirk: '헛기침',
+      flaw: '겁많음',
+      talkable: true,
+    },
+  ],
+}
+
+/** 요청의 aux.task로 무엇을 묻는지 가려낸다 (프롬프트 조립에 aux가 들어간다) */
+function taskOf(req: DriverRequest): string {
+  const last = req.messages[req.messages.length - 1]?.content ?? ''
+  for (const t of ['scenario', 'persona', 'encounter', 'description', 'clue']) {
+    if (last.includes(`"task": "${t}"`)) return t
+  }
+  return 'unknown'
+}
+
+function encounterDetail(fallback: unknown) {
+  return {
+    details: [
+      {
+        nodeId: 'n1',
+        intro: '광부가 곡괭이를 내려놓는다.',
+        hotspots: ['갱도'],
+        choices: ['말을 건다'],
+        leverage: ['어두움'],
+        fallback,
+      },
+    ],
+  }
+}
+
+const ROLLABLE = {
+  verdict: 'approve',
+  narration: '광부가 잠시 망설인다.',
+  diceRoll: { required: true, stat: 'tongue', dc: 14 },
+  outcomes: { success: '광부가 길을 열어준다.', failure: '광부가 등을 돌린다.' },
+}
+
+function idsOf(req: DriverRequest): string[] {
+  const last = req.messages[req.messages.length - 1]?.content ?? ''
+  const m = last.match(/"ids":\s*\[([^\]]*)\]/)
+  if (!m) return []
+  return [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1])
+}
+
+/**
+ * 인카운터 폴백만 갈아끼우고 나머지는 정상값을 주는 드라이버.
+ * `fixOnRetry`면 첫 응답만 나쁜 값을 주고 재요청에는 정상값을 준다 — 재요청 사유를 보기 위함.
+ */
+function driverWith(fallback: unknown, fixOnRetry: boolean) {
+  let encounterCalls = 0
+  return createMockDriver({
+    script: {
+      respond(req) {
+        switch (taskOf(req)) {
+          case 'scenario':
+            return BRIEF
+          case 'persona':
+            // 요청받은 id를 하나도 빠뜨리지 않아야 통과한다 (completeCoverage)
+            return { personas: idsOf(req).map((id) => ({ ...PERSONAS.personas[0], monsterId: id })) }
+          case 'encounter':
+            return encounterDetail(fixOnRetry && encounterCalls++ > 0 ? ROLLABLE : fallback)
+          default:
+            return { nodes: [], clues: [] }
+        }
+      },
+    },
+  })
+}
+
+async function runWith(fallback: unknown, fixOnRetry: boolean) {
+  const driver = driverWith(fallback, fixOnRetry)
+  const engine = createPromptEngine({
+    driver,
+    stable: [],
+    policy: { maxRetries: 1, now: () => 0 },
+  })
+  const result = await buildWorld({ engine, ruleset: RULESET, scenario: '광산 이야기', skeleton: SKELETON })
+  return { result, driver }
+}
+
+/** 나쁜 폴백을 냈을 때 엔진이 인카운터 생성에 되돌려 보낸 재요청 사유 */
+async function rejudgeReason(fallback: unknown): Promise<string> {
+  const { driver } = await runWith(fallback, true)
+  const retry = driver.calls
+    .filter((c) => c.messages.some((m) => m.content.includes('"task": "encounter"')))
+    .flatMap((c) => c.messages)
+    .find((m) => m.role === 'user' && m.content.includes('승인되지 않았다'))
+  return retry?.content ?? ''
+}
+
+/** 끝까지 나쁜 폴백만 낼 때, 그 인카운터가 게임에 들어가는가 */
+async function survivesBadFallback(fallback: unknown): Promise<boolean> {
+  const { result } = await runWith(fallback, false)
+  return result.encounters.some((e) => e.nodeId === 'n1')
+}
+
+describe('생성된 폴백 (RULES.md 10절)', () => {
+  it('주사위를 탈 수 있는 폴백은 그대로 통과한다', async () => {
+    const { result } = await runWith(ROLLABLE, false)
+    expect(result.issues.map((i) => i.code)).toEqual([])
+    expect(result.encounters[0].fallback).toMatchObject(ROLLABLE)
+  })
+
+  // 아래 넷은 구조 검증(SCHEMA_*)이 먼저 잡는다 — 폴백 스키마가 approve·diceRoll·outcomes를
+  // 필수로 못 박고 있기 때문이다. 어느 계층이 잡든 굴림 없는 폴백이 게임에 들어가지
+  // 않는다는 결과는 같고, 재요청 사유가 어디를 고쳐야 하는지 가리키면 된다.
+  it('reject로 굳힌 폴백은 재요청된다 — 자유행동이 굴려보지도 못하고 잘린다', async () => {
+    const reason = await rejudgeReason({ verdict: 'reject', narration: '아무 일도 없다.' })
+    expect(reason).toContain('fallback.verdict')
+    expect(reason).toContain('approve')
+  })
+
+  it('approve인데 diceRoll이 없으면 재요청된다', async () => {
+    const noRoll = { verdict: ROLLABLE.verdict, narration: ROLLABLE.narration, outcomes: ROLLABLE.outcomes }
+    expect(await rejudgeReason(noRoll)).toContain('fallback.diceRoll')
+  })
+
+  it('성공·실패 서술이 없으면 재요청된다 — 굴림 결과를 서술할 수 없다', async () => {
+    const noOutcomes = {
+      verdict: ROLLABLE.verdict,
+      narration: ROLLABLE.narration,
+      diceRoll: ROLLABLE.diceRoll,
+    }
+    expect(await rejudgeReason(noOutcomes)).toContain('fallback.outcomes')
+  })
+
+  it('룰셋에 없는 능력치를 쓰면 재요청된다', async () => {
+    const alien = { ...ROLLABLE, diceRoll: { required: true, stat: '마법', dc: 14 } }
+    expect(await rejudgeReason(alien)).toContain('fallback.diceRoll.stat')
+  })
+
+  // 아래 둘은 스키마로 표현할 수 없어 **룰마스터 검증기만** 잡을 수 있다.
+  // dc는 스키마상 그냥 integer이고, 빈 문자열도 스키마상으로는 정상 string이다.
+  it('룰셋 DC 범위를 벗어나면 재요청된다 — 스키마는 잡지 못하는 지점', async () => {
+    const outOfRange = { ...ROLLABLE, diceRoll: { required: true, stat: 'tongue', dc: 99 } }
+    expect(await rejudgeReason(outOfRange)).toContain('RULE_DC_OUT_OF_RANGE')
+  })
+
+  it('성공·실패 서술이 빈 문자열이면 재요청된다 — 스키마는 잡지 못하는 지점', async () => {
+    const blank = { ...ROLLABLE, outcomes: { success: '  ', failure: '' } }
+    expect(await rejudgeReason(blank)).toContain('WB_FALLBACK_NO_OUTCOMES')
+  })
+
+  it('재요청해도 고쳐지지 않으면 그 인카운터는 게임에 들어가지 않는다', async () => {
+    // 규칙을 어긴 폴백을 들이느니 빼는 게 낫다 — core의 하드코딩 안전망이 대신 받는다
+    expect(await survivesBadFallback({ verdict: 'reject', narration: '아무 일도 없다.' })).toBe(false)
+    const { result } = await runWith({ verdict: 'reject', narration: '아무 일도 없다.' }, false)
+    expect(result.issues.map((i) => i.code)).toContain('WB_MISSING_ENCOUNTER')
+  })
+})
+
+describe('요청한 항목만 만든다', () => {
+  /** 인카운터 응답을 마음대로 바꾸는 드라이버 */
+  function withEncounters(make: (real: ReturnType<typeof encounterDetail>) => object) {
+    return createMockDriver({
+      script: {
+        respond(req) {
+          switch (taskOf(req)) {
+            case 'scenario':
+              return BRIEF
+            case 'persona':
+              return { personas: idsOf(req).map((id) => ({ ...PERSONAS.personas[0], monsterId: id })) }
+            case 'encounter':
+              return make(encounterDetail(ROLLABLE))
+            default:
+              return { nodes: [], clues: [] }
+          }
+        },
+      },
+    })
+  }
+
+  async function encountersFrom(driver: ReturnType<typeof createMockDriver>) {
+    const engine = createPromptEngine({ driver, stable: [], policy: { maxRetries: 1, now: () => 0 } })
+    return buildWorld({ engine, ruleset: RULESET, scenario: '광산 이야기', skeleton: SKELETON })
+  }
+
+  const retryOf = (driver: ReturnType<typeof createMockDriver>) =>
+    driver.calls
+      .filter((c) => c.messages.some((m) => m.content.includes('"task": "encounter"')))
+      .flatMap((c) => c.messages)
+      .find((m) => m.role === 'user' && m.content.includes('승인되지 않았다'))
+
+  // 실호출에서 모델이 'fallback-safe', 'f2-n6-alt' 같은 유령 노드를 지어냈다.
+  // core의 맵에 없는 노드라 영영 쓰이지 않는다 — 재요청 대신 버린다(재요청은 그 노드를
+  // 통째로 잃을 위험이 있고, 지어낸 항목은 버려도 잃을 게 없다).
+  it('요청하지 않은 노드는 버린다', async () => {
+    const driver = withEncounters((real) => ({
+      details: [...real.details, { ...real.details[0], nodeId: 'fallback-safe' }],
+    }))
+    const result = await encountersFrom(driver)
+
+    expect(result.encounters.map((e) => e.nodeId)).toEqual(['n1'])
+    expect(result.issues).toEqual([])
+    expect(retryOf(driver), '버리면 되는 것으로 재요청하지 않는다').toBeUndefined()
+  })
+
+  // 실호출에서 인카운터 9건 중 5건이 같은 노드를 두 벌 담았다. 반려하면 재요청 한 번을
+  // 쓰고, 그래도 반복되면 그 노드를 잃는다 — 실제로 게임에 빈 자리가 생겼다.
+  it('같은 노드를 중복해서 만들면 하나만 남긴다', async () => {
+    const driver = withEncounters((real) => ({ details: [...real.details, ...real.details] }))
+    const result = await encountersFrom(driver)
+
+    expect(result.encounters.map((e) => e.nodeId)).toEqual(['n1'])
+    expect(result.issues).toEqual([])
+    expect(retryOf(driver), '중복은 버리면 그만이다 — 재요청하지 않는다').toBeUndefined()
+  })
+
+  it('정리한 뒤에도 요청한 것이 없으면 그때는 재요청한다', async () => {
+    // 형태는 멀쩡하되 요청하지 않은 id — 정리 단계에서 버려지고 남는 게 없다
+    const driver = withEncounters((real) => ({
+      details: [{ ...real.details[0], nodeId: '엉뚱한노드' }],
+    }))
+    const result = await encountersFrom(driver)
+
+    expect(retryOf(driver)?.content ?? '').toContain('CRAFT_MISSING_ITEMS')
+    expect(result.issues.map((i) => i.code)).toContain('WB_MISSING_ENCOUNTER')
+  })
+})
+
+describe('난이도 밴드는 주입된 룰셋을 따른다', () => {
+  it('룰셋이 difficultyRanges를 주면 그 폭으로 검사한다', async () => {
+    // 이 게임에서는 medium이 12~13이라고 선언한다 — 프리셋의 SRD 관행값(10~18)이 아니라
+    const narrow: D20Ruleset = {
+      ...RULESET,
+      dc: { ...RULESET.dc, difficultyRanges: { medium: [12, 13] } },
+    }
+    const { d20RichValidators } = await import('./validators')
+    const value = {
+      verdict: 'approve',
+      narration: '.',
+      difficulty: 'medium',
+      diceRoll: { required: true, stat: 'tongue', dc: 16 },
+    }
+
+    const ctx = { sessionId: '', turnId: '' }
+    const withDefault = d20RichValidators(RULESET).flatMap((v) => v.check(value, ctx))
+    const withInjected = d20RichValidators(narrow).flatMap((v) => v.check(value, ctx))
+
+    expect(withDefault.map((v) => v.code)).not.toContain('ROLE_DIFFICULTY_MISMATCH')
+    expect(withInjected.map((v) => v.code)).toContain('ROLE_DIFFICULTY_MISMATCH')
+  })
+})

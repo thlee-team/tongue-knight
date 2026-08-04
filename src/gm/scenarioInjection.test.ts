@@ -1,0 +1,388 @@
+// 시나리오·세계관 주입 검증 —
+// "룰과 이야기를 주입하면 프롬프트와 판정 기준이 실제로 그에 맞게 바뀌는가".
+//
+// 엔진이 게임을 하드코딩하지 않았다는 것을 증명하는 테스트다.
+// 같은 엔진에 다른 룰셋·다른 세계관을 넣으면 다른 결과가 나와야 한다.
+
+import { describe, expect, it } from 'vitest'
+import {
+  createMockDriver,
+  createPromptEngine,
+  runValidators,
+  sequenceScript,
+  stableFingerprint,
+  type PromptSection,
+} from '@tongue-knight/prompt-engine'
+import {
+  adjudicationSchema,
+  d20GmValidators,
+  d20StableSections,
+  diceResultSchema,
+  type D20Ruleset,
+} from '@tongue-knight/prompt-engine/presets/d20'
+import { TONGUE_KNIGHT_RULESET as TK } from './ruleset'
+
+const ctx = { sessionId: 's', turnId: 't' }
+
+// 대조군: 완전히 다른 게임의 룰셋 (6능력치·크리티컬 있음·클램프 3·인벤토리 10칸)
+const OTHER_RULESET: D20Ruleset = {
+  id: 'other-game',
+  abilities: [
+    { key: 'str', label: '힘' },
+    { key: 'dex', label: '민첩' },
+    { key: 'con', label: '건강' },
+    { key: 'int', label: '지능' },
+    { key: 'wis', label: '지혜' },
+    { key: 'cha', label: '매력' },
+  ],
+  checks: [{ id: 'athletics', ability: 'str', label: '운동' }],
+  modifier: { base: 10, divisor: 2 },
+  dc: { min: 5, max: 25, bands: [{ dc: 10, label: '쉬움' }] },
+  stateChange: { clamp: 3, numericKeys: ['hp'], objectKeys: ['items'] },
+  inventory: { slots: 10 },
+  narration: { maxSentences: 8, maxSentencesEvent: 12 },
+  freeAction: { uses: 1, retriesPerUse: 0 },
+  features: { advantage: true, criticals: true, proficiency: true, conditions: true },
+  resolution: ['공격은 명중 굴림 후 피해 굴림을 따로 한다.'],
+  forbiddenConcepts: ['말빨'],
+  metaTerms: [],
+}
+
+const SAFE = '코볼트가 곡괭이를 고쳐 쥔다. 갱도가 조용해진다.'
+
+// ── 1. 룰셋 주입이 판정 기준을 바꾼다 ───────────────────────────────────────
+
+describe('룰셋 주입 — 같은 응답이 룰셋에 따라 다르게 판정된다', () => {
+  it('tongue-knight에서 유효한 스탯이 다른 룰셋에서는 위반이다', () => {
+    const response = {
+      verdict: 'approve',
+      narration: SAFE,
+      diceRoll: { required: true, stat: 'tongue', dc: 15 },
+    }
+    const tkViolations = runValidators(response, d20GmValidators(TK), ctx)
+    const otherViolations = runValidators(response, d20GmValidators(OTHER_RULESET), ctx)
+
+    expect(tkViolations).toEqual([])
+    expect(otherViolations.map((v) => v.code)).toContain('RULE_UNKNOWN_ABILITY')
+  })
+
+  it('DC 범위가 룰셋을 따른다 — dc=28은 TK에서 유효, 대조군에서 범위 밖', () => {
+    const response = {
+      verdict: 'approve',
+      narration: SAFE,
+      diceRoll: { required: true, stat: 'str', dc: 28 },
+    }
+    expect(runValidators(response, d20GmValidators(OTHER_RULESET), ctx).map((v) => v.code)).toContain(
+      'RULE_DC_OUT_OF_RANGE',
+    )
+    // 같은 DC를 TK 스탯으로 바꾸면 TK에서는 통과 (TK는 30까지 허용)
+    const tkResponse = { ...response, diceRoll: { required: true, stat: 'tongue', dc: 28 } }
+    expect(runValidators(tkResponse, d20GmValidators(TK), ctx)).toEqual([])
+  })
+
+  it('클램프가 룰셋을 따른다 — hp:5는 TK에서 유효(±5), 대조군에서 위반(±3)', () => {
+    const response = {
+      verdict: 'approve',
+      narration: SAFE,
+      diceRoll: { required: true, stat: 'tongue', dc: 12 },
+      stateChanges: { hp: 5 },
+    }
+    expect(runValidators(response, d20GmValidators(TK), ctx)).toEqual([])
+
+    const otherResponse = { ...response, diceRoll: { required: true, stat: 'str', dc: 12 } }
+    expect(runValidators(otherResponse, d20GmValidators(OTHER_RULESET), ctx).map((v) => v.code)).toContain(
+      'RULE_CLAMP_EXCEEDED',
+    )
+  })
+
+  it('서술 길이 상한이 룰셋을 따른다', () => {
+    const narration = Array.from({ length: 6 }, (_, i) => `문장${i}이다.`).join(' ')
+    const response = { verdict: 'approve', narration, diceRoll: { required: true, stat: 'tongue', dc: 12 } }
+    expect(runValidators(response, d20GmValidators(TK), ctx).map((v) => v.code)).toContain('TONE_TOO_LONG')
+
+    const otherResponse = { ...response, diceRoll: { required: true, stat: 'str', dc: 12 } }
+    expect(runValidators(otherResponse, d20GmValidators(OTHER_RULESET), ctx).map((v) => v.code)).not.toContain(
+      'TONE_TOO_LONG',
+    )
+  })
+
+  it('금지 개념이 룰셋을 따른다 — 크리티컬은 TK에서 금지, 대조군에서 허용', () => {
+    const critical = { verdict: 'reject', narration: '크리티컬은 이 세계의 규칙이다.' }
+    expect(runValidators(critical, d20GmValidators(TK), ctx).map((v) => v.code)).toContain('RULE_FORBIDDEN_CONCEPT')
+    expect(runValidators(critical, d20GmValidators(OTHER_RULESET), ctx).map((v) => v.code)).not.toContain(
+      'RULE_FORBIDDEN_CONCEPT',
+    )
+  })
+
+  it('인벤토리 상한이 룰셋을 따른다', () => {
+    const seven = Array.from({ length: 7 }, (_, i) => `아이템${i}`)
+    const tk = {
+      verdict: 'approve',
+      narration: SAFE,
+      diceRoll: { required: true, stat: 'tongue', dc: 12 },
+      stateChanges: { items: { add: seven } },
+    }
+    expect(runValidators(tk, d20GmValidators(TK), ctx).map((v) => v.code)).toContain('RULE_INVENTORY_OVERFLOW')
+
+    const other = { ...tk, diceRoll: { required: true, stat: 'str', dc: 12 } }
+    expect(runValidators(other, d20GmValidators(OTHER_RULESET), ctx).map((v) => v.code)).not.toContain(
+      'RULE_INVENTORY_OVERFLOW',
+    )
+  })
+})
+
+// ── 2. 룰셋 주입이 프롬프트를 바꾼다 ────────────────────────────────────────
+
+describe('룰셋 주입 — 프롬프트 본문에 반영된다', () => {
+  const tkSections = d20StableSections(TK)
+  const tkText = tkSections.map((s) => s.body).join('\n')
+
+  it('능력치 5종이 전부 프롬프트에 실린다', () => {
+    for (const a of TK.abilities) expect(tkText).toContain(a.key)
+  })
+
+  it('DC 범위와 클램프가 프롬프트에 명시된다', () => {
+    expect(tkText).toContain(`${TK.dc.min} ~ ${TK.dc.max}`)
+    expect(tkText).toContain(`±${TK.stateChange.clamp}`)
+  })
+
+  it('난이도 밴드가 전부 실린다 — DC 편차를 줄이는 캘리브레이션', () => {
+    for (const b of TK.dc.bands) expect(tkText).toContain(`DC ${b.dc}`)
+  })
+
+  it('꺼진 기능이 "존재하지 않는 규칙"으로 명시된다', () => {
+    expect(tkText).toContain('존재하지 않는 규칙')
+    expect(tkText).toContain('criticals')
+  })
+
+  it('판정 절차에 역할 경계가 명시된다', () => {
+    expect(tkText).toContain('성공과 실패를 확정하지 않는다')
+    expect(tkText).toContain('물리적으로 불가능할 때만')
+  })
+
+  it('다른 룰셋은 다른 프롬프트를 만든다', () => {
+    const otherText = d20StableSections(OTHER_RULESET)
+      .map((s) => s.body)
+      .join('\n')
+    expect(otherText).not.toBe(tkText)
+    expect(otherText).toContain('dex')
+    expect(tkText).not.toContain('dex')
+  })
+
+  it('룰셋이 같으면 프롬프트 바이트가 같다 — 캐시 프리픽스 안정성', () => {
+    expect(stableFingerprint(d20StableSections(TK))).toBe(stableFingerprint(d20StableSections(TK)))
+  })
+
+  it('룰셋이 바뀌면 지문이 바뀐다', () => {
+    expect(stableFingerprint(d20StableSections(TK))).not.toBe(stableFingerprint(d20StableSections(OTHER_RULESET)))
+  })
+})
+
+// ── 3. 룰셋 주입이 응답 스키마를 바꾼다 ─────────────────────────────────────
+
+
+/** JSON Schema 중첩 필드를 any 없이 꺼낸다 */
+function at(schema: object, ...path: string[]): unknown {
+  let cur: unknown = schema
+  for (const key of path) {
+    if (typeof cur !== 'object' || cur === null) return undefined
+    cur = (cur as Record<string, unknown>)[key]
+  }
+  return cur
+}
+
+describe('룰셋 주입 — 구조화 출력 스키마에 반영된다', () => {
+  it('stat enum이 룰셋 능력치와 일치한다', () => {
+    const schema = adjudicationSchema(TK)
+    expect(at(schema, 'properties', 'diceRoll', 'properties', 'stat', 'enum')).toEqual(
+      TK.abilities.map((a) => a.key),
+    )
+  })
+
+  // 구조화 출력은 minimum/maximum을 지원하지 않으므로(400) 범위는 description으로 전달하고
+  // 강제는 검증기가 한다. 스키마에 수치 제약이 들어가면 실호출이 깨진다 — 그것까지 확인한다.
+  it('dc 범위가 description으로 전달되고 수치 제약은 들어가지 않는다', () => {
+    const schema = adjudicationSchema(TK)
+    const desc = at(schema, 'properties', 'diceRoll', 'properties', 'dc', 'description')
+    expect(String(desc)).toContain(`${TK.dc.min} 이상 ${TK.dc.max} 이하`)
+    expect(at(schema, 'properties', 'diceRoll', 'properties', 'dc', 'minimum')).toBeUndefined()
+    expect(at(schema, 'properties', 'diceRoll', 'properties', 'dc', 'maximum')).toBeUndefined()
+  })
+
+  // stateChanges는 판정 턴이 아니라 **굴림 결과 통보 턴**의 스키마에 있다.
+  // 판정 스키마에 넣었더니 API가 400 "Schema is too complex."로 거부했다(실호출 확인)
+  it('상태 변화 클램프가 description으로 전달되고 수치 제약은 들어가지 않는다', () => {
+    const schema = diceResultSchema(TK)
+    const desc = at(schema, 'properties', 'stateChanges', 'properties', 'hp', 'description')
+    expect(String(desc)).toContain(`${TK.stateChange.clamp} 이하`)
+    expect(at(schema, 'properties', 'stateChanges', 'properties', 'hp', 'minimum')).toBeUndefined()
+  })
+
+  it('판정 스키마에는 stateChanges가 없다 — 복잡도 한계를 넘지 않기 위해', () => {
+    expect(at(adjudicationSchema(TK), 'properties', 'stateChanges')).toBeUndefined()
+  })
+
+  it('스키마 전체에 구조화 출력 미지원 키워드가 없다', () => {
+    const json = JSON.stringify(adjudicationSchema(TK))
+    for (const banned of ['minimum', 'maximum', 'multipleOf', 'minLength', 'maxLength']) {
+      expect(json, `${banned}가 스키마에 있으면 실호출이 400으로 깨진다`).not.toContain(`"${banned}"`)
+    }
+  })
+
+  it('스키마가 추가 필드를 막는다 — GM 엔진이 요구한 포맷 준수', () => {
+    const schema = adjudicationSchema(TK)
+    expect(at(schema, 'additionalProperties')).toBe(false)
+  })
+
+  // 스키마가 커지면 API가 400 "Schema is too complex."를 **180초 뒤에** 돌려준다.
+  // 실제로 판정 턴이 매번 폴백으로 새고 있었다 (decisions/0009 3차).
+  // 아래는 오프라인 조기 경보다 — 진짜 확인은 scripts/live-schema.test.ts(LIVE=1).
+  it('판정 스키마가 API 복잡도 한계 근처로 자라지 않는다', () => {
+    const count = (node: unknown): number => {
+      if (typeof node !== 'object' || node === null) return 0
+      if (Array.isArray(node)) return node.reduce((n: number, x) => n + count(x), 0)
+      return 1 + Object.values(node).reduce((n: number, x) => n + count(x), 0)
+    }
+    // 실측: 이 형태(약 60)는 통과, stateChanges + 중첩 leverage까지 넣은 형태(약 110)는 400.
+    // 늘려야 한다면 live-schema로 먼저 재고 이 수치를 근거와 함께 올려라.
+    expect(count(adjudicationSchema(TK))).toBeLessThan(80)
+  })
+})
+
+// ── 4. 세계관·시나리오 주입 ─────────────────────────────────────────────────
+
+const WORLD: PromptSection[] = [
+  { id: 'setting', title: '세계', body: '버려진 광산을 어설픈 몬스터들이 점거했다.' },
+  { id: 'hero', title: '주인공', body: '말빨로 먹고사는 혓바닥 전사.' },
+  { id: 'tone', title: '톤', body: '어둡지만 몬스터들의 대화는 허술하고 웃기다.' },
+]
+
+const SCHEMA = adjudicationSchema(TK)
+
+function engine(stable: PromptSection[]) {
+  const driver = createMockDriver({
+    script: sequenceScript([{ verdict: 'reject', narration: SAFE }]),
+  })
+  const e = createPromptEngine({ driver, stable, policy: { now: () => 0 } })
+  return { driver, engine: e }
+}
+
+describe('세계관·시나리오 주입', () => {
+  it('세계관이 시스템 프롬프트에 실린다', async () => {
+    const { driver, engine: e } = engine([...d20StableSections(TK), ...WORLD])
+    await e.session().ask({ prompt: '무엇이 보이나', schema: SCHEMA })
+    const system = driver.calls[0].system
+    expect(system).toContain('버려진 광산')
+    expect(system).toContain('혓바닥 전사')
+    expect(system).toContain('허술하고 웃기다')
+  })
+
+  it('시나리오는 세션별로 갈아끼울 수 있다', async () => {
+    const { driver, engine: e } = engine(d20StableSections(TK))
+    const a = e.session({ sessionId: 'A', stable: [{ id: 'sc', body: '광산 시나리오' }] })
+    const b = e.session({ sessionId: 'B', stable: [{ id: 'sc', body: '설원 시나리오' }] })
+    await a.ask({ prompt: 'q', schema: SCHEMA })
+    await b.ask({ prompt: 'q', schema: SCHEMA })
+
+    expect(driver.calls[0].system).toContain('광산 시나리오')
+    expect(driver.calls[0].system).not.toContain('설원')
+    expect(driver.calls[1].system).toContain('설원 시나리오')
+  })
+
+  it('세션 시나리오가 달라지면 지문도 달라진다', () => {
+    const { engine: e } = engine(d20StableSections(TK))
+    const a = e.session({ stable: [{ id: 'sc', body: 'A 시나리오' }] })
+    const b = e.session({ stable: [{ id: 'sc', body: 'B 시나리오' }] })
+    expect(a.fingerprint).not.toBe(b.fingerprint)
+  })
+
+  it('세계관은 매 턴 바이트가 같다 — 캐시가 유지된다', async () => {
+    const { driver, engine: e } = engine([...d20StableSections(TK), ...WORLD])
+    const s = e.session()
+    await s.ask({ prompt: 'q1', schema: SCHEMA })
+    await s.ask({ prompt: 'q2', schema: SCHEMA, aux: { hp: 12 } })
+    expect(driver.calls[0].system).toBe(driver.calls[1].system)
+  })
+
+  it('턴마다 달라지는 상태는 변동 구간에만 들어간다', async () => {
+    const { driver, engine: e } = engine([...d20StableSections(TK), ...WORLD])
+    const s = e.session()
+    await s.ask({ prompt: 'q', schema: SCHEMA, aux: { hp: 12, floor: 2, nodeId: 'f2-n3' } })
+    expect(driver.calls[0].system).not.toContain('f2-n3')
+    expect(driver.calls[0].messages[0].content).toContain('f2-n3')
+  })
+})
+
+// ── 5. 주입된 룰이 실제 재요청으로 이어진다 ─────────────────────────────────
+
+describe('주입한 룰 위반 → 사유를 붙여 재요청 → 통과', () => {
+  it('DC 범위를 벗어난 응답을 교정시킨다', async () => {
+    const driver = createMockDriver({
+      script: sequenceScript([
+        { verdict: 'approve', narration: SAFE, diceRoll: { required: true, stat: 'tongue', dc: 99 } },
+        { verdict: 'approve', narration: SAFE, diceRoll: { required: true, stat: 'tongue', dc: 18 } },
+      ]),
+    })
+    const e = createPromptEngine({
+      driver,
+      stable: [...d20StableSections(TK), ...WORLD],
+      policy: { now: () => 0 },
+    })
+    const r = await e.session().ask({
+      prompt: '설득한다',
+      schema: SCHEMA,
+      validators: d20GmValidators(TK),
+    })
+
+    expect(r.ok).toBe(true)
+    expect(r.attempts).toBe(2)
+    // 재요청 메시지에 룰셋에서 나온 교정 지시가 실렸는가
+    const retry = driver.calls[1].messages.at(-1)!.content
+    expect(retry).toContain('RULE_DC_OUT_OF_RANGE')
+    expect(retry).toContain(`${TK.dc.min} 이상 ${TK.dc.max} 이하`)
+  })
+
+  it('클램프 초과 응답을 교정시킨다', async () => {
+    const driver = createMockDriver({
+      script: sequenceScript([
+        { narration: SAFE, stateChanges: { hp: -30 } },
+        { narration: SAFE, stateChanges: { hp: -5 } },
+      ]),
+    })
+    const e = createPromptEngine({ driver, stable: d20StableSections(TK), policy: { now: () => 0 } })
+    // stateChanges는 결과 통보 턴에 실린다 — 그 스키마로 검증한다
+    const r = await e.session().ask({
+      prompt: '뛰어내린다',
+      schema: diceResultSchema(TK),
+      validators: d20GmValidators(TK),
+    })
+
+    expect(r.ok).toBe(true)
+    expect(driver.calls[1].messages.at(-1)!.content).toContain(`±${TK.stateChange.clamp} 이내`)
+  })
+
+  it('끝까지 못 고치면 인카운터 폴백으로 내려간다 (RULES.md 10절)', async () => {
+    const fallback = {
+      verdict: 'reject' as const,
+      narration: '코볼트가 당신의 말을 알아듣지 못한 표정을 짓는다.',
+    }
+    const driver = createMockDriver({
+      script: sequenceScript([
+        { verdict: 'approve', narration: SAFE, diceRoll: { required: true, stat: 'strength', dc: 99 } },
+      ]),
+    })
+    const e = createPromptEngine({ driver, stable: d20StableSections(TK), policy: { now: () => 0 } })
+    const r = await e.session().ask({
+      prompt: '설득',
+      schema: SCHEMA,
+      validators: d20GmValidators(TK),
+      fallback,
+    })
+
+    expect(r.ok).toBe(false)
+    expect(r.source).toBe('fallback')
+    expect(r.value).toEqual(fallback)
+    // 폴백 자체는 룰을 지켜야 한다
+    expect(runValidators(fallback, d20GmValidators(TK), ctx)).toEqual([])
+  })
+})

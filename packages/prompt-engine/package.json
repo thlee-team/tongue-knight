@@ -1,0 +1,15 @@
+{
+  "name": "@tongue-knight/prompt-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "룰·세계관·스키마를 주입받아 여러 AI 프로바이더로 대화 세션을 운영하는 범용 프롬프트 엔진",
+  "exports": {
+    ".": "./src/index.ts",
+    "./presets/d20": "./src/presets/d20/index.ts"
+  },
+  "types": "./src/index.ts",
+  "files": [
+    "src"
+  ]
+}
