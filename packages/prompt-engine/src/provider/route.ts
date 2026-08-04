@@ -14,6 +14,8 @@ export interface RouteDecision {
   driver?: string
   model?: string
   effort?: string
+  /** 확장 사고 — 짧고 잦은 판정은 끄는 쪽이 빠르다 */
+  thinking?: boolean
   maxTokens?: number
   cache?: boolean
 }

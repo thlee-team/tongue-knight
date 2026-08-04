@@ -33,6 +33,8 @@ export interface AskInput<T = unknown> {
   maxTokens?: number
   model?: string
   effort?: string
+  /** 확장 사고 사용 여부. 미지정이면 드라이버 기본값 */
+  thinking?: boolean
   cache?: boolean
   signal?: AbortSignal
   /** 검증 전 후처리 — 파싱 결과를 T로 변환한다 */

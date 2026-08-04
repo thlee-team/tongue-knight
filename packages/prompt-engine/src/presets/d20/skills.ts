@@ -74,7 +74,7 @@ const leverage: Skill = {
     '주변 사물, 앞서 얻은 정보, 상대의 성격, 방금 벌어진 일 — 무엇이든 활용했다면 인정하고 난이도를 낮춘다.',
     '억지스러워도 세계 안에서 말이 되면 받아준다. 기발할수록 후하게 본다.',
     '반대로 아무 근거 없이 결과만 요구하는 입력은 난이도를 낮추지 않는다.',
-    'leverage 필드에 무엇을 활용으로 인정했는지와 조정 폭을 남긴다.',
+    'leverageImpact에 활용 정도를, dcAdjustment에 조정 폭을 남긴다 (유리하면 음수).',
   ].join('\n'),
 }
 
@@ -107,7 +107,7 @@ const encounterCraft: Skill = {
     '선택지는 서로 다른 접근을 담는다. 같은 행동의 말만 바꾼 것을 나열하지 않는다.',
     'leverage에는 이 자리에서 실제로 쓸 수 있는 환경 요소를 넣는다. 플레이어가 기발하게 쓸 재료다.',
     'fallback은 AI가 응답하지 못할 때 대신 나갈 응답이다. 이 인카운터에서 자연스럽고, 규칙을 어기지 않아야 한다.',
-    'fallback의 verdict는 reject로 두고 주사위를 요구하지 않는다. 안전한 기본값이어야 한다.',
+    'fallback의 verdict는 approve이고 diceRoll과 성공·실패 서술을 함께 담는다 — 성패는 주사위가 정한다.',
   ].join('\n'),
 }
 
@@ -205,6 +205,8 @@ export interface D20ModelPlan {
   epilogue?: string
   craftEffort?: string
   turnEffort?: string
+  /** 판정 턴의 확장 사고. 기본 false — 켜면 느려지고 품질 이득은 확인되지 않았다 */
+  turnThinking?: boolean
   craftMaxTokens?: number
   turnMaxTokens?: number
 }
@@ -233,9 +235,13 @@ export function d20Routes(plan: D20ModelPlan = {}): RouteRule[] {
       effort: plan.craftEffort ?? 'medium',
       maxTokens: 2000,
     }),
+    // 판정 턴은 유저가 그대로 기다리는 자리다. 확장 사고를 끄고 effort를 낮추면
+    // 실측 29초 → 10초가 된다(Sonnet 5). 게다가 재요청·실패도 함께 줄었다 —
+    // 오래 생각한다고 규칙을 더 잘 지키는 게 아니다.
     kindRule('d20-turn', ['turn', 'combat', 'trap', 'negotiation', 'boss'], {
       model: plan.turn,
       effort: plan.turnEffort ?? 'low',
+      thinking: plan.turnThinking ?? false,
       maxTokens: plan.turnMaxTokens ?? 2000,
     }),
   ]

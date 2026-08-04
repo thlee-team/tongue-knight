@@ -124,7 +124,12 @@ function wiringDriver() {
             }
           case 'epilogue':
             return { epilogue: '광산에는 다시 곡괭이 소리가 울린다.' }
-          default:
+          default: {
+            // 결과 통보 턴은 서술만 받는다 (diceResultSchema)
+            const last = req.messages[req.messages.length - 1]?.content ?? ''
+            if (last.includes('"turnType": "dice-result"')) {
+              return { narration: '상대가 천천히 고개를 든다.' }
+            }
             // 턴 판정 — approve + 굴림 + 성공/실패 서술
             return {
               verdict: 'approve',
@@ -134,6 +139,7 @@ function wiringDriver() {
               rationale: '말로 풀 여지가 있다',
               outcomes: { success: '상대가 길을 비킨다.', failure: '상대가 등을 돌린다.' },
             }
+          }
         }
       },
     },
@@ -389,6 +395,67 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
       c.messages.some((m) => m.content.includes('"turnType": "dice-result"')),
     )
     expect(resultCall?.messages.some((m) => m.content.includes('승인되지 않았다'))).toBe(false)
+  })
+
+  // d20 GM은 굴리기 전에 "성공하면 A, 실패하면 B"를 정한다. 판정 응답이 그걸 담고 있으므로
+  // 결과 통보는 고르기만 하면 된다 — 호출을 한 번 아낀다 (실측 7~29초).
+  it('굴림 결과 통보는 판정 응답의 서술을 재사용한다 — 호출 0회', async () => {
+    const { gm, driver } = makeClient()
+    const rng = createSeededRng(31)
+    const { state, narrative } = await startNewGame(gm, rng)
+    const { turnType, monsterId } = derivePersuasionTurn(state, null)
+
+    const submitted = await submitPersuasion({
+      gm,
+      rng,
+      state,
+      narrative,
+      freeAction: createFreeActionStateFor(state),
+      turnType,
+      monsterId,
+      userInput: '근무표를 들이민다',
+      turnId: 'reuse-1',
+    })
+    const callsAfterVerdict = driver.calls.length
+
+    const rolled = await rollPersuasionDice({
+      gm,
+      rng,
+      state: submitted.state,
+      narrative,
+      freeAction: submitted.freeAction,
+      pendingRoll: submitted.pendingRoll!,
+      turnId: 'reuse-1',
+    })
+
+    expect(driver.calls.length, '결과 통보에 GM을 다시 부르면 안 된다').toBe(callsAfterVerdict)
+    // 굴림 결과에 맞는 쪽이 나와야 한다 (mock 드라이버가 준 outcomes)
+    expect(rolled.narrations.at(-1)).toBe(rolled.success ? '상대가 길을 비킨다.' : '상대가 등을 돌린다.')
+  })
+
+  it('useOutcomes:false면 결과 통보에 GM을 다시 부른다', async () => {
+    const driver = wiringDriver()
+    const engine = createPromptEngine({ driver, stable: [], policy: { maxRetries: 1, now: () => 0 } })
+    const gm = createLlmGmClient({ engine, ruleset: TK, scenario: SCENARIO, useOutcomes: false })
+
+    const before = driver.calls.length
+    await gm.turn({
+      turnId: 'x:dice',
+      turnType: 'dice-result',
+      diceResult: {
+        kind: 'negotiation',
+        roll: 15,
+        modifier: 1,
+        total: 16,
+        dc: 12,
+        success: true,
+        checkKind: 'negotiation',
+      },
+      player: { stats: { vitality: 10, attack: 10, defense: 10, tongue: 12, luck: 10 }, hp: 20, inventory: [] },
+      node: { id: 'n1', floor: 1, kind: 'negotiation' },
+      history: [],
+    })
+    expect(driver.calls.length).toBeGreaterThan(before)
   })
 
   it('엔진이 실패하면 던진다 — session.ts의 폴백 계층이 받아야 한다', async () => {

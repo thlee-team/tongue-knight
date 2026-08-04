@@ -117,7 +117,9 @@ export function createAnthropicDriver(options: AnthropicDriverOptions): Driver {
       }
 
       // 이전 세대 모델에 adaptive/effort를 보내면 400이 난다 — 모델 능력에 맞춰 생략한다
-      if (adaptive && options.thinking !== false) params.thinking = { type: 'adaptive' }
+      // 요청이 지정하면 그쪽이 우선한다 — 라우팅으로 판정 턴만 끌 수 있어야 한다
+      const useThinking = req.thinking ?? options.thinking !== false
+      if (adaptive && useThinking) params.thinking = { type: 'adaptive' }
       if (adaptive && req.effort) params.output_config = { effort: req.effort }
       if (req.schema) {
         // `format`은 type과 schema만 받는다. name을 넣으면 400 (Extra inputs are not permitted).
