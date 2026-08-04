@@ -24,6 +24,15 @@ describe('로그 포맷팅 모델 (태그드 세그먼트)', () => {
     expect(L.dice({ roll: 12, modifier: -1, total: 11, dc: 10 }).text).toBe('12-1=11 vs DC10')
   })
 
+  it('연출용 구조화 데이터 동봉 — dice.check, damage/heal.amount (ali-0804c ①)', () => {
+    const dice = L.dice({ kind: 'negotiation', roll: 12, modifier: 2, total: 14, dc: 10, success: true })
+    expect(dice.check).toEqual({ kind: 'negotiation', roll: 12, modifier: 2, total: 14, dc: 10, success: true })
+    // success 미제공 시 total vs dc로 유도 (선공 굴림 등 CheckResult가 아닌 입력 방어)
+    expect(L.dice({ roll: 3, modifier: 0, total: 3, dc: 10 }).check!.success).toBe(false)
+    expect(L.damage(7).amount).toBe(7)
+    expect(L.hp(24).amount).toBe(24)
+  })
+
   it('plainText: 평문·태그 토큰을 순서대로 합친다', () => {
     const e = entry({
       tokens: [{ text: '골골이', tag: 'monster', ref: 'm-1' }, '에게 ', { text: '피해 7', tag: 'damage' }, '을 입혔다.'],

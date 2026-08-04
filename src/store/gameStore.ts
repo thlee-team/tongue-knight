@@ -20,7 +20,7 @@ import { advanceFollowUp } from '@/core/followUp'
 import { collectClueAtCurrentNode } from '@/core/notes'
 import { pickupTreasure, consumeItem } from '@/core/inventory'
 import { loadSave, type LoadPoint } from '@/core/snapshot'
-import { L, recentPlayerText, type LogEntry, type LogEntryKind, type LogToken } from '@/core/log'
+import { L, recentPlayerText, type LogCue, type LogEntry, type LogEntryKind, type LogToken } from '@/core/log'
 import { checkEnding, type Ending } from '@/core/ending'
 import { createMockGm } from '@/gm/mockGm'
 import { derivePersuasionTurn, runEpilogue, runPersuasion, startNewGame, type WorldNarrative } from '@/gm/session'
@@ -70,6 +70,9 @@ export const useGameStore = create<GameStore>((set, get) => {
   let nextLogId = 0
   const pushLog = (kind: LogEntryKind, ...tokens: LogToken[]) =>
     set((s) => ({ log: [...s.log, { id: nextLogId++, channel: 'player' as const, kind, tokens }] }))
+  /** 연출 계기(cue) 동봉 방출 — 사실은 로그가 나르고, 연출 매핑은 UI 소유 (ali-0804c ②) */
+  const pushCued = (kind: LogEntryKind, cue: LogCue, ...tokens: LogToken[]) =>
+    set((s) => ({ log: [...s.log, { id: nextLogId++, channel: 'player' as const, kind, tokens, cue }] }))
   const pushDev = (...lines: string[]) =>
     set((s) => ({
       log: [...s.log, ...lines.map((line) => ({ id: nextLogId++, channel: 'dev' as const, kind: 'event' as const, tokens: [line] }))],
@@ -110,7 +113,11 @@ export const useGameStore = create<GameStore>((set, get) => {
   const onTriggered = (triggered: TriggeredEncounter) => {
     set({ freeAction: createFreeActionStateFor(get().game!) })
     const intro = get().narrative?.encounterDetails[triggered.nodeId]?.intro
-    if (intro) pushLog('narration', intro)
+    if (intro) {
+      // 보스 등장 서술은 진동·줌인 연출 계기를 동봉 (ali-0804c ②)
+      if (triggered.kind === 'boss') pushCued('narration', { type: 'boss-intro' }, intro)
+      else pushLog('narration', intro)
+    }
     if ((triggered.kind === 'combat' || triggered.kind === 'boss') && triggered.monsterId) {
       const { combat, initiative } = startCombat(get().rng, triggered.nodeId, triggered.monsterId)
       set({ combat })
@@ -275,7 +282,14 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (get().turnSeq !== seq) return // 늦게 온 응답 — 지나간 턴을 덮어쓰지 않는다
       set({ busy: false, freeAction: result.freeAction })
       pushLog('input', `> ${userInput}`)
-      for (const narration of result.narrations) pushLog('narration', narration)
+      // 첫 서술 = GM verdict 응답 — 초상화 리액션·스탬프 연출 계기를 동봉 (ali-0804c ②)
+      const [verdictNarration, ...restNarrations] = result.narrations
+      pushCued('narration', { type: 'verdict', verdict: result.verdict }, verdictNarration)
+      // 설득 판정은 서술 문장만으로는 굴림 연출을 못 만든다 — 구조화 판정 라인을 별도 방출
+      if (result.check) {
+        pushLog(result.check.success ? 'check-success' : 'check-fail', '판정 — 말빨 (', L.dice(result.check), ')')
+      }
+      for (const narration of restNarrations) pushLog('narration', narration)
       if (result.success && turnType !== 'free-action') {
         set({ combat: null, freeAction: null })
         pushLog('check-success', '설득이 통했다 — 인카운터 해소.')

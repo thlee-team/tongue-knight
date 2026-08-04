@@ -319,6 +319,62 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     throw new Error('묘사 노드 시드를 찾지 못함')
   })
 
+  it('설득 로그는 verdict cue와 구조화 판정 라인을 방출한다 (ali-0804c — FX 소비 규약)', async () => {
+    for (let seed = 0; seed < 12; seed++) {
+      await useGameStore.getState().newGame(seed)
+      const game = useGameStore.getState().game!
+      let found: { floor: 1 | 2 | 3; nodeId: string; neighbor: string } | null = null
+      for (const floor of game.map) {
+        const node = floor.nodes.find((n) => n.content.type === 'description')
+        if (node) {
+          found = { floor: floor.floor, nodeId: node.id, neighbor: node.adjacent[0] }
+          break
+        }
+      }
+      if (!found) continue
+      const staged = structuredClone(game)
+      staged.currentFloor = found.floor
+      staged.currentNodeId = found.neighbor
+      staged.resolvedNodeIds.push(found.neighbor)
+      useGameStore.setState({ game: staged, combat: null, trapSession: null, freeAction: null, ending: null })
+      useGameStore.getState().move(found.nodeId)
+      if (useGameStore.getState().game!.currentNodeId !== found.nodeId) continue
+
+      await useGameStore.getState().persuade(PERSUADE_INPUT)
+      const log = useGameStore.getState().log
+      const verdictEntry = [...log].reverse().find((e) => e.cue?.type === 'verdict')
+      expect(verdictEntry, `seed=${seed}`).toBeDefined()
+      if (verdictEntry!.cue!.type !== 'verdict' || verdictEntry!.cue!.verdict !== 'approve') continue
+      // approve면 구조화 판정 라인이 있어야 한다 (설득 주사위 — 굴림 연출의 유일한 데이터원)
+      const diceToken = [...log]
+        .reverse()
+        .flatMap((e) => e.tokens)
+        .find((t) => typeof t !== 'string' && t.tag === 'dice' && t.check !== undefined)
+      expect(diceToken, `seed=${seed}`).toBeDefined()
+      if (typeof diceToken === 'string' || !diceToken) throw new Error('unreachable')
+      expect(diceToken.check!.kind, `seed=${seed}`).toBe('negotiation')
+      expect(typeof diceToken.check!.roll, `seed=${seed}`).toBe('number')
+      expect(typeof diceToken.check!.success, `seed=${seed}`).toBe('boolean')
+      return
+    }
+    throw new Error('approve 설득 시드를 찾지 못함')
+  })
+
+  it('보스 등장 서술에 boss-intro cue가 동봉된다 (ali-0804c)', async () => {
+    await useGameStore.getState().newGame(42)
+    const game = useGameStore.getState().game!
+    const floor3 = game.map[2]
+    const staged = structuredClone(game)
+    staged.currentFloor = 3
+    staged.currentNodeId = floor3.startNodeId
+    useGameStore.setState({ game: staged, combat: null, trapSession: null, freeAction: null, ending: null })
+    useGameStore.getState().move(floor3.endNodeId)
+    const s = useGameStore.getState()
+    expect(s.game!.currentNodeId).toBe(floor3.endNodeId)
+    expect(s.log.some((e) => e.cue?.type === 'boss-intro')).toBe(true)
+    useGameStore.setState({ combat: null, freeAction: null }) // 다음 테스트 오염 방지 — 보스 전투 세션 정리
+  })
+
   it('함정 사망 시 deathContext(원인·층)가 에필로그에 반영된다', async () => {
     await useGameStore.getState().newGame(42)
     const game = useGameStore.getState().game!

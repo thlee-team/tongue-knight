@@ -74,12 +74,13 @@ function GameScreen() {
 
 ```ts
 interface LogEntry {
-  id: number                    // 고유·단조 증가 — React key로 그대로 사용
+  id: number                    // 세션 내 전역 단조 증가 (새 게임에도 리셋 안 됨) — React key·FX 포인터
   channel: 'player' | 'dev'     // dev는 개발 모드 전용 (아래 게이트)
   kind: LogEntryKind            // 줄 톤: narration | event | check-success | check-fail | input
   tokens: LogToken[]            // 순서대로 이어 붙이면 한 줄
+  cue?: LogCue                  // 연출 계기 (verdict / boss-intro) — 없으면 순수 텍스트 줄
 }
-type LogToken = string | { text: string; tag: LogTag; ref?: string }
+type LogToken = string | { text: string; tag: LogTag; ref?: string; check?: DiceTokenData; amount?: number }
 type LogTag = 'monster' | 'item' | 'damage' | 'heal' | 'dice' | 'node' | 'clue'
 ```
 
@@ -108,6 +109,23 @@ type LogTag = 'monster' | 'item' | 'damage' | 'heal' | 'dice' | 'node' | 'clue'
   나중에 `game.monsters[ref]` 조회로 살펴보기 팝업(RULES.md 3절)을 달 수 있다.
   지금 단계에서 렌더에 필수는 아니다.
 4. **평문이 필요하면** `plainText(entry)` (토큰 join) — 접근성 라벨·복사 등.
+
+### FX 소비 규약 — 로그 스트림이 연출의 단일 사실 소스다 (ali-0804c 합의)
+
+별도 FxEvent 채널은 없다. 스토어는 사실(로그)만 방출하고, **어떤 연출로 표현할지의
+매핑은 UI(GameScreen) 소유**다.
+
+- **구조화 데이터**: `dice` 토큰의 `check`(kind/roll/modifier/total/dc/success) →
+  d20 굴림 연출. `damage`/`heal` 토큰의 `amount` → 비네트/글로우. `text`는 렌더 폴백
+  그대로 유지 — 연출 없이도 줄은 항상 읽힌다.
+- **cue**: 토큰으로 못 나르는 계기. `{ type: 'verdict', verdict }`(GM 판정 서술 줄 —
+  초상화 리액션·스탬프), `{ type: 'boss-intro' }`(보스 등장 서술 줄 — 진동·줌인).
+  설득 판정은 별도 판정 라인(`판정 — 말빨 (…)`, dice 토큰 포함)으로 방출된다.
+- **소비 포인터**: `id`는 세션 내 전역 단조 증가라(새 게임·로드에도 리셋되지 않음)
+  마지막 소비 id 이후의 diff만 FX 큐에 넣으면 된다. **구독 시작·새 게임·로드 직후에는
+  포인터를 현재 마지막 id로 리셋**해 백로그 리플레이를 방지한다.
+- 나머지 연출 계기(인카운터 돌입·층 전환·엔딩 등)는 selectPhase·게임 상태 diff로
+  유도한다 — 로그 텍스트 패턴 매칭은 금지 (문구는 바뀔 수 있다).
 
 ### 태그 의도 (스타일 방향 참고)
 
