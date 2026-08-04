@@ -10,7 +10,7 @@ import {
   submitPersuasion,
   type WorldNarrative,
 } from './session'
-import { FALLBACK_EPILOGUES, FALLBACK_PROLOGUE } from './fallbackContent'
+import { FALLBACK_EPILOGUES, FALLBACK_EXPLORE_NARRATION, FALLBACK_PROLOGUE } from './fallbackContent'
 import { createMockGm } from './mockGm'
 import type { GmClient, GMTurnRequest, GMTurnResponse } from './types'
 import { createFreeActionState, remainingFreeActionUses } from '@/core/freeAction'
@@ -217,6 +217,41 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
       monsterId,
     })
     expect(withoutPrepared.check!.dc).toBe(FALLBACK_DC)
+  })
+
+  it('해소된 노드의 자유행동 폴백은 준비된 인카운터 폴백을 쓰지 않는다 (Codex 리뷰 PR #25)', async () => {
+    const { state } = negotiationFixture()
+    const resolved = structuredClone(state)
+    resolved.resolvedNodeIds.push(resolved.currentNodeId)
+    const throwing = stubGm({
+      'free-action': () => {
+        throw new Error('LLM down')
+      },
+    })
+    // 같은 노드 ID에 상대를 전제한 준비 폴백이 있어도 탐사 장면(해소된 노드)에서는 선택 금지
+    const narrative: WorldNarrative = {
+      encounterDetails: {
+        [state.currentNodeId]: {
+          intro: '...',
+          fallback: { verdict: 'approve', narration: '상대가 코웃음 친다.', diceRoll: { required: true, stat: 'tongue', dc: 7 } },
+        },
+      },
+      descriptionDetails: {},
+      clueTexts: {},
+      prologue: FALLBACK_PROLOGUE,
+    }
+    const result = await runPersuasion({
+      gm: throwing,
+      rng: createSeededRng(3),
+      state: resolved,
+      narrative,
+      freeAction: createFreeActionState(),
+      turnType: 'free-action',
+      userInput: '무너진 벽 틈을 살펴보며 쓸 만한 것을 찾는다',
+      turnId: 't1',
+    })
+    expect(result.check!.dc).toBe(FALLBACK_DC) // 준비 폴백(DC 7)이 아니라 탐사 최종 안전망
+    expect(result.narrations[0]).toBe(FALLBACK_EXPLORE_NARRATION) // 상대를 전제하지 않는 전용 서술
   })
 
   it('turnId 불일치 응답은 폐기하고 폴백으로 진행한다', async () => {

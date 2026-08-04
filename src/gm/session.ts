@@ -24,7 +24,7 @@ import {
 import { checkEnding, type Ending } from '@/core/ending'
 import { activeTrap } from '@/core/trap'
 import { applyPersonas, buildGenerateWorldRequest, createMockGm } from './mockGm'
-import { FALLBACK_PROLOGUE, pickFallbackEpilogue } from './fallbackContent'
+import { FALLBACK_EXPLORE_NARRATION, FALLBACK_PROLOGUE, pickFallbackEpilogue } from './fallbackContent'
 import type { EpilogueRequest, GenerateWorldResponse, GmClient, GMTurnRequest, GMTurnResponse } from './types'
 
 /** GM diceRoll 누락·범위 밖 DC일 때 쓰는 보정 DC (폴백) */
@@ -393,16 +393,22 @@ function fallbackTurn(request: GMTurnRequest, narrative: WorldNarrative | null):
         : `주사위가 ${request.diceResult.total}. 시도가 빗나갔다.`,
     }
   }
-  // 인카운터 생성 시 만들어 둔 fallback 우선 (RULES.md 10절)
-  const prepared = narrative?.encounterDetails[request.node.id]?.fallback
+  // 인카운터 생성 시 만들어 둔 fallback 우선 (RULES.md 10절) — 단, 활성 인카운터 장면에서만.
+  // 해소된 노드(none)·묘사·빈 칸의 자유행동은 노드 ID가 같아도 상대를 전제한 인카운터
+  // 폴백을 쓰지 않는다 (Codex 리뷰 PR #25 — kind는 buildTurnBase가 해소 여부를 반영해 전달)
+  const encounterScene =
+    request.node.kind === 'combat' ||
+    request.node.kind === 'trap' ||
+    request.node.kind === 'negotiation' ||
+    request.node.kind === 'boss'
+  const prepared = encounterScene ? narrative?.encounterDetails[request.node.id]?.fallback : undefined
   if (prepared) return { turnId: request.turnId, ...structuredClone(prepared) }
   // 최종 안전망 — 하드코딩. verdict는 주사위 결과로 결정되도록 approve + diceRoll.
-  // 보스는 준비 fallback이 없으므로 여기서도 보스 난이도를 유지한다.
-  // 몬스터 없는 장면(탐사 자유행동)은 준비 fallback 자체가 없어 항상 여기로 온다
+  // 보스는 준비 fallback이 없으므로 여기서도 보스 난이도를 유지한다
   return {
     turnId: request.turnId,
     verdict: 'approve',
-    narration: request.monster ? '상대가 잠시 머뭇거린다. 기회는 있어 보인다.' : '주변이 잠시 고요해진다. 될지 안 될지는 해봐야 안다.',
+    narration: request.monster ? '상대가 잠시 머뭇거린다. 기회는 있어 보인다.' : FALLBACK_EXPLORE_NARRATION,
     diceRoll: {
       required: true,
       stat: 'tongue',
