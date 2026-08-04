@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import AutoMapPanel from './AutoMapPanel'
 import FreeActionPanel from './FreeActionPanel'
+import InventoryPanel from './InventoryPanel'
 import LogPanel from './LogPanel'
 import MenuBar from './MenuBar'
-import { ExamineOverlay, InventoryOverlay, NoteOverlay, type OverlayKind } from './OverlayPanels'
+import { ExamineOverlay, NoteOverlay, type OverlayKind } from './OverlayPanels'
 import ScenePanel from './ScenePanel'
 import StatusPanel from './StatusPanel'
 import FxDemoBar, { type ScreenPreview } from './fx/FxDemoBar'
@@ -62,7 +63,6 @@ export default function GameScreen({ vm, actions, onBack }: GameScreenProps) {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return // 자유행동 입력 중에는 단축키 무시
       if (e.key === 'n' || e.key === 'N') toggleOverlay('note')
-      else if (e.key === 'i' || e.key === 'I') toggleOverlay('inventory')
       // Esc는 모달 닫기 전용 — 타이틀 복귀까지 겸하면 연타로 게임을 이탈하게 된다
       else if (e.key === 'Escape') setOverlay(null)
     }
@@ -74,7 +74,11 @@ export default function GameScreen({ vm, actions, onBack }: GameScreenProps) {
     <div className="game-stage-wrap">
     <main className={screenShake ? 'game-screen fx-shake-screen' : 'game-screen'}>
       {/* 단일 그리드 — 1행: 지도/씬/로그, 2행: 상태/자유행동(핵심 입력, 씬과 같은 세로축)/행동 선택 */}
-      <AutoMapPanel map={vm.map} />
+      {/* 좌측 열 — 지도(남는 높이) + 상시 인벤토리 (모달에서 승격, 회복 물약 즉시 사용 동선) */}
+      <div className="area-map flex min-h-0 flex-col gap-[6px]">
+        <AutoMapPanel map={vm.map} />
+        <InventoryPanel inventory={vm.inventory} onUse={actions.onUseItem} />
+      </div>
       <ScenePanel
         scene={vm.scene}
         fxShake={sceneShake}
@@ -100,13 +104,6 @@ export default function GameScreen({ vm, actions, onBack }: GameScreenProps) {
               {activeOverlay === 'note' && (
                 <NoteOverlay notes={vm.notes} onClose={() => setOverlay(null)} />
               )}
-              {activeOverlay === 'inventory' && (
-                <InventoryOverlay
-                  inventory={vm.inventory}
-                  onClose={() => setOverlay(null)}
-                  onUse={actions.onUseItem}
-                />
-              )}
               {activeOverlay === 'examine' && vm.monsterDetail && (
                 <ExamineOverlay detail={vm.monsterDetail} onClose={() => setOverlay(null)} />
               )}
@@ -128,7 +125,6 @@ export default function GameScreen({ vm, actions, onBack }: GameScreenProps) {
         fxSeq={fxSeq}
       />
       <MenuBar
-        inventory={vm.inventory}
         activeOverlay={activeOverlay}
         onToggleOverlay={toggleOverlay}
         onBack={onBack}

@@ -122,6 +122,13 @@ describe('deriveViewModel — 전투 국면 (RULES.md 4절)', () => {
     }) // toEqual 완전 일치 — tongue/luck 등 여분 필드가 새면 실패한다
   })
 
+  it('회복 아이템 보유 시 전투 행동에 사용 버튼이 추가된다 (인벤토리 동선 단축)', () => {
+    const { input } = combatInput(1)
+    input.game.player.inventory[0] = { id: 'i-potion', name: '회복 물약', heal: 5 }
+    const vm = deriveGameScreenVM(input)
+    expect(vm.scene.encounterActions.map((a) => a.id)).toEqual(['attack', 'flee', 'use-heal-item'])
+  })
+
   it('몬스터 턴에는 인카운터 행동이 비워진다 (자동 진행은 컨테이너 소유)', () => {
     const { input } = combatInput(1)
     const vm = deriveGameScreenVM({ ...input, combat: { ...input.combat!, turn: 'monster' } })

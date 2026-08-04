@@ -101,6 +101,7 @@ export type GameActionId =
   | 'pickup'
   | 'collect-clue'
   | 'next-floor'
+  | 'use-heal-item' // 전투 중 회복 물약 사용 — 첫 회복 아이템 슬롯 사용 (컨테이너가 슬롯 해석)
 
 /** 개체 살펴보기 공개 정보 (RULES.md 3절 — 이름/성격/말버릇/생명력/공격력/방어력, 말빨·운 비공개) */
 export interface MonsterDetailVM {

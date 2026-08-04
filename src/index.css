@@ -450,9 +450,14 @@
     background: var(--line-hard);
     color: var(--ink-pale);
   }
-  /* 좌측 지도 — 하단 행(기존 상태 패널 자리)까지 세로 확장 */
+  /* 좌측 열 래퍼 — 상·하단 행을 세로로 관통 (지도 + 상시 인벤토리) */
   .area-map {
     grid-row: span 2;
+  }
+  /* 상시 인벤토리 — 기존 상태창 자리보다 크게, 지도가 남는 높이를 차지한다 */
+  .inventory-panel {
+    flex-shrink: 0;
+    height: clamp(220px, 30vh, 340px);
   }
   .game-menubar {
     position: relative;
@@ -644,10 +649,6 @@
   .overlay-note {
     --modal-accent: var(--lantern);
     --frame-accent: oklch(0.72 0.11 88 / 0.9);
-  }
-  .overlay-inventory {
-    --modal-accent: oklch(0.76 0.1 145);
-    --frame-accent: oklch(0.62 0.09 145 / 0.9);
   }
   /* 살펴보기 = 몬스터 보라 (씬 몬스터 스프라이트 계열색과 연동) */
   .overlay-examine {

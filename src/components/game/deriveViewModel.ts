@@ -71,7 +71,7 @@ export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
       backgroundHint: backgroundHintOf(floor),
       monster: deriveMonsterSprite(monster),
       centerActions: deriveCenterActions(game, phase, node, canMove, canAdvanceFloor),
-      encounterActions: deriveEncounterActions(phase, combat, isBossFight, canLeave),
+      encounterActions: deriveEncounterActions(game, phase, combat, isBossFight, canLeave),
       moveTargets: deriveMoveTargets(node, canMove, map),
     },
     log: {
@@ -167,20 +167,27 @@ function deriveCenterActions(
 
 /** 인카운터 행동 (RULES.md 3절 선택지) — 씬 우하단 패널. 설득은 자유행동 전용 */
 function deriveEncounterActions(
+  game: GameState,
   phase: GamePhase,
   combat: CombatSession | null,
   isBossFight: boolean,
   canLeave: boolean,
 ): SceneActionVM[] {
   switch (phase) {
-    case 'combat':
+    case 'combat': {
       // 몬스터 턴은 자동 진행된다 (컨테이너 소유) — 플레이어 턴에만 행동을 노출
       if (combat?.turn !== 'player') return []
-      return [
+      const actions: SceneActionVM[] = [
         { id: 'attack', label: '공격한다' },
         // 보스전 도망은 해소 없이 직전 노드로 후퇴 (RULES.md 9절 — 재진입 시 재발동)
         { id: 'flee', label: isBossFight ? '후퇴한다' : '도망친다' },
       ]
+      // 회복 아이템 보유 시 전투 행동에도 노출 — 인벤토리 패널까지 가는 동선 단축
+      if (game.player.inventory.some((item) => item?.heal !== undefined)) {
+        actions.push({ id: 'use-heal-item', label: '회복 물약을 마신다' })
+      }
+      return actions
+    }
     case 'trap-choice':
       return [
         { id: 'trap-disarm', label: '해제를 시도한다' },
