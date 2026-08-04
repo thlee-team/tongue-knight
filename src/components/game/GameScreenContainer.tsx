@@ -14,6 +14,7 @@ import {
   selectPhase,
 } from '@/store/selectors'
 import { deriveGameScreenVM } from './deriveViewModel'
+import { pendingHpAdjust } from './fx/fxEvents'
 import { useFxQueue } from './fx/useFxQueue'
 import { useLiveFx } from './fx/useLiveFx'
 import GameScreen from './GameScreen'
@@ -37,8 +38,15 @@ export default function GameScreenContainer({ onBackToTitle }: GameScreenContain
   const canAdvanceFloor = useGameStore(selectCanAdvanceFloor)
   const canRollDice = useGameStore(selectCanRollDice)
 
-  // FX 큐를 뷰모델보다 먼저 만든다 — 로그 공개 상한(revealedLogId)이 vm 유도 입력이다
+  // FX 큐를 뷰모델보다 먼저 만든다 — 로그 공개 상한(revealedLogId)·미터 보정이 vm 유도 입력이다
   const fx = useFxQueue()
+
+  // 미터 표시 보정 — 아직 재생 안 된 연출의 HP 변화량을 역적용 (바가 연출 시점에 움직인다)
+  const hpAdjust = useMemo(() => pendingHpAdjust(fx.pendingEvents), [fx.pendingEvents])
+  // 처치 연출 대기 중엔 그 몬스터를 잔류 표시 — 막타 굴림 동안 스프라이트·체력바가 즉시
+  // 사라지지 않는다. 대상 id는 대기 중인 처치 이벤트가 직접 나른다 (큐 = 단일 소스)
+  const pendingDefeat = fx.pendingEvents.find((event) => event.type === 'monster-defeat')
+  const lingeringMonsterId = (pendingDefeat?.type === 'monster-defeat' ? pendingDefeat.monsterId : null) ?? null
 
   const busy = useGameStore((s) => s.busy)
 
@@ -76,9 +84,12 @@ export default function GameScreenContainer({ onBackToTitle }: GameScreenContain
             canLeave,
             canAdvanceFloor,
             canRollDice,
+            playerHpAdjust: hpAdjust.player,
+            monsterHpAdjust: hpAdjust.monster,
+            lingeringMonsterId,
           })
         : null,
-    [game, phase, narrative, combat, freeAction, log, fx.revealedLogId, fxCutoffId, canMove, canPersuade, canLeave, canAdvanceFloor, canRollDice],
+    [game, phase, narrative, combat, freeAction, log, fx.revealedLogId, fxCutoffId, canMove, canPersuade, canLeave, canAdvanceFloor, canRollDice, hpAdjust, lingeringMonsterId],
   )
 
   // 실플레이 연출 구동 — 로그 diff + 상태 diff (매핑·소비 규약은 fx/logFx·fx/useLiveFx).
@@ -95,6 +106,7 @@ export default function GameScreenContainer({ onBackToTitle }: GameScreenContain
   }, [combat, busy, fxIdle, attack])
   const monsterVM = vm?.scene.monster ?? null
   const isBossEncounter = monsterVM !== null && game !== null && monsterVM.monsterId === game.boss.monsterId
+  // 잔류 표시 중(활성 인카운터 없음)에는 phase가 explore라 kind가 null — 돌입 재발동 없음
   const encounterKind =
     monsterVM === null || isBossEncounter ? null : phase === 'combat' ? 'combat' : phase === 'persuasion' ? 'negotiation' : null
   useLiveFx(fx.play, fx.clear, {

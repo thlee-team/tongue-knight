@@ -29,8 +29,11 @@ export type FxEvent =
   /** 몬스터 피격 — 스프라이트 플래시+떨림, 피해 숫자 팝 (타격감 — ali 기획) */
   | { type: 'monster-hit'; amount: number }
   /** 몬스터 처치 — 스프라이트 플래시 → 붕괴 + 파편 (막타의 monster-hit을 승격 — 전투 종결감).
-      씬의 실제 스프라이트는 처치 즉시 사라지므로 연출 레이어가 대역 스프라이트로 재생한다 */
-  | { type: 'monster-defeat'; monsterName?: string; amount?: number }
+      씬의 실제 스프라이트는 처치 즉시 사라지므로 연출 레이어가 대역 스프라이트로 재생한다.
+      monsterId는 대기 중 잔류 표시(lingering)의 근거 — 큐가 곧 "누가 쓰러지는 중인가"의 소스.
+      amount = 막타 원시 피해(팝 표시, 로그와 일치) / hpLoss = 실제 HP 감소(미터 역적용 —
+      오버킬이면 amount보다 작다) */
+  | { type: 'monster-defeat'; monsterId?: string; monsterName?: string; amount?: number; hpLoss?: number }
   /** 인카운터 돌입 — 전투/교섭·보스는 몬스터 팝인, 함정은 씬 떨림 (ART.md) */
   | { type: 'encounter-start'; kind: EncounterKind | 'boss'; monsterName?: string }
   /** GM verdict 리액션 — approve: 초상화 만족 / reject: 셰이크 + 당황 + 입력창 포커스 복귀 */
@@ -43,6 +46,37 @@ export type FxEvent =
   | { type: 'floor-transition'; floor: 1 | 2 | 3; floorName: string }
   /** 보스 등장 — 화면 진동 + 일러스트 줌인 + 보스 대사 단독 출력 */
   | { type: 'boss-intro'; monsterName: string; line: string }
+
+/**
+ * 대기 중(미재생) 이벤트가 나를 HP 변화량의 역적용 값 — 미터 표시를 연출 시점에
+ * 동기화한다: 표시 HP = 실제 HP + 대기 피해 − 대기 회복 (클램프는 표시 측 책임).
+ * 해당 연출이 시작되는 순간 대기에서 빠지므로 바가 연출과 동시에 움직인다.
+ * 큐가 비면 조정 0 — 표시가 실제값과 항상 재수렴한다 (드리프트 없음)
+ */
+export function pendingHpAdjust(events: FxEvent[]): { player: number; monster: number } {
+  let player = 0
+  let monster = 0
+  for (const event of events) {
+    switch (event.type) {
+      case 'damage':
+        player += event.amount
+        break
+      case 'heal':
+        player -= event.amount
+        break
+      case 'monster-hit':
+        monster += event.amount
+        break
+      case 'monster-defeat':
+        // 막타 — 처치 연출 전까지 피격 전 수치 유지. 역적용은 실제 감소량(hpLoss) 기준
+        monster += event.hpLoss ?? event.amount ?? 0
+        break
+      default:
+        break
+    }
+  }
+  return { player, monster }
+}
 
 /** 엔딩은 오버레이 연출이 아니라 전용 화면(EndingScreen)으로 재생된다 */
 export interface EndingSequenceProps {

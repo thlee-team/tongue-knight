@@ -41,6 +41,18 @@ export interface DeriveGameScreenInput {
   canLeave: boolean
   canAdvanceFloor: boolean
   canRollDice: boolean
+  /**
+   * HP 미터 표시 보정 (fx pendingHpAdjust) — 아직 재생 안 된 연출의 변화량을 역적용해
+   * 바가 연출 시점에 움직이게 한다 (결과 스포일러 방지). 표시 전용 — 게임 판정과 무관
+   */
+  playerHpAdjust: number
+  monsterHpAdjust: number
+  /**
+   * 처치 연출 대기 중 잔류 표시할 몬스터 id — 실제 인카운터는 이미 해소됐지만(스토어),
+   * 막타 굴림 연출 동안 스프라이트·체력바가 즉시 사라지지 않게 유지한다.
+   * 처치 연출이 시작되면 null로 — 대역 스프라이트(SceneFxLayer)가 이어받는다
+   */
+  lingeringMonsterId: string | null
 }
 
 export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
@@ -64,7 +76,11 @@ export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
       : (pending?.monsterId ??
         (nodeEncounterActive && 'monsterId' in node.content ? node.content.monsterId : undefined) ??
         null)
-  const monster = monsterId ? (game.monsters[monsterId] ?? null) : null
+  const activeMonster = monsterId ? (game.monsters[monsterId] ?? null) : null
+  // 잔류 몬스터 — 처치 직후 막타 연출 동안만 (활성 인카운터가 있으면 그쪽이 우선)
+  const monster =
+    activeMonster ??
+    (input.lingeringMonsterId ? (game.monsters[input.lingeringMonsterId] ?? null) : null)
   const isBossFight = monster !== null && game.boss.monsterId === monster.id
 
   const map = computeAutoMapVM(floorMap, game.discoveredNodeIds, game.currentNodeId, FLOOR_NAMES[floor])
@@ -75,7 +91,7 @@ export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
       locationLabel: `${floor}층 ${FLOOR_NAMES[floor]}`,
       description: deriveSceneDescription(input, node, encounterNodeId),
       backgroundHint: backgroundHintOf(floor),
-      monster: deriveMonsterSprite(monster),
+      monster: deriveMonsterSprite(monster, input.monsterHpAdjust),
       centerActions: deriveCenterActions(game, phase, node, canMove, canAdvanceFloor),
       encounterActions: deriveEncounterActions(game, phase, combat, isBossFight, canLeave),
       moveTargets: deriveMoveTargets(node, canMove, map),
@@ -89,7 +105,8 @@ export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
     },
     status: {
       name: '혓바닥 전사',
-      hp: game.player.hp,
+      // 표시 HP는 연출 진행에 동기화 — 대기 연출의 변화량 역적용 (실제값은 game 소유)
+      hp: clampHp(game.player.hp + input.playerHpAdjust, game.player.stats.vitality),
       maxHp: game.player.stats.vitality,
       portrait: 'neutral', // verdict 리액션 표정은 FX가 덮어쓴다 (StatusPanel portraitOverride)
       freeAction: {
@@ -103,7 +120,7 @@ export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
           : freeActionPlaceholderOf(phase),
       },
     },
-    monsterDetail: deriveMonsterDetail(monster),
+    monsterDetail: deriveMonsterDetail(monster, input.monsterHpAdjust),
     notes: game.notes,
     inventory: game.player.inventory,
   }
@@ -132,28 +149,33 @@ function deriveSceneDescription(
   return FLOOR_AMBIENT[game.currentFloor]
 }
 
-function deriveMonsterSprite(monster: Monster | null): MonsterSpriteVM | null {
+function deriveMonsterSprite(monster: Monster | null, hpAdjust: number): MonsterSpriteVM | null {
   if (!monster) return null
   return {
     monsterId: monster.id,
     name: monster.persona?.name ?? '정체불명의 몬스터',
     spriteHint: '몬스터 스프라이트 128×128',
-    hp: monster.hp,
+    hp: clampHp(monster.hp + hpAdjust, monster.stats.vitality),
     maxHp: monster.stats.vitality,
   }
 }
 
 /** 살펴보기 공개 범위 (RULES.md 3절): 이름/성격/말버릇/생명력/공격력/방어력 — 말빨·운 비공개 */
-function deriveMonsterDetail(monster: Monster | null): MonsterDetailVM | null {
+function deriveMonsterDetail(monster: Monster | null, hpAdjust: number): MonsterDetailVM | null {
   if (!monster) return null
   return {
     name: monster.persona?.name ?? '정체불명의 몬스터',
     personality: monster.persona?.personality ?? '아직 파악하지 못했다',
     habit: monster.persona?.habit ?? '아직 파악하지 못했다',
-    hp: monster.hp,
+    hp: clampHp(monster.hp + hpAdjust, monster.stats.vitality), // 표시 HP는 체력바와 정합
     attack: monster.stats.attack,
     defense: monster.stats.defense,
   }
+}
+
+/** 표시 HP 클램프 — 역적용이 실제 가능 범위를 벗어나지 않게 (오버킬 피해 등) */
+function clampHp(value: number, max: number): number {
+  return Math.max(0, Math.min(max, value))
 }
 
 /**

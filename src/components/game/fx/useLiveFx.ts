@@ -7,7 +7,7 @@
 // 로그 라인이 그 라인의 연출 종료와 함께 공개되게 한다 (결과 스포일러 방지 — ali 피드백).
 // 연출 없는 라인은 즉시 소화되는 공개 마커(event: null)로 처리한다.
 
-import { useEffect, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import type { LogEntry } from '@/core/log'
 import { fxEventsFromEntry } from './logFx'
 import type { FxItem } from './fxQueue'
@@ -37,6 +37,8 @@ interface ActiveEncounter {
   kind: 'combat' | 'negotiation'
   monsterId: string
   monsterName: string | null
+  /** 직전 스냅샷의 몬스터 HP — 막타 역적용 상한 (오버킬 피해로 표시가 역상승하지 않게) */
+  monsterHp: number
 }
 
 export function useLiveFx(
@@ -50,7 +52,9 @@ export function useLiveFx(
   const floorRef = useRef(floor)
   const encounterRef = useRef<ActiveEncounter | null>(null)
 
-  useEffect(() => {
+  // paint 전에 큐잉한다 (layout effect) — 처치 큐잉이 같은 프레임에 잔류 몬스터 표시로
+  // 이어져야 치명타 순간 스프라이트가 한 프레임 사라졌다 나타나는 깜빡임이 없다
+  useLayoutEffect(() => {
     if (boundaryRef.current !== fxCutoffId) {
       // 새 게임·로드 직후 — 백로그 리플레이 방지. 경계는 재발동 로그 방출 전에 그어져
       // 있으므로(스토어 소유) 로드가 재발동시킨 인카운터 연출은 이 리셋 후에도 재생된다
@@ -74,7 +78,7 @@ export function useLiveFx(
     }
     encounterRef.current =
       encounterKey !== null && encounterKind !== null && monsterId !== null
-        ? { key: encounterKey, kind: encounterKind, monsterId, monsterName }
+        ? { key: encounterKey, kind: encounterKind, monsterId, monsterName, monsterHp: monsterHpById?.[monsterId]?.hp ?? 0 }
         : null
     // 로그 diff — 마지막 소비 id 이후만, 항목별로 큐잉 (id는 세션 내 전역 단조증가).
     // 항목의 마지막 아이템이 공개 마커를 나른다 — 연출이 없으면 즉시 공개 마커만
@@ -109,7 +113,14 @@ export function useLiveFx(
         const item = items[i]
         if (item.event?.type === 'monster-hit') {
           items[i] = {
-            event: { type: 'monster-defeat', monsterName: prevEncounter.monsterName ?? undefined, amount: item.event.amount },
+            event: {
+              type: 'monster-defeat',
+              monsterId: prevEncounter.monsterId,
+              monsterName: prevEncounter.monsterName ?? undefined,
+              amount: item.event.amount, // 팝 표시는 원시 피해 — 로그와 일치
+              // 역적용 상한 = 직전 HP — 오버킬 피해로 미터 표시가 역상승하지 않게
+              hpLoss: Math.min(item.event.amount, prevEncounter.monsterHp),
+            },
             revealUpTo: item.revealUpTo,
           }
           replaced = true
@@ -117,7 +128,9 @@ export function useLiveFx(
         }
       }
       if (!replaced) {
-        items.push({ event: { type: 'monster-defeat', monsterName: prevEncounter.monsterName ?? undefined } })
+        items.push({
+          event: { type: 'monster-defeat', monsterId: prevEncounter.monsterId, monsterName: prevEncounter.monsterName ?? undefined },
+        })
       }
     }
     if (items.length > 0) play(...items)

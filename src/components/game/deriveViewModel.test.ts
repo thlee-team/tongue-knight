@@ -28,6 +28,9 @@ function baseInput(game: GameState): DeriveGameScreenInput {
     log: [],
     showDevLog: false,
     revealUpToId: Number.MAX_SAFE_INTEGER, // 공개 게이트는 전용 테스트에서만 제한한다
+    playerHpAdjust: 0,
+    monsterHpAdjust: 0,
+    lingeringMonsterId: null,
     canMove: true,
     canPersuade: false,
     canLeave: false,
@@ -157,6 +160,34 @@ describe('deriveViewModel — 전투 국면 (RULES.md 4절)', () => {
     const { input } = combatInput(1)
     const vm = deriveGameScreenVM({ ...input, combat: { ...input.combat!, turn: 'monster' } })
     expect(vm.scene.encounterActions).toEqual([])
+  })
+
+  it('HP 미터 표시 보정 — 대기 연출 변화량 역적용 + [0, 최대] 클램프 (스포일러 방지)', () => {
+    const { input, monsterId } = combatInput(1)
+    const monster = input.game.monsters[monsterId]
+    input.game.player.hp = 10
+    // 대기 피해 7 역적용 → 피격 전 수치 표시. 몬스터도 동일 (살펴보기와 정합)
+    const vm = deriveGameScreenVM({ ...input, playerHpAdjust: 7, monsterHpAdjust: 5 })
+    expect(vm.status.hp).toBe(Math.min(17, input.game.player.stats.vitality))
+    expect(vm.scene.monster?.hp).toBe(Math.min(monster.hp + 5, monster.stats.vitality))
+    expect(vm.monsterDetail?.hp).toBe(vm.scene.monster?.hp)
+    // 오버킬 역적용은 실제 가능 범위로 클램프 — 최대치를 넘겨 표시하지 않는다
+    const overkill = deriveGameScreenVM({ ...input, playerHpAdjust: 999 })
+    expect(overkill.status.hp).toBe(input.game.player.stats.vitality)
+  })
+
+  it('잔류 몬스터(lingeringMonsterId) — 처치 연출 대기 동안 스프라이트·체력바 유지', () => {
+    const game = makeState(1)
+    const monsterId = Object.keys(game.monsters).find((id) => id !== game.boss.monsterId)!
+    game.monsters[monsterId].hp = 0 // 처치됨 — 인카운터는 이미 해소된 상태를 가정
+    const vm = deriveGameScreenVM({
+      ...baseInput(game),
+      lingeringMonsterId: monsterId,
+      monsterHpAdjust: 6, // 막타 역적용 — 피격 전 수치로 표시
+    })
+    expect(vm.scene.monster?.monsterId).toBe(monsterId)
+    expect(vm.scene.monster?.hp).toBe(6)
+    expect(vm.scene.encounterActions).toEqual([]) // 인카운터는 끝났다 — 행동 없음
   })
 
   it('보스전 이탈 라벨은 후퇴 — 해소 없이 직전 노드 복귀 (RULES.md 9절)', () => {

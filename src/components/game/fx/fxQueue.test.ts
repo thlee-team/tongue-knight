@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { EMPTY_FX_QUEUE, advanceFx, clearFx, enqueueFx, replaceFx, type FxItem } from './fxQueue'
-import { fxDuration, type FxEvent } from './fxEvents'
+import { fxDuration, pendingHpAdjust, type FxEvent } from './fxEvents'
 
 const dice: FxEvent = { type: 'dice-roll', label: '말빨', roll: 14, modifier: 0, dc: 12, success: true, variant: 'full' }
 const verdict: FxEvent = { type: 'verdict', verdict: 'approve' }
@@ -84,6 +84,30 @@ describe('fxQueue', () => {
       expect(fxDuration(event, true), event.type).toBeGreaterThan(0)
       expect(fxDuration(event, true), event.type).toBeLessThanOrEqual(fxDuration(event, false))
     }
+  })
+})
+
+describe('pendingHpAdjust — 미터 표시 보정 (연출 동기화)', () => {
+  it('대기 피해는 +, 대기 회복은 − 로 역적용된다 (플레이어)', () => {
+    const adjust = pendingHpAdjust([
+      { type: 'damage', amount: 7 },
+      { type: 'heal', amount: 3 },
+      dice, // HP와 무관한 이벤트는 무시
+    ])
+    expect(adjust).toEqual({ player: 4, monster: 0 })
+  })
+
+  it('몬스터는 피격·처치를 역적용한다 — 처치는 실제 감소량(hpLoss) 우선 (오버킬 역상승 방지)', () => {
+    const adjust = pendingHpAdjust([
+      { type: 'monster-hit', amount: 5 },
+      { type: 'monster-defeat', monsterName: '고블린', amount: 12, hpLoss: 2 }, // 오버킬 막타
+      { type: 'monster-defeat', monsterName: '고블린' }, // amount 없는 처치는 0
+    ])
+    expect(adjust).toEqual({ player: 0, monster: 7 })
+  })
+
+  it('빈 큐면 보정 0 — 표시는 실제값과 재수렴한다 (드리프트 없음)', () => {
+    expect(pendingHpAdjust([])).toEqual({ player: 0, monster: 0 })
   })
 })
 
