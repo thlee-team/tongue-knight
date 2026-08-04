@@ -108,7 +108,10 @@ const SKELETON: WorldSkeleton = {
 
 interface Tally {
   label: string
+  /** 1차(재요청 없음) 시도 수 */
   attempts: number
+  /** 최종(재요청 포함) 시도 수 — 승인 여부에 따라 1차와 개수가 다를 수 있다 */
+  finalAttempts: number
   firstTryOk: number
   finalOk: number
   /** 위반 코드별 횟수 — 무엇을 어기는지가 고칠 지점이다 */
@@ -119,6 +122,7 @@ interface Tally {
 const tally = (label: string): Tally => ({
   label,
   attempts: 0,
+  finalAttempts: 0,
   firstTryOk: 0,
   finalOk: 0,
   codes: new Map(),
@@ -136,13 +140,16 @@ function bump(t: Tally, code: string) {
 function report(tallies: Tally[]) {
   console.log('\n  구간              시도   1차준수   최종성공   주요 위반')
   for (const t of tallies) {
-    const pct = (n: number) => (t.attempts === 0 ? '  -  ' : `${Math.round((n / t.attempts) * 100)}%`.padStart(5))
+    const pct = (n: number, of: number) => (of === 0 ? '  -  ' : `${Math.round((n / of) * 100)}%`.padStart(5))
     const top = [...t.codes.entries()]
       .sort((a, b) => b[1] - a[1])
       .slice(0, 3)
       .map(([c, n]) => `${c}×${n}`)
       .join(' ')
-    console.log(`  ${t.label.padEnd(16)} ${String(t.attempts).padStart(4)}   ${pct(t.firstTryOk)}    ${pct(t.finalOk)}    ${top}`)
+    console.log(
+      `  ${t.label.padEnd(16)} ${String(t.attempts).padStart(4)}   ${pct(t.firstTryOk, t.attempts)}    ` +
+        `${pct(t.finalOk, t.finalAttempts)}    ${top}`,
+    )
     for (const n of t.notes) console.log(`      ⚠ ${n}`)
   }
 }
@@ -205,6 +212,7 @@ describe.runIf(ENABLED)('전 구간 품질', () => {
             world.attempts++
             if (clean) world.firstTryOk++
           } else {
+            world.finalAttempts++
             if (clean) world.finalOk++
 
             // ── 생성물 자체의 품질 ──
@@ -289,8 +297,9 @@ describe.runIf(ENABLED)('전 구간 품질', () => {
             if (phase === 'first') {
               turn.attempts++
               if (verdictOk) turn.firstTryOk++
-            } else if (verdictOk) {
-              turn.finalOk++
+            } else {
+              turn.finalAttempts++
+              if (verdictOk) turn.finalOk++
             }
 
             // 승인된 턴만 굴림 결과를 통보할 수 있다
@@ -315,8 +324,9 @@ describe.runIf(ENABLED)('전 구간 품질', () => {
                 history: [],
               })
               diceOk = true
-              // LORE 7절 — 사건·전투 결과는 5문장까지, 평시는 2~3문장
-              if (countSentences(res.narration ?? '') > TK.narration.maxSentences) {
+              // LORE 7절 — **사건·전투 결과는 maxSentencesEvent까지**다. 평시 상한
+              // (maxSentences)으로 재면 정상 응답이 전부 위반으로 찍힌다(실제로 그랬다)
+              if (countSentences(res.narration ?? '') > TK.narration.maxSentencesEvent) {
                 bump(dice, 'TONE_TOO_LONG')
               }
             } catch {
@@ -327,8 +337,9 @@ describe.runIf(ENABLED)('전 구간 품질', () => {
             if (phase === 'first') {
               dice.attempts++
               if (diceOk) dice.firstTryOk++
-            } else if (diceOk) {
-              dice.finalOk++
+            } else {
+              dice.finalAttempts++
+              if (diceOk) dice.finalOk++
             }
           }
         }
@@ -365,8 +376,9 @@ describe.runIf(ENABLED)('전 구간 품질', () => {
           if (phase === 'first') {
             epilogue.attempts++
             if (ok) epilogue.firstTryOk++
-          } else if (ok) {
-            epilogue.finalOk++
+          } else {
+            epilogue.finalAttempts++
+            if (ok) epilogue.finalOk++
           }
         }
       }

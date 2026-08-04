@@ -443,10 +443,16 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
         kind: 'world' as const,
         // "디테일과 폴백"이라고만 쓰면 모델이 둘을 별개 항목으로 보고 같은 노드를 두 벌
         // 만들거나 없는 노드를 지어낸다(실호출로 확인). 개수와 대상을 못 박는다.
+        // 길이 제한은 **프롬프트에 적어야 지켜진다.** 스키마 description에만 두었더니
+        // 1차 응답의 intro가 매번 상한을 넘겼다(전 구간 품질 체크 3라운드 전부).
         prompt: [
           `아래 ${group.length}개 인카운터의 상황 디테일을 만들어라. 폴백은 각 항목 안의 fallback 필드에 넣는다.`,
           `details 배열은 정확히 ${group.length}개이고, nodeId는 아래 목록의 값만 쓴다.`,
           ...group.map((e) => `- ${e.nodeId} (${e.floor}층, ${e.kind})`),
+          '',
+          `intro는 ${ruleset.narration.maxSentences}문장을 넘기지 마라. 마침표·물음표·느낌표로 끝나는 문장을`,
+          `${ruleset.narration.maxSentences}개까지만 쓴다는 뜻이다. 상황을 다 설명하려 하지 말고 첫 인상만 준다.`,
+          `fallback.narration도 같은 상한을 지킨다.`,
         ].join('\n'),
         schema: encounterDetailSchema(ruleset, richEncounters),
         aux: { task: 'encounter', ids: group.map((e) => e.nodeId) },
