@@ -88,7 +88,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         ending === 'death'
           ? { floor: game.currentFloor, nodeId: game.currentNodeId, cause: deathCause ?? '알 수 없는 위험' }
           : undefined
-      void runEpilogue(get().gm, game, ending, deathContext).then((epilogue) => {
+      void runEpilogue(get().gm, get().rng, game, ending, deathContext).then((epilogue) => {
         if (get().turnSeq === seq) {
           set({ epilogue })
           pushLog('narration', epilogue)

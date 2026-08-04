@@ -3,15 +3,16 @@
 마지막 갱신: 2026-08-04
 
 ## 지금 하는 일
-log-format 브랜치 — 로그 포맷팅 모델(태그드 세그먼트 + player/dev 채널) 도입,
-스토어 로그 방출 전수 전환, ali용 렌더 가이드 작성(UI-STORE-GUIDE 4절). PR 예정.
-다음 대기: ali 인수인계 3건(ali-0803c·d·e) 대응 순서 결정
+prologue-field 브랜치 — ali-0803d 승인·구현: GenerateWorldResponse.prologue 추가(mock 하드코딩),
+로딩 멘트·에필로그 범용 폴백(엔딩별 변형 랜덤)을 gm/fallbackContent.ts로 정식화. PR 예정.
+로그 포맷팅(log-format PR #19)은 머지 완료
 
 ## 다음 할 일
-- [ ] ali-0803c FxEvent 스토어 방출 협의 — 방출 지점·구현 주체 (src/store 소유 khai)
-- [ ] ali-0803d GenerateWorldResponse 프롤로그 필드 — GM 인터페이스 변경 승인 검토 + ray 프롬프트 반영
+- [ ] prologue-field PR 생성·머지
 - [ ] ali-0803e 설득 '주사위 대기' 국면 — runPersuasion 세션 분리 + rollDice() 액션 +
       "승인 후 미굴림 시 사용횟수" 규칙 보완 (RULES.md 3절 갱신 논의)
+- [ ] ali-0803c FxEvent 스토어 방출 협의 — 방출 지점·구현 주체 (src/store 소유 khai,
+      0803e에서 세션 구조 확정 후 진행)
 - [ ] 게임 시작 시 생성 항목 정리 계속 — 남은 빈칸: 아이템 종류(회복 물약뿐, RULES 7절 대조),
       묘사 후속 비율(25×4 mock), 밸런싱 수치(몬스터·함정·보스·보물 — 밸런싱 시점으로 미룸)
 - [ ] **복잡한 교섭(아이템을 거는 시도) 지원 4건** — 2026-08-04 설계 논의 결과, 시기 미정:
@@ -26,6 +27,11 @@ log-format 브랜치 — 로그 포맷팅 모델(태그드 세그먼트 + player
 - [ ] 몬테카를로 밸런싱 목표 밴드(생존율·전투 턴 수) 결정 — 밸런싱 시점에, decisions/ 기록
 
 ## ali에게 전달
+- khai-0804c **ali-0803d 승인·구현 완료** — `GenerateWorldResponse.prologue`(WorldPrologue:
+  title/paragraphs/objective — PrologueContent와 동형) 추가, 스토어 `narrative.prologue`로
+  소비. 로딩 멘트는 `src/gm/fallbackContent.ts`의 `LOADING_LINES`(당분간 하드코딩, 추후
+  생성 단계별로 교체). 픽스처(mockFxFixtures) 원문을 정식 콘텐츠로 승격했으니 데모
+  픽스처는 fallbackContent를 재수출하도록 바꿔도 됨 (선택)
 - khai-0804b **로그 포맷팅 모델 도입** — 스토어 `log`가 `string[]` → `LogEntry[]`
   (src/core/log.ts: channel player/dev + kind 5종 + 인라인 토큰 7종 태그).
   **렌더 계약은 docs/UI-STORE-GUIDE.md 4절(로그 렌더링)** — 채널 게이트(IS_DEV)·
@@ -51,6 +57,10 @@ log-format 브랜치 — 로그 포맷팅 모델(태그드 세그먼트 + player
   재판단·폴백 계층) — 프롬프트가 채워야 할 응답 조건이 여기 정리돼 있음
 - khai-0803d GenerateWorldRequest.monsters에 **교섭 상대 몬스터도 포함** (PR #16) —
   페르소나 생성 대상이 전투+교섭 전체로 증가 (계약 형태는 변경 없음)
+- khai-0804d **GenerateWorldResponse에 prologue 필드 추가** (khai 승인, ali-0803d) —
+  시작 생성 프롬프트가 이번 판 세계관 프롤로그(title/paragraphs/objective)를 생성해야 함.
+  objective는 LORE.md "현재 목표 문구"와 일치시킬 것. 에필로그는 기존 계약대로 GM 생성이
+  정본이고, 실패 시 범용 폴백 변형 중 랜덤 출력(gm/fallbackContent.ts)으로 바뀜
 - khai-0804a (예고) 복잡한 교섭(아이템을 거는 시도) 지원 시 GM 턴 요청에 **인카운터 내
   대화 이력** 필드를 추가할 예정 — 열린 결정 ③(호출 구성)과 함께 논의하고 싶음.
   프롬프트 규약 관련: stateChanges 정산은 dice-result 응답에서만 유효 (verdict 응답의

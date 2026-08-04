@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest'
 import {
   FALLBACK_BOSS_DC,
   FALLBACK_DC,
-  FIXED_EPILOGUE,
   derivePersuasionTurn,
   runEpilogue,
   runPersuasion,
   startNewGame,
   type WorldNarrative,
 } from './session'
+import { FALLBACK_EPILOGUES, FALLBACK_PROLOGUE } from './fallbackContent'
 import { createMockGm } from './mockGm'
 import type { GmClient, GMTurnRequest, GMTurnResponse } from './types'
 import { createFreeActionState } from '@/core/freeAction'
@@ -63,6 +63,8 @@ describe('startNewGame', () => {
     const { state, narrative } = await startNewGame(createMockGm(), createSeededRng(42))
     expect(Object.values(state.monsters).every((m) => m.persona !== null)).toBe(true)
     expect(Object.keys(narrative.encounterDetails).length).toBeGreaterThan(0)
+    // 프롤로그 — 당분간 하드코딩 (ali-0803d, khai 승인 2026-08-04)
+    expect(narrative.prologue).toEqual(FALLBACK_PROLOGUE)
     expect(Object.keys(narrative.descriptionDetails).length).toBeGreaterThan(0)
     expect(Object.keys(narrative.clueTexts)).toHaveLength(state.clues.length)
   })
@@ -185,6 +187,7 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
       },
       descriptionDetails: {},
       clueTexts: {},
+      prologue: FALLBACK_PROLOGUE,
     }
     const withPrepared = await runPersuasion({
       gm: throwing,
@@ -498,11 +501,22 @@ describe('derivePersuasionTurn — 턴 유형 판정 (pending 우선)', () => {
 })
 
 describe('runEpilogue', () => {
-  it('GM 실패 시 고정 문구 폴백 (PROJECT.md 엔딩 시점 생성)', async () => {
+  it('GM 실패 시 범용 폴백 변형 중 하나를 출력한다 (엔딩별 풀)', async () => {
     const broken: GmClient = { ...createMockGm(), epilogue: () => Promise.reject(new Error('LLM down')) }
     const state = newGame()
-    expect(await runEpilogue(broken, state, 'clear')).toBe(FIXED_EPILOGUE.clear)
-    expect(await runEpilogue(broken, state, 'death')).toBe(FIXED_EPILOGUE.death)
+    expect(FALLBACK_EPILOGUES.clear).toContain(await runEpilogue(broken, createSeededRng(1), state, 'clear'))
+    expect(FALLBACK_EPILOGUES.death).toContain(await runEpilogue(broken, createSeededRng(1), state, 'death'))
+  })
+
+  it('폴백은 시드에 따라 다른 변형이 나온다 (랜덤 출력 — 시드 fan-out)', async () => {
+    const broken: GmClient = { ...createMockGm(), epilogue: () => Promise.reject(new Error('LLM down')) }
+    const state = newGame()
+    const picks = new Set<string>()
+    for (let seed = 0; seed < 20; seed++) {
+      picks.add(await runEpilogue(broken, createSeededRng(seed), state, 'clear'))
+    }
+    expect(picks.size).toBeGreaterThan(1) // 항상 같은 문구만 나오면 랜덤이 아니다
+    for (const pick of picks) expect(FALLBACK_EPILOGUES.clear).toContain(pick)
   })
 })
 
@@ -535,8 +549,8 @@ describe('GM 호출 타임아웃 — pending인 채 매달리면 폴백으로 (�
     expect(result.check!.dc).toBe(FALLBACK_DC)
   })
 
-  it('epilogue가 매달리면 고정 문구로 폴백한다', async () => {
+  it('epilogue가 매달리면 범용 폴백으로 넘어간다', async () => {
     const hanging: GmClient = { ...createMockGm(), epilogue: NEVER }
-    expect(await runEpilogue(hanging, newGame(), 'clear', undefined, 20)).toBe(FIXED_EPILOGUE.clear)
+    expect(FALLBACK_EPILOGUES.clear).toContain(await runEpilogue(hanging, createSeededRng(1), newGame(), 'clear', undefined, 20))
   })
 })

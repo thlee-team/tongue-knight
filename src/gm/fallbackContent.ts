@@ -1,0 +1,58 @@
+// 하드코딩 서사 콘텐츠 + GM 실패 폴백 (RULES.md 10절 폴백 계층의 최종 안전망 텍스트)
+// 톤·설정은 LORE.md를 따른다 (광산 던전·말빨 기사·"약간"의 사례금).
+// 원문은 ali의 화면 데모 픽스처(components/game/fx/mockFxFixtures.ts)에서 승격했다.
+
+import type { Rng } from '@/core/rng'
+import { randomInt } from '@/core/rng'
+import type { Ending } from '@/core/ending'
+import type { WorldPrologue } from './types'
+
+/**
+ * 로딩 화면 진행 멘트 — 지금은 하드코딩 순환.
+ * [추후] 월드 생성 프롬프트의 단계 구성이 확정되면 생성 단계별 멘트로 대체한다
+ */
+export const LOADING_LINES: string[] = [
+  '갱도 22칸을 뚫는 중…',
+  '몬스터 다섯 마리가 이력서를 내는 중…',
+  '고블린이 말버릇을 고르는 중…',
+  '두목의 약점 소문을 심는 중…',
+  '광차 선로에 함정을 놓는 중…',
+]
+
+/**
+ * 프롤로그 — 지금은 하드코딩(mock GM이 이 값을 반환).
+ * [추후] 실제 GM의 시작 생성이 이번 판 세계에 맞춰 생성한다 (GenerateWorldResponse.prologue)
+ */
+export const FALLBACK_PROLOGUE: WorldPrologue = {
+  title: '녹슨 곡괭이 광산',
+  paragraphs: [
+    '한때 은이 쏟아지던 광산이 문을 닫은 지 세 해. 갱도에 눌러앉은 몬스터들 때문에 마을 사람들은 근처에도 가지 못한다.',
+    '용사를 부르기엔 돈이 없던 촌장은, 검 대신 혀가 잘 돌아간다는 소문의 기사를 불렀다. 보수는 착수금 없음, 성공 사례금 약간.',
+    '당신은 계약서를 대충 읽고 서명했다. 어차피 몬스터도 말이 통하는 상대다 — 아마도.',
+  ],
+  objective: '광산의 몬스터 문제를 해결하라',
+}
+
+/**
+ * 에필로그 폴백 — 엔딩 에필로그는 GM이 플레이 이력을 보고 생성하는 게 정본이고,
+ * 이건 GM 실패·시간 초과 시 어떤 판에든 들어맞는 범용 문구다. 변형 중 랜덤 1개 출력.
+ */
+export const FALLBACK_EPILOGUES: Record<Ending, string[]> = {
+  clear: [
+    '광산에는 다시 곡괭이 소리가 울린다. 담판이 어떻게 끝났는지 마을 사람들이 물을 때마다 당신은 웃기만 했고, 소문은 알아서 부풀었다.',
+    '혓바닥 전사는 검을 뽑지 않고 광산을 되찾았다. 마을에 도는 무용담은 절반쯤 과장이지만, 굳이 정정하지 않기로 했다.',
+    '몬스터 문제는 해결되었다. 촌장은 계약서의 "성공 사례금 약간" 조항을 짚으며 정말 약간만 내밀었다. 다음부터는 계약서를 제대로 읽기로 했다.',
+    '갱도의 몬스터들은 이제 당신 이야기를 한다 — 무섭다기보다는, 다시는 말싸움을 하고 싶지 않은 상대로.',
+  ],
+  death: [
+    '혓바닥 전사는 광산 어딘가에서 혀를 깨물고 말았다. 다음 모험가는 말주변이 더 낫기를.',
+    '당신의 마지막 말은 꽤 설득력이 있었다고 전해진다. 다만 상대가 끝까지 들어주지 않았을 뿐이다.',
+    '광산은 조용해졌고, 당신도 조용해졌다. 마을 게시판에는 다음 날 의뢰서가 다시 붙었다 — 이번에는 "말재주 무관"이라는 조건과 함께.',
+  ],
+}
+
+/** 폴백 에필로그 랜덤 선택 — RNG 주입 (Math.random 금지, AGENTS.md) */
+export function pickFallbackEpilogue(rng: Rng, ending: Ending): string {
+  const pool = FALLBACK_EPILOGUES[ending]
+  return pool[randomInt(rng, 0, pool.length - 1)]
+}
