@@ -159,6 +159,7 @@ export class Conversation {
         maxTokens: input.maxTokens ?? this.policy.maxTokens,
         model: input.model ?? this.policy.model,
         effort: input.effort ?? this.policy.effort,
+        thinking: input.thinking,
         cache: input.cache ?? this.policy.cache,
         signal: input.signal,
       }

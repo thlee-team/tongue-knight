@@ -155,7 +155,7 @@ async function makeEngine(withBands: boolean) {
     default: new (o: Record<string, unknown>) => AnthropicLike
   }
   const client = new mod.default(clientOptions as unknown as Record<string, unknown>)
-  const driver = createAnthropicDriver({ client, model: MODEL, maxTokens: 8000 })
+  const driver = createAnthropicDriver({ client, model: MODEL, maxTokens: 8000 , authMode: mode })
 
   const bandId = difficultyBandSection(TK).id
   const base = d20StableSections(TK).filter((s) => withBands || s.id !== bandId)

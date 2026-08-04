@@ -73,13 +73,13 @@ function report(title: string, lines: string[]) {
 }
 
 async function makeGm(onProgress?: (s: string, d: string) => void) {
-  const { clientOptions } = resolveAnthropicAuth(CRED!)
+  const { mode, clientOptions } = resolveAnthropicAuth(CRED!)
   const mod = (await import('@anthropic-ai/sdk')) as unknown as {
     default: new (o: Record<string, unknown>) => AnthropicLike
   }
   const client = new mod.default(clientOptions as unknown as Record<string, unknown>)
   const engine = createPromptEngine({
-    driver: createAnthropicDriver({ client, model: MODEL, maxTokens: 8000 }),
+    driver: createAnthropicDriver({ client, model: MODEL, maxTokens: 8000 , authMode: mode }),
     stable: [...d20StableSections(TK)],
     skills: d20Skills(TK),
     routes: [

@@ -206,39 +206,23 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
     stats.cacheReadTokens += r.usage.cacheReadTokens ?? 0
   }
 
-  // ── 1단계: 시나리오 해석 (순차 — 이후 전부가 이 결과 위에 선다) ──
-  progress('scenario', '시나리오 해석 중')
-  const briefSession = engine.session({
-    sessionId: 'wb-scenario',
-    stable: [...d20StableSections(ruleset), ...(options.extraStable ?? [])],
-  })
-  const briefRes = await briefSession.ask<ScenarioBrief>({
-    kind: 'world',
-    prompt: [
-      '아래 시나리오를 이 게임의 구조로 옮겨라.',
-      '',
-      scenario.trim(),
-    ].join('\n'),
-    schema: scenarioBriefSchema(skeleton.floors),
-    aux: { task: 'scenario', floors: skeleton.floors, crackCount: skeleton.boss.crackCount },
-    remember: false,
-  })
-  track(briefRes)
-  const briefMs = Date.now() - started
-  const brief = briefRes.ok ? briefRes.value : null
-  progress('scenario', `${briefMs}ms · ` + (brief ? `해석 완료: ${brief.title}` : '해석 실패'))
-
-  // 해석 결과를 안정 구간에 얹은 세션 — 이후 생성물이 같은 세계를 공유하고 캐시도 먹는다
-  const stable = [
+  // ── 1단계: 시나리오 해석 ──
+  //
+  // 해석은 한 호출이고 20초쯤 걸린다(실측). 이걸 기다렸다가 나머지를 시작하면 그 20초가
+  // 통째로 시작 시간에 더해진다. 그런데 **페르소나와 묘사는 해석이 필요 없다** —
+  // 시나리오 원문과 뼈대만 있으면 만들 수 있다. 그래서 해석과 **동시에** 던진다.
+  //
+  // 인카운터·단서는 해석 결과를 쓴다(층 테마·보스 균열). 그건 해석을 기다린다.
+  const baseStable = [
     ...d20StableSections(ruleset),
     ...(options.extraStable ?? []),
     // 원문을 그대로 넣는다 — 해석이 다시 쓰지 않아도 세계관이 전달된다
     { id: 'scenario-raw', title: '시나리오', body: scenario.trim() },
-    ...(brief ? scenarioSections(brief) : []),
   ]
-  const craft = (id: string): PromptSession => engine.session({ sessionId: id, stable })
+  const early = (id: string): PromptSession => engine.session({ sessionId: id, stable: baseStable })
 
-  // ── 2단계: 생성 (배치 병렬) ──
+  progress('scenario', '시나리오 해석 + 페르소나·묘사 생성 중')
+
   const personas: PersonaOut[] = []
   const encounters: EncounterOut[] = []
   const descriptions: DescriptionOut[] = []
@@ -251,6 +235,87 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
   const encounterChunks = chunk(skeleton.encounters, chunkSize)
   const descriptionChunks = chunk(skeleton.descriptions, chunkSize)
 
+  const briefSession = engine.session({
+    sessionId: 'wb-scenario',
+    stable: [...d20StableSections(ruleset), ...(options.extraStable ?? [])],
+  })
+  const earlySession = early('wb-early')
+
+  const briefPromise = briefSession.ask<ScenarioBrief>({
+    kind: 'world',
+    prompt: ['아래 시나리오를 이 게임의 구조로 옮겨라.', '', scenario.trim()].join('\n'),
+    schema: scenarioBriefSchema(skeleton.floors),
+    aux: { task: 'scenario', floors: skeleton.floors, crackCount: skeleton.boss.crackCount },
+    remember: false,
+  })
+
+  const personaPromise = earlySession.batch<{ personas: PersonaOut[] }>(
+    monsterChunks.map((group) => ({
+      kind: 'world' as const,
+      prompt: [
+        `아래 ${group.length}명의 페르소나를 만들어라. personas 배열은 정확히 ${group.length}개이고,`,
+        'monsterId는 아래 목록의 값만 쓴다.',
+        ...group.map((m) => `- ${m.id} (${m.floor}층${m.id === skeleton.boss.id ? ', 보스' : ''})`),
+      ].join('\n'),
+      schema: personaSchema(),
+      aux: { task: 'persona', ids: group.map((m) => m.id) },
+      validators: [completeCoverage('personas', 'monsterId')],
+      remember: false,
+      transform: (v) => ({
+        personas: keepRequested((v as { personas?: PersonaOut[] }).personas, 'monsterId', group.map((m) => m.id)),
+      }),
+    })),
+  )
+
+  const descriptionPromise = earlySession.batch<{ nodes: DescriptionOut[] }>(
+    descriptionChunks.map((group) => ({
+      kind: 'world' as const,
+      prompt: [
+        `아래 ${group.length}개 묘사 노드의 서술을 만들어라. 각 노드는 요청한 단계 수만큼 만든다.`,
+        `nodes 배열은 정확히 ${group.length}개이고, nodeId는 아래 목록의 값만 쓴다.`,
+        ...group.map((d) => `- ${d.nodeId} (${d.floor}층, ${d.steps}단계)`),
+      ].join('\n'),
+      schema: descriptionSchema(),
+      aux: { task: 'description', ids: group.map((d) => d.nodeId) },
+      validators: [
+        completeCoverage('nodes', 'nodeId'),
+        {
+          // 묘사 체인은 core가 만든 후속 구조와 길이가 정확히 맞아야 한다 (RULES 0절)
+          name: 'descriptionStepCount',
+          check: (v: unknown) => {
+            const nodes = (v as { nodes?: DescriptionOut[] })?.nodes ?? []
+            return nodes.flatMap((n) => {
+              const want = group.find((g) => g.nodeId === n.nodeId)?.steps
+              return want !== undefined && n.steps.length !== want
+                ? [{
+                    code: 'WB_STEP_COUNT',
+                    field: n.nodeId,
+                    detail: `${n.steps.length}단계 — 요청은 ${want}단계`,
+                    fix: `${n.nodeId}은 정확히 ${want}단계로 만들어라. 더도 덜도 아니다.`,
+                  }]
+                : []
+            })
+          },
+        },
+      ],
+      remember: false,
+      transform: (v) => ({
+        nodes: keepRequested((v as { nodes?: DescriptionOut[] }).nodes, 'nodeId', group.map((d) => d.nodeId)),
+      }),
+    })),
+  )
+
+  const briefRes = await briefPromise
+  track(briefRes)
+  const briefMs = Date.now() - started
+  const brief = briefRes.ok ? briefRes.value : null
+  progress('scenario', `${briefMs}ms · ` + (brief ? `해석 완료: ${brief.title}` : '해석 실패'))
+
+  // 해석 결과를 안정 구간에 얹은 세션 — 이후 생성물이 같은 세계를 공유하고 캐시도 먹는다
+  const stable = [...baseStable, ...(brief ? scenarioSections(brief) : [])]
+  const craft = (id: string): PromptSession => engine.session({ sessionId: id, stable })
+
+  // ── 2단계: 해석이 필요한 생성 (인카운터·단서) ──
   progress(
     'craft',
     `페르소나 ${skeleton.monsters.length + 1} · 인카운터 ${skeleton.encounters.length} · ` +
@@ -259,27 +324,11 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
 
   const session = craft('wb-craft')
 
-  // 페르소나·인카운터·묘사·단서는 서로 의존하지 않는다. 단계마다 배리어를 걸면
-  // 각 단계의 가장 느린 호출을 전부 더한 시간이 되므로, 한꺼번에 던지고 함께 기다린다.
-  // (해석만 선행 — 나머지 전부가 그 결과 위에 선다)
-  const [personaResults, encounterResults, descriptionResults, clueResult] = await Promise.all([
-    session.batch<{ personas: PersonaOut[] }>(
-      monsterChunks.map((group) => ({
-        kind: 'world' as const,
-        prompt: [
-          `아래 ${group.length}명의 페르소나를 만들어라. personas 배열은 정확히 ${group.length}개이고,`,
-          'monsterId는 아래 목록의 값만 쓴다.',
-          ...group.map((m) => `- ${m.id} (${m.floor}층${m.id === skeleton.boss.id ? ', 보스' : ''})`),
-        ].join('\n'),
-        schema: personaSchema(),
-        aux: { task: 'persona', ids: group.map((m) => m.id) },
-        validators: [completeCoverage('personas', 'monsterId')],
-        remember: false,
-        transform: (v) => ({
-          personas: keepRequested((v as { personas?: PersonaOut[] }).personas, 'monsterId', group.map((m) => m.id)),
-        }),
-      })),
-    ),
+  // 앞서 띄운 페르소나·묘사는 해석과 겹쳐 이미 진행 중이다. 여기서 함께 기다린다.
+  const [personaResults, descriptionResults, encounterResults, clueResult] = await Promise.all([
+    personaPromise,
+    descriptionPromise,
+
     session.batch<{ details: EncounterOut[] }>(
       encounterChunks.map((group) => ({
         kind: 'world' as const,
@@ -324,43 +373,6 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
           for (const d of details) d.fallback = normalizeAdjudication(d.fallback) as Record<string, unknown>
           return { details }
         },
-      })),
-    ),
-    session.batch<{ nodes: DescriptionOut[] }>(
-      descriptionChunks.map((group) => ({
-        kind: 'world' as const,
-        prompt: [
-          `아래 ${group.length}개 묘사 노드의 서술을 만들어라. 각 노드는 요청한 단계 수만큼 만든다.`,
-          `nodes 배열은 정확히 ${group.length}개이고, nodeId는 아래 목록의 값만 쓴다.`,
-          ...group.map((d) => `- ${d.nodeId} (${d.floor}층, ${d.steps}단계)`),
-        ].join('\n'),
-        schema: descriptionSchema(),
-        aux: { task: 'description', ids: group.map((d) => d.nodeId) },
-        validators: [
-          completeCoverage('nodes', 'nodeId'),
-          {
-            // 묘사 체인은 core가 만든 후속 구조와 길이가 정확히 맞아야 한다 (RULES 0절)
-            name: 'descriptionStepCount',
-            check: (v: unknown) => {
-              const nodes = (v as { nodes?: DescriptionOut[] })?.nodes ?? []
-              return nodes.flatMap((n) => {
-                const want = group.find((g) => g.nodeId === n.nodeId)?.steps
-                return want !== undefined && n.steps.length !== want
-                  ? [{
-                      code: 'WB_STEP_COUNT',
-                      field: n.nodeId,
-                      detail: `${n.steps.length}단계 — 요청은 ${want}단계`,
-                      fix: `${n.nodeId}은 정확히 ${want}단계로 만들어라. 더도 덜도 아니다.`,
-                    }]
-                  : []
-              })
-            },
-          },
-        ],
-        remember: false,
-        transform: (v) => ({
-          nodes: keepRequested((v as { nodes?: DescriptionOut[] }).nodes, 'nodeId', group.map((d) => d.nodeId)),
-        }),
       })),
     ),
     skeleton.clues.length > 0 && brief

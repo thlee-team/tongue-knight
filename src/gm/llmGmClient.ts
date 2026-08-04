@@ -47,6 +47,13 @@ export interface LlmGmClientOptions {
   sessionId?: string
   /** 월드빌드 배치 크기. 작을수록 호출이 늘고 응답이 짧아진다 */
   chunkSize?: number
+  /**
+   * 판정 응답의 성공·실패 서술을 굴림 결과 통보에 재사용한다. 기본 true.
+   *
+   * 끄면 결과 통보마다 GM을 다시 부른다 — 굴림 눈금(간발의 차 등)을 반영한 서술을
+   * 얻지만 **턴당 왕복이 2회로 늘어난다**(실측 +7~29초). 기본값은 속도 쪽이다.
+   */
+  useOutcomes?: boolean
   onProgress?: (stage: string, detail: string) => void
 }
 
@@ -62,10 +69,23 @@ interface RichAdjudication {
 export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
   const { engine, ruleset, scenario } = options
   const sessionId = options.sessionId ?? 'game'
+  const useOutcomes = options.useOutcomes !== false
   let session: PromptSession | null = null
 
   /** 턴 세션은 게임 한 판 내내 유지된다 — 맥락 연속성이 여기에 쌓인다 */
   const turnSession = (): PromptSession => (session ??= engine.session({ sessionId: `${sessionId}-turn` }))
+
+  /**
+   * 판정 턴에서 미리 받아둔 성공·실패 서술.
+   *
+   * d20 GM은 굴리기 **전에** "성공하면 A, 실패하면 B"를 정한다. 우리 판정 응답도 그렇게
+   * 받으므로, 굴림 결과 통보는 그중 하나를 고르는 일일 뿐 새 판단이 아니다.
+   * 여기서 answering하면 **턴당 LLM 왕복이 2회 → 1회**가 된다 (실측 7~29초 절감).
+   */
+  const pendingOutcomes = new Map<string, { success: string; failure: string }>()
+
+  /** session.ts가 결과 통보에 `${turnId}:dice`를 쓴다 — 판정 턴 키로 되돌린다 */
+  const baseTurnId = (turnId: string) => turnId.replace(/:dice$/, '')
 
   return {
     async generateWorld(request: GenerateWorldRequest): Promise<GenerateWorldResponse> {
@@ -108,6 +128,18 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
       // 굴림 결과 통보는 판정 턴이 아니다 — 주사위는 이미 굴렸고 GM은 서술만 한다.
       // 판정 스키마·검증기를 그대로 보내면 정상 응답이 매번 반려되어 폴백으로 떨어진다.
       const isResult = request.turnType === 'dice-result'
+
+      // 미리 받아둔 서술이 있으면 **호출하지 않는다.** 턴당 왕복 2→1회.
+      if (isResult && useOutcomes) {
+        const key = baseTurnId(request.turnId)
+        const ready = pendingOutcomes.get(key)
+        if (ready) {
+          pendingOutcomes.delete(key)
+          const narration = request.diceResult.success ? ready.success : ready.failure
+          options.onProgress?.('turn-cached', `${key}: 결과 서술을 판정 응답에서 재사용 (호출 0회)`)
+          return { turnId: request.turnId, verdict: 'approve', narration }
+        }
+      }
       const r = await turnSession().ask<RichAdjudication>({
         kind: routeKind(request),
         prompt: turnPrompt(request, ruleset.narration.maxSentencesEvent),
@@ -137,6 +169,15 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
           ...(r.value.stateChanges && Object.keys(r.value.stateChanges).length > 0
             ? { stateChanges: r.value.stateChanges as GMResponse['stateChanges'] }
             : {}),
+        }
+      }
+      // 승인이면 성공·실패 서술을 쟁여둔다 — 굴림 결과 통보에서 호출 없이 쓴다
+      const out = r.value.outcomes
+      if (useOutcomes && typeof out?.success === 'string' && typeof out?.failure === 'string') {
+        pendingOutcomes.set(request.turnId, { success: out.success, failure: out.failure })
+        // 안 굴리고 이탈하는 턴이 쌓이면 메모리가 는다. 한 판에 수십 턴이므로 상한으로 충분
+        if (pendingOutcomes.size > 64) {
+          pendingOutcomes.delete(pendingOutcomes.keys().next().value as string)
         }
       }
       return { turnId: request.turnId, ...toGmResponse(r.value) }

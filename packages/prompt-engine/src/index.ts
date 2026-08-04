@@ -35,6 +35,7 @@ export { createAnthropicDriver, supportsAdaptiveThinking } from './provider/anth
 export type { AnthropicDriverOptions, AnthropicLike } from './provider/anthropic'
 export {
   OAUTH_BETA_HEADER,
+  OAUTH_SYSTEM_PREFIX,
   detectAuthMode,
   maskCredential,
   resolveAnthropicAuth,

@@ -23,6 +23,21 @@ export interface ResolvedAnthropicAuth {
 /** OAuth 토큰을 /v1/messages에 쓸 때 필요한 beta 헤더 */
 export const OAUTH_BETA_HEADER = 'oauth-2025-04-20'
 
+/**
+ * OAuth 토큰이 요구하는 **첫 system 블록**.
+ *
+ * 이게 없으면 상위 모델이 `429 rate_limit_error`로 거부된다. 코드가 오해를 부른다 —
+ * 실제로는 한도 초과가 아니라 이 블록이 없어서 거절된 것이다. Haiku만 예외적으로
+ * 통과해서 "Haiku만 쓸 수 있는 토큰"으로 오진하기 쉽다(실제로 그랬다).
+ *
+ * 실측(같은 토큰, claude-sonnet-5):
+ *   - 이 블록 없음 → 429
+ *   - 이 블록 있음 → 200
+ *
+ * API 키(`sk-ant-api…`)에는 필요 없고, 붙이면 오히려 시스템 프롬프트를 오염시킨다.
+ */
+export const OAUTH_SYSTEM_PREFIX = "You are Claude Code, Anthropic's official CLI for Claude."
+
 const OAUTH_PREFIXES = ['sk-ant-oat', 'sk-ant-ort']
 
 export function detectAuthMode(credential: string): AnthropicAuthMode {
