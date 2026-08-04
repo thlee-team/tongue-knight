@@ -36,6 +36,7 @@ function baseInput(game: GameState): DeriveGameScreenInput {
     canLeave: false,
     canAdvanceFloor: false,
     canRollDice: false,
+    pendingRollDc: null,
   }
 }
 
@@ -216,9 +217,12 @@ describe('deriveViewModel — 함정·교섭 국면', () => {
       canMove: false,
       canPersuade: true,
       canRollDice: true,
+      pendingRollDc: 12,
     })
     expect(awaiting.status.freeAction.awaitingDice).toBe(true)
     expect(awaiting.status.freeAction.placeholder).toContain('파기')
+    // 판정 대기 카드 — 씬 중앙에 DC와 굴림 버튼 노출 (승인 후 굴림/재제안 선택 명시)
+    expect(awaiting.scene.dicePrompt).toEqual({ dc: 12 })
     // 사용횟수 소진 후에도 대기 굴림은 유효 — 입력 비활성과 독립 (승인 시점 차감 규칙)
     const exhausted = deriveGameScreenVM({
       ...baseInput(game),
@@ -229,10 +233,11 @@ describe('deriveViewModel — 함정·교섭 국면', () => {
     })
     expect(exhausted.status.freeAction.awaitingDice).toBe(true)
     expect(exhausted.status.freeAction.enabled).toBe(false)
-    // 대기 없음: 버튼 미노출, 플레이스홀더는 국면 기본값
+    // 대기 없음: 버튼·카드 미노출, 플레이스홀더는 국면 기본값
     const idle = deriveGameScreenVM({ ...baseInput(game), phase: 'persuasion', canMove: false, canPersuade: true })
     expect(idle.status.freeAction.awaitingDice).toBe(false)
     expect(idle.status.freeAction.placeholder).not.toContain('파기')
+    expect(idle.scene.dicePrompt).toBeNull()
   })
 
   it('교섭 물러서기는 canLeave일 때만 노출 (RULES.md 6절 — 결렬 종결)', () => {

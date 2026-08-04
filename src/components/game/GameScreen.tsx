@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
+import { Terminal } from 'lucide-react'
 import AutoMapPanel from './AutoMapPanel'
+import DevGmDirectiveOverlay from './DevGmDirectiveOverlay'
 import FreeActionPanel from './FreeActionPanel'
 import InventoryPanel from './InventoryPanel'
 import LogPanel from './LogPanel'
@@ -44,6 +46,9 @@ interface GameScreenProps {
 export default function GameScreen({ vm, fx, actions, onBack }: GameScreenProps) {
   const [overlay, setOverlay] = useState<OverlayKind | null>(null)
   const [preview, setPreview] = useState<ScreenPreview | null>(null)
+  // DEV — mock GM 지시 도우미 모달 + 레시피 → 자유행동 입력창 채움 (MOCK-GM-GUIDE 요약본)
+  const [gmGuideOpen, setGmGuideOpen] = useState(false)
+  const [directivePreset, setDirectivePreset] = useState<{ text: string; seq: number } | null>(null)
 
   const fxEvent = fx.current
   const fxSeq = fx.seq
@@ -63,13 +68,17 @@ export default function GameScreen({ vm, fx, actions, onBack }: GameScreenProps)
 
   // 몬스터가 사라지면(처치·해소) 살펴보기 근거도 사라진다 — useEffect 동기화 대신 렌더 중 무효화
   const activeOverlay = overlay === 'examine' && vm.monsterDetail === null ? null : overlay
+  const anyModalOpen = activeOverlay !== null || gmGuideOpen
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return // 자유행동 입력 중에는 단축키 무시
       if (e.key === 'n' || e.key === 'N') toggleOverlay('note')
       // Esc는 모달 닫기 전용 — 타이틀 복귀까지 겸하면 연타로 게임을 이탈하게 된다
-      else if (e.key === 'Escape') setOverlay(null)
+      else if (e.key === 'Escape') {
+        setOverlay(null)
+        setGmGuideOpen(false)
+      }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
@@ -89,6 +98,9 @@ export default function GameScreen({ vm, fx, actions, onBack }: GameScreenProps)
         fxShake={sceneShake}
         monsterPopInSeq={monsterPopInSeq}
         monsterHitSeq={monsterHitSeq}
+        // 판정 대기 카드는 승인 스탬프 등 연출이 끝난 뒤 등장 (재생 중에는 숨김)
+        dicePrompt={fxEvent === null ? vm.scene.dicePrompt : null}
+        onRollDice={actions.onRollDice}
         onMove={actions.onMove}
         onAction={actions.onAction}
         onExamineMonster={() => vm.monsterDetail && setOverlay('examine')}
@@ -96,7 +108,7 @@ export default function GameScreen({ vm, fx, actions, onBack }: GameScreenProps)
           <>
             <SceneFxLayer event={fxEvent} seq={fxSeq} />
             <AnimatePresence>
-              {activeOverlay !== null && (
+              {anyModalOpen && (
                 <motion.div
                   key="overlay-backdrop"
                   className="overlay-backdrop"
@@ -104,7 +116,10 @@ export default function GameScreen({ vm, fx, actions, onBack }: GameScreenProps)
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.15 }}
-                  onClick={() => setOverlay(null)}
+                  onClick={() => {
+                    setOverlay(null)
+                    setGmGuideOpen(false)
+                  }}
                 />
               )}
               {activeOverlay === 'note' && (
@@ -112,6 +127,15 @@ export default function GameScreen({ vm, fx, actions, onBack }: GameScreenProps)
               )}
               {activeOverlay === 'examine' && vm.monsterDetail && (
                 <ExamineOverlay detail={vm.monsterDetail} onClose={() => setOverlay(null)} />
+              )}
+              {IS_DEV && gmGuideOpen && (
+                <DevGmDirectiveOverlay
+                  onClose={() => setGmGuideOpen(false)}
+                  onUseRecipe={(text) => {
+                    setDirectivePreset((prev) => ({ text, seq: (prev?.seq ?? 0) + 1 }))
+                    setGmGuideOpen(false)
+                  }}
+                />
               )}
             </AnimatePresence>
           </>
@@ -122,8 +146,8 @@ export default function GameScreen({ vm, fx, actions, onBack }: GameScreenProps)
       <FreeActionPanel
         freeAction={vm.status.freeAction}
         rejectPulse={verdictFx === 'reject'}
+        preset={directivePreset}
         onSubmit={actions.onFreeAction}
-        onRollDice={actions.onRollDice}
       />
       <StatusPanel
         status={vm.status}
@@ -135,7 +159,22 @@ export default function GameScreen({ vm, fx, actions, onBack }: GameScreenProps)
         activeOverlay={activeOverlay}
         onToggleOverlay={toggleOverlay}
         onBack={onBack}
-        devTools={IS_DEV && preview === null ? <FxDemoBar fx={fx} onPreview={setPreview} /> : undefined}
+        devTools={
+          IS_DEV && preview === null ? (
+            <>
+              <button
+                type="button"
+                className="btn-pixel btn-pixel-sm btn-pixel-ghost"
+                aria-pressed={gmGuideOpen}
+                onClick={() => setGmGuideOpen((open) => !open)}
+              >
+                <Terminal size={13} className="mr-1.5 inline-block align-[-2px]" aria-hidden />
+                GM 지시
+              </button>
+              <FxDemoBar fx={fx} onPreview={setPreview} />
+            </>
+          ) : undefined
+        }
       />
 
       <ScreenFxLayer event={fxEvent} seq={fxSeq} />

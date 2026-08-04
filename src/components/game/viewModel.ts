@@ -74,6 +74,11 @@ export interface SceneVM {
   /** 배경 에셋 도입 전까지 플레이스홀더 표기용 (갱도/광차 선로/계단/거대 공동) */
   backgroundHint: string
   monster: MonsterSpriteVM | null
+  /**
+   * 승인된 설득의 주사위 대기 카드 — 씬 중앙에 굴림 버튼 + DC + 재제안 파기 안내를
+   * 노출한다 (RULES.md 3절: 굴림 확정은 유저의 결정 — 굴린다/재제안 선택을 화면에 명시)
+   */
+  dicePrompt: { dc: number } | null
   /** 씬 중앙 액션 — 층 이동(strong)·조사·획득. 겹치지 않게 세로 스택으로 렌더 */
   centerActions: SceneActionVM[]
   /** 인카운터 행동 — 씬 우하단 패널 (공격/도망/함정 선택/물러서기, RULES.md 3절 선택지) */

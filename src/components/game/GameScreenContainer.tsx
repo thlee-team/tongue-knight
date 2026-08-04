@@ -43,6 +43,7 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
   const canLeave = useGameStore(selectCanLeave)
   const canAdvanceFloor = useGameStore(selectCanAdvanceFloor)
   const canRollDice = useGameStore(selectCanRollDice)
+  const pendingRollDc = useGameStore((s) => s.pendingRoll?.dc ?? null) // 판정 대기 카드 DC 표기
 
   // FX 큐를 뷰모델보다 먼저 만든다 — 로그 공개 상한(revealedLogId)·미터 보정이 vm 유도 입력이다
   const fx = useFxQueue()
@@ -90,12 +91,13 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
             canLeave,
             canAdvanceFloor,
             canRollDice,
+            pendingRollDc,
             playerHpAdjust: hpAdjust.player,
             monsterHpAdjust: hpAdjust.monster,
             lingeringMonsterId,
           })
         : null,
-    [game, phase, narrative, combat, freeAction, log, fx.revealedLogId, fxCutoffId, canMove, canPersuade, canLeave, canAdvanceFloor, canRollDice, hpAdjust, lingeringMonsterId],
+    [game, phase, narrative, combat, freeAction, log, fx.revealedLogId, fxCutoffId, canMove, canPersuade, canLeave, canAdvanceFloor, canRollDice, pendingRollDc, hpAdjust, lingeringMonsterId],
   )
 
   // 실플레이 연출 구동 — 로그 diff + 상태 diff (매핑·소비 규약은 fx/logFx·fx/useLiveFx).
