@@ -601,6 +601,10 @@
     height: 100%;
     background: var(--tongue);
   }
+  /* 몬스터 체력바 — 몬스터 액센트(보라) 계열로 주인공 바와 구분 */
+  .hp-bar-fill--monster {
+    background: oklch(0.62 0.12 300);
+  }
 
   .btn-pixel-sm {
     font-size: 0.85rem;
@@ -905,6 +909,11 @@
     animation: fx-shake 0.3s steps(2, end);
   }
 
+  /* 몬스터 피격 — 스프라이트 플래시(밝게 번쩍) + 짧은 떨림 (타격감 — ScenePanel 래퍼) */
+  .fx-monster-hit {
+    animation: fx-monster-hit 0.45s steps(2, end);
+  }
+
   /* 회복 글로우 — HP 바 테두리 (ART.md: 체력 인터페이스 녹색 글로우) */
   .fx-heal-glow {
     animation: fx-heal 0.9s ease-out;
@@ -931,6 +940,14 @@
   60% { transform: translate(-4px, -2px); }
   80% { transform: translate(3px, 2px); }
 }
+@keyframes fx-monster-hit {
+  0% { transform: translate(0, 0); filter: brightness(1); }
+  12% { transform: translate(-5px, 1px); filter: brightness(2.8) saturate(0.3); }
+  30% { transform: translate(4px, -2px); filter: brightness(2); }
+  50% { transform: translate(-3px, 1px); filter: brightness(1.3); }
+  72% { transform: translate(2px, 0); filter: brightness(1); }
+  100% { transform: translate(0, 0); filter: brightness(1); }
+}
 @keyframes fx-heal {
   0% { box-shadow: inset 0 0 0 1px oklch(0.3 0.025 110); }
   30% { box-shadow: inset 0 0 0 1px oklch(0.3 0.025 110), 0 0 0 3px oklch(0.75 0.15 140 / 0.7); }
@@ -951,7 +968,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .fx-shake-scene, .fx-shake-screen, .fx-heal-glow, .fx-input-pulse,
-  .fx-portrait-approve, .fx-portrait-reject { animation: none; }
+  .fx-portrait-approve, .fx-portrait-reject, .fx-monster-hit { animation: none; }
 }
 
 @keyframes lantern-breathe {

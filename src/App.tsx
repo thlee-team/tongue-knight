@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import TitleScreen from '@/components/TitleScreen'
 import GameScreenContainer from '@/components/game/GameScreenContainer'
@@ -25,6 +25,10 @@ function App() {
 
   const [atTitle, setAtTitle] = useState(true)
   const [prologueSeen, setPrologueSeen] = useState(false)
+  // 엔딩 화면 전환은 잔여 연출(치명타 굴림·피해·로그 공개)이 끝난 뒤에 — 즉시 전환하면
+  // 막타 연출이 게임 화면 언마운트로 잘린다 (Codex 리뷰 P1 PR #27). 신호는 컨테이너가 준다
+  const [endingFxDone, setEndingFxDone] = useState(false)
+  const onEndingFxDone = useCallback(() => setEndingFxDone(true), [])
 
   const startAdventure = () => {
     // 진행 중 GM 응답(busy)이 있으면 스토어 newGame이 무시된다 — 로컬 화면 상태만 리셋되어
@@ -32,6 +36,7 @@ function App() {
     if (busy) return
     setAtTitle(false)
     setPrologueSeen(false)
+    setEndingFxDone(false)
     // 시드는 UI 경계에서 시각으로 생성 — core/스토어는 주입받은 시드로만 결정적으로 동작한다
     void newGame(Date.now() % 2147483647)
   }
@@ -53,7 +58,7 @@ function App() {
         onStart={() => setPrologueSeen(true)}
       />
     )
-  } else if (phase === 'ending' && ending && playHistory) {
+  } else if (phase === 'ending' && endingFxDone && ending && playHistory) {
     key = 'ending'
     screen = (
       <EndingScreen
@@ -64,13 +69,21 @@ function App() {
           persuasionSuccess: playHistory.persuasionSuccess,
           persuasionFail: playHistory.persuasionFail,
         }}
-        onTitle={() => setAtTitle(true)}
-        onLoadFrom={loadFrom}
+        // 엔딩을 떠나는 모든 경로에서 게이트를 되감는다 — 다음 사망 때 즉시 전환 방지
+        onTitle={() => {
+          setAtTitle(true)
+          setEndingFxDone(false)
+        }}
+        onLoadFrom={(point) => {
+          setEndingFxDone(false)
+          loadFrom(point)
+        }}
       />
     )
   } else {
+    // 엔딩 국면이라도 잔여 연출이 끝날 때까지는 게임 화면을 유지한다 (막타 연출 재생)
     key = 'game'
-    screen = <GameScreenContainer onBackToTitle={() => setAtTitle(true)} />
+    screen = <GameScreenContainer onBackToTitle={() => setAtTitle(true)} onEndingFxDone={onEndingFxDone} />
   }
 
   return (

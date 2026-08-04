@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Skull } from 'lucide-react'
+import { Ghost, Skull } from 'lucide-react'
 import DiceRollFx from './DiceRollFx'
+import InitiativeRollFx from './InitiativeRollFx'
 import type { FxEvent } from './fxEvents'
 
 interface SceneFxLayerProps {
@@ -41,6 +42,98 @@ export default function SceneFxLayer({ event, seq }: SceneFxLayerProps) {
           transition={{ duration: 0.12 }}
         >
           <DiceRollFx event={event} />
+        </motion.div>
+      )}
+
+      {event?.type === 'initiative-roll' && (
+        <motion.div
+          key={`initiative-${seq}`}
+          className="absolute inset-0 z-30"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.12 }}
+        >
+          <InitiativeRollFx event={event} />
+        </motion.div>
+      )}
+
+      {event?.type === 'monster-hit' && (
+        // 몬스터 피격 — 피해 숫자가 스프라이트 위치(하단 중앙)에서 튀어오른다.
+        // 플래시·떨림은 스프라이트 자체에 붙는다 (ScenePanel monsterHitSeq)
+        <motion.div
+          key={`monster-hit-${seq}`}
+          className="pointer-events-none absolute inset-x-0 bottom-36 z-30 flex justify-center"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.08 }}
+        >
+          <motion.span
+            className="font-pixel-display text-3xl text-[oklch(0.72_0.19_25)] [text-shadow:0_3px_0_var(--line-hard)]"
+            initial={{ opacity: 0, y: 10, scale: 0.7 }}
+            animate={{ opacity: [0, 1, 1, 0], y: -30, scale: 1 }}
+            transition={{ duration: 0.55, ease: 'easeOut' }}
+          >
+            -{event.amount}
+          </motion.span>
+        </motion.div>
+      )}
+
+      {event?.type === 'monster-defeat' && (
+        // 처치 — 씬의 실제 스프라이트는 이미 사라졌으므로(스토어 상태) 같은 위치에 대역
+        // 스프라이트를 세워 플래시 → 붕괴(찌부러지며 침몰)로 퇴장시킨다. 막타 피해 숫자와
+        // 파편(스파클)이 종결감을 만든다 (전투 종료가 싱겁다는 피드백 — ali)
+        <motion.div
+          key={`defeat-${seq}`}
+          className="fx-monster-defeat pointer-events-none absolute inset-x-0 bottom-10 z-30 flex justify-center"
+          initial={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+        >
+          <motion.div
+            className="flex h-32 w-32 origin-bottom flex-col items-center justify-center gap-1 bg-[oklch(0.24_0.03_300)] shadow-[inset_0_0_0_2px_var(--line-hard)]"
+            initial={{ scaleY: 1, opacity: 1, filter: 'brightness(2.8) saturate(0.2)' }}
+            animate={{
+              scaleY: [1, 1.06, 0.12],
+              scaleX: [1, 0.96, 1.18],
+              opacity: [1, 1, 0],
+              filter: ['brightness(2.8) saturate(0.2)', 'brightness(1.6)', 'brightness(0.6)'],
+            }}
+            transition={{ duration: 0.9, times: [0, 0.35, 1], ease: 'easeIn' }}
+            aria-hidden
+          >
+            <Ghost size={40} className="text-[oklch(0.7_0.06_300)]" aria-hidden />
+            {event.monsterName && (
+              <span className="font-pixel text-[11px] text-[oklch(0.7_0.06_300)]">{event.monsterName}</span>
+            )}
+          </motion.div>
+          {event.amount !== undefined && (
+            <motion.span
+              className="font-pixel-display absolute -top-10 text-3xl text-[oklch(0.72_0.19_25)] [text-shadow:0_3px_0_var(--line-hard)]"
+              initial={{ opacity: 0, y: 10, scale: 0.7 }}
+              animate={{ opacity: [0, 1, 1, 0], y: -26, scale: 1 }}
+              transition={{ duration: 0.6, ease: 'easeOut' }}
+            >
+              -{event.amount}
+            </motion.span>
+          )}
+          {SPARKS.slice(0, 10).map((spark) => (
+            <motion.span
+              key={`${spark.x},${spark.y}`}
+              className="fx-spark"
+              style={{
+                left: `calc(50% + ${spark.x * 0.5}px)`,
+                bottom: 40,
+                width: spark.size,
+                height: spark.size,
+                background: 'oklch(0.7 0.06 300)',
+              }}
+              initial={{ opacity: 0, scale: 0, y: 0 }}
+              animate={{ opacity: [0, 1, 0], scale: [0, 1.2, 0.4], y: -40 - Math.abs(spark.y) * 0.4, x: spark.x * 0.4 }}
+              transition={{ delay: 0.3 + spark.delay, duration: 0.7, ease: 'easeOut' }}
+              aria-hidden
+            />
+          ))}
         </motion.div>
       )}
 

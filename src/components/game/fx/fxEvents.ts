@@ -1,8 +1,8 @@
-// 판정·연출 이벤트 계약 (ART.md 연출 절 확정 스펙의 데이터 형태)
+// 판정·연출 이벤트 — 로그 엔트리→연출 매핑의 UI 내부 표현 (ART.md 연출 절 확정 스펙).
 //
-// 필드는 core가 이미 반환하는 데이터에 맞춰 설계했다 — 스토어가 로그를 쌓는 지점에서
-// 같은 데이터로 FxEvent를 방출하면 연출이 구동된다 (스토어 방출은 khai와 조율,
-// 이 브랜치에서는 DEV 데모 트리거로만 재생한다).
+// 별도 방출 채널이 아니다: 연출의 단일 사실 소스는 스토어의 로그 스트림이고(ali-0804c
+// 합의 — docs/UI-STORE-GUIDE.md 4절 FX 소비 규약), fx/logFx가 로그·상태 diff를 이
+// 타입으로 변환해 재생 큐에 넣는다. DEV 데모 트리거(FxDemoBar)도 같은 타입을 쓴다.
 
 import type { EncounterKind, Verdict } from '@/core/types'
 import type { Ending } from '@/core/ending'
@@ -17,7 +17,23 @@ export type FxEvent =
       modifier: number
       dc: number
       success: boolean
+      /**
+       * full = 유저 결정 굴림(설득·해제)의 정식 롤, quick = 자동 굴림(공격·지각·회피)의
+       * 압축 롤 — 모든 d20에 굴림 연출을 붙이되(ali 기획) 자동 진행 페이스를 지킨다
+       */
+      variant: 'full' | 'quick'
     }
+  /** 주도권 대결 굴림 — 양쪽 d20 동시 롤 → 눈금 확정 → 주도권 스탬프 (RULES.md 4절 턴 순서.
+      표기는 '주도권' — '선공'은 전투를 강제하는 어감이라 설득 컨셉과 안 맞음, ali 결정) */
+  | { type: 'initiative-roll'; playerRoll: number; monsterRoll: number; first: 'player' | 'monster'; monsterName?: string }
+  /** 몬스터 피격 — 스프라이트 플래시+떨림, 피해 숫자 팝 (타격감 — ali 기획) */
+  | { type: 'monster-hit'; amount: number }
+  /** 몬스터 처치 — 스프라이트 플래시 → 붕괴 + 파편 (막타의 monster-hit을 승격 — 전투 종결감).
+      씬의 실제 스프라이트는 처치 즉시 사라지므로 연출 레이어가 대역 스프라이트로 재생한다.
+      monsterId는 대기 중 잔류 표시(lingering)의 근거 — 큐가 곧 "누가 쓰러지는 중인가"의 소스.
+      amount = 막타 원시 피해(팝 표시, 로그와 일치) / hpLoss = 실제 HP 감소(미터 역적용 —
+      오버킬이면 amount보다 작다) */
+  | { type: 'monster-defeat'; monsterId?: string; monsterName?: string; amount?: number; hpLoss?: number }
   /** 인카운터 돌입 — 전투/교섭·보스는 몬스터 팝인, 함정은 씬 떨림 (ART.md) */
   | { type: 'encounter-start'; kind: EncounterKind | 'boss'; monsterName?: string }
   /** GM verdict 리액션 — approve: 초상화 만족 / reject: 셰이크 + 당황 + 입력창 포커스 복귀 */
@@ -30,6 +46,37 @@ export type FxEvent =
   | { type: 'floor-transition'; floor: 1 | 2 | 3; floorName: string }
   /** 보스 등장 — 화면 진동 + 일러스트 줌인 + 보스 대사 단독 출력 */
   | { type: 'boss-intro'; monsterName: string; line: string }
+
+/**
+ * 대기 중(미재생) 이벤트가 나를 HP 변화량의 역적용 값 — 미터 표시를 연출 시점에
+ * 동기화한다: 표시 HP = 실제 HP + 대기 피해 − 대기 회복 (클램프는 표시 측 책임).
+ * 해당 연출이 시작되는 순간 대기에서 빠지므로 바가 연출과 동시에 움직인다.
+ * 큐가 비면 조정 0 — 표시가 실제값과 항상 재수렴한다 (드리프트 없음)
+ */
+export function pendingHpAdjust(events: FxEvent[]): { player: number; monster: number } {
+  let player = 0
+  let monster = 0
+  for (const event of events) {
+    switch (event.type) {
+      case 'damage':
+        player += event.amount
+        break
+      case 'heal':
+        player -= event.amount
+        break
+      case 'monster-hit':
+        monster += event.amount
+        break
+      case 'monster-defeat':
+        // 막타 — 처치 연출 전까지 피격 전 수치 유지. 역적용은 실제 감소량(hpLoss) 기준
+        monster += event.hpLoss ?? event.amount ?? 0
+        break
+      default:
+        break
+    }
+  }
+  return { player, monster }
+}
 
 /** 엔딩은 오버레이 연출이 아니라 전용 화면(EndingScreen)으로 재생된다 */
 export interface EndingSequenceProps {
@@ -46,8 +93,18 @@ export interface EndingSequenceProps {
 export function fxDuration(event: FxEvent, reducedMotion: boolean): number {
   switch (event.type) {
     case 'dice-roll':
-      // 굴림 900ms + 감속·스냅(~650ms) + 눈금 확정·합산·스탬프 표시 여유
+      // full: 굴림 900ms + 감속·스냅(~650ms) + 눈금 확정·합산·스탬프 표시 여유.
+      // quick: 굴림 350ms로 압축 — 자동 전투 턴 페이스 보호 (감속·스냅은 물리라 동일)
+      if (event.variant === 'quick') return reducedMotion ? 700 : 1700
       return reducedMotion ? 900 : 2800
+    case 'initiative-roll':
+      // 양쪽 동시 압축 롤 + 주도권 스탬프 여유
+      return reducedMotion ? 1000 : 2200
+    case 'monster-hit':
+      return reducedMotion ? 300 : 600
+    case 'monster-defeat':
+      // 플래시 → 붕괴 → 파편 소산까지
+      return reducedMotion ? 500 : 1300
     case 'encounter-start':
       return reducedMotion ? 400 : 800
     case 'verdict':

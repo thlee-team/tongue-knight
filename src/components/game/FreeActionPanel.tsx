@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Dices } from 'lucide-react'
+import { Dices, Send } from 'lucide-react'
 import type { FreeActionVM } from './viewModel'
 
 interface FreeActionPanelProps {
@@ -7,11 +7,15 @@ interface FreeActionPanelProps {
   /** reject 리액션 — 입력창 테두리 강조 + 포커스 복귀로 재시도 유도 (ART.md) */
   rejectPulse?: boolean
   onSubmit: (text: string) => void
+  /** 승인된 제안의 굴림 확정 (RULES.md 3절 주사위 대기 — awaitingDice일 때만 노출) */
+  onRollDice: () => void
 }
 
 // 하단 중앙 — 자유행동 입력 (설득의 유일한 경로, RULES.md 3·6절).
-// 상시 노출하되 평상시에는 비활성, 가능 국면에서만 활성 + 잔여 횟수 표시
-export default function FreeActionPanel({ freeAction, rejectPulse, onSubmit }: FreeActionPanelProps) {
+// 상시 노출하되 평상시에는 비활성, 가능 국면에서만 활성 + 잔여 횟수 표시.
+// 설득은 2단계다 (RULES.md 3절): 제안 제출 → 승인 시 주사위 대기 → 굴림은 유저가 확정.
+// 대기 중에는 굴림 버튼이 strong 위계를 가져가고, 재제안(기존 굴림 파기)은 보조로 남는다
+export default function FreeActionPanel({ freeAction, rejectPulse, onSubmit, onRollDice }: FreeActionPanelProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const [text, setText] = useState('')
 
@@ -26,19 +30,19 @@ export default function FreeActionPanel({ freeAction, rejectPulse, onSubmit }: F
     setText('')
   }
 
+  const statusLabel = freeAction.awaitingDice
+    ? `승인 — 주사위 대기${freeAction.enabled ? ` · 잔여 ${freeAction.remainingUses}/3` : ''}`
+    : freeAction.enabled
+      ? `잔여 ${freeAction.remainingUses}/3${
+          freeAction.remainingRetries !== null ? ` · 재시도 ${freeAction.remainingRetries}/2` : ''
+        }`
+      : '지금은 불가'
+
   return (
     <section className="panel-game" aria-label="자유행동 입력">
       <h2 className="panel-game-title">
         자유 행동
-        <span className="ml-2 text-[--ink-dim]">
-          {freeAction.enabled
-            ? `잔여 ${freeAction.remainingUses}/3${
-                freeAction.remainingRetries !== null
-                  ? ` · 재시도 ${freeAction.remainingRetries}/2`
-                  : ''
-              }`
-            : '지금은 불가'}
-        </span>
+        <span className="ml-2 text-[--ink-dim]">{statusLabel}</span>
       </h2>
       <textarea
         ref={inputRef}
@@ -57,15 +61,27 @@ export default function FreeActionPanel({ freeAction, rejectPulse, onSubmit }: F
           submit()
         }}
       />
-      <button
-        type="button"
-        className="btn-pixel btn-pixel-sm btn-pixel-strong mt-2 shrink-0"
-        disabled={!freeAction.enabled || text.trim() === ''}
-        onClick={submit}
-      >
-        <Dices size={13} className="mr-1.5 inline-block align-[-2px]" aria-hidden />
-        행동 실행
-      </button>
+      <div className="mt-2 flex shrink-0 gap-[6px]">
+        {freeAction.awaitingDice && (
+          <button type="button" className="btn-pixel btn-pixel-sm btn-pixel-strong flex-1" onClick={onRollDice}>
+            <Dices size={13} className="mr-1.5 inline-block align-[-2px]" aria-hidden />
+            주사위를 굴린다
+          </button>
+        )}
+        <button
+          type="button"
+          className={
+            freeAction.awaitingDice
+              ? 'btn-pixel btn-pixel-sm shrink-0' // 굴림 대기 중 재제안은 보조 위계 (strong은 굴림에)
+              : 'btn-pixel btn-pixel-sm btn-pixel-strong flex-1'
+          }
+          disabled={!freeAction.enabled || text.trim() === ''}
+          onClick={submit}
+        >
+          <Send size={13} className="mr-1.5 inline-block align-[-2px]" aria-hidden />
+          행동 실행
+        </button>
+      </div>
     </section>
   )
 }

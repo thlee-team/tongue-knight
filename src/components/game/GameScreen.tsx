@@ -12,7 +12,7 @@ import FxDemoBar, { type ScreenPreview } from './fx/FxDemoBar'
 import { MOCK_ENDING_CLEAR, MOCK_ENDING_DEATH, MOCK_LOADING_LINES, MOCK_PROLOGUE } from './fx/mockFxFixtures'
 import SceneFxLayer from './fx/SceneFxLayer'
 import ScreenFxLayer from './fx/ScreenFxLayer'
-import { useFxQueue } from './fx/useFxQueue'
+import type { FxController } from './fx/useFxQueue'
 import EndingScreen from './screens/EndingScreen'
 import LoadingScreen from './screens/LoadingScreen'
 import PrologueScreen from './screens/PrologueScreen'
@@ -24,23 +24,26 @@ export interface GameScreenActions {
   onAction: (id: GameActionId) => void
   onMove: (nodeId: string) => void
   onFreeAction: (text: string) => void
+  /** 승인된 설득의 주사위 굴림 확정 (RULES.md 3절 — awaitingDice일 때만 유효) */
+  onRollDice: () => void
   onUseItem: (slot: number) => void
 }
 
 interface GameScreenProps {
   vm: GameScreenVM
+  /** FX 재생 컨트롤러 — 라이브 구동(로그·상태 diff 큐잉)은 컨테이너의 useLiveFx가 소유 */
+  fx: FxController
   actions: GameScreenActions
   onBack: () => void
 }
 
 // 게임 화면 — 상단(지도/씬/로그)은 남는 공간, 하단(상태/자유행동/행동 선택)은 고정 높이로
 // 행동 UI의 위상을 보장한다. 씬 비주얼은 정수배 확대만 (ScenePanel). 최하단 메뉴바.
-// FX는 아직 DEV 데모 트리거로만 재생한다
-// (스토어의 FxEvent 방출은 khai와 조율 — fx/fxEvents.ts 계약 참조, STATE ali-0803c).
-export default function GameScreen({ vm, actions, onBack }: GameScreenProps) {
+// FX는 로그 스트림·상태 diff에서 구동된다 (ali-0804c 합의 — 매핑은 fx/logFx).
+// DEV 데모 트리거(FxDemoBar)는 연출 단독 검증용으로 유지한다
+export default function GameScreen({ vm, fx, actions, onBack }: GameScreenProps) {
   const [overlay, setOverlay] = useState<OverlayKind | null>(null)
   const [preview, setPreview] = useState<ScreenPreview | null>(null)
-  const fx = useFxQueue()
 
   const fxEvent = fx.current
   const fxSeq = fx.seq
@@ -52,6 +55,8 @@ export default function GameScreen({ vm, actions, onBack }: GameScreenProps) {
   // 전투·보스 돌입 = 씬 안의 몬스터 스프라이트가 위에서 스프링 낙하로 등장 (seq로 재생마다 리마운트)
   const monsterPopInSeq =
     fxEvent?.type === 'encounter-start' && fxEvent.kind !== 'trap' ? fxSeq : null
+  // 몬스터 피격 = 스프라이트 플래시+떨림 (피해 숫자는 SceneFxLayer가 같은 이벤트로 재생)
+  const monsterHitSeq = fxEvent?.type === 'monster-hit' ? fxSeq : null
 
   const toggleOverlay = (kind: OverlayKind) =>
     setOverlay((prev) => (prev === kind ? null : kind))
@@ -83,6 +88,7 @@ export default function GameScreen({ vm, actions, onBack }: GameScreenProps) {
         scene={vm.scene}
         fxShake={sceneShake}
         monsterPopInSeq={monsterPopInSeq}
+        monsterHitSeq={monsterHitSeq}
         onMove={actions.onMove}
         onAction={actions.onAction}
         onExamineMonster={() => vm.monsterDetail && setOverlay('examine')}
@@ -117,6 +123,7 @@ export default function GameScreen({ vm, actions, onBack }: GameScreenProps) {
         freeAction={vm.status.freeAction}
         rejectPulse={verdictFx === 'reject'}
         onSubmit={actions.onFreeAction}
+        onRollDice={actions.onRollDice}
       />
       <StatusPanel
         status={vm.status}

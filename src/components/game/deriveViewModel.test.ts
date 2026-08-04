@@ -27,10 +27,15 @@ function baseInput(game: GameState): DeriveGameScreenInput {
     freeAction: null,
     log: [],
     showDevLog: false,
+    revealUpToId: Number.MAX_SAFE_INTEGER, // 공개 게이트는 전용 테스트에서만 제한한다
+    playerHpAdjust: 0,
+    monsterHpAdjust: 0,
+    lingeringMonsterId: null,
     canMove: true,
     canPersuade: false,
     canLeave: false,
     canAdvanceFloor: false,
+    canRollDice: false,
   }
 }
 
@@ -115,6 +120,10 @@ describe('deriveViewModel — 전투 국면 (RULES.md 4절)', () => {
     expect(vm.scene.encounterActions.map((a) => a.id)).toEqual(['attack', 'flee'])
     expect(vm.scene.moveTargets).toEqual([])
     expect(vm.scene.monster?.monsterId).toBe(input.combat!.monsterId)
+    // 몬스터 생명력은 공개 정보 (RULES.md 3절) — 체력바 표기용 hp/maxHp 동봉
+    const monster = input.game.monsters[input.combat!.monsterId]
+    expect(vm.scene.monster?.hp).toBe(monster.hp)
+    expect(vm.scene.monster?.maxHp).toBe(monster.stats.vitality)
   })
 
   it('살펴보기 공개 범위 — 이름/성격/말버릇/생명력/공격력/방어력만, 말빨·운 비공개 (RULES.md 3절)', () => {
@@ -153,6 +162,34 @@ describe('deriveViewModel — 전투 국면 (RULES.md 4절)', () => {
     expect(vm.scene.encounterActions).toEqual([])
   })
 
+  it('HP 미터 표시 보정 — 대기 연출 변화량 역적용 + [0, 최대] 클램프 (스포일러 방지)', () => {
+    const { input, monsterId } = combatInput(1)
+    const monster = input.game.monsters[monsterId]
+    input.game.player.hp = 10
+    // 대기 피해 7 역적용 → 피격 전 수치 표시. 몬스터도 동일 (살펴보기와 정합)
+    const vm = deriveGameScreenVM({ ...input, playerHpAdjust: 7, monsterHpAdjust: 5 })
+    expect(vm.status.hp).toBe(Math.min(17, input.game.player.stats.vitality))
+    expect(vm.scene.monster?.hp).toBe(Math.min(monster.hp + 5, monster.stats.vitality))
+    expect(vm.monsterDetail?.hp).toBe(vm.scene.monster?.hp)
+    // 오버킬 역적용은 실제 가능 범위로 클램프 — 최대치를 넘겨 표시하지 않는다
+    const overkill = deriveGameScreenVM({ ...input, playerHpAdjust: 999 })
+    expect(overkill.status.hp).toBe(input.game.player.stats.vitality)
+  })
+
+  it('잔류 몬스터(lingeringMonsterId) — 처치 연출 대기 동안 스프라이트·체력바 유지', () => {
+    const game = makeState(1)
+    const monsterId = Object.keys(game.monsters).find((id) => id !== game.boss.monsterId)!
+    game.monsters[monsterId].hp = 0 // 처치됨 — 인카운터는 이미 해소된 상태를 가정
+    const vm = deriveGameScreenVM({
+      ...baseInput(game),
+      lingeringMonsterId: monsterId,
+      monsterHpAdjust: 6, // 막타 역적용 — 피격 전 수치로 표시
+    })
+    expect(vm.scene.monster?.monsterId).toBe(monsterId)
+    expect(vm.scene.monster?.hp).toBe(6)
+    expect(vm.scene.encounterActions).toEqual([]) // 인카운터는 끝났다 — 행동 없음
+  })
+
   it('보스전 이탈 라벨은 후퇴 — 해소 없이 직전 노드 복귀 (RULES.md 9절)', () => {
     const game = makeState(1)
     const bossId = game.boss.monsterId
@@ -168,6 +205,34 @@ describe('deriveViewModel — 함정·교섭 국면', () => {
     const game = makeState(1)
     const vm = deriveGameScreenVM({ ...baseInput(game), phase: 'trap-choice', canMove: false })
     expect(vm.scene.encounterActions.map((a) => a.id)).toEqual(['trap-disarm', 'trap-pass'])
+  })
+
+  it('주사위 대기(awaitingDice)는 셀렉터 입력(canRollDice)을 그대로 매핑 — 굴림 확정은 유저의 결정 (RULES.md 3절)', () => {
+    const game = makeState(1)
+    // 대기 중 + 재제안 가능: 굴림 버튼 노출 + 파기 경고 플레이스홀더 (RULES.md 3절 파기 기준)
+    const awaiting = deriveGameScreenVM({
+      ...baseInput(game),
+      phase: 'persuasion',
+      canMove: false,
+      canPersuade: true,
+      canRollDice: true,
+    })
+    expect(awaiting.status.freeAction.awaitingDice).toBe(true)
+    expect(awaiting.status.freeAction.placeholder).toContain('파기')
+    // 사용횟수 소진 후에도 대기 굴림은 유효 — 입력 비활성과 독립 (승인 시점 차감 규칙)
+    const exhausted = deriveGameScreenVM({
+      ...baseInput(game),
+      phase: 'persuasion',
+      canMove: false,
+      canPersuade: false,
+      canRollDice: true,
+    })
+    expect(exhausted.status.freeAction.awaitingDice).toBe(true)
+    expect(exhausted.status.freeAction.enabled).toBe(false)
+    // 대기 없음: 버튼 미노출, 플레이스홀더는 국면 기본값
+    const idle = deriveGameScreenVM({ ...baseInput(game), phase: 'persuasion', canMove: false, canPersuade: true })
+    expect(idle.status.freeAction.awaitingDice).toBe(false)
+    expect(idle.status.freeAction.placeholder).not.toContain('파기')
   })
 
   it('교섭 물러서기는 canLeave일 때만 노출 (RULES.md 6절 — 결렬 종결)', () => {
@@ -191,6 +256,19 @@ describe('deriveViewModel — 로그·핫스팟', () => {
     expect(playerOnly.log.entries.map((e) => e.id)).toEqual([1, 2])
     const withDev = deriveGameScreenVM({ ...baseInput(game), log, showDevLog: true })
     expect(withDev.log.entries.map((e) => e.id)).toEqual([0, 1, 2])
+  })
+
+  it('로그 공개 게이트 — player 라인은 revealUpToId 이하만, dev 라인은 즉시 (스포일러 방지)', () => {
+    const game = makeState(1)
+    const log: LogEntry[] = [
+      { id: 0, channel: 'player', kind: 'narration', tokens: ['이미 공개된 서술.'] },
+      { id: 1, channel: 'dev', kind: 'event', tokens: ['[dev] 내부 기록'] },
+      { id: 2, channel: 'player', kind: 'check-fail', tokens: ['아직 연출 중인 판정 라인.'] },
+    ]
+    const gated = deriveGameScreenVM({ ...baseInput(game), log, showDevLog: true, revealUpToId: 0 })
+    expect(gated.log.entries.map((e) => e.id)).toEqual([0, 1]) // 2는 연출 종료 대기
+    const revealed = deriveGameScreenVM({ ...baseInput(game), log, showDevLog: true, revealUpToId: 2 })
+    expect(revealed.log.entries.map((e) => e.id)).toEqual([0, 1, 2])
   })
 
   it.each(SEEDS)('시드 %i: 단서·보물 노드에서 핫스팟 노출 (RULES.md 7·9절)', (seed) => {

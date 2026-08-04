@@ -17,8 +17,12 @@ export default function FxDemoBar({ fx, onPreview }: FxDemoBarProps) {
 
   // 데모는 큐를 무시하고 마지막 클릭을 즉시 재생한다 (playNow — 실게임 방출은 play로 순차 큐)
   const demos: [string, () => void][] = [
-    ['주사위 성공', () => fx.playNow({ type: 'dice-roll', label: '말빨', roll: 14, modifier: 2, dc: 12, success: true })],
-    ['주사위 실패', () => fx.playNow({ type: 'dice-roll', label: '운', roll: 4, modifier: -1, dc: 10, success: false })],
+    ['주사위 성공', () => fx.playNow({ type: 'dice-roll', label: '말빨', roll: 14, modifier: 2, dc: 12, success: true, variant: 'full' })],
+    ['주사위 실패', () => fx.playNow({ type: 'dice-roll', label: '운', roll: 4, modifier: -1, dc: 10, success: false, variant: 'full' })],
+    ['압축 굴림', () => fx.playNow({ type: 'dice-roll', label: '공격', roll: 11, modifier: 1, dc: 9, success: true, variant: 'quick' })],
+    ['주도권 굴림', () => fx.playNow({ type: 'initiative-roll', playerRoll: 14, monsterRoll: 9, first: 'player', monsterName: '고블린' })],
+    ['몬스터 피격', () => fx.playNow({ type: 'monster-hit', amount: 7 })],
+    ['몬스터 처치', () => fx.playNow({ type: 'monster-defeat', monsterName: '고블린', amount: 12 })],
     ['전투 팝인', () => fx.playNow({ type: 'encounter-start', kind: 'combat', monsterName: '고블린' })],
     ['함정 떨림', () => fx.playNow({ type: 'encounter-start', kind: 'trap' })],
     ['승인', () => fx.playNow({ type: 'verdict', verdict: 'approve' })],
