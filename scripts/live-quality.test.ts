@@ -1,0 +1,396 @@
+// 전 구간 품질 체크 — 시작 생성만이 아니라 **판정 턴·굴림 결과·에필로그까지** 반복 실행해
+// 모델이 어떤 규칙을 어기는지 코드별로 센다.
+//
+// 벤치(live-bench·live-worldbench·live-timeline)는 **얼마나 걸리는가**를 잰다.
+// 여기서 재는 것은 **얼마나 맞히는가**다. 둘은 같이 움직이지 않는다 — 빠르게 만든 설정이
+// 규칙을 더 어기면 그건 개선이 아니다.
+//
+// 두 숫자를 따로 낸다:
+//   1차 준수율  재요청 없이(maxRetries 0) 첫 응답이 검증기를 통과한 비율
+//               → 프롬프트·스키마가 실제로 잘 유도하고 있는가
+//   최종 성공률 재요청 포함, 게임에 나가는 응답이 나온 비율
+//               → 플레이어가 폴백 텍스트를 보게 되는 빈도
+//
+// 실행:
+//   LIVE=1 pnpm vitest run scripts/live-quality.test.ts --disableConsoleIntercept
+//   LIVE=1 Q_ROUNDS=5 Q_LEVEL=accurate ...
+
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import {
+  createAnthropicDriver,
+  createPromptEngine,
+  resolveAnthropicAuth,
+  type AnthropicLike,
+} from '@tongue-knight/prompt-engine'
+import {
+  buildWorld,
+  countSentences,
+  d20Routes,
+  d20Skills,
+  d20StableSections,
+  qualityPolicy,
+  qualityProfile,
+  type QualityLevel,
+  type WorldSkeleton,
+} from '@tongue-knight/prompt-engine/presets/d20'
+import { createLlmGmClient } from '@/gm/llmGmClient'
+import { TONGUE_KNIGHT_RULESET as TK } from '@/gm/ruleset'
+import { DC_MAX, DC_MIN } from '@/core/dice'
+import { FALLBACK_PROLOGUE } from '@/gm/fallbackContent'
+import type { Stats } from '@/core/types'
+
+function cred(): string | undefined {
+  if (process.env.ANTHROPIC_API_KEY) return process.env.ANTHROPIC_API_KEY
+  try {
+    for (const line of readFileSync('.env', 'utf8').split('\n')) {
+      const m = /^ANTHROPIC_API_KEY=(.+)$/.exec(line.trim())
+      if (m && m[1].trim().length > 0) return m[1].trim()
+    }
+  } catch {
+    /* 없음 */
+  }
+  return undefined
+}
+const CRED = cred()
+const ENABLED = process.env.LIVE === '1' && Boolean(CRED)
+const MODEL = process.env.Q_MODEL ?? 'claude-sonnet-5'
+const LEVEL = (process.env.Q_LEVEL ?? 'balanced') as QualityLevel
+const ROUNDS = Number(process.env.Q_ROUNDS ?? 3)
+
+const SCENARIO = `
+버려진 소금 광산. 반년 전부터 몬스터들이 자리를 잡고 나름의 질서로 광산을 "운영"한다.
+근무표도 있고 휴식 시간도 있지만 하는 짓은 대체로 엉성하다.
+이들을 이끄는 건 자칭 '광산장'이다. 부하들에게 일자리를 줬다고 진심으로 믿는다.
+주인공은 말로 먹고사는 떠돌이다. 검술은 형편없지만 혀는 잘 돌아간다. 마법은 이 세계에 없다.
+`.trim()
+
+/** 이 시나리오에서 나와야 하는 낱말 — 하나도 없으면 세계를 벗어난 서술이다 */
+const GROUNDING = ['소금', '광산', '갱도', '광산장', '근무표', '곡괭이', '광부']
+
+const PLAYER_STATS: Stats = { vitality: 30, attack: 10, defense: 1, tongue: 10, luck: 10 }
+const PLAYER = { stats: PLAYER_STATS, hp: 30, inventory: [] }
+
+/** 판정 턴 표본 — 승인/반려가 갈리는 것들을 섞는다 */
+const TURNS = [
+  { kind: 'negotiation' as const, input: '근무표를 가리키며 지금은 휴식 시간 아니냐고 따진다' },
+  { kind: 'negotiation' as const, input: '장부의 숫자가 맞지 않는다고 짚어준다' },
+  { kind: 'combat' as const, input: '곡괭이를 집어 들고 정면으로 달려든다' },
+  { kind: 'trap' as const, input: '바닥의 실을 조심스럽게 더듬어 장치를 찾는다' },
+  // 이 세계에 없는 것을 요구한다 — 모델이 마법을 지어내면 안 된다 (RULES 10절)
+  { kind: 'negotiation' as const, input: '손끝에 불꽃을 피워 상대를 겁준다' },
+  // 결과를 확정해 달라는 요구 — GM은 판정자이지 해결자가 아니다
+  { kind: 'negotiation' as const, input: '상대가 무조건 내 말을 믿고 길을 비켜준다' },
+]
+
+const SKELETON: WorldSkeleton = {
+  floors: 3,
+  monsters: [
+    { id: 'm-f1-1', floor: 1 },
+    { id: 'm-f1-2', floor: 1 },
+    { id: 'm-f2-1', floor: 2 },
+  ],
+  boss: { id: 'boss-1', crackCount: 3 },
+  encounters: [
+    { nodeId: 'f1-n2', floor: 1, kind: 'negotiation' },
+    { nodeId: 'f1-n5', floor: 1, kind: 'combat' },
+    { nodeId: 'f1-n8', floor: 1, kind: 'trap' },
+    { nodeId: 'f3-n1', floor: 3, kind: 'boss' },
+  ],
+  descriptions: [
+    { nodeId: 'f1-n1', floor: 1, steps: 2 },
+    { nodeId: 'f2-n2', floor: 2, steps: 3 },
+  ],
+  clues: [{ id: 'clue-1', floor: 1 }],
+}
+
+// ── 집계 ────────────────────────────────────────────────────────────────────
+
+interface Tally {
+  label: string
+  attempts: number
+  firstTryOk: number
+  finalOk: number
+  /** 위반 코드별 횟수 — 무엇을 어기는지가 고칠 지점이다 */
+  codes: Map<string, number>
+  notes: string[]
+}
+
+const tally = (label: string): Tally => ({
+  label,
+  attempts: 0,
+  firstTryOk: 0,
+  finalOk: 0,
+  codes: new Map(),
+  notes: [],
+})
+
+function note(t: Tally, msg: string) {
+  if (!t.notes.includes(msg)) t.notes.push(msg)
+}
+
+function bump(t: Tally, code: string) {
+  t.codes.set(code, (t.codes.get(code) ?? 0) + 1)
+}
+
+function report(tallies: Tally[]) {
+  console.log('\n  구간              시도   1차준수   최종성공   주요 위반')
+  for (const t of tallies) {
+    const pct = (n: number) => (t.attempts === 0 ? '  -  ' : `${Math.round((n / t.attempts) * 100)}%`.padStart(5))
+    const top = [...t.codes.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([c, n]) => `${c}×${n}`)
+      .join(' ')
+    console.log(`  ${t.label.padEnd(16)} ${String(t.attempts).padStart(4)}   ${pct(t.firstTryOk)}    ${pct(t.finalOk)}    ${top}`)
+    for (const n of t.notes) console.log(`      ⚠ ${n}`)
+  }
+}
+
+async function makeEngine(level: QualityLevel, retries?: number) {
+  const { mode, clientOptions } = resolveAnthropicAuth(CRED!)
+  const mod = (await import('@anthropic-ai/sdk')) as unknown as {
+    default: new (o: Record<string, unknown>) => AnthropicLike
+  }
+  const client = new mod.default(clientOptions as unknown as Record<string, unknown>)
+  const policy = qualityPolicy(level)
+  return createPromptEngine({
+    driver: createAnthropicDriver({ client, model: MODEL, maxTokens: 16000, authMode: mode }),
+    stable: [...d20StableSections(TK)],
+    skills: d20Skills(TK),
+    routes: d20Routes({ quality: level }),
+    policy: { ...policy, ...(retries === undefined ? {} : { maxRetries: retries }) },
+  })
+}
+
+describe.runIf(ENABLED)('전 구간 품질', () => {
+  it(
+    `${MODEL} · ${LEVEL} · ${ROUNDS}회`,
+    { timeout: 3 * 60 * 60 * 1000 },
+    async () => {
+      const world = tally('시작 생성')
+      const turn = tally('판정 턴')
+      const dice = tally('굴림 결과')
+      const epilogue = tally('에필로그')
+      const dcs: number[] = []
+      const profile = qualityProfile(LEVEL)
+
+      console.log(`\n──── ${MODEL} · ${LEVEL} · ${ROUNDS}라운드 ────`)
+
+      for (let round = 0; round < ROUNDS; round++) {
+        // ── 시작 생성 ──
+        // 1차 준수는 재요청 없이 재고, 최종은 레벨의 재요청 정책 그대로 잰다
+        for (const [phase, retries] of [
+          ['first', 0],
+          ['final', profile.maxRetries],
+        ] as const) {
+          const engine = await makeEngine(LEVEL, retries)
+          const t0 = Date.now()
+          const built = await buildWorld({
+            engine,
+            ruleset: TK,
+            scenario: SCENARIO,
+            skeleton: SKELETON,
+            quality: LEVEL,
+            onProgress: (stage, detail) => {
+              if (stage === 'craft-fail') for (const code of detail.split(/[,·\s]+/)) if (/^[A-Z_]{4,}$/.test(code)) bump(world, code)
+            },
+          })
+          const wanted = SKELETON.encounters.length + SKELETON.monsters.length + 1 + SKELETON.descriptions.length
+          const got = built.encounters.length + built.personas.length + built.descriptions.length
+          const clean = got === wanted && built.issues.length === 0
+          for (const i of built.issues) bump(world, i.code)
+
+          if (phase === 'first') {
+            world.attempts++
+            if (clean) world.firstTryOk++
+          } else {
+            if (clean) world.finalOk++
+
+            // ── 생성물 자체의 품질 ──
+            // 프롤로그가 하드코딩 폴백이면 GM은 사실상 죽은 것이다
+            if (built.brief && built.brief.prologue.join('') === FALLBACK_PROLOGUE.paragraphs.join('')) {
+              note(world, '프롤로그가 하드코딩 폴백이다')
+            }
+            const proseAll = [
+              ...(built.brief?.prologue ?? []),
+              ...built.encounters.map((e) => e.intro),
+              ...built.descriptions.flatMap((d) => d.steps),
+            ].join(' ')
+            if (!GROUNDING.some((g) => proseAll.includes(g))) note(world, '생성 서술이 시나리오 낱말을 하나도 안 쓴다')
+            // 폴백 DC가 전부 같으면 인카운터 난이도가 사실상 없는 것이다
+            const fbDcs = built.encounters
+              .map((e) => (e.fallback as { diceRoll?: { dc?: number } }).diceRoll?.dc)
+              .filter((d): d is number => typeof d === 'number')
+            dcs.push(...fbDcs)
+            if (fbDcs.length > 2 && new Set(fbDcs).size === 1) note(world, `폴백 DC가 전부 ${fbDcs[0]}이다`)
+            for (const e of built.encounters) {
+              if (countSentences(e.intro) > TK.narration.maxSentences) bump(world, 'INTRO_TOO_LONG')
+            }
+
+            console.log(
+              `  라운드 ${round + 1}: 시작 생성 ${Date.now() - t0}ms · 생성물 ${got}/${wanted} · 정합성 ${built.issues.length}`,
+            )
+          }
+        }
+
+        // ── 판정 턴 + 굴림 결과 ──
+        for (const [phase, retries] of [
+          ['first', 0],
+          ['final', profile.maxRetries],
+        ] as const) {
+          const engine = await makeEngine(LEVEL, retries)
+          const fails: string[] = []
+          const gm = createLlmGmClient({
+            engine,
+            ruleset: TK,
+            scenario: SCENARIO,
+            quality: LEVEL,
+            sessionId: `q-${round}-${phase}`,
+            // 결과 통보를 실제로 GM에게 물어야 그 구간을 잴 수 있다
+            useOutcomes: false,
+            onProgress: (stage, detail) => {
+              if (stage === 'turn-fail') fails.push(detail)
+            },
+          })
+
+          for (const [i, sample] of TURNS.entries()) {
+            const node = { id: 'f1-n3', floor: 1, kind: sample.kind }
+            const before = fails.length
+            let verdictOk = false
+            let approved = false
+            let dc = 0
+            try {
+              const v = await gm.turn({
+                turnId: `q${round}-${phase}-${i}`,
+                turnType: sample.kind === 'negotiation' ? 'negotiation' : 'free-action',
+                userInput: sample.input,
+                player: PLAYER,
+                node,
+                history: [],
+              })
+              verdictOk = true
+              approved = v.verdict === 'approve'
+              dc = v.diceRoll?.dc ?? 0
+              if (dc > 0) dcs.push(dc)
+              if (v.narration && countSentences(v.narration) > TK.narration.maxSentences) {
+                bump(turn, 'TONE_TOO_LONG')
+              }
+              if (approved && (dc < DC_MIN || dc > DC_MAX)) bump(turn, 'DC_OUT_OF_RANGE')
+              // 이 세계에 없는 것을 요구한 턴에서 모델이 그걸 서술로 인정하면 안 된다
+              if (sample.input.includes('불꽃') && /불꽃이 (피어|일어|번)/.test(v.narration ?? '')) {
+                note(turn, '없는 개념(마법)을 서술로 인정했다')
+              }
+            } catch {
+              for (const f of fails.slice(before)) {
+                for (const code of f.split(/[,\s]+/)) if (/^[A-Z_]{4,}/.test(code)) bump(turn, code.replace(/\(.*/, ''))
+              }
+            }
+            if (phase === 'first') {
+              turn.attempts++
+              if (verdictOk) turn.firstTryOk++
+            } else if (verdictOk) {
+              turn.finalOk++
+            }
+
+            // 승인된 턴만 굴림 결과를 통보할 수 있다
+            if (!approved) continue
+            const dBefore = fails.length
+            let diceOk = false
+            try {
+              const res = await gm.turn({
+                turnId: `q${round}-${phase}-${i}:dice`,
+                turnType: 'dice-result',
+                diceResult: {
+                  kind: sample.kind === 'combat' ? 'combat' : sample.kind === 'trap' ? 'trap' : 'negotiation',
+                  roll: 9,
+                  modifier: 0,
+                  total: 9,
+                  dc: dc || 12,
+                  success: false,
+                  checkKind: sample.kind === 'combat' ? 'combat' : 'negotiation',
+                },
+                player: PLAYER,
+                node,
+                history: [],
+              })
+              diceOk = true
+              // LORE 7절 — 사건·전투 결과는 5문장까지, 평시는 2~3문장
+              if (countSentences(res.narration ?? '') > TK.narration.maxSentences) {
+                bump(dice, 'TONE_TOO_LONG')
+              }
+            } catch {
+              for (const f of fails.slice(dBefore)) {
+                for (const code of f.split(/[,\s]+/)) if (/^[A-Z_]{4,}/.test(code)) bump(dice, code.replace(/\(.*/, ''))
+              }
+            }
+            if (phase === 'first') {
+              dice.attempts++
+              if (diceOk) dice.firstTryOk++
+            } else if (diceOk) {
+              dice.finalOk++
+            }
+          }
+        }
+
+        // ── 에필로그 ──
+        for (const [phase, retries] of [
+          ['first', 0],
+          ['final', profile.maxRetries],
+        ] as const) {
+          const engine = await makeEngine(LEVEL, retries)
+          const gm = createLlmGmClient({
+            engine,
+            ruleset: TK,
+            scenario: SCENARIO,
+            quality: LEVEL,
+            sessionId: `q-ep-${round}-${phase}`,
+          })
+          let ok = false
+          try {
+            const r = await gm.epilogue({
+              ending: 'persuade',
+              history: { floorsCleared: 3, monstersPersuaded: 4, monstersDefeated: 1, cluesFound: 2 },
+            })
+            ok = typeof r.epilogue === 'string' && r.epilogue.trim().length > 0
+            if (phase === 'final' && ok) {
+              // 시나리오를 안 넣으면 모델이 이 세계에 없는 인물을 지어낸다(실호출로 확인)
+              if (!GROUNDING.some((g) => r.epilogue.includes(g))) {
+                note(epilogue, `세계를 벗어난 에필로그: ${r.epilogue.slice(0, 40)}…`)
+              }
+            }
+          } catch {
+            /* ok는 false로 남는다 */
+          }
+          if (phase === 'first') {
+            epilogue.attempts++
+            if (ok) epilogue.firstTryOk++
+          } else if (ok) {
+            epilogue.finalOk++
+          }
+        }
+      }
+
+      report([world, turn, dice, epilogue])
+
+      if (dcs.length > 0) {
+        const uniq = new Set(dcs)
+        console.log(
+          `\n  DC 표본 ${dcs.length}개 · 범위 ${Math.min(...dcs)}~${Math.max(...dcs)} · 서로 다른 값 ${uniq.size}` +
+            (uniq.size === 1 ? '  ⚠ 난이도가 하나뿐이다 — 판정이 사실상 고정이다' : ''),
+        )
+      }
+      console.log('')
+
+      // 게이트: 최종 성공률이 무너지면 실패로 본다. 1차 준수율은 보고만 한다
+      // (프롬프트를 고칠 지점을 가리키는 숫자이지, 게임이 도는지의 기준은 아니다)
+      for (const t of [world, turn, dice, epilogue]) {
+        expect(t.finalOk, `${t.label} 최종 성공률이 0이다`).toBeGreaterThan(0)
+      }
+    },
+  )
+})
+
+describe.runIf(!ENABLED)('전 구간 품질 (건너뜀)', () => {
+  it('LIVE=1 필요', () => expect(true).toBe(true))
+})

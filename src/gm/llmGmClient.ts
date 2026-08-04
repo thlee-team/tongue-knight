@@ -19,8 +19,10 @@ import {
   diceResultSchema,
   epilogueSchema,
   normalizeAdjudication,
+  scenarioSections,
   type D20Ruleset,
   type QualityLevel,
+  type ScenarioBrief,
   type WorldSkeleton,
 } from '@tongue-knight/prompt-engine/presets/d20'
 import type { Persona, Stats } from '@/core/types'
@@ -81,8 +83,28 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
   const useOutcomes = options.useOutcomes !== false
   let session: PromptSession | null = null
 
-  /** 턴 세션은 게임 한 판 내내 유지된다 — 맥락 연속성이 여기에 쌓인다 */
-  const turnSession = (): PromptSession => (session ??= engine.session({ sessionId: `${sessionId}-turn` }))
+  /** 시작 생성이 해석한 이번 판의 세계 — 판정 턴의 안정 구간에 얹는다 */
+  let worldBrief: ScenarioBrief | null = null
+
+  /** 세션마다 붙는 시나리오 원문 — 이 게임이 어느 세계인지 */
+  const scenarioSection = { id: 'scenario-raw', title: '시나리오', body: scenario.trim() }
+
+  /**
+   * 턴 세션은 게임 한 판 내내 유지된다 — 맥락 연속성이 여기에 쌓인다.
+   *
+   * 안정 구간에 **시나리오와 해석 결과를 얹는다.** 안 얹으면 GM이 세계를 모른 채
+   * 판정한다 — 마법이 없는 세계에서 "손끝에 불꽃을 피운다"를 승인하고 불꽃이 피어오르는
+   * 서술까지 붙였다(전 구간 품질 체크로 확인). 층 테마·보스·소품도 여기서 온다.
+   *
+   * 첫 턴에 만든다. 정상 플로우에서는 그 전에 generateWorld가 끝나 있다 — 그래서
+   * 해석 결과가 들어간다. 세이브 로드처럼 생성 없이 턴부터 시작하면 원문만 들어가고,
+   * 어느 쪽이든 세션 수명 동안 바이트가 고정되므로 캐시 프리픽스는 안전하다.
+   */
+  const turnSession = (): PromptSession =>
+    (session ??= engine.session({
+      sessionId: `${sessionId}-turn`,
+      stable: [scenarioSection, ...(worldBrief ? scenarioSections(worldBrief) : [])],
+    }))
 
   /**
    * 판정 턴에서 미리 받아둔 성공·실패 서술.
@@ -107,6 +129,9 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
         chunkSize: options.chunkSize,
         onProgress: options.onProgress,
       })
+
+      // 판정 턴이 이 세계를 알고 판정하도록 붙들어 둔다 (turnSession 참고)
+      worldBrief = world.brief
 
       const generated: GenerateWorldResponse = {
         personas: Object.fromEntries(world.personas.map((p) => [p.monsterId, toPersona(p)])),
@@ -199,7 +224,7 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
       const r = await engine
         .session({
           sessionId: `${sessionId}-epilogue`,
-          stable: [{ id: 'scenario-raw', title: '시나리오', body: scenario.trim() }],
+          stable: [scenarioSection, ...(worldBrief ? scenarioSections(worldBrief) : [])],
         })
         .ask<{ epilogue: string }>({
         kind: 'epilogue',

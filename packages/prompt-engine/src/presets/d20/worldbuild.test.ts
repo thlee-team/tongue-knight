@@ -83,11 +83,19 @@ const PERSONAS = {
   ],
 }
 
-/** 요청의 aux.task로 무엇을 묻는지 가려낸다 (프롬프트 조립에 aux가 들어간다) */
+/**
+ * 요청의 aux.task로 무엇을 묻는지 가려낸다 (프롬프트 조립에 aux가 들어간다).
+ *
+ * **마지막 메시지만 보면 안 된다** — 재요청은 끝에 사유 메시지가 붙어서 aux가 든
+ * 원본 메시지가 뒤로 밀린다. 뒤에서부터 훑어야 재요청도 같은 작업으로 인식된다
+ * (안 그러면 재요청이 default로 떨어져 빈 응답을 받는다).
+ */
 function taskOf(req: DriverRequest): string {
-  const last = req.messages[req.messages.length - 1]?.content ?? ''
-  for (const t of ['scenario-flavor', 'scenario-boss', 'scenario', 'persona', 'encounter', 'description', 'clue']) {
-    if (last.includes(`"task": "${t}"`)) return t
+  for (let i = req.messages.length - 1; i >= 0; i--) {
+    const content = req.messages[i]?.content ?? ''
+    for (const t of ['scenario-flavor', 'scenario-boss', 'scenario', 'persona', 'encounter', 'description', 'clue']) {
+      if (content.includes(`"task": "${t}"`)) return t
+    }
   }
   return 'unknown'
 }
@@ -227,6 +235,49 @@ describe('생성된 폴백 (RULES.md 10절)', () => {
     expect(await survivesBadFallback({ verdict: 'reject', narration: '아무 일도 없다.' })).toBe(false)
     const { result } = await runWith({ verdict: 'reject', narration: '아무 일도 없다.' }, false)
     expect(result.issues.map((i) => i.code)).toContain('WB_MISSING_ENCOUNTER')
+  })
+})
+
+// intro는 인카운터에 들어설 때마다 화면에 그대로 나간다. 스키마에 '3문장 이내'라고
+// 적어두는 것만으로는 지켜지지 않는다(실호출로 확인) — 폴백만 재고 정작 매번 보이는
+// 쪽을 안 재고 있었다.
+describe('인카운터 intro도 서술 상한을 지킨다', () => {
+  it('상한을 넘긴 intro는 재요청된다', async () => {
+    let calls = 0
+    const long = '광부가 곡괭이를 내려놓는다. 그가 고개를 든다. 눈이 마주친다. 그가 입을 연다.'
+    const driver = createMockDriver({
+      script: {
+        respond(req) {
+          switch (taskOf(req)) {
+            case 'scenario':
+              return STAGE
+            case 'scenario-boss':
+              return { boss: CORE.boss }
+            case 'scenario-flavor':
+              return FLAVOR
+            case 'persona':
+              return { personas: idsOf(req).map((id) => ({ ...PERSONAS.personas[0], monsterId: id })) }
+            case 'encounter': {
+              const detail = encounterDetail(ROLLABLE)
+              // 첫 응답만 길게 낸다 — 재요청 사유를 보기 위함
+              if (calls++ === 0) detail.details[0].intro = long
+              return detail
+            }
+            default:
+              return { nodes: [], clues: [] }
+          }
+        },
+      },
+    })
+    const engine = createPromptEngine({ driver, stable: [], policy: { maxRetries: 1, now: () => 0 } })
+    const result = await buildWorld({ engine, ruleset: RULESET, scenario: '광산 이야기', skeleton: SKELETON })
+
+    const retry = driver.calls
+      .flatMap((c) => c.messages)
+      .find((m) => m.role === 'user' && m.content.includes('승인되지 않았다'))
+    expect(retry?.content).toContain('WB_INTRO_TOO_LONG')
+    // 재요청이 통과했으니 짧은 intro가 게임에 들어간다
+    expect(result.encounters[0].intro).not.toBe(long)
   })
 })
 

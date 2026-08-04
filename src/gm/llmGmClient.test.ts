@@ -17,20 +17,29 @@ import type { DriverRequest } from '@tongue-knight/prompt-engine'
 
 const SCENARIO = '버려진 소금 광산. 몬스터들이 나름의 질서로 광산을 운영한다. 마법은 없다.'
 
-/** aux.task / turnType으로 무엇을 묻는지 가려낸다 */
+/**
+ * aux.task / turnType으로 무엇을 묻는지 가려낸다.
+ *
+ * **뒤에서부터 훑는다** — 재요청은 끝에 사유 메시지가 붙어 aux가 든 원본이 뒤로 밀린다.
+ * 마지막 메시지만 보면 재요청이 unknown으로 떨어져 빈 응답을 받는다.
+ */
 function askedFor(req: DriverRequest): string {
-  const last = req.messages[req.messages.length - 1]?.content ?? ''
-  for (const t of ['scenario-flavor', 'scenario-boss', 'scenario', 'persona', 'encounter', 'description', 'clue', 'epilogue']) {
-    if (last.includes(`"task": "${t}"`)) return t
+  for (let i = req.messages.length - 1; i >= 0; i--) {
+    const content = req.messages[i]?.content ?? ''
+    for (const t of ['scenario-flavor', 'scenario-boss', 'scenario', 'persona', 'encounter', 'description', 'clue', 'epilogue']) {
+      if (content.includes(`"task": "${t}"`)) return t
+    }
+    if (content.includes('"turnType"')) return 'turn'
   }
-  if (last.includes('"turnType"')) return 'turn'
   return 'unknown'
 }
 
 function idsOf(req: DriverRequest): string[] {
-  const last = req.messages[req.messages.length - 1]?.content ?? ''
-  const m = last.match(/"ids":\s*\[([^\]]*)\]/)
-  return m ? [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]) : []
+  for (let i = req.messages.length - 1; i >= 0; i--) {
+    const m = (req.messages[i]?.content ?? '').match(/"ids":\s*\[([^\]]*)\]/)
+    if (m) return [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1])
+  }
+  return []
 }
 
 function stepsFor(req: DriverRequest, nodeId: string): number {

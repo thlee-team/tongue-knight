@@ -454,6 +454,26 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
         // 나중에 정합성 검사에서 걸려도 고칠 방법이 없다.
         validators: [
           completeCoverage('details', 'nodeId'),
+          // intro는 인카운터에 들어설 때 **화면에 그대로 나가는 서술**이다. 스키마가
+          // '3문장 이내'라고 적어둬도 모델은 넘긴다(전 구간 품질 체크로 확인) — 적어두는
+          // 것과 검증하는 것은 다르다. 폴백만 재고 정작 매번 보이는 쪽을 안 재고 있었다.
+          {
+            name: 'introLength',
+            check: (v: unknown) => {
+              const details = (v as { details?: EncounterOut[] })?.details ?? []
+              return details.flatMap((d) => {
+                const n = countSentences(d.intro ?? '')
+                return n > ruleset.narration.maxSentences
+                  ? [{
+                      code: 'WB_INTRO_TOO_LONG',
+                      field: `${d.nodeId}.intro`,
+                      detail: `${n}문장 — 상한 ${ruleset.narration.maxSentences}문장`,
+                      fix: `${d.nodeId}의 intro를 ${ruleset.narration.maxSentences}문장 이내로 줄여라.`,
+                    }]
+                  : []
+              })
+            },
+          },
           {
             name: 'fallbackNarrationLength',
             check: (v: unknown) => {
