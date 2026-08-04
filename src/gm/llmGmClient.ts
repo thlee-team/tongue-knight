@@ -365,7 +365,8 @@ function turnPrompt(request: GMTurnRequest, maxSentences: number, maxResultSente
     case 'combat-persuasion':
       // 상한은 안정 구간에도 적혀 있지만 그것만으로는 17%가 넘겼다(전 구간 품질 체크).
       // 굴림 결과 턴은 매번 다시 말해주고 100%를 지킨다 — 같은 한 줄을 여기에도 붙인다.
-      return [request.userInput, '', `(narration은 ${maxSentences}문장 이내)`].join('\n')
+      // 괄호 메모가 아니라 **명령형**으로 쓴다 — 굴림 결과 턴이 그 형태로 100%를 지킨다
+      return [request.userInput, '', `narration은 ${maxSentences}문장 이내로 쓴다.`].join('\n')
     case 'dice-result': {
       const { diceResult: r } = request
       return [

@@ -448,10 +448,16 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
         prompt: [
           `아래 ${group.length}개 인카운터의 상황 디테일을 만들어라. 폴백은 각 항목 안의 fallback 필드에 넣는다.`,
           `details 배열은 정확히 ${group.length}개이고, nodeId는 아래 목록의 값만 쓴다.`,
-          ...group.map((e) => `- ${e.nodeId} (${e.floor}층, ${e.kind})`),
+          // 상한을 목록 끝에 한 번만 적으면 안 지켜진다. 실측에서 **보스 노드**의 intro가
+          // 8문장으로 나왔다(상한 5) — 클라이맥스라 모델이 더 쓰려 한다. 노드마다 붙인다.
+          ...group.map(
+            (e) =>
+              `- ${e.nodeId} (${e.floor}층, ${e.kind}) — intro ${ruleset.narration.maxSentencesEvent}문장 이내`,
+          ),
           '',
-          `intro는 ${ruleset.narration.maxSentencesEvent}문장을 넘기지 마라. 마침표·물음표·느낌표로 끝나는`,
-          `문장을 ${ruleset.narration.maxSentencesEvent}개까지만 쓴다는 뜻이다.`,
+          `intro는 ${ruleset.narration.maxSentencesEvent}문장을 넘기지 마라. 보스도 예외가 아니다.`,
+          `마침표·물음표·느낌표로 끝나는 문장을 ${ruleset.narration.maxSentencesEvent}개까지만 쓴다는 뜻이다.`,
+          `쓰기 전에 몇 문장으로 나눌지 정하고, 다 쓴 뒤 세어 보라.`,
           `fallback.narration은 판정 응답이라 더 짧다 — ${ruleset.narration.maxSentences}문장 이내.`,
         ].join('\n'),
         schema: encounterDetailSchema(ruleset, richEncounters),
