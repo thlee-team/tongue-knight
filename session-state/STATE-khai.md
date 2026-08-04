@@ -1,20 +1,22 @@
 # STATE-khai
 
-마지막 갱신: 2026-08-04
+마지막 갱신: 2026-08-05
 
 ## 지금 하는 일
-gm-effects-channel 브랜치 — **GM 행위 채널(effects) + 엔딩 통합** (khai 결정,
-decisions/0010·0011, RULES 9·10절 갱신):
-`GMResponse.effects` 판별 유니온 신설(스키마가 곧 권한 — stats/items/flags/note/
-adjust-monster-hp/stun-monster/resolve-encounter/reveal-nodes/spawn-encounter/teleport/
-ending). core `src/core/gmEffects.ts`가 검증(상태 기준·흐름형 1개·±5 일반화)·적용
-(정산→장면→흐름 고정 순서)·전이 반환. 요청에 `candidates`(몬스터·노드 후보) 동봉.
-엔딩은 `EndingInfo { type: clear|gameover, cause }` 단일 상태로 통합, GM 강제 엔딩
-(`gmEnding`)이 core 판정보다 우선. stateChanges는 어댑터 경유 유지(deprecated) —
-ray 스키마 전환 완료 후 제거 (khai-0804j). PR 예정. (mock-gm-directive PR #26 머지 완료)
+**gm-effects-channel PR #30 머지 완료** (2026-08-05, 머지 커밋 5a78451) — GM 행위
+채널(effects)·엔딩 통합·소환 독립화가 main 반영됨 (decisions/0010·0011, RULES 9·10절.
+소환은 GM이 페르소나·intro를 창조하는 독립 인카운터, 해소는 pending 소멸로 노드와 분리).
+stateChanges는 어댑터 경유 유지(deprecated) — ray 스키마 전환 완료 후 제거 (khai-0804j).
+다음 트랙: **LLM GM 스토어 배선** (ray의 llmGmClient — STATE-ray 작업 순서 참조).
 
 ## 다음 할 일
-- [ ] gm-effects-channel PR 생성·머지
+- [ ] **LLM GM 스토어 배선** — gameStore `createMockGm()`(gameStore.ts) →
+      `createLlmGmClient({ engine, ruleset, scenario })` 교체. 정식 경로는 Lambda 중계
+      (ray, 키 은닉) 선행. 배선 시 함께 볼 것: GM_TIMEOUT_MS 상향(ray-0804l — 판정 턴
+      최대 9.9초 vs 타임아웃 10초), 세이브/로드 시 `session.snapshot()/restore()`,
+      시나리오 원문·onProgress(로딩 화면) 연결. 주의: 현재 llmGmClient는 effects 미수신
+      (RichAdjudication·turnAux — khai-0804j)이라 ray 전환 전까지 GM 행위는 stateChanges
+      범위만 동작
 - [ ] ray의 stateChanges 제거 요청 대기 → 요청 오면 인터페이스·어댑터 제거로 전환 종료
       (decisions/0010 전환 절차 3)
 - [ ] mock 지시 문법의 effects 확장 검토 — 테스터가 소환·텔레포트·엔딩도 지정 가능하게
