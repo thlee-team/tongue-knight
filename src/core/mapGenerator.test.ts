@@ -49,6 +49,35 @@ describe('generateFloorMap — 스펙 게이트 (시드 fan-out, RULES.md 8절)'
         // 시작/끝 콘텐츠 지정
         expect(map.nodes.find((n) => n.id === map.startNodeId)!.content.type, ctx).toBe('start')
         expect(map.nodes.find((n) => n.id === map.endNodeId)!.content.type, ctx).toBe('end')
+
+        // decisions/0007 격자 제약: 좌표 유일 + 간선은 격자 인접 칸 사이에만
+        // (인접 칸은 축당 유일하므로 이웃이 축당 최대 1개임이 자동 보장된다)
+        const byId = new Map(map.nodes.map((n) => [n.id, n]))
+        const cells = map.nodes.map((n) => `${n.grid.col},${n.grid.row}`)
+        expect(new Set(cells).size, ctx).toBe(map.nodes.length)
+        for (const node of map.nodes) {
+          const offsets = node.adjacent.map((id) => {
+            const adj = byId.get(id)!
+            return `${adj.grid.col - node.grid.col},${adj.grid.row - node.grid.row}`
+          })
+          for (const offset of offsets) {
+            expect(['0,1', '0,-1', '1,0', '-1,0'], `${ctx} node=${node.id}`).toContain(offset)
+          }
+          expect(new Set(offsets).size, `${ctx} node=${node.id} 축당 이웃 1개`).toBe(offsets.length)
+        }
+        // 시작은 아래(0,-1) 이웃 금지, 끝은 위(0,1) 이웃 금지 — 시작 상/좌/우, 끝 하/좌/우
+        const startOffsets = byId.get(map.startNodeId)!.adjacent.map((id) => {
+          const adj = byId.get(id)!
+          const s = byId.get(map.startNodeId)!
+          return `${adj.grid.col - s.grid.col},${adj.grid.row - s.grid.row}`
+        })
+        expect(startOffsets, ctx).not.toContain('0,-1')
+        const endOffsets = byId.get(map.endNodeId)!.adjacent.map((id) => {
+          const adj = byId.get(id)!
+          const e = byId.get(map.endNodeId)!
+          return `${adj.grid.col - e.grid.col},${adj.grid.row - e.grid.row}`
+        })
+        expect(endOffsets, ctx).not.toContain('0,1')
       }
     }
   })

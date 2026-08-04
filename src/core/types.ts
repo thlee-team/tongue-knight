@@ -47,9 +47,20 @@ export type NodeContent =
   | { type: 'boss'; monsterId: string }
   | { type: 'none' } // 특이사항 없는 노드 (허용 — 8절)
 
+/** 격자 좌표 — 생성기가 부여. row 0이 시작 행(아래), 위로 증가. col은 좌우 (음수 허용) */
+export interface GridPosition {
+  col: number
+  row: number
+}
+
 export interface MapNode {
   id: string
   adjacent: string[]
+  /**
+   * 격자 위치 (decisions/0007) — 간선은 격자에서 상하좌우로 붙은 칸 사이에만 존재한다.
+   * 따라서 한 노드의 이웃은 축(상/하/좌/우)당 최대 1개가 구조적으로 보장된다
+   */
+  grid: GridPosition
   content: NodeContent
   /** 드랍·보물 사전 배치 (7절) */
   treasure: Item[]

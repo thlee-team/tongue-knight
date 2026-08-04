@@ -432,8 +432,9 @@
       url('./assets/title.png') center / cover no-repeat;
     image-rendering: pixelated;
   }
-  /* 단일 3×3 그리드 — 상·하단 열 경계가 정확히 일치한다 (지도=상태, 씬=자유행동, 로그=행동 선택).
-     하단 행 고정 높이가 행동 UI의 위상을 보장하고, 씬은 정수배 스테이지라 과확대되지 않는다.
+  /* 단일 3×3 그리드 — 좌측 지도는 상·하단 행을 세로로 관통(area-map), 중앙 씬+자유행동,
+     우측 로그+상태. 행동 버튼은 씬 안에 배치된다 (행동 선택 패널 제거 — UI 폴리싱 결정).
+     하단 행 고정 높이가 입력 UI의 위상을 보장하고, 씬은 정수배 스테이지라 과확대되지 않는다.
      clamp 상한 = FHD에서의 값 — FHD 이상에선 전부 상한에 붙어 동일 레이아웃이 된다 */
   .game-screen {
     position: relative; /* 화면 레벨 FX(비네트·층 전환·데모 패널)의 기준 컨테이너 */
@@ -448,6 +449,15 @@
     padding: 6px;
     background: var(--line-hard);
     color: var(--ink-pale);
+  }
+  /* 좌측 열 래퍼 — 상·하단 행을 세로로 관통 (지도 + 상시 인벤토리) */
+  .area-map {
+    grid-row: span 2;
+  }
+  /* 상시 인벤토리 — 기존 상태창 자리보다 크게, 지도가 남는 높이를 차지한다 */
+  .inventory-panel {
+    flex-shrink: 0;
+    height: clamp(220px, 30vh, 340px);
   }
   .game-menubar {
     position: relative;
@@ -515,12 +525,12 @@
   }
   .scene-description {
     flex-shrink: 0;
-    height: clamp(76px, 9vh, 98px);
+    height: clamp(92px, 11vh, 124px);
     overflow-y: auto;
-    padding: 0.6rem 0.9rem;
+    padding: 0.65rem 0.9rem;
     border-top: 2px solid oklch(0.26 0.02 120);
-    font-size: 13px;
-    line-height: 1.6;
+    font-size: 16px; /* 내러티브 가독성 — 13px가 작다는 실플레이 피드백으로 상향 */
+    line-height: 1.65;
     color: var(--ink-pale);
   }
 
@@ -640,15 +650,12 @@
     --modal-accent: var(--lantern);
     --frame-accent: oklch(0.72 0.11 88 / 0.9);
   }
-  .overlay-inventory {
-    --modal-accent: oklch(0.76 0.1 145);
-    --frame-accent: oklch(0.62 0.09 145 / 0.9);
-  }
   /* 살펴보기 = 몬스터 보라 (씬 몬스터 스프라이트 계열색과 연동) */
   .overlay-examine {
     --modal-accent: oklch(0.75 0.08 300);
     --frame-accent: oklch(0.6 0.07 300 / 0.9);
   }
+
   .overlay-title {
     font-family: 'Galmuri11';
     font-size: 1.05rem;
@@ -677,6 +684,7 @@
   .panel-game,
   .scene-panel,
   .game-menubar,
+  .scene-action-panel,
   .overlay-panel {
     --frame-border: oklch(0.3 0.025 110);
     --frame-fill: oklch(0.17 0.015 130);
@@ -700,6 +708,7 @@
   .panel-game::before,
   .scene-panel::before,
   .game-menubar::before,
+  .scene-action-panel::before,
   .overlay-panel::before {
     content: '';
     position: absolute;
@@ -711,6 +720,7 @@
   .panel-game::after,
   .scene-panel::after,
   .game-menubar::after,
+  .scene-action-panel::after,
   .overlay-panel::after {
     content: '';
     position: absolute;
@@ -750,6 +760,42 @@
       right 6px top 6px, right 6px top 6px,
       left 6px bottom 6px, left 6px bottom 6px,
       right 6px bottom 6px, right 6px bottom 6px;
+  }
+
+  /* ─── 씬 인카운터 행동 패널 — 위 계단 픽셀 프레임을 상속하는 씬 위 소형 패널.
+     인카운터 종류별 액센트는 모달 전용 색과 같은 문법 (전투=혓바닥 적, 함정=랜턴 호박,
+     교섭=이끼 초록) — 테두리·타이틀이 함께 물든다.
+     주의: 프레임 그룹의 --frame-border 기본값보다 뒤에 있어야 변형이 이긴다 (소스 순서) ─── */
+  .scene-action-panel {
+    position: absolute;
+    right: 0.75rem;
+    bottom: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.4rem;
+    min-width: 128px;
+    padding: 0.5rem 0.55rem 0.55rem;
+    --frame-fill: oklch(0.15 0.014 130 / 0.94);
+  }
+  .scene-action-panel--combat {
+    --frame-border: oklch(0.4 0.08 20);
+    --panel-accent: var(--tongue-light);
+  }
+  .scene-action-panel--trap {
+    --frame-border: oklch(0.42 0.07 90);
+    --panel-accent: var(--lantern);
+  }
+  .scene-action-panel--negotiation {
+    --frame-border: oklch(0.38 0.06 145);
+    --panel-accent: oklch(0.76 0.1 145);
+  }
+  .scene-action-title {
+    font-family: 'Galmuri9';
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-align: center;
+    color: var(--panel-accent, var(--lantern));
   }
 }
 

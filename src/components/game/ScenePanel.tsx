@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
-import { Ghost, Hand, MoveUp } from 'lucide-react'
-import type { GameActionId, SceneVM } from './viewModel'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Ghost } from 'lucide-react'
+import type { GameActionId, MoveDirection, MoveTargetVM, SceneVM } from './viewModel'
 
 interface ScenePanelProps {
   scene: SceneVM
@@ -12,21 +12,54 @@ interface ScenePanelProps {
   /** 전투·보스 돌입 팝인 — 재생 시퀀스 (null=평상시). 값이 바뀔 때마다 낙하 재생 */
   monsterPopInSeq?: number | null
   onMove: (nodeId: string) => void
-  onHotspot: (id: GameActionId) => void
+  onAction: (id: GameActionId) => void
   /** 씬 몬스터 클릭 — 개체 살펴보기 (RULES.md 3절: 무제한 무료, 턴 소비 없음) */
   onExamineMonster: () => void
 }
 
+/** 이동 방위별 씬 가장자리 배치 — 전진=상단, 후퇴=하단, 좌우=수직 중앙의 양끝 (UI 폴리싱 결정) */
+const MOVE_SLOT_CLASS: Record<MoveDirection, string> = {
+  up: 'absolute inset-x-0 top-3 flex justify-center gap-2',
+  down: 'absolute inset-x-0 bottom-3 flex justify-center gap-2',
+  left: 'absolute left-3 top-1/2 flex -translate-y-1/2 flex-col gap-2',
+  right: 'absolute right-3 top-1/2 flex -translate-y-1/2 flex-col gap-2',
+}
+
+const MOVE_ARROWS: Record<MoveDirection, React.ReactNode> = {
+  up: <ArrowUp size={13} className="mr-1.5 inline-block align-[-2px]" aria-hidden />,
+  down: <ArrowDown size={13} className="mr-1.5 inline-block align-[-2px]" aria-hidden />,
+  left: <ArrowLeft size={13} className="mr-1.5 inline-block align-[-2px]" aria-hidden />,
+  right: <ArrowRight size={13} className="mr-1.5 inline-block align-[-2px]" aria-hidden />,
+}
+
+const DIRECTIONS: MoveDirection[] = ['up', 'down', 'left', 'right']
+
+/** 인카운터 패널의 종류별 액센트·타이틀 — 행동 id에서 유도하는 표시용 매핑 */
+type EncounterPanelKind = 'combat' | 'trap' | 'negotiation'
+
+const ENCOUNTER_PANEL_TITLES: Record<EncounterPanelKind, string> = {
+  combat: '전투',
+  trap: '함정',
+  negotiation: '교섭',
+}
+
+function encounterPanelKindOf(actionIds: GameActionId[]): EncounterPanelKind {
+  if (actionIds.includes('attack')) return 'combat'
+  if (actionIds.includes('trap-disarm')) return 'trap'
+  return 'negotiation'
+}
+
 // 중앙 씬 패널 — 헤더(장소) / 640×360 정수배 스테이지 / GM 묘사 텍스트.
+// 씬이 곧 행동 무대다: 이동은 방위에 맞는 가장자리, 층 이동·조사·획득은 중앙 스택,
+// 인카운터 행동은 우하단 패널 (행동 선택 패널 제거 — UI 폴리싱 결정).
 // 비주얼은 공간에 들어가는 최대 정수배로만 확대하고 남는 공간은 레터박스로 남긴다
-// (ART.md 정수배 규칙 — 고해상도에서 비주얼이 과도하게 커지지 않는다).
 export default function ScenePanel({
   scene,
   overlay,
   fxShake,
   monsterPopInSeq = null,
   onMove,
-  onHotspot,
+  onAction,
   onExamineMonster,
 }: ScenePanelProps) {
   const stageAreaRef = useRef<HTMLDivElement>(null)
@@ -47,6 +80,9 @@ export default function ScenePanel({
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
+
+  const movesByDirection = (direction: MoveDirection): MoveTargetVM[] =>
+    scene.moveTargets.filter((t) => t.direction === direction)
 
   return (
     <section className={fxShake ? 'scene-panel fx-shake-scene' : 'scene-panel'} aria-label="던전 씬">
@@ -93,33 +129,71 @@ export default function ScenePanel({
           )}
         </div>
 
-        <div className="absolute left-4 top-4 flex flex-col items-start gap-2">
-          {scene.hotspots.map((hotspot) => (
-            <button
-              key={hotspot.id}
-              type="button"
-              className="btn-pixel btn-pixel-sm btn-pixel-ghost"
-              onClick={() => onHotspot(hotspot.id)}
-            >
-              <Hand size={13} className="mr-1.5 inline-block align-[-2px]" aria-hidden />
-              {hotspot.label}
-            </button>
-          ))}
-        </div>
+        {/* 이동 — 방위에 맞는 가장자리 슬롯 (전진=상단, 후퇴=하단, 좌우=수직 중앙 양끝) */}
+        {DIRECTIONS.map((direction) => {
+          const targets = movesByDirection(direction)
+          if (targets.length === 0) return null
+          return (
+            <nav key={direction} className={MOVE_SLOT_CLASS[direction]} aria-label={`이동 (${direction})`}>
+              {targets.map((target) => (
+                <button
+                  key={target.nodeId}
+                  type="button"
+                  className="btn-pixel btn-pixel-sm btn-pixel-ghost"
+                  onClick={() => onMove(target.nodeId)}
+                >
+                  {MOVE_ARROWS[target.direction]}
+                  {target.label}
+                </button>
+              ))}
+            </nav>
+          )
+        })}
 
-        <nav className="absolute inset-x-0 bottom-3 flex justify-center gap-2" aria-label="이동">
-          {scene.moveTargets.map((target) => (
-            <button
-              key={target.nodeId}
-              type="button"
-              className="btn-pixel btn-pixel-sm btn-pixel-ghost"
-              onClick={() => onMove(target.nodeId)}
+        {/* 중앙 액션 — 층 이동(행동 실행급 강조)·조사·획득. 세로 스택이라 서로 겹치지 않는다 */}
+        {scene.centerActions.length > 0 && (
+          <div className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2">
+            {scene.centerActions.map((action) => (
+              <button
+                key={action.id}
+                type="button"
+                className={
+                  action.strong
+                    ? 'btn-pixel btn-pixel-sm btn-pixel-strong'
+                    : 'btn-pixel btn-pixel-sm btn-pixel-accent'
+                }
+                onClick={() => onAction(action.id)}
+              >
+                {action.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* 인카운터 행동 — 우하단 소형 픽셀 패널 (패널·모달과 같은 계단 프레임 상속,
+            종류별 액센트 + 타이틀로 어떤 인카운터인지 첫눈에 보인다 — RULES.md 3절 선택지) */}
+        {scene.encounterActions.length > 0 && (() => {
+          const kind = encounterPanelKindOf(scene.encounterActions.map((a) => a.id))
+          return (
+            <div
+              className={`scene-action-panel scene-action-panel--${kind}`}
+              role="group"
+              aria-label={`인카운터 행동 (${ENCOUNTER_PANEL_TITLES[kind]})`}
             >
-              <MoveUp size={13} className="mr-1.5 inline-block align-[-2px]" aria-hidden />
-              {target.label}
-            </button>
-          ))}
-        </nav>
+              <span className="scene-action-title">— {ENCOUNTER_PANEL_TITLES[kind]} —</span>
+              {scene.encounterActions.map((action) => (
+                <button
+                  key={action.id}
+                  type="button"
+                  className="btn-pixel btn-pixel-sm btn-pixel-accent"
+                  onClick={() => onAction(action.id)}
+                >
+                  {action.label}
+                </button>
+              ))}
+            </div>
+          )
+        })()}
 
         {overlay}
       </div>

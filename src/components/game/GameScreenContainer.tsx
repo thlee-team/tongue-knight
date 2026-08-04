@@ -44,7 +44,8 @@ export default function GameScreenContainer({ onBackToTitle }: GameScreenContain
   const advanceDescription = useGameStore((s) => s.advanceDescription)
   const collectClue = useGameStore((s) => s.collectClue)
   const pickup = useGameStore((s) => s.pickup)
-  const useInventoryItem = useGameStore((s) => s.useInventoryItem)
+  // 이름이 use*라 react-hooks 린트가 훅으로 오인 — 지역 별칭으로 회피 (core consumeItem 개명과 동일 사유)
+  const applyInventoryItem = useGameStore((s) => s.useInventoryItem)
 
   // 몬스터 턴 자동 진행 — attack() 한 번 = 현재 턴 주체의 공격 1회이므로, 몬스터 턴이면
   // 연출 여유를 두고 UI가 이어서 호출한다 (docs/UI-STORE-GUIDE.md 액션 규약. 페이스는 UI 소유)
@@ -98,6 +99,11 @@ export default function GameScreenContainer({ onBackToTitle }: GameScreenContain
         return collectClue()
       case 'next-floor':
         return goNextFloor()
+      case 'use-heal-item': {
+        // 버튼 노출 조건(회복 아이템 존재)은 derive가 판정 — 여기선 첫 슬롯 해석만
+        const slot = game!.player.inventory.findIndex((item) => item?.heal !== undefined)
+        return slot >= 0 ? applyInventoryItem(slot) : undefined
+      }
       default:
         return id satisfies never
     }
@@ -110,7 +116,7 @@ export default function GameScreenContainer({ onBackToTitle }: GameScreenContain
         onAction,
         onMove: move,
         onFreeAction: (text) => void persuade(text),
-        onUseItem: useInventoryItem,
+        onUseItem: applyInventoryItem,
       }}
       onBack={onBackToTitle}
     />

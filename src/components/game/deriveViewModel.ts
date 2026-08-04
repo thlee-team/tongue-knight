@@ -12,12 +12,13 @@ import type { GamePhase } from '@/store/selectors'
 import { backgroundHintOf, FLOOR_AMBIENT, FLOOR_NAMES, OBJECTIVE } from './gameText'
 import { computeAutoMapVM } from './mapLayout'
 import type {
-  ChoiceVM,
+  AutoMapVM,
   GameScreenVM,
-  HotspotVM,
   MonsterDetailVM,
   MonsterSpriteVM,
+  MoveDirection,
   MoveTargetVM,
+  SceneActionVM,
 } from './viewModel'
 
 export interface DeriveGameScreenInput {
@@ -60,18 +61,22 @@ export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
   const monster = monsterId ? (game.monsters[monsterId] ?? null) : null
   const isBossFight = monster !== null && game.boss.monsterId === monster.id
 
+  const map = computeAutoMapVM(floorMap, game.discoveredNodeIds, game.currentNodeId, FLOOR_NAMES[floor])
+
   return {
-    map: computeAutoMapVM(floorMap, game.discoveredNodeIds, game.currentNodeId, FLOOR_NAMES[floor]),
+    map,
     scene: {
       locationLabel: `${floor}층 ${FLOOR_NAMES[floor]}`,
       description: deriveSceneDescription(input, node, encounterNodeId),
       backgroundHint: backgroundHintOf(floor),
       monster: deriveMonsterSprite(monster),
-      hotspots: deriveHotspots(game, phase, node, canMove),
-      moveTargets: deriveMoveTargets(game, node, canMove),
+      centerActions: deriveCenterActions(game, phase, node, canMove, canAdvanceFloor),
+      encounterActions: deriveEncounterActions(game, phase, combat, isBossFight, canLeave),
+      moveTargets: deriveMoveTargets(node, canMove, map),
     },
     log: {
-      objective: OBJECTIVE,
+      // 목표 문구의 정본은 GM 프롤로그 (khai-0804d: LORE 목표 문구와 일치 생성)
+      objective: input.narrative?.prologue.objective ?? OBJECTIVE,
       entries: input.showDevLog ? input.log : input.log.filter((e) => e.channel === 'player'),
     },
     status: {
@@ -79,7 +84,6 @@ export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
       hp: game.player.hp,
       maxHp: game.player.stats.vitality,
       portrait: 'neutral', // verdict 리액션 표정은 FX가 덮어쓴다 (StatusPanel portraitOverride)
-      choices: deriveChoices(phase, combat, isBossFight, canMove, canLeave, canAdvanceFloor),
       freeAction: {
         enabled: canPersuade,
         remainingUses: freeAction?.usesLeft ?? 0,
@@ -138,55 +142,52 @@ function deriveMonsterDetail(monster: Monster | null): MonsterDetailVM | null {
   }
 }
 
-/** 씬 핫스팟 — 묘사 리액션·단서·보물. 탐사/묘사 국면(canMove)에서만 노출 */
-function deriveHotspots(game: GameState, phase: GamePhase, node: MapNode, canMove: boolean): HotspotVM[] {
+/**
+ * 씬 중앙 액션 — 층 이동(행동 실행급 강조)·조사·획득. 탐사/묘사 국면(canMove)에서만.
+ * [추후] 내러티브 맥락 위치 배치(예: "벽면에 바람이" → 벽 쪽)는 GM 계약에 위치 힌트가
+ * 필요해 보류 — 지금은 겹침 없는 중앙 세로 스택으로 통일
+ */
+function deriveCenterActions(
+  game: GameState,
+  phase: GamePhase,
+  node: MapNode,
+  canMove: boolean,
+  canAdvanceFloor: boolean,
+): SceneActionVM[] {
   if (!canMove) return []
-  const hotspots: HotspotVM[] = []
-  if (phase === 'description') hotspots.push({ id: 'advance-description', label: '살펴본다' })
+  const actions: SceneActionVM[] = []
+  if (canAdvanceFloor) actions.push({ id: 'next-floor', label: '아래층으로 내려간다', strong: true })
+  if (phase === 'description') actions.push({ id: 'advance-description', label: '살펴본다' })
   if (node.clueId && !game.clues.find((c) => c.id === node.clueId)?.collected) {
-    hotspots.push({ id: 'collect-clue', label: '단서를 살핀다' })
+    actions.push({ id: 'collect-clue', label: '단서를 살핀다' })
   }
-  if (node.treasure.length > 0) hotspots.push({ id: 'pickup', label: '떨어진 것을 줍는다' })
-  return hotspots
+  if (node.treasure.length > 0) actions.push({ id: 'pickup', label: '떨어진 것을 줍는다' })
+  return actions
 }
 
-function deriveMoveTargets(game: GameState, node: MapNode, canMove: boolean): MoveTargetVM[] {
-  if (!canMove) return []
-  const discovered = new Set(game.discoveredNodeIds)
-  const targets = node.adjacent.map((nodeId) => ({
-    nodeId,
-    label: discovered.has(nodeId) ? '왔던 길' : '어두운 통로',
-  }))
-  // 같은 라벨이 여럿이면 번호로 구분한다
-  const counts = new Map<string, number>()
-  for (const t of targets) counts.set(t.label, (counts.get(t.label) ?? 0) + 1)
-  const seen = new Map<string, number>()
-  return targets.map((t) => {
-    if ((counts.get(t.label) ?? 0) < 2) return t
-    const n = (seen.get(t.label) ?? 0) + 1
-    seen.set(t.label, n)
-    return { ...t, label: `${t.label} ${n}` }
-  })
-}
-
-/** 국면별 선택지 (RULES.md 3절 — 인카운터 정의에 따른 선택지. 설득은 자유행동 전용) */
-function deriveChoices(
+/** 인카운터 행동 (RULES.md 3절 선택지) — 씬 우하단 패널. 설득은 자유행동 전용 */
+function deriveEncounterActions(
+  game: GameState,
   phase: GamePhase,
   combat: CombatSession | null,
   isBossFight: boolean,
-  canMove: boolean,
   canLeave: boolean,
-  canAdvanceFloor: boolean,
-): ChoiceVM[] {
+): SceneActionVM[] {
   switch (phase) {
-    case 'combat':
+    case 'combat': {
       // 몬스터 턴은 자동 진행된다 (컨테이너 소유) — 플레이어 턴에만 행동을 노출
       if (combat?.turn !== 'player') return []
-      return [
+      const actions: SceneActionVM[] = [
         { id: 'attack', label: '공격한다' },
         // 보스전 도망은 해소 없이 직전 노드로 후퇴 (RULES.md 9절 — 재진입 시 재발동)
         { id: 'flee', label: isBossFight ? '후퇴한다' : '도망친다' },
       ]
+      // 회복 아이템 보유 시 전투 행동에도 노출 — 인벤토리 패널까지 가는 동선 단축
+      if (game.player.inventory.some((item) => item?.heal !== undefined)) {
+        actions.push({ id: 'use-heal-item', label: '회복 물약을 마신다' })
+      }
+      return actions
+    }
     case 'trap-choice':
       return [
         { id: 'trap-disarm', label: '해제를 시도한다' },
@@ -196,14 +197,42 @@ function deriveChoices(
       return canLeave ? [{ id: 'leave', label: '물러선다' }] : []
     case 'explore':
     case 'description':
-      return canMove && canAdvanceFloor
-        ? [{ id: 'next-floor', label: '다음 층으로 내려간다' }]
-        : []
     case 'title':
     case 'loading':
     case 'ending':
       return []
   }
+}
+
+/**
+ * 이동 버튼 — 방위는 격자 좌표 차이 그대로다. core 생성기가 간선을 격자 인접 칸 사이에만
+ * 두므로(decisions/0007) 한 노드의 이웃은 축당 최대 1개 — 같은 방위 버튼이 두 개 생기는
+ * 경우가 구조적으로 없다 (Codex 리뷰 PR #23 P2는 생성 규칙 강화로 해소)
+ */
+export function deriveMoveTargets(node: MapNode, canMove: boolean, map: AutoMapVM): MoveTargetVM[] {
+  if (!canMove) return []
+  const byId = new Map(map.nodes.map((n) => [n.id, n]))
+  const cur = byId.get(node.id)
+  return node.adjacent.map((nodeId) => {
+    // 현재 노드는 발견됨, 인접 노드는 발견 또는 frontier — 정상 플레이에선 둘 다 맵 VM에
+    // 존재한다. 혹시 모를 좌표 부재는 전진으로 폴백 (버튼 미노출보다 안전)
+    const adj = byId.get(nodeId)
+    const direction = cur && adj ? directionOf(adj.col - cur.col, adj.row - cur.row) : 'up'
+    return { nodeId, direction, label: MOVE_LABELS[direction] }
+  })
+}
+
+const MOVE_LABELS: Record<MoveDirection, string> = {
+  up: '전진',
+  down: '되돌아간다',
+  left: '왼쪽 통로',
+  right: '오른쪽 통로',
+}
+
+/** 격자 인접이라 (0,±1)·(±1,0)만 온다 — 주 성분 비교는 비정상 입력 방어용 근사 */
+function directionOf(dc: number, dr: number): MoveDirection {
+  if (Math.abs(dr) >= Math.abs(dc)) return dr >= 0 ? 'up' : 'down'
+  return dc > 0 ? 'right' : 'left'
 }
 
 function freeActionPlaceholderOf(phase: GamePhase): string {
