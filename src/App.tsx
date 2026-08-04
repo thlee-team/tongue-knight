@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import TitleScreen from '@/components/TitleScreen'
 import GameScreenContainer from '@/components/game/GameScreenContainer'
@@ -7,6 +7,7 @@ import EndingScreen from '@/components/game/screens/EndingScreen'
 import LoadingScreen from '@/components/game/screens/LoadingScreen'
 import PrologueScreen from '@/components/game/screens/PrologueScreen'
 import ResolutionStage from '@/components/ResolutionStage'
+import { plainText } from '@/core/log'
 import { useGameStore } from '@/store/gameStore'
 import { selectPhase } from '@/store/selectors'
 
@@ -25,6 +26,12 @@ function App() {
   const [atTitle, setAtTitle] = useState(true)
   const [prologueSeen, setPrologueSeen] = useState(false)
 
+  // 로딩 티커 라인 — 생성 상세는 dev 채널로 스트리밍된다 (플레이 화면 로그와 별개 표시)
+  const loadingLines = useMemo(
+    () => log.filter((entry) => entry.channel === 'dev').map(plainText),
+    [log],
+  )
+
   const startAdventure = () => {
     setAtTitle(false)
     setPrologueSeen(false)
@@ -39,7 +46,7 @@ function App() {
     screen = <TitleScreen onStart={startAdventure} />
   } else if (phase === 'loading') {
     key = 'loading'
-    screen = <LoadingScreen lines={log} />
+    screen = <LoadingScreen lines={loadingLines} />
   } else if (!prologueSeen) {
     // GM 계약에 프롤로그 필드가 아직 없어 폴백 문구를 쓴다 (STATE ali-0803d 협의 중)
     key = 'prologue'

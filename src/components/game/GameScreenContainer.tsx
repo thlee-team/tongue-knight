@@ -3,6 +3,7 @@
 // (docs/UI-STORE-GUIDE.md: 화면은 셀렉터를 읽고 액션만 호출한다).
 
 import { useEffect, useMemo } from 'react'
+import { IS_DEV } from '@/lib/dev'
 import { useGameStore } from '@/store/gameStore'
 import { selectCanLeave, selectCanMove, selectCanPersuade, selectPhase } from '@/store/selectors'
 import { deriveGameScreenVM } from './deriveViewModel'
@@ -51,7 +52,18 @@ export default function GameScreenContainer({ onBackToTitle }: GameScreenContain
   const vm = useMemo(
     () =>
       game
-        ? deriveGameScreenVM({ game, phase, narrative, combat, freeAction, log, canMove, canPersuade, canLeave })
+        ? deriveGameScreenVM({
+            game,
+            phase,
+            narrative,
+            combat,
+            freeAction,
+            log,
+            showDevLog: IS_DEV, // dev 채널 로그는 개발 모드에서만 노출 (UI-STORE-GUIDE 4절)
+            canMove,
+            canPersuade,
+            canLeave,
+          })
         : null,
     [game, phase, narrative, combat, freeAction, log, canMove, canPersuade, canLeave],
   )

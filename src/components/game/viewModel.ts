@@ -1,7 +1,9 @@
 // 게임 화면 뷰모델 — 화면이 소비하는 순수 데이터 타입 (ART.md 인터페이스 절).
 // core GameState에서 유도 가능한 형태로 설계하되, React·core 어느 쪽에도 의존하지 않는다.
-// (Item만 core 타입을 그대로 쓴다 — 인벤토리 6칸 구조가 RULES.md 7절과 동일하므로)
+// (예외 2개만 core 타입을 그대로 쓴다 — Item: 인벤토리 6칸 구조가 RULES.md 7절과 동일,
+//  LogEntry: 로그 렌더 계약이 core/log.ts 태그드 세그먼트로 확정 — UI-STORE-GUIDE 4절)
 
+import type { LogEntry } from '@/core/log'
 import type { Item } from '@/core/types'
 
 /** 오토맵 노드의 안개 3단계 — 이 외의 노드는 뷰모델에 아예 포함되지 않는다 (완전한 어둠) */
@@ -68,16 +70,12 @@ export interface SceneVM {
   moveTargets: MoveTargetVM[]
 }
 
-export type LogEntryKind = 'narration' | 'event' | 'check-success' | 'check-fail'
-
-export interface LogEntryVM {
-  id: string
-  kind: LogEntryKind
-  text: string
-}
-
+/**
+ * 로그는 core의 태그드 세그먼트 모델을 그대로 소비한다 (렌더 계약: UI-STORE-GUIDE 4절).
+ * 뷰모델에 담기는 entries는 채널 필터가 끝난 상태다 (dev 채널은 IS_DEV에서만 포함)
+ */
 export interface LogVM {
-  entries: LogEntryVM[]
+  entries: LogEntry[]
   objective: string
 }
 

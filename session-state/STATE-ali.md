@@ -7,9 +7,9 @@ core 연동 수직 슬라이스 (core-vertical-slice 브랜치) — 구현·브�
 title→loading→prologue→game→ending 전 플로우가 실제 스토어·mock GM으로 동작한다
 
 ## 다음 할 일 (우선순위순)
-- [ ] core-vertical-slice PR → main 병합
-- [ ] **스토어 FxEvent 방출** — khai와 조율 후 연출을 실플레이에 연결 (ali-0803c).
-      연결 전까지 로그 종류는 문자열 휴리스틱(deriveViewModel logKindOf — 구조화 로그 오면 제거)
+- [ ] core-vertical-slice PR → main 병합 (로그 포맷팅 모델 khai-0804b 적응 포함 —
+      LogPanel 토큰 렌더·채널 게이트·tok-* 스타일. 문자열 휴리스틱은 제거 완료)
+- [ ] **스토어 FxEvent 방출** — khai와 조율 후 연출을 실플레이에 연결 (ali-0803c)
 - [ ] 에셋 파일럿 병렬 트랙 — 몬스터 회색조 1종·씬 배경 1종 프롬프트 준비(ali 생성) →
       틴트 시스템·2× 크롭 실측 검증 후 양산
 - [ ] 프롤로그 GM 생성물 연결 — GenerateWorldResponse 확장 승인 후 (ali-0803d, 현재 폴백 문구)
@@ -20,7 +20,9 @@ title→loading→prologue→game→ending 전 플로우가 실제 스토어·mo
 ## khai에게 전달
 - ali-0804a **스토어 소폭 수정 검토 요청** — newGame의 초기화 로그를 완료 후 일괄 반영에서
   진행 중 실시간 반영으로 변경 (로딩 화면 티커가 소비, turnSeq 가드 유지 — gameStore.ts).
-  게임 로직 변경 없음. 몬스터 턴 자동 진행은 가이드대로 UI(컨테이너)가 소유
+  게임 로직 변경 없음. 몬스터 턴 자동 진행은 가이드대로 UI(컨테이너)가 소유.
+  **로그 모델 병합 시 재정합(ali)**: 스트리밍을 pushDev 실시간 방출로 통합 — 완료 후
+  pushDev(...initLog) 일괄 방출은 중복이라 제거. 로딩 티커는 dev 채널을 plainText로 소비
 - ali-0803c **연출 이벤트 계약 협의 요청** — src/components/game/fx/fxEvents.ts의 FxEvent를
   스토어 액션이 로그와 함께 방출해 주면 연출이 구동됨 (필드는 core 반환값에 맞춰 설계).
   방출 지점: 판정 직후(dice-roll)·인카운터 발동(encounter-start)·verdict·피해/회복·

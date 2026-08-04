@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CombatSession } from '@/core/combat'
 import { canAdvanceFloor, currentFloorMap } from '@/core/exploration'
+import type { LogEntry } from '@/core/log'
 import { initializeGame } from '@/core/initializeGame'
 import { createSeededRng } from '@/core/rng'
 import type { GameState } from '@/core/types'
@@ -23,6 +24,7 @@ function baseInput(game: GameState): DeriveGameScreenInput {
     combat: null,
     freeAction: null,
     log: [],
+    showDevLog: false,
     canMove: true,
     canPersuade: false,
     canLeave: false,
@@ -145,18 +147,17 @@ describe('deriveViewModel — 함정·교섭 국면', () => {
 })
 
 describe('deriveViewModel — 로그·핫스팟', () => {
-  it('로그 종류 휴리스틱 — 입력 에코·배너·전투 이벤트·판정 성공 구분', () => {
+  it('로그 채널 게이트 — dev 채널은 showDevLog에서만 포함 (UI-STORE-GUIDE 4절)', () => {
     const game = makeState(1)
-    const log = ['> 노래 실력을 칭찬한다', '[init] 1층 맵 생성', '— 사망 —', '전투 개시 — 선공: 플레이어', '몬스터를 쓰러뜨렸다!', 'GM의 서술 문장.']
-    const vm = deriveGameScreenVM({ ...baseInput(game), log })
-    expect(vm.log.entries.map((e) => e.kind)).toEqual([
-      'event',
-      'event',
-      'event',
-      'event',
-      'check-success',
-      'narration',
-    ])
+    const log: LogEntry[] = [
+      { id: 0, channel: 'dev', kind: 'event', tokens: ['[init] 1층 맵 생성'] },
+      { id: 1, channel: 'player', kind: 'input', tokens: ['> 노래 실력을 칭찬한다'] },
+      { id: 2, channel: 'player', kind: 'narration', tokens: ['GM의 서술 문장.'] },
+    ]
+    const playerOnly = deriveGameScreenVM({ ...baseInput(game), log })
+    expect(playerOnly.log.entries.map((e) => e.id)).toEqual([1, 2])
+    const withDev = deriveGameScreenVM({ ...baseInput(game), log, showDevLog: true })
+    expect(withDev.log.entries.map((e) => e.id)).toEqual([0, 1, 2])
   })
 
   it.each(SEEDS)('시드 %i: 단서·보물 노드에서 핫스팟 노출 (RULES.md 7·9절)', (seed) => {

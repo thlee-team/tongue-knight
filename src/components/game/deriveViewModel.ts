@@ -5,6 +5,7 @@
 import type { CombatSession } from '@/core/combat'
 import { canAdvanceFloor, currentFloorMap } from '@/core/exploration'
 import type { FreeActionState } from '@/core/freeAction'
+import type { LogEntry } from '@/core/log'
 import type { GameState, MapNode, Monster } from '@/core/types'
 import type { WorldNarrative } from '@/gm/session'
 import type { GamePhase } from '@/store/selectors'
@@ -14,8 +15,6 @@ import type {
   ChoiceVM,
   GameScreenVM,
   HotspotVM,
-  LogEntryKind,
-  LogEntryVM,
   MonsterDetailVM,
   MonsterSpriteVM,
   MoveTargetVM,
@@ -27,7 +26,9 @@ export interface DeriveGameScreenInput {
   narrative: WorldNarrative | null
   combat: CombatSession | null
   freeAction: FreeActionState | null
-  log: string[]
+  log: LogEntry[]
+  /** dev 채널 로그 포함 여부 — IS_DEV에서만 true (UI-STORE-GUIDE 4절 채널 게이트) */
+  showDevLog: boolean
   /** 셀렉터 결과 (selectCanMove / selectCanPersuade / selectCanLeave) */
   canMove: boolean
   canPersuade: boolean
@@ -70,7 +71,7 @@ export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
     },
     log: {
       objective: OBJECTIVE,
-      entries: input.log.map(toLogEntry),
+      entries: input.showDevLog ? input.log : input.log.filter((e) => e.channel === 'player'),
     },
     status: {
       name: '혓바닥 전사',
@@ -220,30 +221,3 @@ function freeActionPlaceholderOf(phase: GamePhase): string {
   }
 }
 
-/** 로그 문자열 → 엔트리. append-only 배열이라 index 기반 id가 안정적이다 */
-function toLogEntry(line: string, index: number): LogEntryVM {
-  return { id: `l${index}`, kind: logKindOf(line), text: line }
-}
-
-/**
- * 로그 줄의 표시 종류 휴리스틱 — 스토어 log는 문자열만 쌓으므로 표기 규칙에서 유추한다.
- * (스토어가 구조화 로그를 방출하게 되면 제거 대상 — FxEvent 협의와 함께, STATE ali-0803c)
- */
-function logKindOf(line: string): LogEntryKind {
-  if (line.startsWith('> ')) return 'event' // 플레이어 입력 에코
-  if (line.startsWith('[init]')) return 'event'
-  if (/^— .+ —$/.test(line)) return 'event' // 클리어/사망 배너
-  if (line.startsWith('설득이 통했다') || line.startsWith('몬스터를 쓰러뜨렸다')) return 'check-success'
-  if (line.startsWith('함정!')) return line.includes('피해') ? 'check-fail' : 'check-success'
-  if (
-    line.startsWith('전투 개시') ||
-    line.startsWith('획득:') ||
-    line.startsWith('주웠다:') ||
-    line.startsWith('이동 불가') ||
-    line.startsWith('회복 아이템') ||
-    line.startsWith('저장 지점')
-  ) {
-    return 'event'
-  }
-  return 'narration'
-}
