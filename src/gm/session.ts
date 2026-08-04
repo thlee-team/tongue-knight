@@ -456,9 +456,15 @@ function fallbackTurn(request: GMTurnRequest, narrative: WorldNarrative | null):
 
 /** 응답에서 적용할 effects 추출 — effects 우선, 구 stateChanges는 어댑터 변환 (decisions/0010) */
 function responseEffects(response: GMTurnResponse): GMEffect[] | null {
-  // effects 필드가 존재하면 빈 배열도 "명시적 정산 철회"다 — 구 stateChanges로
-  // 폴백하면 GM이 철회한 변화가 적용된다 (Codex 리뷰 PR #30)
-  if (response.effects !== undefined) return response.effects.length > 0 ? response.effects : null
+  // GM 응답은 외부 입력 — null은 "없음"으로, 배열이 아닌 값은 그대로 검증에 태워
+  // 재판단으로 반려한다 (.length·for...of 예외로 스토어가 busy에 갇히면 안 된다 —
+  // Codex 리뷰 PR #30)
+  if (response.effects !== undefined && response.effects !== null) {
+    if (!Array.isArray(response.effects)) return [response.effects] as unknown as GMEffect[]
+    // effects 필드가 존재하면 빈 배열도 "명시적 정산 철회"다 — 구 stateChanges로
+    // 폴백하면 GM이 철회한 변화가 적용된다 (Codex 리뷰 PR #30)
+    return response.effects.length > 0 ? response.effects : null
+  }
   if (response.stateChanges) {
     const converted = effectsFromStateChanges(response.stateChanges)
     if (converted.length > 0) return converted

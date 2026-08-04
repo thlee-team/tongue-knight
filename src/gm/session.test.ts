@@ -806,6 +806,48 @@ describe('GM effects 채널 (RULES.md 10절, decisions/0010)', () => {
     expect(result.state.player.hp).toBe(state.player.hp)
   })
 
+  it('effects가 배열이 아니면 예외 없이 재판단으로 반려된다 — busy 잠김 방지 (Codex 리뷰 PR #30)', async () => {
+    const state = newGame()
+    let rejudged = false
+    const gm = stubGm({
+      'free-action': APPROVE_DC1,
+      'dice-result': (req) => ({
+        turnId: req.turnId, verdict: 'approve', narration: '무언가 이상하다.',
+        effects: { length: 1 } as unknown as never, // 배열 아님 — 잘못된 LLM/중계 응답
+      }),
+      rejudge: (req) => {
+        rejudged = true
+        return { turnId: req.turnId, verdict: 'approve', narration: '없던 일로 하자.' }
+      },
+    })
+    const result = await runPersuasion({
+      gm, rng: createSeededRng(1), state, narrative: null,
+      freeAction: createFreeActionState(), turnType: 'free-action',
+      userInput: '천장의 균열을 유심히 살펴본다', turnId: 't1',
+    })
+    expect(rejudged).toBe(true)
+    expect(result.verdict).toBe('approve')
+    expect(result.state.player.hp).toBe(state.player.hp)
+  })
+
+  it('effects: null은 "없음"으로 취급되어 구 stateChanges가 적용된다 (관대한 파싱)', async () => {
+    const state = newGame()
+    const gm = stubGm({
+      'free-action': APPROVE_DC1,
+      'dice-result': (req) => ({
+        turnId: req.turnId, verdict: 'approve', narration: '돌부리에 긁혔다.',
+        effects: null as unknown as never,
+        stateChanges: { hp: -1 },
+      }),
+    })
+    const result = await runPersuasion({
+      gm, rng: createSeededRng(1), state, narrative: null,
+      freeAction: createFreeActionState(), turnType: 'free-action',
+      userInput: '어두운 갱도 안쪽으로 발을 내딛는다', turnId: 't1',
+    })
+    expect(result.state.player.hp).toBe(state.player.hp - 1)
+  })
+
   it('구 stateChanges는 어댑터로 변환되어 같은 경로로 적용된다 (전환기 호환)', async () => {
     const state = newGame()
     const gm = stubGm({

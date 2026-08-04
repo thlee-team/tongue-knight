@@ -7,6 +7,7 @@ import { initializeGame } from './initializeGame'
 import { createSeededRng } from './rng'
 import { checkEnding } from './ending'
 import { performAttack } from './combat'
+import { loadSave } from './snapshot'
 import {
   applyEffects,
   effectsFromStateChanges,
@@ -233,6 +234,20 @@ describe('applyEffects (RULES.md 10절)', () => {
     expect(triggered?.kind).toBe('combat')
     // 진입 스냅샷 저장 — 로드 지점 갱신 (RULES.md 9절)
     expect(next.saves.lastNodeEntry.currentNodeId).toBe(encounterNode.id)
+  })
+
+  it('미방문 층으로 teleport하면 floor-start 세이브가 생긴다 — gameover 후 로드 예외 방지 (Codex 리뷰 PR #30)', () => {
+    const state = newGame()
+    const floor2First = state.map[1].nodes[0].id
+    const floor2Second = state.map[1].nodes[1].id
+    expect(state.saves.floorStart[2]).toBeUndefined() // 사다리로 간 적 없음
+    const first = applyEffects(state, [{ type: 'teleport', nodeId: floor2First }], CTX).state
+    expect(first.saves.floorStart[2]?.currentNodeId).toBe(floor2First)
+    // 이 층에서 gameover가 나도 "이 층 처음에서" 로드가 성립한다
+    expect(loadSave(first, 'floor-start').currentNodeId).toBe(floor2First)
+    // 재순간이동은 층 처음이 아니다 — 기존 슬롯 유지
+    const second = applyEffects(first, [{ type: 'teleport', nodeId: floor2Second }], CTX).state
+    expect(second.saves.floorStart[2]?.currentNodeId).toBe(floor2First)
   })
 
   it('ending: gmEnding이 저장되고 checkEnding이 최우선으로 반환한다 (decisions/0011)', () => {

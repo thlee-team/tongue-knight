@@ -91,7 +91,14 @@ export function teleportToNode(state: GameState, nodeId: string): { state: GameS
   const next = structuredClone(state)
   next.currentFloor = floor.floor
   next.playHistory.reachedFloor = Math.max(next.playHistory.reachedFloor, floor.floor)
-  return enterNode(next, nodeId)
+  const entered = enterNode(next, nodeId)
+  // 순간이동으로 처음 밟는 층도 "이 층 처음" 로드 지점이 있어야 한다 — 없으면 이 층의
+  // gameover 후 floor-start 로드가 예외를 던진다 (Codex 리뷰 PR #30). 이미 있으면 유지 —
+  // 재순간이동 지점은 층 처음이 아니다 (사다리 진입의 항상-덮어쓰기와 다른 의미)
+  if (!entered.state.saves.floorStart[floor.floor]) {
+    entered.state.saves.floorStart[floor.floor] = captureState(entered.state)
+  }
+  return entered
 }
 
 /** 현재 노드가 층의 End Node인가 (다음 층 이동 가능 여부) */
