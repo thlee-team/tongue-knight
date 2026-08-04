@@ -156,7 +156,7 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     expect(reached).toBe(true)
 
     const s = useGameStore.getState()
-    expect(s.ending === 'clear' || s.ending === 'death').toBe(true)
+    expect(s.ending?.type === 'clear' || s.ending?.type === 'gameover').toBe(true)
     expect(s.epilogue).not.toBeNull()
     expect(s.log.length).toBeGreaterThan(10)
   }, 30000)
@@ -167,7 +167,7 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     // 사망 상태를 구성해 엔딩 처리 검증 (스토어 경유 사망은 스모크에서 커버)
     const dying = structuredClone(game)
     dying.player.hp = 0
-    useGameStore.setState({ game: dying, ending: 'death', epilogue: '사망 문구', combat: null, freeAction: null })
+    useGameStore.setState({ game: dying, ending: { type: 'gameover', cause: 'player-death' }, epilogue: '사망 문구', combat: null, freeAction: null })
 
     useGameStore.getState().loadFrom('encounter-entry')
     const s = useGameStore.getState()
@@ -254,6 +254,119 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     expect(gotItem !== lostHp, `success=${s.log.at(-1) ? plainText(s.log.at(-1)!) : '?'}`).toBe(true)
   })
 
+  it('GM effects 종단 — spawn-encounter가 신규 몬스터 등록·전투 세션으로 이어진다 (RULES.md 10절)', async () => {
+    await useGameStore.getState().newGame(42)
+    const original = useGameStore.getState().gm
+    try {
+      const beforeIds = new Set(Object.keys(useGameStore.getState().game!.monsters))
+      const persona = {
+        name: '뼈다귀 스켈레톤 덜그럭',
+        role: '파묻힌 광부의 유해',
+        personality: '잠을 깨우면 몹시 언짢아한다',
+        want: '도로 흙 속에서 자는 것',
+        weakness: '자장가 비슷한 소리에 약하다',
+        habit: '턱뼈를 딱딱 부딪친다',
+        flaw: '자기 갈비뼈 개수를 세다 만다',
+      }
+      useGameStore.setState({
+        gm: {
+          ...original,
+          turn: (req) =>
+            Promise.resolve(
+              req.turnType === 'dice-result'
+                ? { turnId: req.turnId, verdict: 'approve' as const, narration: '땅속에서 뼈 소리가 난다.', effects: [{ type: 'spawn-encounter' as const, persona, intro: '흙더미가 들썩이더니 뼈다귀 손이 불쑥 튀어나온다.' }] }
+                : { turnId: req.turnId, verdict: 'approve' as const, narration: '해보아라.', diceRoll: { required: true, stat: 'tongue' as const, dc: 1 } },
+            ),
+        },
+      })
+      await useGameStore.getState().persuade('괜히 땅을 한번 파본다')
+      await useGameStore.getState().rollDice()
+      const s = useGameStore.getState()
+      expect(s.combat).not.toBeNull() // 소환된 전투 세션 시작 (onTriggered)
+      const spawnedId = s.combat!.monsterId
+      expect(beforeIds.has(spawnedId)).toBe(false) // GM 창조 신규 개체 (khai 결정)
+      expect(s.game!.monsters[spawnedId].persona).toEqual(persona)
+      expect(s.game!.pendingFollowUpEncounter?.monsterId).toBe(spawnedId)
+      // 독립 인카운터 — 노드 준비 인트로 대신 GM 스폰 돌입 서술이 로그에 실린다
+      expect(s.log.some((e) => plainText(e).includes('뼈다귀 손이 불쑥'))).toBe(true)
+    } finally {
+      useGameStore.setState({ gm: original })
+    }
+  })
+
+  it('해소된 노드 위 소환 전투는 비해소 굴림에 세션이 정리되지 않는다 (셀프리뷰)', async () => {
+    await useGameStore.getState().newGame(42)
+    const original = useGameStore.getState().gm
+    try {
+      // 현재(시작) 노드가 과거에 해소된 이력이 있는 상황을 재현
+      const staged = structuredClone(useGameStore.getState().game!)
+      staged.resolvedNodeIds.push(staged.currentNodeId)
+      useGameStore.setState({ game: staged, freeAction: { phase: 'idle', usesLeft: 3, retriesLeft: null } })
+      const persona = {
+        name: '뼈다귀 스켈레톤 덜그럭', role: '파묻힌 광부의 유해', personality: '언짢다',
+        want: '잠', weakness: '자장가', habit: '턱뼈 딱딱', flaw: '갈비뼈 세다 맒',
+      }
+      let spawnedOnce = false
+      useGameStore.setState({
+        gm: {
+          ...original,
+          turn: (req) => {
+            if (req.turnType === 'dice-result') {
+              if (!spawnedOnce) {
+                spawnedOnce = true
+                return Promise.resolve({
+                  turnId: req.turnId, verdict: 'approve' as const, narration: '뼈 소리가 난다.',
+                  effects: [{ type: 'spawn-encounter' as const, persona, intro: '뼈다귀 손이 튀어나온다.' }],
+                })
+              }
+              return Promise.resolve({ turnId: req.turnId, verdict: 'approve' as const, narration: '먹히지 않았다.' })
+            }
+            // 소환 유도는 DC 1(확정 성공), 전투 설득은 DC 30(확정 실패 — 비해소 굴림)
+            const dc = req.turnType === 'combat-persuasion' ? 30 : 1
+            return Promise.resolve({ turnId: req.turnId, verdict: 'approve' as const, narration: '해보아라.', diceRoll: { required: true, stat: 'tongue' as const, dc } })
+          },
+        },
+      })
+      await useGameStore.getState().persuade('괜히 땅을 한번 파본다')
+      await useGameStore.getState().rollDice() // 소환 → 전투 시작
+      expect(useGameStore.getState().combat).not.toBeNull()
+      await useGameStore.getState().persuade('그만두라고 소리친다')
+      await useGameStore.getState().rollDice() // 실패 — 해소 없음
+      const s = useGameStore.getState()
+      expect(s.combat).not.toBeNull() // 과거 노드 해소 이력에 속아 세션을 정리하면 안 된다
+      expect(s.game!.pendingFollowUpEncounter).not.toBeNull()
+    } finally {
+      useGameStore.setState({ gm: original })
+    }
+  })
+
+  it('GM effects 종단 — ending이 GM 사유 그대로 엔딩·에필로그로 이어진다 (decisions/0011)', async () => {
+    await useGameStore.getState().newGame(42)
+    const original = useGameStore.getState().gm
+    try {
+      useGameStore.setState({
+        gm: {
+          ...original,
+          turn: (req) =>
+            Promise.resolve(
+              req.turnType === 'dice-result'
+                ? { turnId: req.turnId, verdict: 'approve' as const, narration: '당신은 광산을 등졌다.', effects: [{ type: 'ending' as const, ending: { type: 'gameover' as const, cause: '겁에 질려 광산을 떠났다' } }] }
+                : { turnId: req.turnId, verdict: 'approve' as const, narration: '그래, 가거라.', diceRoll: { required: true, stat: 'tongue' as const, dc: 1 } },
+            ),
+        },
+      })
+      await useGameStore.getState().persuade('너무 무서워서 도망가고 싶다고 빈다')
+      await useGameStore.getState().rollDice()
+      const s = useGameStore.getState()
+      expect(s.ending).toEqual({ type: 'gameover', cause: '겁에 질려 광산을 떠났다' })
+      expect(s.combat).toBeNull()
+      for (let i = 0; i < 10 && !useGameStore.getState().epilogue; i++) await flush()
+      expect(useGameStore.getState().epilogue).not.toBeNull()
+    } finally {
+      useGameStore.setState({ gm: original })
+    }
+  })
+
   it('층 이동·비묘사 노드 로드 직후에도 자유행동이 열린다 (RULES.md 3절 가능 시점)', async () => {
     await useGameStore.getState().newGame(42)
     const game = useGameStore.getState().game!
@@ -269,7 +382,7 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     // 사망 → 게임 시작 지점 로드 — 시작 노드(비묘사·비인카운터)에서도 초기화된다
     const dying = structuredClone(advanced.game!)
     dying.player.hp = 0
-    useGameStore.setState({ game: dying, ending: 'death', epilogue: '사망 문구', combat: null, freeAction: null })
+    useGameStore.setState({ game: dying, ending: { type: 'gameover', cause: 'player-death' }, epilogue: '사망 문구', combat: null, freeAction: null })
     useGameStore.getState().loadFrom('game-start')
     const loaded = useGameStore.getState()
     expect(loaded.ending).toBeNull()
@@ -775,7 +888,7 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     useGameStore.setState({ game: staged, combat: null, trapSession: null, freeAction: null, ending: null })
 
     useGameStore.getState().move(found.nodeId) // 진입 → 지각 실패 → 회피 실패 → 사망
-    expect(useGameStore.getState().ending).toBe('death')
+    expect(useGameStore.getState().ending).toEqual({ type: 'gameover', cause: 'player-death' })
     for (let i = 0; i < 10 && !useGameStore.getState().epilogue; i++) await flush()
     expect(useGameStore.getState().epilogue).toContain('함정') // cause 전달 확인
     expect(useGameStore.getState().epilogue).toContain(`${found.floor}층`)

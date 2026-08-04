@@ -130,7 +130,7 @@ function pathToEnd(nodes: MapNode[], fromId: string, toId: string): string[] {
 // ── 한 판 진행 ──────────────────────────────────────────────────────────────
 
 interface RunResult {
-  ending: 'clear' | 'death' | null
+  ending: 'clear' | 'gameover' | null // EndingInfo.type — 통합 엔딩 (RULES.md 9절)
   turns: number
   violations: Violation[]
   fallbacks: number
@@ -212,7 +212,7 @@ async function playOneRun(seed: number, script: Parameters<typeof makeEngine>[0]
 
   // 보스 해소 → 클리어 (RULES.md 9절: 처치 또는 설득)
   state = { ...state, playHistory: { ...state.playHistory, persuadedMonsterIds: [state.boss.monsterId] } }
-  const ending = checkEnding(state)
+  const ending = checkEnding(state)?.type ?? null
 
   // 엔딩 에필로그 — 게임당 정확히 1회 (decisions/0003)
   turns++

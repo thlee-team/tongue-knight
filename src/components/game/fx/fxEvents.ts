@@ -5,7 +5,7 @@
 // 타입으로 변환해 재생 큐에 넣는다. DEV 데모 트리거(FxDemoBar)도 같은 타입을 쓴다.
 
 import type { EncounterKind, Verdict } from '@/core/types'
-import type { Ending } from '@/core/ending'
+import type { EndingInfo } from '@/core/ending'
 
 export type FxEvent =
   /** d20 판정 — 중앙 롤 → 눈금 확정 → 수정치 합산 → 성공/실패 스탬프 */
@@ -80,7 +80,7 @@ export function pendingHpAdjust(events: FxEvent[]): { player: number; monster: n
 
 /** 엔딩은 오버레이 연출이 아니라 전용 화면(EndingScreen)으로 재생된다 */
 export interface EndingSequenceProps {
-  ending: Ending
+  ending: EndingInfo
   epilogue: string
   summary: {
     reachedFloor: number

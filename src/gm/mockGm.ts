@@ -134,7 +134,7 @@ export function createMockGm(): GmClient {
 
     epilogue(request: EpilogueRequest): Promise<EpilogueResponse> {
       const { history } = request
-      if (request.ending === 'clear') {
+      if (request.ending.type === 'clear') {
         return Promise.resolve({
           epilogue:
             `혓바닥 전사는 ${history.reachedFloor}층 광산의 몬스터 문제를 해결했다. ` +
@@ -142,11 +142,20 @@ export function createMockGm(): GmClient {
             `광산에는 다시 곡괭이 소리가 울린다.`,
         })
       }
+      // gameover는 사망만이 아니다 — GM 자유 사유(도망 승인 등) 종료는 사망 문구를 쓰면
+      // 서사가 어긋난다 (decisions/0011, Codex 리뷰 PR #30). player-death만 사망 어조.
+      if (request.ending.cause === 'player-death') {
+        return Promise.resolve({
+          epilogue:
+            `혓바닥 전사는 ${request.deathContext?.floor ?? history.reachedFloor}층에서 ` +
+            `${request.deathContext?.cause ?? '무언가'}에 당해 혀를 깨물고 말았다. ` +
+            `그래도 설득 ${history.persuasionSuccess}번은 통했으니, 다음 생엔 좀 낫겠지.`,
+        })
+      }
       return Promise.resolve({
         epilogue:
-          `혓바닥 전사는 ${request.deathContext?.floor ?? history.reachedFloor}층에서 ` +
-          `${request.deathContext?.cause ?? '무언가'}에 당해 혀를 깨물고 말았다. ` +
-          `그래도 설득 ${history.persuasionSuccess}번은 통했으니, 다음 생엔 좀 낫겠지.`,
+          `혓바닥 전사의 모험은 여기서 끝났다 — ${request.ending.cause}. ` +
+          `광산의 몬스터 문제는 여전하지만, 설득 ${history.persuasionSuccess}번은 통했으니 아주 헛걸음은 아니었다.`,
       })
     },
   }

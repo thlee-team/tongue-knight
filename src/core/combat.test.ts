@@ -90,7 +90,7 @@ describe('전투 진행 — 스펙 게이트 (시드 fan-out, RULES.md 4절)', (
         const step = performAttack(current, combat, rng)
         current = step.state
         combat = step.combat
-        expect(step.result.attacker, ctx).toBe(prevTurn)
+        expect(step.result!.attacker, ctx).toBe(prevTurn) // 기절 미사용 픽스처 — 스킵 없음
         expect(current.player.hp, ctx).toBeGreaterThanOrEqual(0)
         expect(current.monsters[fixture.monsterId].hp, ctx).toBeGreaterThanOrEqual(0)
         if (combat.status === 'ongoing') expect(combat.turn, ctx).not.toBe(prevTurn) // 턴 교대

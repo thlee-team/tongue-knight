@@ -64,6 +64,7 @@ export function initializeGame({ rng, log = console.log }: InitializeOptions): G
     pendingFollowUpEncounter: null,
     notes: [],
     flags: {},
+    gmEnding: null,
     playHistory: {
       persuasionSuccess: 0,
       persuasionFail: 0,

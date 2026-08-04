@@ -60,7 +60,7 @@ describe('selectPhase — 화면 국면 판별', () => {
   })
 
   it('엔딩 → ending (다른 상태보다 우선)', () => {
-    resetStore({ game: newGame(), ending: 'death' })
+    resetStore({ game: newGame(), ending: { type: 'gameover', cause: 'player-death' } })
     expect(selectPhase(useGameStore.getState())).toBe('ending')
   })
 
@@ -169,7 +169,7 @@ describe('loadFrom — 로드 직후 인카운터 재발동 (갇힘 방지)', ()
     const entered = moveToNode({ ...game, currentNodeId: node.adjacent[0] }, node.id)
     expect(entered.ok).toBe(true)
 
-    resetStore({ game: entered.state, ending: 'death', epilogue: '사망' })
+    resetStore({ game: entered.state, ending: { type: 'gameover', cause: 'player-death' }, epilogue: '사망' })
     useGameStore.getState().loadFrom('encounter-entry')
 
     const s = useGameStore.getState()
@@ -186,7 +186,7 @@ describe('loadFrom — 로드 직후 인카운터 재발동 (갇힘 방지)', ()
     const node = floor.nodes.find((n) => n.id === game.currentNodeId)!
     const entered = moveToNode({ ...game, currentNodeId: node.adjacent[0] }, node.id)
 
-    resetStore({ game: entered.state, ending: 'death' })
+    resetStore({ game: entered.state, ending: { type: 'gameover', cause: 'player-death' } })
     useGameStore.getState().loadFrom('encounter-entry')
 
     const s = useGameStore.getState()

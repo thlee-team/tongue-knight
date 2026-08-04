@@ -23,6 +23,16 @@ export type EncounterKind = 'combat' | 'trap' | 'negotiation'
 export type Verdict = 'approve' | 'reject'
 
 /**
+ * 엔딩 정보 — 종료 상태는 ending 단일이고 type은 삽화(엔딩 화면 표현) 구분일 뿐이다
+ * (RULES.md 9절 엔딩 통합, decisions/0011)
+ */
+export interface EndingInfo {
+  type: 'clear' | 'gameover'
+  /** 종료 사유 — 에필로그 생성·폴백 선택 입력 (boss-defeated / player-death / GM 자유 문자열) */
+  cause: string
+}
+
+/**
  * 묘사의 후속 콘텐츠 (RULES.md 0절)
  * - 묘사에는 후속이 반드시 따라온다. 묘사→묘사 연쇄는 트리 구조라 유한하게 종결된다.
  * - 이벤트는 판정 없이 결과 확정(확정 보상) — 묘사의 후속으로만 존재한다.
@@ -35,7 +45,20 @@ export type FollowUpContent =
 
 /** 진입·후속 진행으로 발동한 인카운터 정보 */
 export type TriggeredEncounter =
-  | { kind: EncounterKind; nodeId: string; monsterId?: string; trapId?: string }
+  | {
+      kind: EncounterKind
+      nodeId: string
+      monsterId?: string
+      trapId?: string
+      /**
+       * GM spawn-encounter 소환 표식 — 없으면(null) 노드에 원래 배치된 이벤트다.
+       * 소환은 노드에 준비된 것과 무관한 **독립 인카운터**라 준비 인트로·폴백을 재사용하지
+       * 않고 GM이 스폰 시점에 준 돌입 서술을 쓰며, **해소 상태도 노드와 분리**된다
+       * (id가 하위 식별자 — 해소는 pending 소멸로 끝나고 resolvedNodeIds를 건드리지 않아
+       * 원래 조우가 유지된다. khai 결정 2026-08-05, decisions/0010)
+       */
+      spawned?: { id: string; intro: string }
+    }
   | { kind: 'boss'; nodeId: string; monsterId: string }
 
 /** 노드 콘텐츠 (RULES.md 0절) — 이벤트는 묘사의 후속으로만 등장하므로 배치 대상 아님 */
@@ -110,6 +133,8 @@ export interface Monster {
   persona: Persona | null
   /** 처치 드랍 — 시작 시 절차 생성으로 사전 배치 (RULES.md 7절), 승리 시 노드에 남는다 */
   drops: Item[]
+  /** GM stun-monster 행위의 잔여 턴 — 전투에서 몬스터 턴을 스킵하며 감소 (RULES.md 10절) */
+  stunnedTurns?: number
 }
 
 /** 보스 균열(약점) — 매 판 2~3개 활성화 (RULES.md 9절) */
@@ -179,6 +204,8 @@ export interface GameState {
   notes: string[]
   /** GM stateChanges.flags 저장소 (GMResponse 초안 — PROJECT.md) */
   flags: Record<string, boolean>
+  /** GM이 effects의 ending 행위로 강제한 엔딩 — checkEnding이 최우선으로 반환 (decisions/0011) */
+  gmEnding: EndingInfo | null
   playHistory: PlayHistory
   saves: SaveSlots
   currentFloor: 1 | 2 | 3
