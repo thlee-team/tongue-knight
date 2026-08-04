@@ -116,8 +116,10 @@ type LogTag = 'monster' | 'item' | 'damage' | 'heal' | 'dice' | 'node' | 'clue'
 매핑은 UI(GameScreen) 소유**다.
 
 - **구조화 데이터**: `dice` 토큰의 `check`(kind/roll/modifier/total/dc/success) →
-  d20 굴림 연출. `damage`/`heal` 토큰의 `amount` → 비네트/글로우. `text`는 렌더 폴백
-  그대로 유지 — 연출 없이도 줄은 항상 읽힌다.
+  d20 굴림 연출. `damage` 토큰의 `amount`+`target` — **붉은 비네트는 `target === 'player'`
+  일 때만** (몬스터 피격은 별도 연출 재량). `heal` 토큰의 `amount`는 실제 회복량
+  (현재 HP 표시 토큰에는 amount가 없다). `text`는 렌더 폴백 그대로 유지 —
+  연출 없이도 줄은 항상 읽힌다.
 - **cue**: 토큰으로 못 나르는 계기. `{ type: 'verdict', verdict }`(GM 판정 서술 줄 —
   초상화 리액션·스탬프), `{ type: 'boss-intro' }`(보스 등장 서술 줄 — 진동·줌인).
   설득 판정은 별도 판정 라인(`판정 — 말빨 (…)`, dice 토큰 포함)으로 방출된다.

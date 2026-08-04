@@ -104,7 +104,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     const tokens: LogToken[] = [`함정! 지각 ${outcome.perception.success ? '성공' : '실패'} (`, L.dice(outcome.perception), ')']
     if (outcome.disarm) tokens.push(` → 해제 ${outcome.disarm.success ? '성공' : '실패'} (`, L.dice(outcome.disarm), ')')
     if (outcome.evade) tokens.push(` → 회피 ${outcome.evade.success ? '성공' : '실패'} (`, L.dice(outcome.evade), ')')
-    if (outcome.damage > 0) tokens.push(' — ', L.damage(outcome.damage))
+    if (outcome.damage > 0) tokens.push(' — ', L.damage(outcome.damage, 'player'))
     else tokens.push(' — 무사히 지나갔다')
     pushLog(outcome.damage > 0 ? 'check-fail' : 'check-success', ...tokens)
   }
@@ -220,7 +220,8 @@ export const useGameStore = create<GameStore>((set, get) => {
       const attackerToken: LogToken = isPlayerAttack ? '플레이어' : L.monster(monster)
       const tokens: LogToken[] = [attackerToken, '의 공격 (', L.roll(step.result.attackValue), ')']
       if (step.result.evaded) tokens.push(' — 회피됨')
-      else tokens.push(' — ', L.damage(step.result.damage))
+      // 피해 대상 = 피격자 — 플레이어 공격이면 몬스터가 맞는다 (비네트는 player 대상만)
+      else tokens.push(' — ', L.damage(step.result.damage, isPlayerAttack ? 'monster' : 'player'))
       // 줄 톤은 플레이어 기준 — 내 공격 적중·적 공격 회피가 성공(초록)
       pushLog(isPlayerAttack !== step.result.evaded ? 'check-success' : 'check-fail', ...tokens)
       if (step.combat.status === 'player-won') {

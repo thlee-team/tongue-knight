@@ -28,6 +28,8 @@ export interface TaggedToken {
   check?: DiceTokenData
   /** 피해·회복량 (damage/heal 토큰) — 비네트/글로우 연출용 (ali-0804c ①) */
   amount?: number
+  /** 피해 대상 (damage 토큰) — 플레이어 피해만 비네트 대상 (Codex 리뷰 PR #22) */
+  target?: 'player' | 'monster'
 }
 
 export type LogToken = string | TaggedToken
@@ -81,8 +83,9 @@ export const L = {
   itemName(name: string): TaggedToken {
     return { text: name, tag: 'item' }
   },
-  damage(amount: number): TaggedToken {
-    return { text: `피해 ${amount}`, tag: 'damage', amount }
+  /** target 필수 — 대상 없는 피해량은 소비자(비네트=플레이어 피해)가 오해석한다 */
+  damage(amount: number, target: 'player' | 'monster'): TaggedToken {
+    return { text: `피해 ${amount}`, tag: 'damage', amount, target }
   },
   /** 실제 회복량 — 글로우 연출은 이 amount를 쓴다 (절대 HP 아님, Codex 리뷰 PR #22) */
   heal(amount: number): TaggedToken {

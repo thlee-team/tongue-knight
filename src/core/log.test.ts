@@ -29,7 +29,9 @@ describe('로그 포맷팅 모델 (태그드 세그먼트)', () => {
     expect(dice.check).toEqual({ kind: 'negotiation', roll: 12, modifier: 2, total: 14, dc: 10, success: true })
     // success 미제공 시 total vs dc로 유도 (선공 굴림 등 CheckResult가 아닌 입력 방어)
     expect(L.dice({ roll: 3, modifier: 0, total: 3, dc: 10 }).check!.success).toBe(false)
-    expect(L.damage(7).amount).toBe(7)
+    // 피해는 대상 필수 — 대상 없는 amount는 소비자(비네트=플레이어 피해)가 오해석한다
+    expect(L.damage(7, 'player')).toMatchObject({ amount: 7, target: 'player' })
+    expect(L.damage(7, 'monster').target).toBe('monster')
     // heal은 실제 회복량만 amount로 — 현재 HP 표시(L.hp)는 연출 데이터가 아니다 (절대 HP 오방출 방지)
     expect(L.heal(3).amount).toBe(3)
     expect(L.hp(24).amount).toBeUndefined()
@@ -37,7 +39,7 @@ describe('로그 포맷팅 모델 (태그드 세그먼트)', () => {
 
   it('plainText: 평문·태그 토큰을 순서대로 합친다', () => {
     const e = entry({
-      tokens: [{ text: '골골이', tag: 'monster', ref: 'm-1' }, '에게 ', { text: '피해 7', tag: 'damage' }, '을 입혔다.'],
+      tokens: [{ text: '골골이', tag: 'monster', ref: 'm-1' }, '에게 ', { text: '피해 7', tag: 'damage', target: 'monster' }, '을 입혔다.'],
     })
     expect(plainText(e)).toBe('골골이에게 피해 7을 입혔다.')
   })
