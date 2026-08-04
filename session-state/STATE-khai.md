@@ -3,14 +3,16 @@
 마지막 갱신: 2026-08-04
 
 ## 지금 하는 일
-free-action-anywhere 브랜치 — 자유행동 가능 시점 확장 (khai 확정 2026-08-04):
-자유 입력은 선택 가능한 모든 "내 턴"에 열린다 — 인카운터·묘사만이 아니라 탐사 중
-(빈 칸·시작·층 사다리·해소된 노드)에도. 컨텍스트당 3회·재시도 2회·주사위 필수는 유지.
-스토어 freeAction 초기화 일원화 + GMTurnRequest.node.kind에 start/end/none 추가 +
-RULES 3절 "가능 시점" 신설. PR 예정. (dice-await PR #24는 머지 완료)
+mock-gm-directive 브랜치 — 전체 게임 흐름 테스트용 mock GM 지시 입력 (khai 결정):
+자유행동 입력에 `!승인 DC / 성공: 정산 / 실패: 정산 / 멘트: 문구` 형태 지시를 쓰면
+mock GM이 그대로 응답한다 (승인 시점에 양 갈래 정산 확정, 주사위가 갈래 선택).
+테스터 가이드 docs/MOCK-GM-GUIDE.md 신설. **임시 도구 — LLM 연동 시 제거 예정, DEV
+게이트 없음(khai 결정)**. PR 예정. (free-action-anywhere PR #25는 머지 완료)
 
 ## 다음 할 일
-- [ ] free-action-anywhere PR 생성·머지
+- [ ] mock-gm-directive PR 생성·머지 → 팀 전체 흐름 테스트
+- [ ] 시나리오 정적 콘텐츠 반영 (2026-08-04 합의된 설정: 페르소나 2종 추가(덜컹·무르),
+      균열별 단서 텍스트, 유형별 인트로 다양화 — mock generateWorld 쪽. 지시 입력과 별개 커밋)
 - [ ] 게임 시작 시 생성 항목 정리 계속 — 남은 빈칸: 아이템 종류(회복 물약뿐, RULES 7절 대조),
       묘사 후속 비율(25×4 mock), 밸런싱 수치(몬스터·함정·보스·보물 — 밸런싱 시점으로 미룸)
 - [ ] **복잡한 교섭(아이템을 거는 시도) 지원 4건** — 2026-08-04 설계 논의 결과, 시기 미정:
@@ -76,6 +78,10 @@ RULES 3절 "가능 시점" 신설. PR 예정. (dice-await PR #24는 머지 완�
   시작 생성 프롬프트가 이번 판 세계관 프롤로그(title/paragraphs/objective)를 생성해야 함.
   objective는 LORE.md "현재 목표 문구"와 일치시킬 것. 에필로그는 기존 계약대로 GM 생성이
   정본이고, 실패 시 범용 폴백 변형 중 랜덤 출력(gm/fallbackContent.ts)으로 바뀜
+- khai-0804i **stateChanges items.add 표기 규칙 추가** — add 문자열이 `이름(N)` 형태면
+  core가 회복량 N인 회복 아이템으로 구조화한다 (RULES 7절 구조화 필드와 연결,
+  stateChanges.ts). GM이 회복 아이템을 지급할 수 있게 하는 통로 — 프롬프트 규칙에
+  반영 필요. 다른 형태는 기존대로 이름-only 아이템
 - khai-0804g **GMTurnRequest.node.kind 확장** — `'start' | 'end' | 'none'` 추가 (탐사 중
   자유행동, RULES 3절 가능 시점). 몬스터 없는 장면의 자유 입력 턴에서 이 값이 온다 —
   프롬프트가 장면 유형별 반응(아이템 발견·아무 일 없음 등)을 다뤄야 함. 몬스터 소환 같은

@@ -89,6 +89,17 @@ describe('applyStateChanges', () => {
     expect(overflow.player.inventory.map((i) => i?.name)).not.toContain('넘침')
   })
 
+  it('items.add의 "이름(N)" 표기는 회복량 N인 회복 아이템으로 구조화된다 (RULES.md 7절)', () => {
+    const state = applyStateChanges(newGame(), { items: { add: ['회복 물약(5)', '밧줄'] } })
+    const [potion, rope] = state.player.inventory.filter(Boolean)
+    expect(potion).toMatchObject({ name: '회복 물약', heal: 5 })
+    expect(rope).toMatchObject({ name: '밧줄' })
+    expect(rope!.heal).toBeUndefined()
+    // 회복량 표기로 넣은 아이템도 표시 이름으로 제거 가능해야 한다
+    const removed = applyStateChanges(state, { items: { remove: ['회복 물약'] } })
+    expect(removed.player.inventory.filter(Boolean).map((i) => i!.name)).toEqual(['밧줄'])
+  })
+
   it('items.remove는 id 또는 이름이 일치하는 첫 슬롯을 비운다 (없으면 무시)', () => {
     const state = applyStateChanges(newGame(), { items: { add: ['횃불'] } })
     const removed = applyStateChanges(state, { items: { remove: ['횃불'] } })

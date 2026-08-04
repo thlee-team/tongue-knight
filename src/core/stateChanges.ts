@@ -103,7 +103,9 @@ export function applyStateChanges(state: GameState, changes: StateChanges): Game
   for (const name of changes.items?.add ?? []) {
     const slot = next.player.inventory.findIndex((s) => s === null)
     if (slot === -1) break
-    const item: Item = { id: `gm-${name}`, name }
+    // "이름(N)" 표기는 회복량 N인 회복 아이템 (RULES.md 7절 구조화 필드 — GM add 채널의 표기 규칙)
+    const heal = name.match(/^(.+?)\s*\((\d+)\)$/)
+    const item: Item = heal ? { id: `gm-${name}`, name: heal[1].trim(), heal: Number(heal[2]) } : { id: `gm-${name}`, name }
     next.player.inventory[slot] = item
   }
   for (const name of changes.items?.remove ?? []) {
