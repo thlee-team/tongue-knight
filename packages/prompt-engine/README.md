@@ -69,11 +69,12 @@ API 키(`sk-ant-api…`)와 OAuth 토큰(`sk-ant-oat…`)은 전송 방식이 �
 import Anthropic from '@anthropic-ai/sdk'
 import { createAnthropicDriver, resolveAnthropicAuth } from '@tongue-knight/prompt-engine'
 
-const { clientOptions } = resolveAnthropicAuth(process.env.ANTHROPIC_API_KEY!)
+const { mode, clientOptions } = resolveAnthropicAuth(process.env.ANTHROPIC_API_KEY!)
 const client = new Anthropic(clientOptions)
 
 const engine = createPromptEngine({
-  driver: createAnthropicDriver({ client, model: 'claude-opus-5', maxTokens: 8000 }),
+  // authMode를 빼먹으면 OAuth 토큰에서 상위 모델이 429로 막힌다 (아래 '주의' 참조)
+  driver: createAnthropicDriver({ client, model: 'claude-sonnet-5', maxTokens: 8000, authMode: mode }),
   stable,
   skills,                        // 지연 로드 지침 — 인덱스만 상주하고 본문은 필요할 때
   routes,                        // 요청 성격별 모델·effort 라우팅
@@ -141,14 +142,28 @@ const world = await buildWorld({
 
 ## 속도 장치
 
-| 장치 | 효과 |
+실측으로 정했다. 바꿀 때는 벤치를 돌려 회귀를 확인한다.
+
+| 장치 | 효과 (Sonnet 5 실측) |
 |---|---|
-| 안정 프리픽스 캐싱 | 매 턴 룰·세계관 재처리 제거 (안정/변동 구간을 타입으로 분리) |
+| 판정 턴 확장 사고 OFF + `effort: low` | 턴 29초 → 10초 |
+| 결과 통보 호출 제거 (outcomes 재사용) | 턴 22.2초 → **8.9초** |
+| 해석과 페르소나·묘사 겹치기 | 시작 생성 74.8초 → **40.4초** |
+| 안정 프리픽스 캐싱 | 매 턴 룰·세계관 재처리 제거 |
 | 스킬 지연 로드 | 인덱스만 상주, 본문은 필요할 때만 |
-| 라우팅 | 짧고 잦은 턴 판정과 크고 드문 월드 생성을 다른 모델·effort로 |
+| 라우팅 | 턴 판정과 월드 생성을 다른 모델·effort·사고 설정으로 |
 | 배치 | 동시성 상한 안에서 병렬 |
 | 응답 캐시 | 결정론적 질의 재호출 제거 |
 | 구조화 출력 | 파싱 재시도 제거 |
+
+```bash
+LIVE=1 pnpm vitest run scripts/live-bench.test.ts --disableConsoleIntercept       # 턴
+LIVE=1 pnpm vitest run scripts/live-worldbench.test.ts --disableConsoleIntercept  # 시작 생성
+```
+
+**효과가 없어 되돌린 것** — 해석을 두 축으로 쪼개 동시 호출(각 축이 전체와 같은 20초),
+배치 동시성 8→24(이득 0), 청크 1→3(오히려 느려짐). 지연은 출력 길이가 아니라
+**요청당 비용**에 지배된다 — 쪼개기는 항목이 많을 때만 값을 한다.
 
 ## 이 게임에 붙이는 법
 
@@ -182,6 +197,9 @@ LIVE=1 pnpm vitest run scripts/live-playthrough.test.ts --disableConsoleIntercep
 
 ## 주의
 
+- **OAuth 토큰은 `authMode: 'oauth'`가 필수.** 없으면 상위 모델이 `429 rate_limit_error`로
+  거부된다 — 한도 초과가 아니라 거절인데 코드가 오해를 부른다. Haiku만 통과해서
+  "Haiku 전용 토큰"으로 오진하기 쉽다. `resolveAnthropicAuth()`의 `mode`를 그대로 넘기면 된다
 - **키는 서버(Lambda) 전용.** `VITE_` 접두사를 붙이면 브라우저 번들에 노출된다 — 절대 금지
 - 이 리포는 **공개 리포**다. 키·엔드포인트를 코드·문서·`session-state/`에 넣지 않는다
 - `max_tokens`에 사고 토큰이 포함된다. 서술 길이만 보고 잡으면 응답이 잘린다
