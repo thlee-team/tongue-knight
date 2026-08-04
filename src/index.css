@@ -659,6 +659,11 @@
     --modal-accent: oklch(0.75 0.08 300);
     --frame-accent: oklch(0.6 0.07 300 / 0.9);
   }
+  /* DEV 도구 = 강철 청록 — 게임 팔레트 밖 색으로 개발 전용임을 구분 (GM 지시 도우미) */
+  .overlay-dev {
+    --modal-accent: oklch(0.75 0.1 220);
+    --frame-accent: oklch(0.58 0.08 220 / 0.9);
+  }
 
   .overlay-title {
     font-family: 'Galmuri11';
