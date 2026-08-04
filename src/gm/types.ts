@@ -52,6 +52,14 @@ export interface EncounterDetail {
   fallback: GMResponse
 }
 
+/** 새 게임 프롤로그 — 로딩 후 스토리 화면에 표시 (ali PrologueContent와 동형) */
+export interface WorldPrologue {
+  title: string
+  paragraphs: string[]
+  /** UI 우측 "현재 목표" 한 줄과 동일 문구 (LORE.md) */
+  objective: string
+}
+
 export interface GenerateWorldResponse {
   personas: Record<string, Persona>
   encounterDetails: Record<string, EncounterDetail>
@@ -59,6 +67,8 @@ export interface GenerateWorldResponse {
   descriptionDetails: Record<string, string[]>
   /** 단서 획득 시 노트에 기록될 문구 */
   clueTexts: Record<string, string>
+  /** 이번 판 프롤로그 (khai 승인 2026-08-04, ali-0803d) — 당분간 mock은 하드코딩 반환 */
+  prologue: WorldPrologue
 }
 
 // ── 2. GM 턴 ────────────────────────────────────────────────────────────────
