@@ -29,16 +29,20 @@ export function useFxQueue(): FxController {
   const reducedMotion = useReducedMotion() ?? false
   const timerRef = useRef<number | null>(null)
 
+  // 타이머는 현재 아이템 참조에만 의존한다 — enqueueFx는 재생 중인 current 참조를
+  // 보존하므로(fxQueue 게이트 테스트), 재생 중 새 이벤트가 대기열에 추가돼도 진행 중인
+  // 연출의 타이머가 리셋되지 않는다 (Codex 리뷰 P2 PR #27: 연출 중 행동 시 재생 늘어짐)
+  const currentItem = queue.current
   useEffect(() => {
-    if (queue.current === null || queue.current.event === null) return
+    if (currentItem === null || currentItem.event === null) return
     timerRef.current = window.setTimeout(
       () => setQueue(advanceFx),
-      fxDuration(queue.current.event, reducedMotion),
+      fxDuration(currentItem.event, reducedMotion),
     )
     return () => {
       if (timerRef.current !== null) window.clearTimeout(timerRef.current)
     }
-  }, [queue, reducedMotion])
+  }, [currentItem, reducedMotion])
 
   const play = useCallback((...items: FxItem[]) => {
     setQueue((q) => enqueueFx(q, items))

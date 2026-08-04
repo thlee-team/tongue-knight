@@ -22,9 +22,15 @@ import type { GameActionId } from './viewModel'
 
 interface GameScreenContainerProps {
   onBackToTitle: () => void
+  /**
+   * 엔딩 국면의 잔여 연출(치명타 굴림·피해·로그 공개)이 전부 끝난 시점 통지 —
+   * App은 이 신호 후에 엔딩 화면으로 전환한다 (즉시 전환하면 막타 연출이 잘린다,
+   * Codex 리뷰 P1 PR #27)
+   */
+  onEndingFxDone: () => void
 }
 
-export default function GameScreenContainer({ onBackToTitle }: GameScreenContainerProps) {
+export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: GameScreenContainerProps) {
   const phase = useGameStore(selectPhase)
   const game = useGameStore((s) => s.game)
   const narrative = useGameStore((s) => s.narrative)
@@ -104,6 +110,15 @@ export default function GameScreenContainer({ onBackToTitle }: GameScreenContain
     const timer = window.setTimeout(attack, 450)
     return () => window.clearTimeout(timer)
   }, [combat, busy, fxIdle, attack])
+
+  // 엔딩 전환 게이팅 — 큐가 비었고 마지막 로그까지 공개가 따라잡았을 때만 통지한다.
+  // 공개 상한 조건이 있어야 "사망 로그가 방출됐지만 아직 큐잉 전"인 순간(레이아웃 effect
+  // 이전의 지연 실행 잔여)에 성급히 전환되지 않는다
+  const lastLogId = log.length > 0 ? log[log.length - 1].id : -1
+  const endingFxDone = fxIdle && Math.max(fx.revealedLogId, fxCutoffId) >= lastLogId
+  useEffect(() => {
+    if (phase === 'ending' && endingFxDone) onEndingFxDone()
+  }, [phase, endingFxDone, onEndingFxDone])
   const monsterVM = vm?.scene.monster ?? null
   const isBossEncounter = monsterVM !== null && game !== null && monsterVM.monsterId === game.boss.monsterId
   // 잔류 표시 중(활성 인카운터 없음)에는 phase가 explore라 kind가 null — 돌입 재발동 없음

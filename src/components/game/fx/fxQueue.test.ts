@@ -20,9 +20,13 @@ describe('fxQueue', () => {
 
   it('재생 중 추가된 이벤트는 뒤에 붙는다 (끼어들지 않음)', () => {
     let q = enqueueFx(EMPTY_FX_QUEUE, [item(dice)])
+    const playing = q.current
     q = enqueueFx(q, [item(verdict)])
     expect(q.current).toEqual(item(dice))
     expect(q.pending).toEqual([item(verdict)])
+    // 재생 중인 current의 참조 보존 — useFxQueue 타이머가 이 참조에 의존해
+    // 대기열 추가로 진행 중 연출이 리셋되지 않는다 (Codex 리뷰 P2 PR #27)
+    expect(q.current).toBe(playing)
   })
 
   it('advance는 입력 순서대로 승격하고, 마지막 이후엔 유휴 상태가 된다', () => {
