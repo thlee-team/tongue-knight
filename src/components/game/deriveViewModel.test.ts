@@ -1,0 +1,179 @@
+// deriveViewModel 게이트 테스트 — 실제 절차 생성 상태(시드 주입)에서 뷰모델을 유도해
+// RULES.md의 화면 규칙과 대조한다 (스펙 게이트 방식 — decisions/0004)
+
+import { describe, expect, it } from 'vitest'
+import type { CombatSession } from '@/core/combat'
+import { canAdvanceFloor, currentFloorMap } from '@/core/exploration'
+import type { LogEntry } from '@/core/log'
+import { initializeGame } from '@/core/initializeGame'
+import { createSeededRng } from '@/core/rng'
+import type { GameState } from '@/core/types'
+import { deriveGameScreenVM, type DeriveGameScreenInput } from './deriveViewModel'
+
+const SEEDS = Array.from({ length: 20 }, (_, i) => i * 7 + 1)
+
+function makeState(seed: number): GameState {
+  return initializeGame({ rng: createSeededRng(seed), log: () => {} })
+}
+
+function baseInput(game: GameState): DeriveGameScreenInput {
+  return {
+    game,
+    phase: 'explore',
+    narrative: null,
+    combat: null,
+    freeAction: null,
+    log: [],
+    showDevLog: false,
+    canMove: true,
+    canPersuade: false,
+    canLeave: false,
+    canAdvanceFloor: false,
+  }
+}
+
+// 전투 픽스처는 세션을 직접 합성한다 — 뷰모델은 진행 중 combat 세션을 노드 콘텐츠보다
+// 우선하므로 배치 결과와 무관하게 검증 가능 (전투 인카운터가 없는 시드도 존재한다).
+// 어떤 인카운터가 몇 개 배치되는가는 contentPlacement 게이트 테스트의 몫
+
+describe('deriveViewModel — 탐사 국면', () => {
+  it.each(SEEDS)('시드 %i: 오토맵은 발견·인접 노드만, 이동 버튼은 인접 노드 전부 (RULES.md 8절)', (seed) => {
+    const game = makeState(seed)
+    const vm = deriveGameScreenVM(baseInput(game))
+    const floorMap = currentFloorMap(game)
+    const node = floorMap.nodes.find((n) => n.id === game.currentNodeId)!
+
+    // 전장의 안개 — 발견 노드와 그 인접(frontier) 밖의 노드는 뷰모델에 존재하지 않는다
+    const discovered = new Set(game.discoveredNodeIds)
+    const allowed = new Set(discovered)
+    for (const id of discovered) {
+      for (const adj of floorMap.nodes.find((n) => n.id === id)?.adjacent ?? []) allowed.add(adj)
+    }
+    for (const mapNode of vm.map.nodes) expect(allowed.has(mapNode.id)).toBe(true)
+
+    // 이동 버튼 = 현재 노드의 인접 노드 전부, 라벨은 중복 없이 구분된다
+    expect(vm.scene.moveTargets.map((t) => t.nodeId).sort()).toEqual([...node.adjacent].sort())
+    const labels = vm.scene.moveTargets.map((t) => t.label)
+    expect(new Set(labels).size).toBe(labels.length)
+
+    // 시작 시점 — 몬스터 없음, 자유행동 비활성
+    expect(vm.scene.monster).toBeNull()
+    expect(vm.monsterDetail).toBeNull()
+    expect(vm.status.freeAction.enabled).toBe(false)
+  })
+
+  it.each(SEEDS)('시드 %i: 다음 층 이동 선택지는 셀렉터 입력(canAdvanceFloor)과 일치 (RULES.md 8절)', (seed) => {
+    const game = makeState(seed)
+    const atEnd = structuredClone(game)
+    atEnd.currentNodeId = currentFloorMap(atEnd).endNodeId
+    // 판정은 셀렉터 몫 — 뷰모델은 입력값을 그대로 표시로 매핑해야 한다 (core 함수는 테스트 오라클)
+    const can = canAdvanceFloor(atEnd)
+    const vm = deriveGameScreenVM({ ...baseInput(atEnd), game: atEnd, canAdvanceFloor: can })
+    expect(vm.status.choices.some((c) => c.id === 'next-floor')).toBe(can)
+  })
+})
+
+describe('deriveViewModel — 전투 국면 (RULES.md 4절)', () => {
+  function combatInput(seed: number): { input: DeriveGameScreenInput; monsterId: string } {
+    const game = makeState(seed)
+    // 보스가 아닌 일반 몬스터로 전투 세션 합성 (없으면 생성 자체가 스펙 위반)
+    const monsterId = Object.keys(game.monsters).find((id) => id !== game.boss.monsterId)!
+    expect(monsterId).toBeDefined()
+    const combat: CombatSession = { nodeId: game.currentNodeId, monsterId, turn: 'player', status: 'ongoing' }
+    return {
+      input: { ...baseInput(game), phase: 'combat', combat, canMove: false, canPersuade: true },
+      monsterId,
+    }
+  }
+
+  it.each(SEEDS)('시드 %i: 선택지는 공격/도망 2종, 이동 버튼 없음', (seed) => {
+    const { input } = combatInput(seed)
+    const vm = deriveGameScreenVM(input)
+    expect(vm.status.choices.map((c) => c.id)).toEqual(['attack', 'flee'])
+    expect(vm.scene.moveTargets).toEqual([])
+    expect(vm.scene.monster?.monsterId).toBe(input.combat!.monsterId)
+  })
+
+  it('살펴보기 공개 범위 — 이름/성격/말버릇/생명력/공격력/방어력만, 말빨·운 비공개 (RULES.md 3절)', () => {
+    const { input, monsterId } = combatInput(1)
+    const monster = input.game.monsters[monsterId]
+    monster.persona = {
+      name: '허세왕 고블린',
+      role: '길목 지킴이',
+      personality: '허세가 심하다',
+      want: '반짝이는 것',
+      weakness: '칭찬',
+      habit: '"흥!" 하고 콧방귀를 뀐다',
+      flaw: '노래 실력 얘기에 약하다',
+    }
+    const vm = deriveGameScreenVM(input)
+    expect(vm.monsterDetail).toEqual({
+      name: '허세왕 고블린',
+      personality: '허세가 심하다',
+      habit: '"흥!" 하고 콧방귀를 뀐다',
+      hp: monster.hp,
+      attack: monster.stats.attack,
+      defense: monster.stats.defense,
+    }) // toEqual 완전 일치 — tongue/luck 등 여분 필드가 새면 실패한다
+  })
+
+  it('몬스터 턴에는 행동 선택지가 비워진다 (자동 진행은 컨테이너 소유)', () => {
+    const { input } = combatInput(1)
+    const vm = deriveGameScreenVM({ ...input, combat: { ...input.combat!, turn: 'monster' } })
+    expect(vm.status.choices).toEqual([])
+  })
+
+  it('보스전 이탈 라벨은 후퇴 — 해소 없이 직전 노드 복귀 (RULES.md 9절)', () => {
+    const game = makeState(1)
+    const bossId = game.boss.monsterId
+    const bossNode = game.map[2].nodes.find((n) => n.content.type === 'boss')!
+    const combat: CombatSession = { nodeId: bossNode.id, monsterId: bossId, turn: 'player', status: 'ongoing' }
+    const vm = deriveGameScreenVM({ ...baseInput(game), phase: 'combat', combat, canMove: false })
+    expect(vm.status.choices.find((c) => c.id === 'flee')?.label).toBe('후퇴한다')
+  })
+})
+
+describe('deriveViewModel — 함정·교섭 국면', () => {
+  it('함정 선택지는 해제 시도/조심히 지나가기 2종 (RULES.md 5절 — 지각 성공 후 선택)', () => {
+    const game = makeState(1)
+    const vm = deriveGameScreenVM({ ...baseInput(game), phase: 'trap-choice', canMove: false })
+    expect(vm.status.choices.map((c) => c.id)).toEqual(['trap-disarm', 'trap-pass'])
+  })
+
+  it('교섭 물러서기는 canLeave일 때만 노출 (RULES.md 6절 — 결렬 종결)', () => {
+    const game = makeState(1)
+    const withLeave = deriveGameScreenVM({ ...baseInput(game), phase: 'persuasion', canMove: false, canLeave: true })
+    expect(withLeave.status.choices.map((c) => c.id)).toEqual(['leave'])
+    const withoutLeave = deriveGameScreenVM({ ...baseInput(game), phase: 'persuasion', canMove: false, canLeave: false })
+    expect(withoutLeave.status.choices).toEqual([])
+  })
+})
+
+describe('deriveViewModel — 로그·핫스팟', () => {
+  it('로그 채널 게이트 — dev 채널은 showDevLog에서만 포함 (UI-STORE-GUIDE 4절)', () => {
+    const game = makeState(1)
+    const log: LogEntry[] = [
+      { id: 0, channel: 'dev', kind: 'event', tokens: ['[init] 1층 맵 생성'] },
+      { id: 1, channel: 'player', kind: 'input', tokens: ['> 노래 실력을 칭찬한다'] },
+      { id: 2, channel: 'player', kind: 'narration', tokens: ['GM의 서술 문장.'] },
+    ]
+    const playerOnly = deriveGameScreenVM({ ...baseInput(game), log })
+    expect(playerOnly.log.entries.map((e) => e.id)).toEqual([1, 2])
+    const withDev = deriveGameScreenVM({ ...baseInput(game), log, showDevLog: true })
+    expect(withDev.log.entries.map((e) => e.id)).toEqual([0, 1, 2])
+  })
+
+  it.each(SEEDS)('시드 %i: 단서·보물 노드에서 핫스팟 노출 (RULES.md 7·9절)', (seed) => {
+    const game = makeState(seed)
+    const clueNode = game.map.flatMap((f) => f.nodes).find((n) => n.clueId)
+    const treasureNode = game.map.flatMap((f) => f.nodes).find((n) => n.treasure.length > 0)
+    expect(clueNode).toBeDefined() // 균열 단서는 1·2층에 사전 배치된다 (RULES.md 9절)
+    expect(treasureNode).toBeDefined() // 보물은 시작 시 사전 배치된다 (RULES.md 7절)
+
+    const atClue = structuredClone(game)
+    atClue.currentFloor = game.map.find((f) => f.nodes.some((n) => n.id === clueNode!.id))!.floor
+    atClue.currentNodeId = clueNode!.id
+    const vm = deriveGameScreenVM({ ...baseInput(atClue), game: atClue })
+    expect(vm.scene.hotspots.some((h) => h.id === 'collect-clue')).toBe(true)
+  })
+})

@@ -560,11 +560,27 @@
     cursor: default;
   }
 
-  /* 로그 항목 — 판정 결과는 색상 강조 (ART.md) */
+  /* 로그 항목 — 줄 톤은 log-{kind}, 인라인 강조는 tok-{tag} (UI-STORE-GUIDE 4절).
+     미정의 태그는 클래스 부재로 기본 스타일 폴백 */
   .log-narration { color: var(--ink-dim); }
   .log-event { color: var(--ink-pale); }
   .log-check-success { color: oklch(0.75 0.13 130); }
   .log-check-fail { color: var(--tongue-light); }
+  .log-input { color: var(--lantern); } /* 플레이어 자유행동 입력 에코 (> 접두 포함) */
+  /* dev 채널 (IS_DEV 전용) — 내부 생성 정보임이 첫눈에 보이게 */
+  .log-dev {
+    font-family: ui-monospace, monospace;
+    font-size: 11px;
+    color: oklch(0.5 0.015 110);
+  }
+
+  .tok-monster { color: oklch(0.75 0.07 300); font-weight: 700; } /* 씬 몬스터 보라 계열 */
+  .tok-item { color: oklch(0.76 0.1 145); font-weight: 700; } /* 인벤토리 초록 계열 */
+  .tok-damage { color: var(--tongue-light); font-weight: 700; }
+  .tok-heal { color: oklch(0.75 0.13 130); font-weight: 700; }
+  .tok-dice { color: var(--lantern); }
+  .tok-node { color: var(--ink-pale); font-weight: 700; }
+  .tok-clue { color: var(--lantern); font-weight: 700; } /* 노트(단서) 호박 계열 */
 
   .hp-bar {
     height: 10px;
@@ -627,6 +643,11 @@
   .overlay-inventory {
     --modal-accent: oklch(0.76 0.1 145);
     --frame-accent: oklch(0.62 0.09 145 / 0.9);
+  }
+  /* 살펴보기 = 몬스터 보라 (씬 몬스터 스프라이트 계열색과 연동) */
+  .overlay-examine {
+    --modal-accent: oklch(0.75 0.08 300);
+    --frame-accent: oklch(0.6 0.07 300 / 0.9);
   }
   .overlay-title {
     font-family: 'Galmuri11';

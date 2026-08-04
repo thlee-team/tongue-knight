@@ -162,11 +162,13 @@ export const useGameStore = create<GameStore>((set, get) => {
       const rng = createSeededRng(seed)
       const seq = get().turnSeq + 1
       set({ busy: true, turnSeq: seq, rng, game: null, narrative: null, combat: null, trapSession: null, freeAction: null, log: [], ending: null, epilogue: null })
-      const initLog: string[] = []
-      const { state, narrative } = await startNewGame(get().gm, rng, (line) => initLog.push(line))
+      // 생성 상세는 dev 채널로 실시간 방출 — 로딩 화면 티커가 소비하고,
+      // 플레이 화면(player 채널)에는 노출하지 않는다 (ali-0804a 스트리밍 + 채널 분리)
+      const { state, narrative } = await startNewGame(get().gm, rng, (line) => {
+        if (get().turnSeq === seq) pushDev(line)
+      })
       if (get().turnSeq !== seq) return // 새 요청이 끼어듦 — 폐기
       set({ game: state, narrative, busy: false })
-      pushDev(...initLog) // 생성 상세는 dev 채널 — 플레이 화면에는 노출하지 않는다
       pushLog('event', '새로운 모험이 시작되었다.')
     },
 

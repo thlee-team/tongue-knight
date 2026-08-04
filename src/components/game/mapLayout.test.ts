@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { generateFloorMap } from '@/core/mapGenerator'
 import { createSeededRng } from '@/core/rng'
+import type { FloorMap } from '@/core/types'
 import { computeAutoMapVM } from './mapLayout'
 
 const SEEDS = Array.from({ length: 200 }, (_, i) => i * 7 + 1)
@@ -22,7 +23,7 @@ describe('computeAutoMapVM — 배치 (시드 fan-out)', () => {
     }
   })
 
-  it('전 노드가 서로 다른 (col,row)를 갖고 격자 범위 안에 있다', () => {
+  it('전 노드가 서로 다른 (col,row)를 갖고 정수 격자 범위 안에 있다', () => {
     for (const seed of SEEDS) {
       const { map } = generateFloorMap(createSeededRng(seed), 1)
       const allIds = map.nodes.map((n) => n.id)
@@ -30,12 +31,39 @@ describe('computeAutoMapVM — 배치 (시드 fan-out)', () => {
       const positions = vm.nodes.map((n) => `${n.col},${n.row}`)
       expect(new Set(positions).size, `seed=${seed}`).toBe(vm.nodes.length)
       for (const node of vm.nodes) {
+        // 그리드 오토맵 — col은 정수 칸에 스냅 (반 칸 오프셋 금지, 간선 직각 라우팅 전제)
+        expect(Number.isInteger(node.col), `seed=${seed} node=${node.id}`).toBe(true)
         expect(node.col, `seed=${seed}`).toBeGreaterThanOrEqual(0)
         expect(node.col, `seed=${seed}`).toBeLessThanOrEqual(vm.cols - 1)
         expect(node.row, `seed=${seed}`).toBeGreaterThanOrEqual(0)
         expect(node.row, `seed=${seed}`).toBeLessThanOrEqual(vm.rows - 1)
       }
     }
+  })
+
+  it('갈림길 배치 — 직진은 바로 위 칸, 나머지 분기는 노드의 좌·우 칸 (그리드 오토맵)', () => {
+    // 손으로 쓴 갈림길 픽스처: n1에서 3갈래 — n2(끝으로 가는 직진)·n3·n4(막다른 분기)
+    const map: FloorMap = {
+      floor: 1,
+      startNodeId: 'n0',
+      endNodeId: 'n5',
+      nodes: [
+        { id: 'n0', adjacent: ['n1'], content: { type: 'start' }, treasure: [] },
+        { id: 'n1', adjacent: ['n0', 'n2', 'n3', 'n4'], content: { type: 'none' }, treasure: [] },
+        { id: 'n2', adjacent: ['n1', 'n5'], content: { type: 'none' }, treasure: [] },
+        { id: 'n3', adjacent: ['n1'], content: { type: 'none' }, treasure: [] },
+        { id: 'n4', adjacent: ['n1'], content: { type: 'none' }, treasure: [] },
+        { id: 'n5', adjacent: ['n2'], content: { type: 'end' }, treasure: [] },
+      ],
+    }
+    const vm = computeAutoMapVM(map, map.nodes.map((n) => n.id), 'n1', '테스트')
+    const byId = new Map(vm.nodes.map((n) => [n.id, n]))
+    const n1 = byId.get('n1')!
+    expect(byId.get('n0')).toMatchObject({ col: n1.col, row: n1.row - 1 }) // 온 길 = 바로 아래
+    expect(byId.get('n2')).toMatchObject({ col: n1.col, row: n1.row + 1 }) // 직진 = 바로 위
+    expect(byId.get('n3')).toMatchObject({ col: n1.col - 1, row: n1.row }) // 첫 분기 = 왼쪽
+    expect(byId.get('n4')).toMatchObject({ col: n1.col + 1, row: n1.row }) // 둘째 분기 = 오른쪽
+    expect(byId.get('n5')).toMatchObject({ col: n1.col, row: n1.row + 2 }) // 직진 연장
   })
 
   it('노드 위치는 안개 상태와 무관하게 고정된다 (부분 발견 vs 전체 발견)', () => {

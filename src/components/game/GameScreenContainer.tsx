@@ -1,0 +1,118 @@
+// 게임 화면 컨테이너 — 스토어 구독(셀렉터) + 뷰모델 유도 + 액션 매핑.
+// 화면(GameScreen 이하)은 뷰모델만 소비하고, 스토어 접점은 이 파일 하나로 모은다
+// (docs/UI-STORE-GUIDE.md: 화면은 셀렉터를 읽고 액션만 호출한다).
+
+import { useEffect, useMemo } from 'react'
+import { IS_DEV } from '@/lib/dev'
+import { useGameStore } from '@/store/gameStore'
+import {
+  selectCanAdvanceFloor,
+  selectCanLeave,
+  selectCanMove,
+  selectCanPersuade,
+  selectPhase,
+} from '@/store/selectors'
+import { deriveGameScreenVM } from './deriveViewModel'
+import GameScreen from './GameScreen'
+import type { GameActionId } from './viewModel'
+
+interface GameScreenContainerProps {
+  onBackToTitle: () => void
+}
+
+export default function GameScreenContainer({ onBackToTitle }: GameScreenContainerProps) {
+  const phase = useGameStore(selectPhase)
+  const game = useGameStore((s) => s.game)
+  const narrative = useGameStore((s) => s.narrative)
+  const combat = useGameStore((s) => s.combat)
+  const freeAction = useGameStore((s) => s.freeAction)
+  const log = useGameStore((s) => s.log)
+  const canMove = useGameStore(selectCanMove)
+  const canPersuade = useGameStore(selectCanPersuade)
+  const canLeave = useGameStore(selectCanLeave)
+  const canAdvanceFloor = useGameStore(selectCanAdvanceFloor)
+
+  const busy = useGameStore((s) => s.busy)
+
+  const move = useGameStore((s) => s.move)
+  const goNextFloor = useGameStore((s) => s.goNextFloor)
+  const attack = useGameStore((s) => s.attack)
+  const flee = useGameStore((s) => s.flee)
+  const resolveTrapHere = useGameStore((s) => s.resolveTrapHere)
+  const persuade = useGameStore((s) => s.persuade)
+  const leaveEncounter = useGameStore((s) => s.leaveEncounter)
+  const advanceDescription = useGameStore((s) => s.advanceDescription)
+  const collectClue = useGameStore((s) => s.collectClue)
+  const pickup = useGameStore((s) => s.pickup)
+  const useInventoryItem = useGameStore((s) => s.useInventoryItem)
+
+  // 몬스터 턴 자동 진행 — attack() 한 번 = 현재 턴 주체의 공격 1회이므로, 몬스터 턴이면
+  // 연출 여유를 두고 UI가 이어서 호출한다 (docs/UI-STORE-GUIDE.md 액션 규약. 페이스는 UI 소유)
+  useEffect(() => {
+    if (!combat || combat.status !== 'ongoing' || combat.turn !== 'monster' || busy) return
+    const timer = window.setTimeout(attack, 600)
+    return () => window.clearTimeout(timer)
+  }, [combat, busy, attack])
+
+  // 파생 값은 렌더 중 계산 (useEffect 동기화 금지 — AGENTS.md 리뷰 규칙).
+  // 입력이 전부 안정 참조라 game 스냅샷이 바뀔 때만 재계산된다
+  const vm = useMemo(
+    () =>
+      game
+        ? deriveGameScreenVM({
+            game,
+            phase,
+            narrative,
+            combat,
+            freeAction,
+            log,
+            showDevLog: IS_DEV, // dev 채널 로그는 개발 모드에서만 노출 (UI-STORE-GUIDE 4절)
+            canMove,
+            canPersuade,
+            canLeave,
+            canAdvanceFloor,
+          })
+        : null,
+    [game, phase, narrative, combat, freeAction, log, canMove, canPersuade, canLeave, canAdvanceFloor],
+  )
+  if (!vm) return null
+
+  // 뷰모델 행동 식별자 → 스토어 액션 (가능 여부 판정은 스토어/셀렉터가 이미 끝냈다)
+  const onAction = (id: GameActionId) => {
+    switch (id) {
+      case 'attack':
+        return attack()
+      case 'flee':
+        return flee()
+      case 'trap-disarm':
+        return resolveTrapHere(true)
+      case 'trap-pass':
+        return resolveTrapHere(false)
+      case 'leave':
+        return leaveEncounter()
+      case 'advance-description':
+        return advanceDescription()
+      case 'pickup':
+        return pickup()
+      case 'collect-clue':
+        return collectClue()
+      case 'next-floor':
+        return goNextFloor()
+      default:
+        return id satisfies never
+    }
+  }
+
+  return (
+    <GameScreen
+      vm={vm}
+      actions={{
+        onAction,
+        onMove: move,
+        onFreeAction: (text) => void persuade(text),
+        onUseItem: useInventoryItem,
+      }}
+      onBack={onBackToTitle}
+    />
+  )
+}
