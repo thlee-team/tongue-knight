@@ -10,7 +10,7 @@ import type { GameState, TriggeredEncounter, Verdict } from '@/core/types'
 import type { Rng } from '@/core/rng'
 import { isValidDc, performCheck, type CheckResult } from '@/core/dice'
 import { initializeGame, type InitLogger } from '@/core/initializeGame'
-import { markEncounterResolved } from '@/core/exploration'
+import { markEncounterResolved, resolveActiveEncounter } from '@/core/exploration'
 import {
   applyEffects,
   effectsFromStateChanges,
@@ -160,6 +160,8 @@ export interface PersuasionResult {
   ending: EndingInfo | null
   /** GM effects가 발동시킨 인카운터 (spawn-encounter·teleport) */
   triggered: TriggeredEncounter | null
+  /** teleport 발생 여부 — 같은 노드 재진입 포함 (스토어의 함정 세션·컨텍스트 정리 기준) */
+  teleported: boolean
 }
 
 /** approve 시 굴림 대기 정보 — rollPersuasionDice로 완결한다 (굴림 확정은 유저 결정, RULES.md 3절) */
@@ -246,6 +248,8 @@ export interface RollPersuasionResult {
   ending: EndingInfo | null
   /** GM effects(spawn-encounter·teleport)가 발동시킨 인카운터 — 스토어가 세션 시작으로 소비 */
   triggered: TriggeredEncounter | null
+  /** teleport 발생 여부 — 같은 노드 재진입 포함 (스토어의 함정 세션·컨텍스트 정리 기준) */
+  teleported: boolean
 }
 
 /** 설득 2단계: 유저가 굴림을 확정 → 주사위 → 결과 통보 → effects 검증·정산 → 해소 */
@@ -279,7 +283,7 @@ export async function rollPersuasionDice(args: RollPersuasionArgs): Promise<Roll
     narrations.push('GM의 결과가 규칙을 벗어나 승인되지 않았다. 시도는 무효로 처리된다.')
     state = recordPersuasion(state, false)
     fa = completeDiceRoll(fa)
-    return { state, freeAction: fa, verdict: 'reject', narrations, check, success: false, ending: checkEnding(state), triggered: null }
+    return { state, freeAction: fa, verdict: 'reject', narrations, check, success: false, ending: checkEnding(state), triggered: null, teleported: false }
   }
 
   state = recordPersuasion(state, check.success)
@@ -290,8 +294,9 @@ export async function rollPersuasionDice(args: RollPersuasionArgs): Promise<Roll
   // spawn이 새 pending을 세우므로, 뒤에 하면 엉뚱한 노드 해소·pending 소실이 생긴다
   if (check.success) {
     if (pendingRoll.turnType !== 'free-action') {
-      // 교섭·전투 설득 성공 = 해당 인카운터 해소 + 설득 몬스터 기록 (RULES.md 6절, 9절)
-      state = markEncounterResolved(state, state.currentNodeId)
+      // 교섭·전투 설득 성공 = 해당 인카운터 해소 + 설득 몬스터 기록 (RULES.md 6절, 9절).
+      // 소환 전투(pending.spawned)는 pending만 걷어내고 노드의 원래 조우는 보존한다
+      state = resolveActiveEncounter(state)
       if (pendingRoll.monsterId) state = recordPersuadedMonster(state, pendingRoll.monsterId)
     } else if (activeTrap(state) !== null) {
       // 활성 함정에서의 자유행동 성공("함정을 뛰어넘는다" 등) = 함정 해소 —
@@ -301,6 +306,7 @@ export async function rollPersuasionDice(args: RollPersuasionArgs): Promise<Roll
   }
 
   let triggered: TriggeredEncounter | null = null
+  let teleported = false
   if (settled.effects) {
     // 해소 반영 후 상태는 검증 시점보다 제약이 느슨해질 뿐이라(pending 해제 등) 재검증은
     // 통과가 보장되지만, 만약을 대비해 실패 시 정산만 조용히 생략한다 (성공·해소는 유지)
@@ -308,19 +314,20 @@ export async function rollPersuasionDice(args: RollPersuasionArgs): Promise<Roll
       const applied = applyEffects(state, settled.effects, effectCtx, rng)
       state = applied.state
       triggered = applied.triggered
+      teleported = applied.teleported
     } catch {
       narrations.push('GM의 정산 일부가 규칙을 벗어나 적용되지 않았다.')
     }
   }
 
-  return { state, freeAction: fa, verdict: 'approve', narrations, check, success: check.success, ending: checkEnding(state), triggered }
+  return { state, freeAction: fa, verdict: 'approve', narrations, check, success: check.success, ending: checkEnding(state), triggered, teleported }
 }
 
 /** 설득 시도 1회 전체 사이클 — 제출 + 즉시 굴림 (시뮬레이션·테스트 편의용 합성) */
 export async function runPersuasion(args: PersuasionArgs): Promise<PersuasionResult> {
   const submitted = await submitPersuasion(args)
   if (submitted.verdict === 'reject' || !submitted.pendingRoll) {
-    return { ...submitted, gmVerdict: 'reject', success: false, ending: null, triggered: null }
+    return { ...submitted, gmVerdict: 'reject', success: false, ending: null, triggered: null, teleported: false }
   }
   const rolled = await rollPersuasionDice({
     gm: args.gm,
@@ -343,6 +350,7 @@ export async function runPersuasion(args: PersuasionArgs): Promise<PersuasionRes
     success: rolled.success,
     ending: rolled.ending,
     triggered: rolled.triggered,
+    teleported: rolled.teleported,
   }
 }
 

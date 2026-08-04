@@ -51,11 +51,13 @@ export type TriggeredEncounter =
       monsterId?: string
       trapId?: string
       /**
-       * GM spawn-encounter 소환 표식 — 소환은 노드에 준비된 것과 무관한 **독립 인카운터**라
-       * 노드의 준비 인트로·폴백을 재사용하지 않고 GM이 스폰 시점에 준 돌입 서술을 쓴다
-       * (khai 결정 2026-08-05, decisions/0010)
+       * GM spawn-encounter 소환 표식 — 없으면(null) 노드에 원래 배치된 이벤트다.
+       * 소환은 노드에 준비된 것과 무관한 **독립 인카운터**라 준비 인트로·폴백을 재사용하지
+       * 않고 GM이 스폰 시점에 준 돌입 서술을 쓰며, **해소 상태도 노드와 분리**된다
+       * (id가 하위 식별자 — 해소는 pending 소멸로 끝나고 resolvedNodeIds를 건드리지 않아
+       * 원래 조우가 유지된다. khai 결정 2026-08-05, decisions/0010)
        */
-      spawned?: { intro: string }
+      spawned?: { id: string; intro: string }
     }
   | { kind: 'boss'; nodeId: string; monsterId: string }
 

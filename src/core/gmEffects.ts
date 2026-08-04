@@ -8,7 +8,7 @@
 
 import type { EndingInfo, GameState, Persona, TriggeredEncounter } from './types'
 import type { Rng } from './rng'
-import { markEncounterResolved, teleportToNode } from './exploration'
+import { resolveActiveEncounter, teleportToNode } from './exploration'
 import { createBalancedMonster } from './contentPlacement'
 import {
   STATE_CHANGE_LIMIT,
@@ -109,7 +109,9 @@ export function validateEffects(
       }
       case 'flags': {
         const set = effect.set
-        if (typeof set !== 'object' || set === null || Object.values(set).some((v) => typeof v !== 'boolean')) {
+        // 배열도 typeof 'object'라 새는데, 적용기(applyStateChanges)는 배열을 거절해 예외가
+        // 된다 — 재판단 경로로 보내려면 최초 검증에서 걸러야 한다 (Codex 리뷰 PR #30)
+        if (typeof set !== 'object' || set === null || Array.isArray(set) || Object.values(set).some((v) => typeof v !== 'boolean')) {
           violations.push('flags.set (형태 불일치 — boolean 맵이 아님)')
         }
         break
@@ -211,6 +213,11 @@ export interface AppliedEffects {
   state: GameState
   /** spawn-encounter·teleport가 발동시킨 인카운터 — 스토어가 세션 시작(onTriggered)으로 소비 */
   triggered: TriggeredEncounter | null
+  /**
+   * teleport 발생 여부 — 같은 노드로의 순간이동도 재진입이라, 위치 비교가 아니라 이 플래그로
+   * 이전 세션(함정 등)을 정리해야 한다 (Codex 리뷰 PR #30)
+   */
+  teleported: boolean
 }
 
 /**
@@ -241,6 +248,7 @@ export function applyEffects(state: GameState, effects: GMEffect[], ctx: EffectC
   const ordered = [...effects].sort((a, b) => phaseOf(a) - phaseOf(b))
   let next = structuredClone(state)
   let triggered: TriggeredEncounter | null = null
+  let teleported = false
 
   for (const effect of ordered) {
     switch (effect.type) {
@@ -272,7 +280,8 @@ export function applyEffects(state: GameState, effects: GMEffect[], ctx: EffectC
         next.monsters[effect.monsterId].stunnedTurns = effect.turns
         break
       case 'resolve-encounter':
-        next = markEncounterResolved(next, next.pendingFollowUpEncounter?.nodeId ?? next.currentNodeId)
+        // 소환 pending은 pending 소멸이 곧 해소 — 노드에 원래 배치된 조우는 보존 (RULES.md 10절)
+        next = resolveActiveEncounter(next)
         break
       case 'reveal-nodes':
         for (const id of effect.nodeIds) {
@@ -293,7 +302,8 @@ export function applyEffects(state: GameState, effects: GMEffect[], ctx: EffectC
           kind: 'combat',
           nodeId: next.currentNodeId,
           monsterId,
-          spawned: { intro: effect.intro.trim() },
+          // 하위 식별자(id) — 해소 상태를 노드와 분리하는 키. 소환수와 1:1이라 monsterId 사용
+          spawned: { id: monsterId, intro: effect.intro.trim() },
         }
         // pending 재사용 — 해소 전 이동 차단·해소 경로가 묘사 후속 인카운터와 동형 (core/followUp)
         next.pendingFollowUpEncounter = spawned
@@ -304,6 +314,7 @@ export function applyEffects(state: GameState, effects: GMEffect[], ctx: EffectC
         const moved = teleportToNode(next, effect.nodeId)
         next = moved.state
         triggered = moved.triggered ?? null
+        teleported = true
         break
       }
       case 'ending':
@@ -315,7 +326,7 @@ export function applyEffects(state: GameState, effects: GMEffect[], ctx: EffectC
       }
     }
   }
-  return { state: next, triggered }
+  return { state: next, triggered, teleported }
 }
 
 function phaseOf(effect: GMEffect): number {

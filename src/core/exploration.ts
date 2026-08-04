@@ -27,6 +27,31 @@ export function isEncounterResolved(state: GameState, nodeId: string): boolean {
   return state.resolvedNodeIds.includes(nodeId)
 }
 
+/**
+ * 활성 인카운터 해소 — 소환(pending.spawned)은 **pending 소멸이 곧 해소**이고 노드의
+ * 해소 상태(resolvedNodeIds)는 건드리지 않는다 (RULES.md 10절 소환 독립 — 소환을 해결해도
+ * 노드에 원래 배치된 조우는 남아서, 미해소였다면 다음 진입·장면에서 그대로 이어진다).
+ * 소환이 아니면 기존 markEncounterResolved와 동일하다.
+ */
+export function resolveActiveEncounter(state: GameState): GameState {
+  const pending = state.pendingFollowUpEncounter
+  if (pending && pending.kind !== 'boss' && pending.spawned) {
+    const next = structuredClone(state)
+    next.pendingFollowUpEncounter = null
+    return next
+  }
+  return markEncounterResolved(state, pending?.nodeId ?? state.currentNodeId)
+}
+
+/** 소환 인카운터 해소 — 해당 하위 id의 pending만 걷어낸다 (전투 승리·도망 경로용) */
+export function resolveSpawnedEncounter(state: GameState, spawnId: string): GameState {
+  const pending = state.pendingFollowUpEncounter
+  if (!pending || pending.kind === 'boss' || pending.spawned?.id !== spawnId) return state
+  const next = structuredClone(state)
+  next.pendingFollowUpEncounter = null
+  return next
+}
+
 /** 인카운터 해소 표시 (전투 승리·도망, 함정 통과, 교섭 종결 등). 후속 인카운터 대기도 푼다 */
 export function markEncounterResolved(state: GameState, nodeId: string): GameState {
   const alreadyResolved = state.resolvedNodeIds.includes(nodeId)

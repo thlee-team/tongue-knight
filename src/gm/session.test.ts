@@ -759,7 +759,7 @@ describe('GM effects 채널 (RULES.md 10절, decisions/0010)', () => {
       kind: 'combat',
       nodeId: state.currentNodeId,
       monsterId,
-      spawned: { intro: '흙더미가 들썩이더니 뼈다귀 손이 불쑥 튀어나온다.' },
+      spawned: { id: monsterId, intro: '흙더미가 들썩이더니 뼈다귀 손이 불쑥 튀어나온다.' },
     })
     expect(result.state.pendingFollowUpEncounter).toEqual(result.triggered)
   })

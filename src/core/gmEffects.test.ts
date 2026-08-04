@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { initializeGame } from './initializeGame'
 import { createSeededRng, type Rng } from './rng'
 import { checkEnding } from './ending'
-import { performAttack } from './combat'
+import { fleeCombat, performAttack, startCombat } from './combat'
 import { loadSave } from './snapshot'
 import { freeActionContextKey, remainingFreeActionUses } from './freeAction'
 import {
@@ -158,6 +158,12 @@ describe('validateEffects (RULES.md 10절 한도표)', () => {
     const result = validateEffects(newGame(), [{ type: 'stats' } as unknown as GMEffect], CTX)
     expect(result.ok).toBe(false)
   })
+
+  it('flags.set이 배열이면 검증 단계에서 위반이다 — 적용 단계 예외로 새지 않게 (Codex 리뷰 PR #30)', () => {
+    const result = validateEffects(newGame(), [{ type: 'flags', set: [true] } as unknown as GMEffect], CTX)
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.rejudgeReason).toContain('flags')
+  })
 })
 
 describe('applyEffects (RULES.md 10절)', () => {
@@ -276,7 +282,7 @@ describe('applyEffects (RULES.md 10절)', () => {
       kind: 'combat',
       nodeId: state.currentNodeId,
       monsterId: spawnedId,
-      spawned: { intro: SPAWN_INTRO },
+      spawned: { id: 'm-gm-7', intro: SPAWN_INTRO },
     })
     expect(next.pendingFollowUpEncounter).toEqual(triggered)
   })
@@ -308,6 +314,58 @@ describe('applyEffects (RULES.md 10절)', () => {
     const resolved = { ...first.state, pendingFollowUpEncounter: null }
     const second = applyEffects(resolved, [{ type: 'spawn-encounter', persona: SPAWN_PERSONA, intro: SPAWN_INTRO }], CTX, rng4())
     expect(second.triggered!.monsterId).not.toBe(first.triggered!.monsterId)
+  })
+
+  it('소환 전투 해소(처치·도망)는 노드와 분리된다 — 원래 배치 조우가 보존된다 (khai 결정 2026-08-05)', () => {
+    // 미해소 교섭 노드 위에서 소환된 전투를 구성
+    const base = newGame()
+    const negotiationNode = base.map
+      .flatMap((f) => f.nodes)
+      .find((n) => n.content.type === 'encounter' && n.content.kind === 'negotiation')!
+    const floor = base.map.find((f) => f.nodes.some((n) => n.id === negotiationNode.id))!
+    const staged = { ...base, currentFloor: floor.floor, currentNodeId: negotiationNode.id }
+    const { state: spawned, triggered } = applyEffects(
+      staged,
+      [{ type: 'spawn-encounter', persona: SPAWN_PERSONA, intro: SPAWN_INTRO }],
+      CTX,
+      rng4(),
+    )
+    const spawnId = triggered!.kind !== 'boss' ? triggered!.spawned!.id : ''
+    const combat = { nodeId: negotiationNode.id, monsterId: triggered!.monsterId!, turn: 'player' as const, status: 'ongoing' as const, spawnId }
+
+    // 처치: 소환 pending만 소멸 — 노드는 미해소 그대로 (원래 교섭이 이어진다)
+    const weakened = structuredClone(spawned)
+    weakened.monsters[combat.monsterId].hp = 1
+    weakened.player.stats.attack = 20 // 최소 굴림에도 확정 처치 (d20≥1 + 수정치5 > 방어 최대)
+    const win = performAttack(weakened, combat, createSeededRng(3))
+    expect(win.combat.status).toBe('player-won')
+    expect(win.state.pendingFollowUpEncounter).toBeNull() // 소환 해소 = pending 소멸
+    expect(win.state.resolvedNodeIds).not.toContain(negotiationNode.id) // 원래 조우 보존
+
+    // 도망: 동일 — 해당 소환만 해소 (RULES.md 4절의 전투 이탈 해소는 소환 인스턴스에 적용)
+    const fled = fleeCombat(spawned, combat)
+    expect(fled.state.pendingFollowUpEncounter).toBeNull()
+    expect(fled.state.resolvedNodeIds).not.toContain(negotiationNode.id)
+  })
+
+  it('resolve-encounter가 소환 pending을 해소해도 노드의 원래 조우는 남는다', () => {
+    const state = newGame()
+    const { state: spawned } = applyEffects(
+      state,
+      [{ type: 'spawn-encounter', persona: SPAWN_PERSONA, intro: SPAWN_INTRO }],
+      CTX,
+      rng4(),
+    )
+    const { state: resolved } = applyEffects(spawned, [{ type: 'resolve-encounter' }], CTX, rng4())
+    expect(resolved.pendingFollowUpEncounter).toBeNull()
+    expect(resolved.resolvedNodeIds).not.toContain(state.currentNodeId)
+  })
+
+  it('같은 노드로의 teleport도 teleported 플래그가 선다 — 세션 정리 기준 (Codex 리뷰 PR #30)', () => {
+    const state = newGame()
+    const result = applyEffects(state, [{ type: 'teleport', nodeId: state.currentNodeId }], CTX, rng4())
+    expect(result.teleported).toBe(true)
+    expect(result.state.currentNodeId).toBe(state.currentNodeId)
   })
 
   it('teleport로 미해소 인카운터 노드에 떨어지면 인카운터가 발동한다 (진입 시맨틱)', () => {

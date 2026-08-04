@@ -161,7 +161,9 @@ export const useGameStore = create<GameStore>((set, get) => {
       else pushLog('narration', intro)
     }
     if ((triggered.kind === 'combat' || triggered.kind === 'boss') && triggered.monsterId) {
-      const { combat, initiative } = startCombat(get().rng, triggered.nodeId, triggered.monsterId)
+      // 소환 전투는 spawnId를 세션에 실어 해소가 노드가 아니라 소환 pending을 향하게 한다
+      const spawnId = triggered.kind !== 'boss' ? triggered.spawned?.id : undefined
+      const { combat, initiative } = startCombat(get().rng, triggered.nodeId, triggered.monsterId, spawnId)
       set({ combat })
       const monster = get().game!.monsters[triggered.monsterId]
       pushLog(
@@ -401,15 +403,24 @@ export const useGameStore = create<GameStore>((set, get) => {
         set({ trapSession: null, freeAction: createFreeActionStateFor(result.state) })
         pushLog('check-success', '함정을 벗어났다.')
       }
-      // GM effects 후처리 — 세션 정리는 상태 데이터(resolvedNodeIds·currentNodeId)로만 판단
+      // GM effects 후처리 — 세션 정리는 상태 데이터·세션 결과 플래그로만 판단
       const combatNow = get().combat
-      if (combatNow && result.state.resolvedNodeIds.includes(combatNow.nodeId)) {
-        // resolve-encounter가 전투 노드를 해소 (성공 해소 분기가 이미 정리했으면 여긴 안 온다)
-        set({ combat: null, freeAction: createFreeActionStateFor(result.state) })
-        pushLog('event', '상대가 물러난다 — 인카운터 해소.')
+      if (combatNow) {
+        const nodeResolved = result.state.resolvedNodeIds.includes(combatNow.nodeId)
+        // 소환 전투는 노드 해소가 아니라 해당 spawnId pending의 소멸이 해소 신호다 (RULES.md 10절)
+        const pendingNow = result.state.pendingFollowUpEncounter
+        const spawnGone =
+          combatNow.spawnId !== undefined &&
+          !(pendingNow && pendingNow.kind !== 'boss' && pendingNow.spawned?.id === combatNow.spawnId)
+        if (nodeResolved || spawnGone) {
+          // resolve-encounter가 이 전투를 해소 (성공 해소 분기가 이미 정리했으면 여긴 안 온다)
+          set({ combat: null, freeAction: createFreeActionStateFor(result.state) })
+          pushLog('event', '상대가 물러난다 — 인카운터 해소.')
+        }
       }
-      if (result.state.currentNodeId !== game.currentNodeId) {
-        // teleport — 원래 노드의 함정 세션은 무효, 새 노드 컨텍스트로 초기화 (RULES.md 10절)
+      if (result.teleported) {
+        // teleport — 같은 노드 재진입 포함. 기존 함정 세션은 무효, 새 컨텍스트로 초기화
+        // (위치 비교가 아니라 teleport 자체가 기준 — Codex 리뷰 PR #30, RULES.md 10절)
         set({ trapSession: null, freeAction: createFreeActionStateFor(result.state) })
         pushLog('event', '시야가 뒤틀리더니, 발밑이 낯선 땅이다.')
       }
