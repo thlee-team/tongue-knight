@@ -1,0 +1,102 @@
+// 로그 → FX 매핑 게이트 테스트 — 소비 규약(docs/UI-STORE-GUIDE.md 4절)과
+// 연출 확정 스펙(ART.md 연출 절, RULES.md 3절 주사위 대기)을 대조한다.
+// 구조화 데이터(cue·check·amount·target)만 해석해야 한다 — 텍스트 패턴 매칭 금지
+
+import { describe, expect, it } from 'vitest'
+import { L, type LogEntry } from '@/core/log'
+import { collectNewLogFx, fxEventsFromEntry } from './logFx'
+
+const CTX = { bossName: '갱도 밑의 왕' }
+
+function entry(overrides: Partial<LogEntry>): LogEntry {
+  return { id: 1, channel: 'player', kind: 'event', tokens: [], ...overrides }
+}
+
+describe('fxEventsFromEntry — 판정 굴림', () => {
+  it('설득 판정 라인(negotiation check)은 d20 풀 롤 — 말빨 표기 (RULES.md 3절 유저 굴림)', () => {
+    const dice = L.dice({ kind: 'negotiation', roll: 12, modifier: 2, total: 14, dc: 10, success: true })
+    const events = fxEventsFromEntry(entry({ kind: 'check-success', tokens: ['판정 — 말빨 (', dice, ')'] }), CTX)
+    expect(events).toEqual([{ type: 'dice-roll', label: '말빨', roll: 12, modifier: 2, dc: 10, success: true }])
+  })
+
+  it('함정 해제 판정(trapDisarm)도 유저 결정 굴림 — 풀 롤 재생', () => {
+    const dice = L.dice({ kind: 'trapDisarm', roll: 8, modifier: 1, total: 9, dc: 12, success: false })
+    const events = fxEventsFromEntry(entry({ tokens: ['해제 실패 (', dice, ')'] }), CTX)
+    expect(events).toEqual([{ type: 'dice-roll', label: '해제', roll: 8, modifier: 1, dc: 12, success: false }])
+  })
+
+  it('자동 굴림(attack·trapEvade)은 풀 롤을 재생하지 않는다 — 자동 전투 페이스 보호', () => {
+    const attack = L.attackRoll({ roll: 13, modifier: -1, total: 12, defense: 3, hit: true })
+    const evade = L.dice({ kind: 'trapEvade', roll: 5, modifier: 0, total: 5, dc: 10, success: false })
+    expect(fxEventsFromEntry(entry({ tokens: ['공격 (', attack, ')'] }), CTX)).toEqual([])
+    expect(fxEventsFromEntry(entry({ tokens: ['회피 (', evade, ')'] }), CTX)).toEqual([])
+  })
+
+  it('지각 판정은 함정 발동 사실 — 씬 떨림 돌입 (ART.md: 함정은 팝인 대신 떨림)', () => {
+    const perception = L.dice({ kind: 'perception', roll: 15, modifier: 0, total: 15, dc: 10, success: true })
+    const events = fxEventsFromEntry(entry({ tokens: ['수상한 낌새 (', perception, ')'] }), CTX)
+    expect(events).toEqual([{ type: 'encounter-start', kind: 'trap' }])
+  })
+})
+
+describe('fxEventsFromEntry — 피해·회복', () => {
+  it('플레이어 피격만 비네트 — target=monster 피해는 연출 없음', () => {
+    expect(fxEventsFromEntry(entry({ tokens: [L.damage(7, 'player')] }), CTX)).toEqual([
+      { type: 'damage', amount: 7 },
+    ])
+    expect(fxEventsFromEntry(entry({ tokens: [L.damage(7, 'monster')] }), CTX)).toEqual([])
+  })
+
+  it('회복은 실제 회복량(amount)만 — 현재 HP 표시 토큰(amount 없음)은 연출 아님', () => {
+    expect(fxEventsFromEntry(entry({ tokens: [L.heal(5)] }), CTX)).toEqual([{ type: 'heal', amount: 5 }])
+    expect(fxEventsFromEntry(entry({ tokens: [L.hp(24)] }), CTX)).toEqual([])
+  })
+
+  it('한 라인의 굴림→피해 순서는 토큰 순서를 따른다 (재생 순서 보장)', () => {
+    const dice = L.dice({ kind: 'trapDisarm', roll: 3, modifier: 0, total: 3, dc: 12, success: false })
+    const events = fxEventsFromEntry(entry({ tokens: ['해제 실패 (', dice, ') — ', L.damage(4, 'player')] }), CTX)
+    expect(events.map((e) => e.type)).toEqual(['dice-roll', 'damage'])
+  })
+})
+
+describe('fxEventsFromEntry — cue·채널', () => {
+  it('verdict cue → 승인/거절 리액션 (ART.md verdict 리액션 2종)', () => {
+    expect(fxEventsFromEntry(entry({ cue: { type: 'verdict', verdict: 'approve' }, tokens: ['서술'] }), CTX)).toEqual([
+      { type: 'verdict', verdict: 'approve' },
+    ])
+    expect(fxEventsFromEntry(entry({ cue: { type: 'verdict', verdict: 'reject' }, tokens: ['서술'] }), CTX)).toEqual([
+      { type: 'verdict', verdict: 'reject' },
+    ])
+  })
+
+  it('boss-intro cue → 보스 등장 — 대사는 라인 평문, 이름은 컨텍스트 공급 (라인에 몬스터 토큰 없음)', () => {
+    const events = fxEventsFromEntry(
+      entry({ kind: 'narration', cue: { type: 'boss-intro' }, tokens: ['어둠 속에서 왕이 몸을 일으킨다.'] }),
+      CTX,
+    )
+    expect(events).toEqual([
+      { type: 'boss-intro', monsterName: '갱도 밑의 왕', line: '어둠 속에서 왕이 몸을 일으킨다.' },
+    ])
+  })
+
+  it('dev 채널은 연출 계기가 아니다 (채널 게이트)', () => {
+    const events = fxEventsFromEntry(
+      entry({ channel: 'dev', cue: { type: 'verdict', verdict: 'approve' }, tokens: [L.damage(9, 'player')] }),
+      CTX,
+    )
+    expect(events).toEqual([])
+  })
+})
+
+describe('collectNewLogFx — 소비 포인터', () => {
+  it('id ≤ afterId 백로그는 재생하지 않는다 (가이드 4절 — fxCutoffId 기준)', () => {
+    const log: LogEntry[] = [
+      entry({ id: 3, tokens: [L.damage(2, 'player')] }),
+      entry({ id: 4, tokens: [L.heal(3)] }),
+      entry({ id: 5, tokens: [L.damage(6, 'player')] }),
+    ]
+    expect(collectNewLogFx(log, 4, CTX)).toEqual([{ type: 'damage', amount: 6 }])
+    expect(collectNewLogFx(log, 5, CTX)).toEqual([])
+    expect(collectNewLogFx(log, -1, CTX)).toHaveLength(3)
+  })
+})

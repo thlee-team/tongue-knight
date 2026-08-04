@@ -14,6 +14,8 @@ import {
   selectPhase,
 } from '@/store/selectors'
 import { deriveGameScreenVM } from './deriveViewModel'
+import { useFxQueue } from './fx/useFxQueue'
+import { useLiveFx } from './fx/useLiveFx'
 import GameScreen from './GameScreen'
 import type { GameActionId } from './viewModel'
 
@@ -28,6 +30,7 @@ export default function GameScreenContainer({ onBackToTitle }: GameScreenContain
   const combat = useGameStore((s) => s.combat)
   const freeAction = useGameStore((s) => s.freeAction)
   const log = useGameStore((s) => s.log)
+  const fxCutoffId = useGameStore((s) => s.fxCutoffId)
   const canMove = useGameStore(selectCanMove)
   const canPersuade = useGameStore(selectCanPersuade)
   const canLeave = useGameStore(selectCanLeave)
@@ -80,6 +83,25 @@ export default function GameScreenContainer({ onBackToTitle }: GameScreenContain
         : null,
     [game, phase, narrative, combat, freeAction, log, canMove, canPersuade, canLeave, canAdvanceFloor, canRollDice],
   )
+
+  // 실플레이 연출 구동 — 로그 diff + 상태 diff (매핑·소비 규약은 fx/logFx·fx/useLiveFx).
+  // 인카운터 식별은 vm이 이미 확정한 활성 몬스터를 재사용한다 (국면 재판정 금지)
+  const fx = useFxQueue()
+  const monsterVM = vm?.scene.monster ?? null
+  const isBossEncounter = monsterVM !== null && game !== null && monsterVM.monsterId === game.boss.monsterId
+  const encounterKind =
+    monsterVM === null || isBossEncounter ? null : phase === 'combat' ? 'combat' : phase === 'persuasion' ? 'negotiation' : null
+  useLiveFx(fx.play, fx.clear, {
+    log,
+    fxCutoffId,
+    floor: game?.currentFloor ?? null,
+    floorName: vm?.map.floorName ?? '',
+    encounterKey: encounterKind !== null ? `${encounterKind}:${monsterVM!.monsterId}` : null,
+    encounterKind,
+    monsterName: monsterVM?.name ?? null,
+    bossName: (game && game.monsters[game.boss.monsterId]?.persona?.name) ?? '보스',
+  })
+
   if (!vm) return null
 
   // 뷰모델 행동 식별자 → 스토어 액션 (가능 여부 판정은 스토어/셀렉터가 이미 끝냈다)
@@ -116,6 +138,7 @@ export default function GameScreenContainer({ onBackToTitle }: GameScreenContain
   return (
     <GameScreen
       vm={vm}
+      fx={fx}
       actions={{
         onAction,
         onMove: move,

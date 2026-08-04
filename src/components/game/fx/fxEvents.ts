@@ -1,8 +1,8 @@
-// 판정·연출 이벤트 계약 (ART.md 연출 절 확정 스펙의 데이터 형태)
+// 판정·연출 이벤트 — 로그 엔트리→연출 매핑의 UI 내부 표현 (ART.md 연출 절 확정 스펙).
 //
-// 필드는 core가 이미 반환하는 데이터에 맞춰 설계했다 — 스토어가 로그를 쌓는 지점에서
-// 같은 데이터로 FxEvent를 방출하면 연출이 구동된다 (스토어 방출은 khai와 조율,
-// 이 브랜치에서는 DEV 데모 트리거로만 재생한다).
+// 별도 방출 채널이 아니다: 연출의 단일 사실 소스는 스토어의 로그 스트림이고(ali-0804c
+// 합의 — docs/UI-STORE-GUIDE.md 4절 FX 소비 규약), fx/logFx가 로그·상태 diff를 이
+// 타입으로 변환해 재생 큐에 넣는다. DEV 데모 트리거(FxDemoBar)도 같은 타입을 쓴다.
 
 import type { EncounterKind, Verdict } from '@/core/types'
 import type { Ending } from '@/core/ending'
