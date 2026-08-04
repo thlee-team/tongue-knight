@@ -84,8 +84,13 @@ export const L = {
   damage(amount: number): TaggedToken {
     return { text: `피해 ${amount}`, tag: 'damage', amount }
   },
+  /** 실제 회복량 — 글로우 연출은 이 amount를 쓴다 (절대 HP 아님, Codex 리뷰 PR #22) */
+  heal(amount: number): TaggedToken {
+    return { text: `회복 ${amount}`, tag: 'heal', amount }
+  },
+  /** 현재 HP 표시 — 연출 데이터 없음 (amount 미동봉) */
   hp(value: number): TaggedToken {
-    return { text: `HP ${value}`, tag: 'heal', amount: value }
+    return { text: `HP ${value}`, tag: 'heal' }
   },
   dice(check: CheckLike): TaggedToken {
     const sign = check.modifier >= 0 ? '+' : ''

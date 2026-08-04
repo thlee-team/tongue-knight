@@ -30,7 +30,9 @@ describe('로그 포맷팅 모델 (태그드 세그먼트)', () => {
     // success 미제공 시 total vs dc로 유도 (선공 굴림 등 CheckResult가 아닌 입력 방어)
     expect(L.dice({ roll: 3, modifier: 0, total: 3, dc: 10 }).check!.success).toBe(false)
     expect(L.damage(7).amount).toBe(7)
-    expect(L.hp(24).amount).toBe(24)
+    // heal은 실제 회복량만 amount로 — 현재 HP 표시(L.hp)는 연출 데이터가 아니다 (절대 HP 오방출 방지)
+    expect(L.heal(3).amount).toBe(3)
+    expect(L.hp(24).amount).toBeUndefined()
   })
 
   it('plainText: 평문·태그 토큰을 순서대로 합친다', () => {

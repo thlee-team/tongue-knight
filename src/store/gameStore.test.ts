@@ -360,6 +360,62 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     throw new Error('approve 설득 시드를 찾지 못함')
   })
 
+  it('승인 후 재판단 최종 거절: 첫 서술은 approve cue, 마지막 안내는 reject cue (Codex 리뷰 PR #22)', async () => {
+    const original = useGameStore.getState().gm
+    try {
+      for (let seed = 0; seed < 12; seed++) {
+        await useGameStore.getState().newGame(seed)
+        const game = useGameStore.getState().game!
+        let found: { floor: 1 | 2 | 3; nodeId: string; neighbor: string } | null = null
+        for (const floor of game.map) {
+          const node = floor.nodes.find((n) => n.content.type === 'description')
+          if (node) {
+            found = { floor: floor.floor, nodeId: node.id, neighbor: node.adjacent[0] }
+            break
+          }
+        }
+        if (!found) continue
+        const staged = structuredClone(game)
+        staged.currentFloor = found.floor
+        staged.currentNodeId = found.neighbor
+        staged.resolvedNodeIds.push(found.neighbor)
+        useGameStore.setState({ game: staged, combat: null, trapSession: null, freeAction: null, ending: null })
+        useGameStore.getState().move(found.nodeId)
+        if (useGameStore.getState().game!.currentNodeId !== found.nodeId) continue
+
+        // 승인 → dice-result의 stateChanges ±5 위반 → 재판단도 위반 → 최종 reject
+        useGameStore.setState({
+          gm: {
+            generateWorld: (r) => original.generateWorld(r),
+            epilogue: (r) => original.epilogue(r),
+            turn: (r) => {
+              if (r.turnType === 'free-action')
+                return Promise.resolve({ turnId: r.turnId, verdict: 'approve' as const, narration: '좋다, 해보아라.', diceRoll: { required: true, stat: 'tongue', dc: 1 } })
+              if (r.turnType === 'dice-result')
+                return Promise.resolve({ turnId: r.turnId, verdict: 'approve' as const, narration: '통했다!', stateChanges: { hp: -99 } })
+              if (r.turnType === 'rejudge')
+                return Promise.resolve({ turnId: r.turnId, verdict: 'approve' as const, narration: '고집한다.', stateChanges: { hp: -99 } })
+              return original.turn(r)
+            },
+          },
+        })
+        const logStart = useGameStore.getState().log.length
+        await useGameStore.getState().persuade(PERSUADE_INPUT)
+        const cued = useGameStore
+          .getState()
+          .log.slice(logStart)
+          .filter((e) => e.cue?.type === 'verdict')
+        expect(cued.length, `seed=${seed}`).toBe(2)
+        expect(cued[0].cue, `seed=${seed}`).toEqual({ type: 'verdict', verdict: 'approve' }) // 승인 문구 줄
+        expect(cued[1].cue, `seed=${seed}`).toEqual({ type: 'verdict', verdict: 'reject' }) // 최종 거절 안내 줄
+        return
+      }
+      throw new Error('묘사 노드 시드를 찾지 못함')
+    } finally {
+      useGameStore.setState({ gm: original }) // 다른 테스트 오염 방지
+    }
+  })
+
   it('보스 등장 서술에 boss-intro cue가 동봉된다 (ali-0804c)', async () => {
     await useGameStore.getState().newGame(42)
     const game = useGameStore.getState().game!

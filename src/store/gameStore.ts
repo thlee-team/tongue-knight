@@ -282,14 +282,23 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (get().turnSeq !== seq) return // 늦게 온 응답 — 지나간 턴을 덮어쓰지 않는다
       set({ busy: false, freeAction: result.freeAction })
       pushLog('input', `> ${userInput}`)
-      // 첫 서술 = GM verdict 응답 — 초상화 리액션·스탬프 연출 계기를 동봉 (ali-0804c ②)
+      // 첫 서술 = GM verdict 응답 — cue는 최초 verdict(gmVerdict)를 쓴다. 재판단 실패로
+      // 최종이 reject로 뒤집혀도 첫 줄은 승인 문구이므로 (Codex 리뷰 PR #22)
       const [verdictNarration, ...restNarrations] = result.narrations
-      pushCued('narration', { type: 'verdict', verdict: result.verdict }, verdictNarration)
+      pushCued('narration', { type: 'verdict', verdict: result.gmVerdict }, verdictNarration)
       // 설득 판정은 서술 문장만으로는 굴림 연출을 못 만든다 — 구조화 판정 라인을 별도 방출
       if (result.check) {
         pushLog(result.check.success ? 'check-success' : 'check-fail', '판정 — 말빨 (', L.dice(result.check), ')')
       }
-      for (const narration of restNarrations) pushLog('narration', narration)
+      // 승인 후 재판단 최종 거절이면 마지막 서술이 거절 안내 — 거기에 reject cue를 붙인다
+      const overturned = result.gmVerdict === 'approve' && result.verdict === 'reject'
+      restNarrations.forEach((narration, i) => {
+        if (overturned && i === restNarrations.length - 1) {
+          pushCued('narration', { type: 'verdict', verdict: 'reject' }, narration)
+        } else {
+          pushLog('narration', narration)
+        }
+      })
       if (result.success && turnType !== 'free-action') {
         set({ combat: null, freeAction: null })
         pushLog('check-success', '설득이 통했다 — 인카운터 해소.')
@@ -363,7 +372,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const item = game.player.inventory[slot]
       const result = consumeItem(game, slot)
       if (result.ok) {
-        pushLog('event', item ? L.item(item) : '아이템', ' 사용 — ', L.hp(result.state.player.hp))
+        pushLog('event', item ? L.item(item) : '아이템', ' 사용 — ', L.heal(result.healed ?? 0), ' (', L.hp(result.state.player.hp), ')')
         commit(result.state)
       }
     },

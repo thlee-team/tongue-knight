@@ -275,6 +275,8 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
     })
     expect(rejectedTwice.state.player.hp).toBe(state.player.hp)
     expect(rejectedTwice.verdict).toBe('reject')
+    // 최초 GM verdict는 approve로 보존 — 첫 서술(승인 문구)의 연출 cue용 (Codex 리뷰 PR #22)
+    expect(rejectedTwice.gmVerdict).toBe('approve')
     expect(rejectedTwice.success).toBe(false)
     expect(rejectedTwice.state.playHistory.persuasionSuccess).toBe(0)
     expect(rejectedTwice.state.playHistory.persuasionFail).toBe(1)
