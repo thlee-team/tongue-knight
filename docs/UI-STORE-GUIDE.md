@@ -45,7 +45,7 @@ function GameScreen() {
 
 ## 3. 액션 규약
 
-- **비동기 액션은 `newGame`·`persuade` 둘.** 진행 중엔 `busy`가 true — 입력을 잠근다.
+- **비동기 액션은 `newGame`·`persuade`·`rollDice` 셋.** 진행 중엔 `busy`가 true — 입력을 잠근다.
   늦게 온 GM 응답은 스토어가 turnSeq로 알아서 폐기하므로 UI는 신경 쓰지 않는다.
 - **전투 진행은 `attack()` 호출 단위**: 한 번 호출 = 현재 턴 주체(플레이어든 몬스터든)의
   공격 1회. **몬스터 선공·반격 턴도 UI가 `attack()`을 호출해야 진행된다** — 연출 페이스를
