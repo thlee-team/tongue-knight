@@ -24,15 +24,22 @@ const LOAD_CHOICES: { point: LoadPoint; label: string }[] = [
 
 // 엔딩 시퀀스 — 삽화 페이드인 → 에필로그 타이핑 → 플레이 요약 → 분기 CTA (ART.md)
 export default function EndingScreen({ ending, epilogue, summary, onTitle, onLoadFrom }: EndingScreenProps) {
-  const { shown, done } = useTypewriter(epilogue ?? '', 24)
+  const { shown, done, skip } = useTypewriter(epilogue ?? '', 24)
   // 분기는 삽화 구분(type)만 본다 — 종료 상태는 ending 단일 (decisions/0009)
   const isClear = ending.type === 'clear'
   // 에필로그 도착 전에는 타이핑 완료로 치지 않는다 — 버튼을 먼저 누르면 turnSeq가 바뀌어
   // 진행 중인 에필로그 응답이 폐기된다 (Codex 리뷰 P1)
   const ready = epilogue !== null && done
+  // 스킵은 도착한 텍스트의 타이핑에만 적용 — GM 대기(null)는 스킵 대상이 아니다 (프롤로그와 동일 문법)
+  const typing = epilogue !== null && !done
 
   return (
-    <main className="title-scene flex min-h-dvh flex-col items-center justify-center gap-7 px-6">
+    <main
+      className="title-scene flex min-h-dvh flex-col items-center justify-center gap-7 px-6"
+      onClick={() => {
+        if (typing) skip() // 화면 클릭 = 타이핑 강제 완료 (PrologueScreen과 동일 동선)
+      }}
+    >
       {/* 엔딩 삽화 (ART.md 에셋 #2 — 640×360, 도입 전 플레이스홀더) */}
       <motion.div
         className={`flex h-48 w-80 flex-col items-center justify-center gap-2 shadow-[inset_0_0_0_3px_var(--line-hard)] ${
@@ -61,6 +68,19 @@ export default function EndingScreen({ ending, epilogue, summary, onTitle, onLoa
         {shown}
         {!ready && <span className="animate-pulse">▌</span>}
       </p>
+
+      {typing && (
+        <button
+          type="button"
+          className="btn-pixel btn-pixel-sm btn-pixel-ghost"
+          onClick={(e) => {
+            e.stopPropagation()
+            skip()
+          }}
+        >
+          스킵
+        </button>
+      )}
 
       {ready && (
         <motion.div

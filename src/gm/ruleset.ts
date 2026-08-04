@@ -1,0 +1,94 @@
+// tongue-knight 룰셋 팩 — RULES.md를 프롬프트 엔진이 읽을 수 있는 형태로 옮긴 것.
+//
+// 이 파일은 **규칙의 출처가 아니다.** 출처는 RULES.md이고 여기는 그 사본이다.
+// 값을 바꾸려면 RULES.md를 먼저 고친다. 절 번호를 주석으로 달아 대조 가능하게 둔다.
+
+import type { D20Ruleset } from '@tongue-knight/prompt-engine/presets/d20'
+
+export const TONGUE_KNIGHT_RULESET: D20Ruleset = {
+  id: 'tongue-knight',
+
+  // RULES.md 1절 — 스탯 5종. 살펴보기 공개 범위(3절)에서 말빨·운은 비공개다.
+  abilities: [
+    { key: 'vitality', label: '생명력 — 최대 HP' },
+    { key: 'attack', label: '공격력 — 공격 굴림 수정치' },
+    { key: 'defense', label: '방어력 — 피해에서 원값 그대로 감산' },
+    { key: 'tongue', label: '말빨 — 교섭·설득·지각·함정 해제', hidden: true },
+    { key: 'luck', label: '운 — 함정 회피', hidden: true },
+  ],
+
+  // RULES.md 2절 — 판정별 지정 스탯. 말빨 = 지각으로 간주한다.
+  checks: [
+    { id: 'negotiation', ability: 'tongue', label: '교섭·설득' },
+    { id: 'perception', ability: 'tongue', label: '지각' },
+    { id: 'trapDisarm', ability: 'tongue', label: '함정 해제' },
+    { id: 'trapEvade', ability: 'luck', label: '함정 회피' },
+  ],
+
+  // RULES.md 2절 — ⌊(stat − 10) / 2⌋, 음수 가능
+  modifier: { base: 10, divisor: 2 },
+
+  // RULES.md 2절 — DC 1~30. 밴드는 RULES에 없어 SRD 난이도 표를 캘리브레이션 기준으로 쓴다
+  // (docs/GM-ENGINE.md 7절 화이트리스트 — 밴드만 참조, 원문 규칙은 주입하지 않는다).
+  dc: {
+    min: 1,
+    max: 30,
+    bands: [
+      { dc: 5, label: '아주 쉬움 — 웬만하면 된다' },
+      { dc: 10, label: '쉬움 — 조금만 신경 쓰면 된다' },
+      { dc: 15, label: '보통 — 실력이 필요하다' },
+      { dc: 20, label: '어려움 — 잘하는 사람도 자주 실패한다' },
+      { dc: 25, label: '매우 어려움 — 운이 따라야 한다' },
+      { dc: 30, label: '거의 불가능 — 기적에 가깝다' },
+    ],
+  },
+
+  // RULES.md 10절 — 스탯(HP 포함) 변화 클램프 ±5
+  stateChange: {
+    clamp: 5,
+    numericKeys: ['hp', 'vitality', 'attack', 'defense', 'tongue', 'luck'],
+    objectKeys: ['items', 'flags'],
+  },
+
+  // RULES.md 7절 — 인벤토리 6칸
+  inventory: { slots: 6 },
+
+  // LORE.md 7절 — 평상시 2~3문장, 새 장소·사건·전투 결과는 최대 5문장
+  narration: { maxSentences: 3, maxSentencesEvent: 5 },
+
+  // RULES.md 3절 — 자유행동 3회, 각 사용마다 재시도 2회
+  freeAction: { uses: 3, retriesPerUse: 2 },
+
+  // RULES.md 2·4절 — 크리티컬 없음. 나머지도 이 게임에 존재하지 않는다.
+  features: { advantage: false, criticals: false, proficiency: false, conditions: false },
+
+  // RULES.md 2·4·5절
+  resolution: [
+    '판정: d20 + ⌊(지정 스탯 − 10) / 2⌋ 가 DC 이상이면 성공. 성공/실패 2단계뿐이고 크리티컬은 없다.',
+    '공격: 명중 판정 없이 한 번만 굴린다. 공격치 A = d20 + ⌊(공격력 − 10) / 2⌋, 피해 B = A − 피격자 방어력.',
+    'B가 0 이하면 회피(피해 없음), 0보다 크면 그만큼 피해. 방어력은 수정치 공식을 타지 않고 원값 그대로 뺀다.',
+    '선공: 전투 시작 시 양쪽이 동시에 굴려 큰 쪽이 선공. 동점이면 차이가 날 때까지 다시 굴린다.',
+    '함정: 지각 → (실패 시) 회피, 또는 지각 성공 → 해제 시도 → (실패 시) 회피 순으로 해소한다.',
+    '교섭: 승인하더라도 주사위에 성공해야 최종 성공이다. 말빨이 수정치로 붙는다.',
+  ],
+
+  // 이 룰셋에 없는 개념 — SRD 참조 자료 쪽 규칙이 새어 들어오는 것을 막는다.
+  // 판정 맥락 어구로 좁혀 일반 서술("민첩하게 피했다")의 오탐을 피한다.
+  forbiddenConcepts: [
+    '어드밴티지',
+    '디스어드밴티지',
+    '크리티컬',
+    '치명타',
+    '숙련 보너스',
+    '내성 굴림',
+    '힘 판정',
+    '민첩 판정',
+    '건강 판정',
+    '지능 판정',
+    '지혜 판정',
+    '매력 판정',
+  ],
+
+  // LORE.md 7절 — 분위기를 깨는 메타 발언 금지
+  metaTerms: ['DC', 'd20', '주사위', '플레이어', '스탯', '판정 굴림', 'JSON', 'AI', '프롬프트'],
+}

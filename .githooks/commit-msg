@@ -1,6 +1,6 @@
 #!/bin/bash
 # commit-msg 훅: 커밋 메시지 형식 강제 (AGENTS.md 커밋 규칙)
-# 형식: [영역] 요약  — 영역: game-core / ui / gm / infra / assets / docs
+# 형식: [영역] 요약  — 영역: game-core / ui / gm / prompt / infra / assets / docs
 # 활성화: git config core.hooksPath .githooks   (클론마다 1회, 각자 실행)
 # 거부됐을 때 메시지 재생성: /commit-format 스킬 사용
 
@@ -11,12 +11,12 @@ case "$subject" in
   Merge\ * | Revert\ * | fixup!* | squash!*) exit 0 ;;
 esac
 
-areas="game-core|ui|gm|infra|assets|docs"
+areas="game-core|ui|gm|prompt|infra|assets|docs"
 if ! printf '%s' "$subject" | grep -qE "^\[($areas)\] .+"; then
   {
     echo "커밋 거부: 메시지가 커밋 규칙(AGENTS.md)과 다릅니다."
     echo "  형식: [영역] 요약"
-    echo "  영역: game-core / ui / gm / infra / assets / docs"
+    echo "  영역: game-core / ui / gm / prompt / infra / assets / docs"
     echo "  예시: [game-core] d20 판정 함수 추가 — RULES 2절 수정치 공식"
     echo "  현재: $subject"
     echo "  Claude Code에서는 /commit-format 스킬로 메시지를 재생성해 다시 커밋하세요."

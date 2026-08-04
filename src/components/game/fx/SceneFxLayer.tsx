@@ -250,7 +250,9 @@ export default function SceneFxLayer({ event, seq }: SceneFxLayerProps) {
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.5 }}
           >
-            {event.monsterName}: "{event.line}"
+            {/* GM 등장 서술 전문을 그대로 — 서술 안에 화자·대사가 이미 있어 이름 접두를
+                붙이면 중복 표기가 된다 (실플레이 검증에서 발견) */}
+            {event.line}
           </motion.p>
         </motion.div>
       )}

@@ -41,6 +41,8 @@ export interface DeriveGameScreenInput {
   canLeave: boolean
   canAdvanceFloor: boolean
   canRollDice: boolean
+  /** 대기 중인 굴림의 DC (스토어 pendingRoll.dc) — 판정 대기 카드 표기용 */
+  pendingRollDc: number | null
   /**
    * HP 미터 표시 보정 (fx pendingHpAdjust) — 아직 재생 안 된 연출의 변화량을 역적용해
    * 바가 연출 시점에 움직이게 한다 (결과 스포일러 방지). 표시 전용 — 게임 판정과 무관
@@ -92,6 +94,8 @@ export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
       description: deriveSceneDescription(input, node, encounterNodeId),
       backgroundHint: backgroundHintOf(floor),
       monster: deriveMonsterSprite(monster, input.monsterHpAdjust),
+      // 굴림 가능 판정은 셀렉터(canRollDice) 소유 — 여기서는 표시 데이터만 조립한다
+      dicePrompt: canRollDice && input.pendingRollDc !== null ? { dc: input.pendingRollDc } : null,
       centerActions: deriveCenterActions(game, phase, node, canMove, canAdvanceFloor),
       encounterActions: deriveEncounterActions(game, phase, combat, isBossFight, canLeave),
       moveTargets: deriveMoveTargets(node, canMove, map),

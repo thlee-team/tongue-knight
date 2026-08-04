@@ -66,6 +66,8 @@ session-state/ # 세션 인수인계 스냅샷 (STATE-<user>.md)
 | 아이템·보스·엔딩·세이브 | RULES.md 7·9절 | — |
 | GM 연동·폴백·stateChanges·프롬프트 | RULES.md 10절, LORE.md 7절, `prompts/` | — |
 | UI 레이아웃·연출 | ART.md 인터페이스·연출 절, RULES.md 3절(선택지·자유행동·살펴보기) | frontend-design (Claude Code 내장) |
+| AI 프롬프트 엔진·프롬프트 조립·프로바이더 어댑터 | docs/AI-PROMPT-ENGINE.md · docs/AI-ENGINE-FLOW.md (decisions/0005), RULES.md 10절 | claude-api (Claude Code 내장) |
+| GM 코어 ↔ 엔진 연동 (llmGmClient·Lambda) | docs/GM-ENGINE-INTEGRATION.md (요청·JSON 응답·이후 플로우) | claude-api (Claude Code 내장) |
 | 게임 화면-스토어 연결 | docs/UI-STORE-GUIDE.md (selectPhase·액션 규약·렌더 함정) | — |
 | 세계관·서사 텍스트 | LORE.md (단일 출처 — 다른 문서에 복사 금지, 참조만) | — |
 | 커밋 (전 영역 공통) | 아래 커밋 규칙 절, WORKFLOW.md 커밋 게이트 | commit-format (`.claude/skills/`) |
@@ -77,7 +79,9 @@ session-state/ # 세션 인수인계 스냅샷 (STATE-<user>.md)
 
 - rewrite / force push / squash 금지
 - 기능 하나당 커밋 하나. 빌드 깨진 상태로 커밋 금지
-- 메시지 형식: `[영역] 요약` — 영역: game-core / ui / gm / infra / assets / docs
+- 메시지 형식: `[영역] 요약` — 영역: game-core / ui / gm / prompt / infra / assets / docs
+  - `gm`은 GM 계약·mock GM·세션 오케스트레이션(`src/gm/`), `prompt`는 AI 프롬프트 엔진
+    (`packages/prompt-engine/`). 둘은 계층이 다르므로 영역도 나눈다
   - 이 형식은 **commit-msg 훅이 기계로 강제**한다 (`.githooks/commit-msg`, decisions/0006)
   - **클론마다 1회 활성화 필요**: `git config core.hooksPath .githooks`
     (git이 훅을 커밋으로 전파하지 않으므로 각자 실행해야 한다)
