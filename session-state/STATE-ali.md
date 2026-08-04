@@ -9,7 +9,8 @@ title→loading→prologue→game→ending 전 플로우가 실제 스토어·mo
 ## 다음 할 일 (우선순위순)
 - [ ] core-vertical-slice PR → main 병합 (로그 포맷팅 모델 khai-0804b 적응 포함 —
       LogPanel 토큰 렌더·채널 게이트·tok-* 스타일. 문자열 휴리스틱은 제거 완료)
-- [ ] **스토어 FxEvent 방출** — khai와 조율 후 연출을 실플레이에 연결 (ali-0803c)
+- [ ] **연출 실플레이 연결** — 방출 방식은 별도 FxEvent 채널 대신 **로그 스트림 확장**으로
+      제안 중 (ali-0804c — ali-0803c 구체화). khai 합의 후 토큰 확장 + UI 소비 규약 구현
 - [ ] 에셋 파일럿 병렬 트랙 — 몬스터 회색조 1종·씬 배경 1종 프롬프트 준비(ali 생성) →
       틴트 시스템·2× 크롭 실측 검증 후 양산
 - [ ] 프롤로그 GM 생성물 연결 — GenerateWorldResponse 확장 승인 후 (ali-0803d, 현재 폴백 문구)
@@ -23,10 +24,18 @@ title→loading→prologue→game→ending 전 플로우가 실제 스토어·mo
   게임 로직 변경 없음. 몬스터 턴 자동 진행은 가이드대로 UI(컨테이너)가 소유.
   **로그 모델 병합 시 재정합(ali)**: 스트리밍을 pushDev 실시간 방출로 통합 — 완료 후
   pushDev(...initLog) 일괄 방출은 중복이라 제거. 로딩 티커는 dev 채널을 plainText로 소비
-- ali-0803c **연출 이벤트 계약 협의 요청** — src/components/game/fx/fxEvents.ts의 FxEvent를
-  스토어 액션이 로그와 함께 방출해 주면 연출이 구동됨 (필드는 core 반환값에 맞춰 설계).
-  방출 지점: 판정 직후(dice-roll)·인카운터 발동(encounter-start)·verdict·피해/회복·
-  층 이동·보스·엔딩. src/store 소유권이 khai라 구현 주체·방식 협의 필요
+- ali-0804c **연출 방출은 별도 FxEvent 채널 대신 로그 스트림 확장으로 제안** (ali-0803c
+  구체화 — khai-0804b 로그 모델을 보니 스토어는 이미 구조화 사실 스트림을 방출 중이라,
+  같은 사실을 두 채널로 이중 방출하면 방출 지점마다 동기화 부담이 생김). 합의 요청 3건:
+  ① **태그 토큰에 구조화 필드 추가** — dice 토큰에 roll/modifier/dc/success 숫자,
+     damage/heal에 amount (text는 유지 — 렌더는 기존 폴백 그대로, 데이터만 동봉)
+  ② **로그에 구조화 안 된 연출 계기를 엔트리/필드로 추가** — verdict(approve/reject),
+     설득 주사위(현재 세션 서술 문장뿐), 보스 인트로. 초상화 표정·입력창 펄스·verdict
+     스탬프의 훅이 필요
+  ③ **UI 소비 규약** — 마지막 소비 로그 id 이후 diff만 FX 큐잉 (id 단조증가 활용),
+     새 게임·로드 직후는 리플레이 방지로 소비 포인터 리셋
+  어떤 연출로 표현할지의 매핑은 지금처럼 UI(GameScreen) 소유 유지. fx/fxEvents.ts의
+  FxEvent 타입은 합의 결과에 따라 로그 엔트리→연출 매핑의 내부 표현으로 격하 가능
 - ali-0803d **GenerateWorldResponse에 프롤로그 필드 필요** — 프롤로그 화면은 연결됐고
   폴백 문구(gameText.ts FALLBACK_PROLOGUE)로 동작 중. GM 인터페이스 변경(사전 승인 대상)이라
   khai 승인 + ray 프롬프트 반영 필요 (PrologueContent: title/paragraphs/objective)
