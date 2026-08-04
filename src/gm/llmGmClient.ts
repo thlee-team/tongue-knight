@@ -14,7 +14,9 @@ import type { PromptEngine, PromptSession } from '@tongue-knight/prompt-engine'
 import {
   adjudicationSchema,
   buildWorld,
+  d20ResultValidators,
   d20RichValidators,
+  diceResultSchema,
   epilogueSchema,
   normalizeAdjudication,
   type D20Ruleset,
@@ -34,6 +36,7 @@ import type {
   EncounterDetail,
 } from './types'
 import { FALLBACK_PROLOGUE } from './fallbackContent'
+import { createMockGm } from './mockGm'
 
 export interface LlmGmClientOptions {
   engine: PromptEngine
@@ -75,8 +78,7 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
         onProgress: options.onProgress,
       })
 
-      // 조각이 비어도 게임은 시작시킨다 — 빠진 자리는 session.ts가 mock GM 생성물로 메운다
-      return {
+      const generated: GenerateWorldResponse = {
         personas: Object.fromEntries(world.personas.map((p) => [p.monsterId, toPersona(p)])),
         encounterDetails: Object.fromEntries(
           world.encounters.map((e) => [e.nodeId, toEncounterDetail(e.intro, e.fallback)]),
@@ -84,23 +86,35 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
         descriptionDetails: Object.fromEntries(world.descriptions.map((d) => [d.nodeId, d.steps])),
         clueTexts: Object.fromEntries(world.clues.map((c) => [c.clueId, c.text])),
         prologue: world.brief
-          ? {
-              title: world.brief.title,
-              paragraphs: world.brief.prologue,
-              objective: world.brief.goal,
-            }
+          ? { title: world.brief.title, paragraphs: world.brief.prologue, objective: world.brief.goal }
           : structuredClone(FALLBACK_PROLOGUE),
       }
+
+      // 조각이 비어도 게임은 시작시킨다. 빠진 자리를 그대로 두면 그 노드는 게임 내내
+      // 하드코딩 안전망으로 돌아가므로, **빠진 것만** mock GM 생성물로 메운다
+      // (실호출에서 인카운터 8개 중 7개만 생성되는 것을 확인 — 재요청해도 남을 수 있다).
+      const gaps = missingOf(request, generated)
+      if (gaps.length > 0) {
+        options.onProgress?.('fill', `생성 누락 ${gaps.length}건을 mock으로 메움: ${gaps.join(', ')}`)
+        fillGaps(generated, await createMockGm().generateWorld(request))
+      }
+      if (world.issues.length > 0) {
+        options.onProgress?.('issues', world.issues.map((i) => `${i.code} ${i.field ?? ''}`.trim()).join(' · '))
+      }
+      return generated
     },
 
     async turn(request: GMTurnRequest): Promise<GMTurnResponse> {
+      // 굴림 결과 통보는 판정 턴이 아니다 — 주사위는 이미 굴렸고 GM은 서술만 한다.
+      // 판정 스키마·검증기를 그대로 보내면 정상 응답이 매번 반려되어 폴백으로 떨어진다.
+      const isResult = request.turnType === 'dice-result'
       const r = await turnSession().ask<RichAdjudication>({
         kind: routeKind(request),
         prompt: turnPrompt(request),
         context: request.history.length > 0 ? contextFrom(request.history) : undefined,
         aux: turnAux(request),
-        schema: adjudicationSchema(ruleset),
-        validators: d20RichValidators(ruleset),
+        schema: isResult ? diceResultSchema(ruleset) : adjudicationSchema(ruleset),
+        validators: isResult ? d20ResultValidators(ruleset) : d20RichValidators(ruleset),
         transform: (v) => normalizeAdjudication(v) as RichAdjudication,
         turnId: request.turnId,
       })
@@ -108,16 +122,34 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
       // 폴백을 여기서 만들지 않는다 — session.ts의 폴백 계층이 받아야 한다
       if (!r.ok) throw new Error(`GM 응답 실패: ${r.violations.map((v) => v.code).join(', ') || r.error?.message}`)
 
+      // 결과 통보 응답에는 verdict가 없다. approve로 채워야 session.ts가 서술을 채택한다.
+      if (isResult) {
+        return {
+          turnId: request.turnId,
+          verdict: 'approve',
+          narration: typeof r.value.narration === 'string' ? r.value.narration : '',
+          ...(r.value.stateChanges && Object.keys(r.value.stateChanges).length > 0
+            ? { stateChanges: r.value.stateChanges as GMResponse['stateChanges'] }
+            : {}),
+        }
+      }
       return { turnId: request.turnId, ...toGmResponse(r.value) }
     },
 
     async epilogue(request: EpilogueRequest): Promise<EpilogueResponse> {
-      const r = await engine.session({ sessionId: `${sessionId}-epilogue` }).ask<{ epilogue: string }>({
+      // 시나리오를 안 넣으면 모델이 이 세계에 없는 인물·설정을 지어낸다(실호출로 확인 —
+      // 소금 광산 이야기에 "돈 키호테"가 등장했다). 에필로그도 같은 세계여야 한다.
+      const r = await engine
+        .session({
+          sessionId: `${sessionId}-epilogue`,
+          stable: [{ id: 'scenario-raw', title: '시나리오', body: scenario.trim() }],
+        })
+        .ask<{ epilogue: string }>({
         kind: 'epilogue',
         prompt:
           request.ending === 'clear'
-            ? '이 모험의 마무리를 써라. 플레이어가 광산 문제를 해결했다.'
-            : '이 모험의 마무리를 써라. 플레이어는 광산에서 쓰러졌다.',
+            ? '이 모험의 마무리를 써라. 플레이어가 이 시나리오의 목표를 이뤘다. 시나리오에 실제로 등장한 인물·장소만 쓴다.'
+            : '이 모험의 마무리를 써라. 플레이어는 도중에 쓰러졌다. 시나리오에 실제로 등장한 인물·장소만 쓴다.',
         aux: { task: 'epilogue', ending: request.ending, ...request.history, death: request.deathContext },
         schema: epilogueSchema(),
         remember: false,
@@ -126,6 +158,36 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
       return { epilogue: r.value.epilogue }
     },
   }
+}
+
+// ── 생성 누락 메우기 ────────────────────────────────────────────────────────
+
+/** 요청한 것 중 생성물에 없는 것 (보스 노드 포함 — 보스도 인카운터 디테일 대상이다) */
+function missingOf(request: GenerateWorldRequest, got: GenerateWorldResponse): string[] {
+  const out: string[] = []
+  for (const m of request.monsters) if (!got.personas[m.id]) out.push(m.id)
+  if (!got.personas[request.boss.monsterId]) out.push(request.boss.monsterId)
+  for (const e of request.encounters) if (!got.encounterDetails[e.nodeId]) out.push(e.nodeId)
+  if (!got.encounterDetails[request.boss.nodeId]) out.push(request.boss.nodeId)
+  for (const d of request.descriptions) {
+    const steps = got.descriptionDetails[d.nodeId]
+    // 개수가 어긋나도 core가 체인을 못 채운다 — 없는 것과 같다
+    if (!steps || steps.length !== d.chain.length) out.push(d.nodeId)
+  }
+  for (const c of request.clues) if (!got.clueTexts[c.id]) out.push(c.id)
+  return out
+}
+
+/** 빠진 키만 채운다 — 이미 생성된 것은 덮어쓰지 않는다 */
+function fillGaps(target: GenerateWorldResponse, from: GenerateWorldResponse): void {
+  for (const [k, v] of Object.entries(from.personas)) target.personas[k] ??= v
+  for (const [k, v] of Object.entries(from.encounterDetails)) target.encounterDetails[k] ??= v
+  for (const [k, v] of Object.entries(from.descriptionDetails)) {
+    if (!target.descriptionDetails[k] || target.descriptionDetails[k].length !== v.length) {
+      target.descriptionDetails[k] = v
+    }
+  }
+  for (const [k, v] of Object.entries(from.clueTexts)) target.clueTexts[k] ??= v
 }
 
 // ── 번역 ────────────────────────────────────────────────────────────────────

@@ -102,6 +102,20 @@ export function narrationOnlySchema(): JsonSchema {
 }
 
 /**
+ * 굴림 결과 통보 응답 (RULES 10절 dice-result).
+ *
+ * 이 턴은 **이미 나온 결과를 서술하는 자리**다. 판정 스키마를 그대로 보내면 모델이
+ * verdict·diceRoll을 또 채우고, 검증기가 "승인했으면 굴림이 필요하다"로 반려해
+ * 매번 재요청 → 폴백으로 떨어진다(실호출로 확인). 필요한 것만 받는다.
+ */
+export function diceResultSchema(ruleset: D20Ruleset): JsonSchema {
+  return obj(['narration'], {
+    narration: str('주사위 결과에 이어지는 서술. 결과를 확정해서 써도 된다'),
+    stateChanges: stateChangesSchema(ruleset),
+  })
+}
+
+/**
  * 모델 응답을 게임 쪽 형태로 되돌린다.
  * `flags`는 스키마 제약 때문에 `[{key,value}]`로 받지만 게임은 Record를 기대한다.
  */

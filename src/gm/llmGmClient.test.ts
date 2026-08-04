@@ -39,6 +39,34 @@ function stepsFor(req: DriverRequest, nodeId: string): number {
   return m ? Number(m[1]) : 1
 }
 
+const BRIEF = {
+  title: '소금 광산의 재개발',
+  goal: '광산을 되찾는다',
+  prologue: ['광산이 문을 닫은 지 세 해.', '당신은 계약서에 서명했다.'],
+  floors: [1, 2, 3].map((floor) => ({
+    floor,
+    theme: `${floor}층 갱도`,
+    mood: '축축하다',
+    monsterTrend: '엉성한 일꾼들',
+  })),
+  boss: {
+    name: '광산장',
+    role: '자칭 경영자',
+    belief: '부하들에게 일자리를 줬다',
+    cracks: [
+      { id: 'recognition', label: '인정욕구', hint: '아무도 고마워하지 않는다' },
+      { id: 'ledger', label: '장부', hint: '숫자가 맞지 않는다' },
+      { id: 'fear', label: '두려움', hint: '혼자 남는 것' },
+    ],
+  },
+  forbidden: ['마법', '순간이동'],
+  props: ['소금통', '근무표', '기름등'],
+}
+
+function wiringDriverBrief() {
+  return BRIEF
+}
+
 const ROLLABLE_FALLBACK = {
   verdict: 'approve',
   narration: '상대가 잠시 말을 멈춘다.',
@@ -53,29 +81,7 @@ function wiringDriver() {
       respond(req) {
         switch (askedFor(req)) {
           case 'scenario':
-            return {
-              title: '소금 광산의 재개발',
-              goal: '광산을 되찾는다',
-              prologue: ['광산이 문을 닫은 지 세 해.', '당신은 계약서에 서명했다.'],
-              floors: [1, 2, 3].map((floor) => ({
-                floor,
-                theme: `${floor}층 갱도`,
-                mood: '축축하다',
-                monsterTrend: '엉성한 일꾼들',
-              })),
-              boss: {
-                name: '광산장',
-                role: '자칭 경영자',
-                belief: '부하들에게 일자리를 줬다',
-                cracks: [
-                  { id: 'recognition', label: '인정욕구', hint: '아무도 고마워하지 않는다' },
-                  { id: 'ledger', label: '장부', hint: '숫자가 맞지 않는다' },
-                  { id: 'fear', label: '두려움', hint: '혼자 남는 것' },
-                ],
-              },
-              forbidden: ['마법', '순간이동'],
-              props: ['소금통', '근무표', '기름등'],
-            }
+            return BRIEF
           case 'persona':
             return {
               personas: idsOf(req).map((id) => ({
@@ -196,6 +202,66 @@ describe('시작 생성 (startNewGame 경유)', () => {
     }
   })
 
+  // 실호출에서 인카운터 8개 중 7개만 생성됐다. 빠진 노드를 그대로 두면 그 자리는
+  // 게임 내내 하드코딩 안전망으로 돌아간다 — 빠진 것만 mock으로 메운다.
+  it('생성이 일부 빠지면 그 자리만 mock으로 메운다', async () => {
+    const driver = createMockDriver({
+      script: {
+        respond(req) {
+          switch (askedFor(req)) {
+            case 'scenario':
+              return wiringDriverBrief()
+            case 'encounter':
+              return { details: [] } // 인카운터를 통째로 실패시킨다
+            case 'persona':
+              return {
+                personas: idsOf(req).map((id) => ({
+                  monsterId: id,
+                  name: `광부 ${id}`,
+                  role: '잡부',
+                  personality: '겁많음',
+                  want: '휴식',
+                  weakness: '칭찬',
+                  quirk: '헛기침',
+                  flaw: '곡괭이',
+                  talkable: true,
+                })),
+              }
+            default:
+              return { nodes: [], clues: [] }
+          }
+        },
+      },
+    })
+    const engine = createPromptEngine({ driver, stable: [], policy: { maxRetries: 0, now: () => 0 } })
+    const filled: string[] = []
+    const gm = createLlmGmClient({
+      engine,
+      ruleset: TK,
+      scenario: SCENARIO,
+      onProgress: (stage, detail) => stage === 'fill' && filled.push(detail),
+    })
+
+    const { state, narrative } = await startNewGame(gm, createSeededRng(13))
+
+    // 인카운터 노드마다 디테일이 있어야 한다 — 하나도 빠지면 안 된다
+    const encounterNodes = state.map
+      .flatMap((f) => f.nodes)
+      .filter((n) => n.content.type === 'encounter' || n.content.type === 'boss')
+    for (const n of encounterNodes) {
+      expect(narrative.encounterDetails[n.id], `${n.id} 디테일이 비었다`).toBeDefined()
+    }
+    expect(filled.length, '메운 사실을 알리지 않았다').toBeGreaterThan(0)
+
+    // 묘사 서술 개수도 core의 체인 길이와 맞아야 한다
+    for (const floor of state.map) {
+      for (const node of floor.nodes) {
+        if (node.content.type !== 'description') continue
+        expect(narrative.descriptionDetails[node.id], `${node.id} 서술이 비었다`).toBeDefined()
+      }
+    }
+  })
+
   it('진행 상황을 흘려준다 — 로딩 화면이 실제 진행률을 쓸 수 있다', async () => {
     const stages: string[] = []
     const { gm } = makeClient((stage) => stages.push(stage))
@@ -274,6 +340,57 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
     expect(turnCall.schema, '구조화 출력 스키마가 실려야 한다').toBeDefined()
   })
 
+  // 실호출에서 잡힌 결함: 결과 통보 턴에 판정 스키마·검증기를 보내 매번 반려되고
+  // 폴백으로 떨어졌다. GM 서술이 게임에 도달하지 못하고 하드코딩 문구만 나왔다.
+  it('굴림 결과 통보는 GM 서술을 그대로 가져온다 — 폴백으로 새지 않는다', async () => {
+    const driver = createMockDriver({
+      script: {
+        respond(req) {
+          const last = req.messages[req.messages.length - 1]?.content ?? ''
+          // 결과 통보 턴이면 verdict·diceRoll 없이 서술만 낸다 (스키마가 그것만 요구한다)
+          if (last.includes('"turnType": "dice-result"')) {
+            return { narration: '광부가 헛기침을 하며 슬쩍 비켜선다.' }
+          }
+          return {
+            verdict: 'approve',
+            narration: '광부가 눈을 가늘게 뜬다.',
+            diceRoll: { required: true, stat: 'tongue', dc: 12 },
+            difficulty: 'medium',
+            outcomes: { success: '길이 열린다.', failure: '등을 돌린다.' },
+          }
+        },
+      },
+    })
+    const engine = createPromptEngine({ driver, stable: [], policy: { maxRetries: 1, now: () => 0 } })
+    const gm = createLlmGmClient({ engine, ruleset: TK, scenario: SCENARIO })
+
+    const r = await gm.turn({
+      turnId: 'd1',
+      turnType: 'dice-result',
+      diceResult: {
+        kind: 'negotiation',
+        roll: 15,
+        modifier: 1,
+        total: 16,
+        dc: 12,
+        success: true,
+        checkKind: 'negotiation',
+      },
+      player: { stats: { vitality: 10, attack: 10, defense: 10, tongue: 12, luck: 10 }, hp: 20, inventory: [] },
+      node: { id: 'n1', floor: 1, kind: 'negotiation' },
+      history: [],
+    })
+
+    expect(r.narration).toBe('광부가 헛기침을 하며 슬쩍 비켜선다.')
+    // 결과 통보 응답에는 굴림이 없어야 한다 — 이미 굴렸다
+    expect(r.diceRoll).toBeUndefined()
+    // 판정 스키마를 보냈다면 재요청이 돌았을 것이다
+    const resultCall = driver.calls.find((c) =>
+      c.messages.some((m) => m.content.includes('"turnType": "dice-result"')),
+    )
+    expect(resultCall?.messages.some((m) => m.content.includes('승인되지 않았다'))).toBe(false)
+  })
+
   it('엔진이 실패하면 던진다 — session.ts의 폴백 계층이 받아야 한다', async () => {
     const driver = createMockDriver({
       script: {
@@ -299,6 +416,25 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
 })
 
 describe('에필로그', () => {
+  // 실호출에서 잡힌 결함: 에필로그 세션에 시나리오가 없어 모델이 이 세계에 없는
+  // 인물("돈 키호테")을 지어냈다.
+  it('시나리오가 안정 구간에 실린다 — 없는 인물을 지어내지 않게', async () => {
+    const { gm, driver } = makeClient()
+    await gm.epilogue({
+      ending: 'death',
+      history: {
+        persuasionSuccess: 0,
+        persuasionFail: 2,
+        approvedActions: [],
+        reachedFloor: 1,
+        defeatedMonsterIds: [],
+        persuadedMonsterIds: [],
+      },
+    })
+    const call = driver.calls.at(-1)!
+    expect(call.system, '에필로그 프롬프트에 시나리오가 없다').toContain('소금 광산')
+  })
+
   it('엔딩 문구를 돌려준다', async () => {
     const { gm } = makeClient()
     const r = await gm.epilogue({

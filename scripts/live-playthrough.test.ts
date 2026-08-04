@@ -21,6 +21,7 @@ import {
 import { d20Skills, d20StableSections } from '@tongue-knight/prompt-engine/presets/d20'
 import { createLlmGmClient } from '@/gm/llmGmClient'
 import { TONGUE_KNIGHT_RULESET as TK } from '@/gm/ruleset'
+import { FALLBACK_EXPLORE_NARRATION } from '@/gm/fallbackContent'
 import {
   derivePersuasionTurn,
   rollPersuasionDice,
@@ -131,7 +132,15 @@ describe.runIf(ENABLED)('실호출 풀 플레이', () => {
         `굴림 가능한 폴백 ${rollable.length}/${details.length}`,
       ])
 
+      // 인카운터 노드마다 디테일이 있어야 한다 — 빠지면 그 자리는 하드코딩 폴백으로 돈다
+      const encounterNodes = initial.map
+        .flatMap((f) => f.nodes)
+        .filter((n) => n.content.type === 'encounter' || n.content.type === 'boss')
+      const missing = encounterNodes.filter((n) => !narrative.encounterDetails[n.id]).map((n) => n.id)
+      if (missing.length > 0) console.log(`  ⚠ 디테일 누락 ${missing.length}: ${missing.join(', ')}`)
+
       expect(personaCount, '페르소나가 하나도 안 붙었다').toBeGreaterThan(0)
+      expect(missing, '인카운터 디테일이 빠졌다 — 그 노드는 하드코딩 폴백으로 돈다').toEqual([])
       expect(narrative.prologue.paragraphs.length, '프롤로그가 비었다 — 시작 화면이 빈다').toBeGreaterThan(0)
       for (const d of details) {
         // RULES.md 10절 — 준비 폴백은 주사위 경로를 타야 한다
@@ -144,6 +153,7 @@ describe.runIf(ENABLED)('실호출 풀 플레이', () => {
       let approved = 0
       let rejected = 0
       const turnLog: string[] = []
+      const turnMs: number[] = []
 
       for (let i = 0; i < TURNS; i++) {
         const fa = createFreeActionStateFor(state)
@@ -166,6 +176,7 @@ describe.runIf(ENABLED)('실호출 풀 플레이', () => {
           timeoutMs: 5 * 60 * 1000,
         })
         state = submitted.state
+        turnMs.push(Date.now() - turnStart)
         turnLog.push(`${userInput} → ${submitted.verdict}`)
 
         if (submitted.verdict === 'reject' || !submitted.pendingRoll) {
@@ -205,6 +216,13 @@ describe.runIf(ENABLED)('실호출 풀 플레이', () => {
         expect(rolled.success).toBe(rolled.check.total >= submitted.pendingRoll.dc)
         expect(rolled.narrations.every((n) => n.trim().length > 0), '빈 서술이 나왔다').toBe(true)
 
+        // **GM 서술이 실제로 도달했는가.** 이게 없어서 첫 실호출에서 결과 통보가 매번
+        // 폴백으로 새는 것을 놓쳤다 — 테스트는 통과했는데 나오는 문구는 하드코딩이었다.
+        for (const n of [...submitted.narrations, ...rolled.narrations]) {
+          expect(n, `하드코딩 폴백 서술이 나왔다: "${n}"`).not.toMatch(/^주사위가 \d+\. 시도가 (통했다|빗나갔다)\.$/)
+          expect(n, `탐사 폴백 서술이 나왔다: "${n}"`).not.toBe(FALLBACK_EXPLORE_NARRATION)
+        }
+
         state = stepForward(state)
       }
 
@@ -218,6 +236,9 @@ describe.runIf(ENABLED)('실호출 풀 플레이', () => {
       report('요약', [
         `모델 ${MODEL}`,
         `시작 생성 ${worldMs}ms · 자유행동 ${approved}승인 / ${rejected}거절`,
+        `턴 소요: ${turnMs.map((m) => `${m}ms`).join(' · ')}`,
+        // GM_TIMEOUT_MS는 10초다. 이걸 넘으면 실제 게임에서는 매번 폴백이 나간다.
+        `10초(GM_TIMEOUT_MS) 초과한 턴: ${turnMs.filter((m) => m > 10_000).length}/${turnMs.length}`,
         `진행 단계: ${[...new Set(stages)].join(' → ')}`,
       ])
     },

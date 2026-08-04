@@ -7,6 +7,7 @@ export {
   adjudicationSchema,
   clueSchema,
   descriptionSchema,
+  diceResultSchema,
   encounterDetailSchema,
   epilogueSchema,
   narrationOnlySchema,
@@ -33,6 +34,7 @@ export type { AdjudicationLike, TurnPhase } from './validators'
 export {
   countSentences,
   d20GmValidators,
+  d20ResultValidators,
   diceRollWithinRuleset,
   doesNotDecideForPlayer,
   doesNotResolveOutcome,

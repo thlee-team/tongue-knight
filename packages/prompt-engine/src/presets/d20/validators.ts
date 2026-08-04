@@ -375,6 +375,25 @@ export function d20GmValidators(ruleset: D20Ruleset): Validator<AdjudicationLike
   ]
 }
 
+/**
+ * 굴림 결과 통보(dice-result) 전용 검증기.
+ *
+ * 이 턴에는 판정이 없다 — 주사위는 이미 굴렸고 GM은 결과를 서술만 한다. 그래서
+ * "승인했으면 굴림을 제시하라"(verdictRollConsistency)와 "성패를 확정하지 마라"
+ * (doesNotResolveOutcome)를 뺀다. 두 검증기를 그대로 두면 정상 응답이 매번 반려되어
+ * 재요청 → 폴백으로 떨어지고, GM 서술이 게임에 영영 도달하지 못한다(실호출로 확인).
+ *
+ * 남기는 것: 상태 변화 한계 · 플레이어 선택 대행 금지 · 금지 개념 · 서술 규약.
+ */
+export function d20ResultValidators(ruleset: D20Ruleset): Validator<AdjudicationLike>[] {
+  return [
+    stateChangesWithinRuleset(ruleset),
+    doesNotDecideForPlayer(),
+    noForbiddenConcepts(ruleset),
+    narrationDiscipline(ruleset),
+  ]
+}
+
 // ── 확장 필드 검증 (schemas.ts의 리치 포맷) ─────────────────────────────────
 
 import { DIFFICULTY_RANGE, type DifficultyLevel } from './schemas'
