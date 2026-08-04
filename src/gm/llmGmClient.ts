@@ -209,7 +209,12 @@ function toSkeleton(request: GenerateWorldRequest): WorldSkeleton {
     floors,
     monsters: request.monsters.map((m) => ({ id: m.id, floor: m.floor })),
     boss: { id: request.boss.monsterId, crackCount: request.boss.cracks.length },
-    encounters: request.encounters.map((e) => ({ nodeId: e.nodeId, floor: e.floor, kind: e.kind })),
+    // 보스 노드도 인카운터 디테일 대상이다 (types.ts EncounterDetail 주석). 빼면
+    // 클라이맥스인 보스전의 intro·준비 폴백이 매번 mock으로 채워진다(실호출로 확인).
+    encounters: [
+      ...request.encounters.map((e) => ({ nodeId: e.nodeId, floor: e.floor, kind: e.kind as string })),
+      { nodeId: request.boss.nodeId, floor: floors, kind: 'boss' },
+    ],
     descriptions: request.descriptions.map((d) => ({
       nodeId: d.nodeId,
       floor: d.floor,

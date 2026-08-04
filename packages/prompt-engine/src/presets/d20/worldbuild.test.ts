@@ -221,10 +221,9 @@ describe('생성된 폴백 (RULES.md 10절)', () => {
 })
 
 describe('요청한 항목만 만든다', () => {
-  // 실호출에서 모델이 'fallback-safe', 'f2-n6-alt' 같은 유령 노드를 지어냈다.
-  // core의 맵에 없는 노드라 영영 쓰이지 않고, 대신 진짜 노드가 밀려 빠진다.
-  it('요청하지 않은 노드를 지어내면 재요청된다', async () => {
-    const driver = createMockDriver({
+  /** 인카운터 응답을 마음대로 바꾸는 드라이버 */
+  function withEncounters(make: (real: ReturnType<typeof encounterDetail>) => object) {
+    return createMockDriver({
       script: {
         respond(req) {
           switch (taskOf(req)) {
@@ -232,55 +231,61 @@ describe('요청한 항목만 만든다', () => {
               return BRIEF
             case 'persona':
               return { personas: idsOf(req).map((id) => ({ ...PERSONAS.personas[0], monsterId: id })) }
-            case 'encounter': {
-              const real = encounterDetail(ROLLABLE)
-              return { details: [...real.details, { ...real.details[0], nodeId: 'fallback-safe' }] }
-            }
+            case 'encounter':
+              return make(encounterDetail(ROLLABLE))
             default:
               return { nodes: [], clues: [] }
           }
         },
       },
     })
-    const engine = createPromptEngine({ driver, stable: [], policy: { maxRetries: 1, now: () => 0 } })
-    await buildWorld({ engine, ruleset: RULESET, scenario: '광산 이야기', skeleton: SKELETON })
+  }
 
-    const retry = driver.calls
+  async function encountersFrom(driver: ReturnType<typeof createMockDriver>) {
+    const engine = createPromptEngine({ driver, stable: [], policy: { maxRetries: 1, now: () => 0 } })
+    return buildWorld({ engine, ruleset: RULESET, scenario: '광산 이야기', skeleton: SKELETON })
+  }
+
+  const retryOf = (driver: ReturnType<typeof createMockDriver>) =>
+    driver.calls
       .filter((c) => c.messages.some((m) => m.content.includes('"task": "encounter"')))
       .flatMap((c) => c.messages)
       .find((m) => m.role === 'user' && m.content.includes('승인되지 않았다'))
-    expect(retry?.content ?? '').toContain('CRAFT_EXTRA_ITEMS')
-    expect(retry?.content ?? '').toContain('fallback-safe')
+
+  // 실호출에서 모델이 'fallback-safe', 'f2-n6-alt' 같은 유령 노드를 지어냈다.
+  // core의 맵에 없는 노드라 영영 쓰이지 않는다 — 재요청 대신 버린다(재요청은 그 노드를
+  // 통째로 잃을 위험이 있고, 지어낸 항목은 버려도 잃을 게 없다).
+  it('요청하지 않은 노드는 버린다', async () => {
+    const driver = withEncounters((real) => ({
+      details: [...real.details, { ...real.details[0], nodeId: 'fallback-safe' }],
+    }))
+    const result = await encountersFrom(driver)
+
+    expect(result.encounters.map((e) => e.nodeId)).toEqual(['n1'])
+    expect(result.issues).toEqual([])
+    expect(retryOf(driver), '버리면 되는 것으로 재요청하지 않는다').toBeUndefined()
   })
 
-  // 실호출에서 같은 노드를 두 벌 만들기도 했다 — id 집합만 보면 통과해버린다
-  it('같은 노드를 중복해서 만들면 재요청된다', async () => {
-    const driver = createMockDriver({
-      script: {
-        respond(req) {
-          switch (taskOf(req)) {
-            case 'scenario':
-              return BRIEF
-            case 'persona':
-              return { personas: idsOf(req).map((id) => ({ ...PERSONAS.personas[0], monsterId: id })) }
-            case 'encounter': {
-              const real = encounterDetail(ROLLABLE)
-              return { details: [...real.details, ...real.details] }
-            }
-            default:
-              return { nodes: [], clues: [] }
-          }
-        },
-      },
-    })
-    const engine = createPromptEngine({ driver, stable: [], policy: { maxRetries: 1, now: () => 0 } })
-    await buildWorld({ engine, ruleset: RULESET, scenario: '광산 이야기', skeleton: SKELETON })
+  // 실호출에서 인카운터 9건 중 5건이 같은 노드를 두 벌 담았다. 반려하면 재요청 한 번을
+  // 쓰고, 그래도 반복되면 그 노드를 잃는다 — 실제로 게임에 빈 자리가 생겼다.
+  it('같은 노드를 중복해서 만들면 하나만 남긴다', async () => {
+    const driver = withEncounters((real) => ({ details: [...real.details, ...real.details] }))
+    const result = await encountersFrom(driver)
 
-    const retry = driver.calls
-      .filter((c) => c.messages.some((m) => m.content.includes('"task": "encounter"')))
-      .flatMap((c) => c.messages)
-      .find((m) => m.role === 'user' && m.content.includes('승인되지 않았다'))
-    expect(retry?.content ?? '').toContain('CRAFT_DUPLICATE_ITEMS')
+    expect(result.encounters.map((e) => e.nodeId)).toEqual(['n1'])
+    expect(result.issues).toEqual([])
+    expect(retryOf(driver), '중복은 버리면 그만이다 — 재요청하지 않는다').toBeUndefined()
+  })
+
+  it('정리한 뒤에도 요청한 것이 없으면 그때는 재요청한다', async () => {
+    // 형태는 멀쩡하되 요청하지 않은 id — 정리 단계에서 버려지고 남는 게 없다
+    const driver = withEncounters((real) => ({
+      details: [{ ...real.details[0], nodeId: '엉뚱한노드' }],
+    }))
+    const result = await encountersFrom(driver)
+
+    expect(retryOf(driver)?.content ?? '').toContain('CRAFT_MISSING_ITEMS')
+    expect(result.issues.map((i) => i.code)).toContain('WB_MISSING_ENCOUNTER')
   })
 })
 

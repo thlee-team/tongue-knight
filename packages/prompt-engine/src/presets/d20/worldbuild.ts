@@ -127,6 +127,29 @@ function chunk<T>(items: readonly T[], size: number): T[][] {
   return out
 }
 
+
+/**
+ * 요청한 id만, 하나씩 남긴다.
+ *
+ * 모델이 같은 항목을 두 벌 담는 일이 잦다(실호출: 인카운터 9건 중 5건). 중복은 버리면
+ * 그만인데 검증기로 반려하면 재요청 한 번을 쓰고, 그래도 반복되면 **그 노드를 통째로
+ * 잃는다** — 게임에 빈 자리가 남는 쪽이 훨씬 나쁘다. 그래서 검증 전에 정리한다.
+ * 지어낸 id는 여기서 걸러지고, 그래도 남는 누락은 completeCoverage가 잡는다.
+ */
+function keepRequested<T>(items: T[] | undefined, idKey: keyof T, wanted: readonly string[]): T[] {
+  if (!Array.isArray(items)) return []
+  const want = new Set(wanted)
+  const seen = new Set<string>()
+  const out: T[] = []
+  for (const item of items) {
+    const id = item?.[idKey]
+    if (typeof id !== 'string' || !want.has(id) || seen.has(id)) continue
+    seen.add(id)
+    out.push(item)
+  }
+  return out
+}
+
 /**
  * 생성된 폴백이 주사위 경로를 탈 수 있는가 (RULES 10절 — "verdict는 주사위 결과로 결정").
  * 폴백은 LLM이 죽었을 때 대신 나가는 응답이므로, 여기서 굴림을 빠뜨리면 장애 시점에
@@ -252,6 +275,9 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
         aux: { task: 'persona', ids: group.map((m) => m.id) },
         validators: [completeCoverage('personas', 'monsterId')],
         remember: false,
+        transform: (v) => ({
+          personas: keepRequested((v as { personas?: PersonaOut[] }).personas, 'monsterId', group.map((m) => m.id)),
+        }),
       })),
     ),
     session.batch<{ details: EncounterOut[] }>(
@@ -294,13 +320,9 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
         ],
         remember: false,
         transform: (v) => {
-          const val = v as { details?: EncounterOut[] }
-          if (Array.isArray(val?.details)) {
-            for (const d of val.details) {
-              d.fallback = normalizeAdjudication(d.fallback) as Record<string, unknown>
-            }
-          }
-          return val as { details: EncounterOut[] }
+          const details = keepRequested((v as { details?: EncounterOut[] }).details, 'nodeId', group.map((e) => e.nodeId))
+          for (const d of details) d.fallback = normalizeAdjudication(d.fallback) as Record<string, unknown>
+          return { details }
         },
       })),
     ),
@@ -336,6 +358,9 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
           },
         ],
         remember: false,
+        transform: (v) => ({
+          nodes: keepRequested((v as { nodes?: DescriptionOut[] }).nodes, 'nodeId', group.map((d) => d.nodeId)),
+        }),
       })),
     ),
     skeleton.clues.length > 0 && brief
@@ -355,26 +380,38 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
           },
           validators: [completeCoverage('clues', 'clueId')],
           remember: false,
+          transform: (v) => ({
+            clues: keepRequested((v as { clues?: ClueOut[] }).clues, 'clueId', skeleton.clues.map((c) => c.id)),
+          }),
         })
       : null,
   ])
 
-  for (const r of personaResults) {
-    track(r)
-    if (r.ok && Array.isArray(r.value?.personas)) personas.push(...r.value.personas)
+  // 실패한 조각은 조용히 사라진다 — 왜 실패했는지 흘려주지 않으면 "생성물이 비었다"만
+  // 보이고 원인을 알 수 없다. 실호출에서 인카운터 절반이 이렇게 빠지고 있었다.
+  const failures: string[] = []
+  const collect = <T>(
+    results: readonly { ok: boolean; attempts: number; usage: DriverUsage; violations: readonly Violation[]; error?: Error }[],
+    label: string,
+    take: (r: unknown) => T[] | undefined,
+    into: T[],
+  ) => {
+    for (const r of results) {
+      track(r)
+      const got = r.ok ? take(r) : undefined
+      if (got) into.push(...got)
+      else {
+        const why = r.violations.map((v) => v.code).join(',') || r.error?.message || '알 수 없음'
+        failures.push(`${label}: ${why}`)
+      }
+    }
   }
-  for (const r of encounterResults) {
-    track(r)
-    if (r.ok && Array.isArray(r.value?.details)) encounters.push(...r.value.details)
-  }
-  for (const r of descriptionResults) {
-    track(r)
-    if (r.ok && Array.isArray(r.value?.nodes)) descriptions.push(...r.value.nodes)
-  }
-  if (clueResult) {
-    track(clueResult)
-    if (clueResult.ok && Array.isArray(clueResult.value?.clues)) clues.push(...clueResult.value.clues)
-  }
+
+  collect(personaResults, 'persona', (r) => (r as { value?: { personas?: PersonaOut[] } }).value?.personas, personas)
+  collect(encounterResults, 'encounter', (r) => (r as { value?: { details?: EncounterOut[] } }).value?.details, encounters)
+  collect(descriptionResults, 'description', (r) => (r as { value?: { nodes?: DescriptionOut[] } }).value?.nodes, descriptions)
+  if (clueResult) collect([clueResult], 'clue', (r) => (r as { value?: { clues?: ClueOut[] } }).value?.clues, clues)
+  if (failures.length > 0) progress('craft-fail', failures.join(' · '))
 
   progress('craft', `생성 ${Date.now() - started - briefMs}ms`)
   stats.elapsedMs = Date.now() - started
