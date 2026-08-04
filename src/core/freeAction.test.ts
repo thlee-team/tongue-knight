@@ -24,13 +24,29 @@ describe('자유행동 상태기계 (RULES.md 3절)', () => {
     expect(canAttempt(fa)).toBe(true)
   })
 
-  it('approve → 주사위 대기 → 주사위 종료 시 사용 1회 차감', () => {
+  it('approve 시점에 사용 1회 즉시 차감 — 주사위 종료는 추가 차감 없음 (RULES.md 3절)', () => {
     let fa = submitAttempt(createFreeActionState())
     expect(fa.phase).toBe('awaiting-verdict')
     fa = applyVerdict(fa, 'approve')
-    expect(fa.phase).toBe('awaiting-dice') // diceRoll 필수 — 바로 idle로 못 감
+    expect(fa.phase).toBe('awaiting-dice') // diceRoll 필수 — 굴림 확정은 유저의 결정
+    expect(fa.usesLeft).toBe(FREE_ACTION_USES - 1) // 승인 = 사용 확정 (승인 낚시 파밍 방지)
     fa = completeDiceRoll(fa)
     expect(fa).toEqual({ phase: 'idle', usesLeft: FREE_ACTION_USES - 1, retriesLeft: null })
+  })
+
+  it('주사위 대기 중에도 남은 횟수가 있으면 새 제안 제출 가능 — 소진 시 불가 (RULES.md 3절)', () => {
+    let fa = applyVerdict(submitAttempt(createFreeActionState()), 'approve')
+    expect(fa.phase).toBe('awaiting-dice')
+    expect(canAttempt(fa)).toBe(true) // 남은 2회 — 대기 굴림 파기하고 재제안 가능
+    fa = submitAttempt(fa)
+    expect(fa).toEqual({ phase: 'awaiting-verdict', usesLeft: FREE_ACTION_USES - 1, retriesLeft: FREE_ACTION_RETRIES })
+
+    // 3회 전부 승인받아 소진 → 대기 중 재제안 불가 (굴리거나 이탈만)
+    let exhausted = createFreeActionState()
+    for (let i = 0; i < FREE_ACTION_USES; i++) exhausted = applyVerdict(submitAttempt(exhausted), 'approve')
+    expect(exhausted).toEqual({ phase: 'awaiting-dice', usesLeft: 0, retriesLeft: FREE_ACTION_RETRIES })
+    expect(canAttempt(exhausted)).toBe(false)
+    expect(() => submitAttempt(exhausted)).toThrow()
   })
 
   it('reject → 재시도 2회까지 같은 사용횟수 안에서 가능', () => {

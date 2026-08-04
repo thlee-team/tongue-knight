@@ -3,15 +3,13 @@
 마지막 갱신: 2026-08-04
 
 ## 지금 하는 일
-log-fx 브랜치 — ali-0804c 합의(khai 승인) 구현: 로그 스트림을 연출의 단일 사실 소스로 확장.
-① dice 토큰 check(구조화 판정)·damage/heal amount ② verdict·boss-intro cue + 설득 판정
-라인 방출 ③ 소비 포인터 규약 문서화(UI-STORE-GUIDE 4절). PR 예정
+dice-await 브랜치 — ali-0803e 구현: 설득 '주사위 대기' 국면. runPersuasion을
+submitPersuasion(verdict까지, approve 시 사용 즉시 차감+대기) / rollPersuasionDice(유저
+굴림 확정→정산·해소)로 분리, 스토어 rollDice() 액션·pendingRoll·selectCanRollDice 추가,
+RULES 3절 보완. PR 예정. (log-fx PR #22는 머지 완료)
 
 ## 다음 할 일
-- [ ] log-fx PR 생성·머지
-- [ ] ali-0803e 설득 '주사위 대기' 국면 구현 — runPersuasion 세션 분리 + rollDice() 액션 +
-      RULES.md 3절 보완. **규칙 확정(khai, 2026-08-04): GM 승인 시점에 사용횟수 즉시 차감.
-      승인 후 미굴림은 유저 선택 — 대기 중 남은 횟수로 새 제안 제출 가능(기존 대기 굴림 파기)**
+- [ ] dice-await PR 생성·머지
 - [ ] 게임 시작 시 생성 항목 정리 계속 — 남은 빈칸: 아이템 종류(회복 물약뿐, RULES 7절 대조),
       묘사 후속 비율(25×4 mock), 밸런싱 수치(몬스터·함정·보스·보물 — 밸런싱 시점으로 미룸)
 - [ ] **복잡한 교섭(아이템을 거는 시도) 지원 4건** — 2026-08-04 설계 논의 결과, 시기 미정:
@@ -26,6 +24,12 @@ log-fx 브랜치 — ali-0804c 합의(khai 승인) 구현: 로그 스트림을 �
 - [ ] 몬테카를로 밸런싱 목표 밴드(생존율·전투 턴 수) 결정 — 밸런싱 시점에, decisions/ 기록
 
 ## ali에게 전달
+- khai-0804f **ali-0803e 구현 완료 — 설득 2단계 전환, UI에 굴림 버튼 필요**:
+  `persuade`는 verdict까지만, approve면 `freeAction.phase==='awaiting-dice'`로 멈춤.
+  굴림 확정은 새 액션 **`rollDice()`** (활성 조건 `selectCanRollDice`) — 판정 라인·결과
+  서술·정산·연출 데이터가 이 시점에 방출됨. 사용횟수는 승인 시점 차감, 대기 중 재제안
+  가능(기존 굴림 파기). **가이드 3절 "설득은 2단계다" 필독** — 굴림 버튼이 없으면 승인 후
+  진행이 안 되니 core 연동 화면에 최우선 반영 요망 (RULES 3절 갱신됨)
 - khai-0804e **ali-0804a 승인 + ali-0804c 합의·khai 몫 구현 완료** — 스토어 수정(스트리밍
   init 로그·selectCanAdvanceFloor) 검토 결과 문제없음. 로그 스트림 확장 반영:
   dice 토큰에 `check`(kind/roll/modifier/total/dc/success), damage/heal에 `amount`,
@@ -73,6 +77,9 @@ log-fx 브랜치 — ali-0804c 합의(khai 승인) 구현: 로그 스트림을 �
   stateChanges는 core가 버림 — approve 응답에 아이템 소비를 싣지 말 것)
 
 ## 최근 결정 사항 (최근 5개)
+- 설득 주사위 대기(RULES 3절 확정): approve 시점에 사용횟수 즉시 차감(승인 낚시 파밍
+  방지), 굴림 확정은 유저 결정(rollDice), 대기 중 남은 횟수로 재제안 가능·이탈/이동/공격
+  시 대기 굴림 파기(환불 없음)
 - 복잡한 교섭 정산 규약(방향 확정, 구현 시기 미정): reject = 행동 미발생·무비용,
   비용·보상 정산은 dice-result 응답의 stateChanges로만 — 주사위 실패 시에도 적용됨
   (물약은 던져졌다). 현 session.ts 구현과 일치, 문서 명문화만 남음
@@ -90,5 +97,5 @@ log-fx 브랜치 — ali-0804c 합의(khai 승인) 구현: 로그 스트림을 �
 - GM LLM 프로바이더 미정 — Lambda 구현 전 결정 필요 (STATE-ali와 공통)
 - 교섭 물러서기(leaveEncounter)는 GM 미경유 무비용 종결 — RULES 6절 "결렬 핸디캡은
   GM 제시"와의 해석 차이는 **보류 결정** (khai, 2026-08-03). 리뷰 지적 시 보류 근거로 반박
-- ali-0803e(주사위 대기 국면)는 runPersuasion 시그니처·자유행동 상태기계에 영향 —
-  구현 전 RULES 3절 규칙 보완(미굴림 시 처리)이 선행돼야 함
+- **dice-await 머지 시점부터 UI에 굴림 버튼(rollDice) 없으면 승인 후 진행 불가** —
+  ali의 core 연동 화면에 반영 전까지는 데모 플레이 시 유의 (khai-0804f)

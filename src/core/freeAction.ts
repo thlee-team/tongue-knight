@@ -1,7 +1,9 @@
 // 자유행동 상태기계 (RULES.md 3절)
 // - 인카운터(또는 묘사)당 사용횟수 3회. 사용 1회 = 최초 입력 + reject 시 재시도 최대 2회
 // - verdict는 approve/reject 2종 (tell_me_more 없음)
-// - approve → GM은 diceRoll을 반드시 요구. 주사위까지 성공해야 결과 적용
+// - approve → 사용횟수 즉시 차감 + 주사위 대기(굴림 확정은 유저의 결정 — ali 기획).
+//   주사위까지 성공해야 결과 적용. 대기 중에도 남은 횟수가 있으면 새 제안 제출 가능
+//   (기존 대기 굴림 파기 — 이미 차감된 사용은 환불 없음)
 // - reject → 재시도 소진 시 해당 사용횟수 차감 후 기존 선택지 복귀
 // - 사용횟수 3회 소진 시 자유행동 선택지가 사라진다 (canAttempt = false)
 // 인스턴스는 인카운터/묘사 하나당 하나씩 만든다. GM 통신·결과 적용은 호출자 몫.
@@ -60,12 +62,12 @@ export function recordFreeActionUse(state: GameState): GameState {
   return next
 }
 
-/** 자유행동(프롬프트 입력) 선택지 노출 여부 */
+/** 자유행동(프롬프트 입력) 선택지 노출 여부 — 주사위 대기 중에도 남은 횟수가 있으면 가능 */
 export function canAttempt(fa: FreeActionState): boolean {
-  return fa.phase === 'idle' && fa.usesLeft > 0
+  return (fa.phase === 'idle' || fa.phase === 'awaiting-dice') && fa.usesLeft > 0
 }
 
-/** 새 사용 시작 — 최초 입력 제출 */
+/** 새 사용 시작 — 최초 입력 제출. awaiting-dice에서 제출하면 대기 중 굴림은 파기된다 (RULES.md 3절) */
 export function submitAttempt(fa: FreeActionState): FreeActionState {
   if (!canAttempt(fa)) throw new Error(`자유행동 시도 불가: phase=${fa.phase}, usesLeft=${fa.usesLeft}`)
   return { phase: 'awaiting-verdict', usesLeft: fa.usesLeft, retriesLeft: FREE_ACTION_RETRIES }
@@ -77,12 +79,13 @@ export function submitRetry(fa: FreeActionState): FreeActionState {
   return { phase: 'awaiting-verdict', usesLeft: fa.usesLeft, retriesLeft: fa.retriesLeft! - 1 }
 }
 
-/** GM verdict 반영 */
+/** GM verdict 반영 — approve는 사용횟수를 즉시 차감하고 주사위 대기로 (RULES.md 3절) */
 export function applyVerdict(fa: FreeActionState, verdict: Verdict): FreeActionState {
   if (fa.phase !== 'awaiting-verdict') throw new Error(`verdict 반영 불가: phase=${fa.phase}`)
   if (verdict === 'approve') {
-    // GM 설득 성공 — diceRoll 필수 (주사위는 core가 굴림, 10절)
-    return { phase: 'awaiting-dice', usesLeft: fa.usesLeft, retriesLeft: fa.retriesLeft }
+    // 승인 = 사용 확정 (안 굴리고 이탈해도 환불 없음 — 승인 낚시 파밍 방지).
+    // diceRoll 필수, 굴림 확정은 유저의 결정 (주사위는 core가 굴림, 10절)
+    return { phase: 'awaiting-dice', usesLeft: fa.usesLeft - 1, retriesLeft: fa.retriesLeft }
   }
   if (fa.retriesLeft! > 0) {
     return { phase: 'rejected', usesLeft: fa.usesLeft, retriesLeft: fa.retriesLeft }
@@ -91,10 +94,10 @@ export function applyVerdict(fa: FreeActionState, verdict: Verdict): FreeActionS
   return consumeUse(fa)
 }
 
-/** approve 후 주사위 판정까지 끝나면 사용 종료 (결과 적용은 호출자 몫) */
+/** approve 후 주사위 판정까지 끝나면 사용 종료 — 차감은 approve 시점에 이미 됨 */
 export function completeDiceRoll(fa: FreeActionState): FreeActionState {
   if (fa.phase !== 'awaiting-dice') throw new Error(`주사위 종료 불가: phase=${fa.phase}`)
-  return consumeUse(fa)
+  return { phase: 'idle', usesLeft: fa.usesLeft, retriesLeft: null }
 }
 
 /** reject 상태에서 재시도를 포기하고 기존 선택지로 복귀 (사용횟수는 차감) */

@@ -23,7 +23,15 @@ import { loadSave, type LoadPoint } from '@/core/snapshot'
 import { L, recentPlayerText, type LogCue, type LogEntry, type LogEntryKind, type LogToken } from '@/core/log'
 import { checkEnding, type Ending } from '@/core/ending'
 import { createMockGm } from '@/gm/mockGm'
-import { derivePersuasionTurn, runEpilogue, runPersuasion, startNewGame, type WorldNarrative } from '@/gm/session'
+import {
+  derivePersuasionTurn,
+  rollPersuasionDice,
+  runEpilogue,
+  startNewGame,
+  submitPersuasion,
+  type PendingRoll,
+  type WorldNarrative,
+} from '@/gm/session'
 import type { GmClient } from '@/gm/types'
 
 export interface GameStore {
@@ -36,6 +44,8 @@ export interface GameStore {
   trapSession: TrapSession | null
   /** 현재 인카운터/묘사의 자유행동 상태 — 인카운터 진입 시 초기화 (RULES.md 3절) */
   freeAction: FreeActionState | null
+  /** 승인 후 굴림 대기 정보 — rollDice()로 확정. 새 제안 제출·이탈·이동 시 파기 (RULES.md 3절) */
+  pendingRoll: PendingRoll | null
   /** 모험 기록 — player 채널만 플레이 화면에 노출, dev 채널은 DEV 게이트 (core/log.ts) */
   log: LogEntry[]
   /**
@@ -57,6 +67,8 @@ export interface GameStore {
   flee(): void
   resolveTrapHere(attemptDisarm: boolean): void
   persuade(userInput: string): Promise<void>
+  /** 승인된 설득의 주사위 굴림 확정 (RULES.md 3절 — 굴림은 유저의 결정) */
+  rollDice(): Promise<void>
   /** 교섭에서 물러선다 — 결렬 종결(해소, 재발동 없음). 전투 이탈은 flee */
   leaveEncounter(): void
   advanceDescription(): void
@@ -89,7 +101,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     set({ game })
     const ending = checkEnding(game)
     if (ending && get().ending === null) {
-      set({ ending, combat: null, trapSession: null, freeAction: null })
+      set({ ending, combat: null, trapSession: null, freeAction: null, pendingRoll: null })
       pushLog('event', ending === 'clear' ? '— 클리어! —' : '— 사망 —')
       const seq = get().turnSeq + 1
       set({ turnSeq: seq })
@@ -120,7 +132,7 @@ export const useGameStore = create<GameStore>((set, get) => {
 
   /** 인카운터 발동 공통 처리 — 자유행동 초기화(소비 이력 반영), 전투/함정이면 세션 시작 */
   const onTriggered = (triggered: TriggeredEncounter) => {
-    set({ freeAction: createFreeActionStateFor(get().game!) })
+    set({ freeAction: createFreeActionStateFor(get().game!), pendingRoll: null })
     const intro = get().narrative?.encounterDetails[triggered.nodeId]?.intro
     if (intro) {
       // 보스 등장 서술이라는 사실을 cue로 동봉 (ali-0804c ② — 연출 매핑은 UI 소유)
@@ -153,7 +165,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         pushLog('check-success', '수상한 낌새를 알아챘다 (지각 ', L.dice(begin.session.perception), '). 해제를 시도할까?')
       } else {
         logTrapOutcome(begin.outcome!)
-        set({ freeAction: null })
+        set({ freeAction: null, pendingRoll: null })
         commit(begin.state, '함정')
       }
     }
@@ -167,6 +179,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     combat: null,
     trapSession: null,
     freeAction: null,
+    pendingRoll: null,
     log: [],
     fxCutoffId: -1,
     busy: false,
@@ -179,7 +192,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const rng = createSeededRng(seed)
       const seq = get().turnSeq + 1
       // 이전 판 로그는 전부 백로그 — 이번 판 방출분부터 FX 대상
-      set({ busy: true, turnSeq: seq, rng, game: null, narrative: null, combat: null, trapSession: null, freeAction: null, log: [], fxCutoffId: nextLogId - 1, ending: null, epilogue: null })
+      set({ busy: true, turnSeq: seq, rng, game: null, narrative: null, combat: null, trapSession: null, freeAction: null, pendingRoll: null, log: [], fxCutoffId: nextLogId - 1, ending: null, epilogue: null })
       // 생성 상세는 dev 채널로 실시간 방출 — 로딩 화면 티커가 소비하고,
       // 플레이 화면(player 채널)에는 노출하지 않는다 (ali-0804a 스트리밍 + 채널 분리)
       const { state, narrative } = await startNewGame(get().gm, rng, (line) => {
@@ -206,7 +219,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         // 자유행동은 인카운터/묘사당 별도 3회 (RULES.md 3절) — 묘사 진입 시 소비 이력 반영해
         // 초기화(재진입 리필 파밍 방지), 그 외 제거
         const node = currentFloorMap(result.state).nodes.find((n) => n.id === result.state.currentNodeId)!
-        set({ freeAction: node.content.type === 'description' ? createFreeActionStateFor(result.state) : null })
+        set({ freeAction: node.content.type === 'description' ? createFreeActionStateFor(result.state) : null, pendingRoll: null })
       }
     },
 
@@ -214,7 +227,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const game = get().game
       if (!game || get().busy || get().ending || !canAdvanceFloor(game)) return
       const next = advanceFloor(game)
-      set({ freeAction: null }) // 층 시작 노드는 인카운터/묘사가 아니다
+      set({ freeAction: null, pendingRoll: null }) // 층 시작 노드는 인카운터/묘사가 아니다
       commit(next)
       pushLog('event', L.floor(next.currentFloor), '으로 내려간다.')
     },
@@ -224,6 +237,10 @@ export const useGameStore = create<GameStore>((set, get) => {
       const combat = get().combat
       // busy 중(설득 응답 대기) 전투 액션 차단 — 늦은 응답이 전투 진행을 덮어쓰는 경합 방지
       if (!game || !combat || combat.status !== 'ongoing' || get().busy || get().ending) return
+      // 굴림 대기 중 공격 = 대기 굴림 파기 (사용은 이미 차감 — RULES.md 3절 다른 행동 선택)
+      if (get().pendingRoll) {
+        set({ pendingRoll: null, freeAction: get().freeAction ? { ...get().freeAction!, phase: 'idle', retriesLeft: null } : null })
+      }
       const step = performAttack(game, combat, get().rng)
       set({ combat: step.combat })
       const monster = game.monsters[combat.monsterId]
@@ -246,7 +263,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (step.combat.status === 'player-won') {
         pushLog('event', L.monster(monster), '을(를) 쓰러뜨렸다!')
         // 종결된 전투 세션은 즉시 정리 — 잔존 세션이 설득 제출·교섭 이탈 차단을 일으키지 않도록
-        set({ combat: null, freeAction: null })
+        set({ combat: null, freeAction: null, pendingRoll: null })
       }
       commit(step.state, '전투')
     },
@@ -256,7 +273,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const combat = get().combat
       if (!game || !combat || combat.status !== 'ongoing' || get().busy || get().ending) return
       const fled = fleeCombat(game, combat)
-      set({ combat: null, freeAction: null })
+      set({ combat: null, freeAction: null, pendingRoll: null })
       pushLog('event', '전투에서 도망쳤다.')
       commit(fled.state)
     },
@@ -266,7 +283,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const session = get().trapSession
       if (!game || !session || get().busy || get().ending) return
       const result = continueTrap(get().rng, game, session, attemptDisarm) // 판정·해소는 core 소유
-      set({ trapSession: null, freeAction: null })
+      set({ trapSession: null, freeAction: null, pendingRoll: null })
       logTrapOutcome(result.outcome, true) // 지각 굴림은 진입 시 이미 방출됨
       commit(result.state, '함정')
     },
@@ -286,7 +303,7 @@ export const useGameStore = create<GameStore>((set, get) => {
 
       const seq = get().turnSeq + 1
       set({ busy: true, turnSeq: seq })
-      const result = await runPersuasion({
+      const result = await submitPersuasion({
         gm: get().gm,
         rng: get().rng,
         state: game,
@@ -300,20 +317,41 @@ export const useGameStore = create<GameStore>((set, get) => {
         monsterId,
       })
       if (get().turnSeq !== seq) return // 늦게 온 응답 — 지나간 턴을 덮어쓰지 않는다
-      set({ busy: false, freeAction: result.freeAction })
+      // approve면 주사위 대기 — 기존 대기 굴림이 있었다면 새 pendingRoll로 교체(파기)
+      set({ busy: false, freeAction: result.freeAction, pendingRoll: result.pendingRoll ?? null })
       pushLog('input', `> ${userInput}`)
-      // 첫 서술 = GM verdict 응답 — cue는 최초 verdict(gmVerdict)를 쓴다. 재판단 실패로
-      // 최종이 reject로 뒤집혀도 첫 줄은 승인 문구이므로 (Codex 리뷰 PR #22)
-      const [verdictNarration, ...restNarrations] = result.narrations
-      pushCued('narration', { type: 'verdict', verdict: result.gmVerdict }, verdictNarration)
-      // 설득 판정은 서술 문장만으로는 굴림 연출을 못 만든다 — 구조화 판정 라인을 별도 방출
-      if (result.check) {
-        pushLog(result.check.success ? 'check-success' : 'check-fail', '판정 — 말빨 (', L.dice(result.check), ')')
-      }
-      // 승인 후 재판단 최종 거절이면 마지막 서술이 거절 안내 — 거기에 reject cue를 붙인다
-      const overturned = result.gmVerdict === 'approve' && result.verdict === 'reject'
-      restNarrations.forEach((narration, i) => {
-        if (overturned && i === restNarrations.length - 1) {
+      // 이 단계의 verdict가 곧 GM 최초 판정 — cue로 동봉 (재판단 뒤집힘은 rollDice 단계 소관)
+      pushCued('narration', { type: 'verdict', verdict: result.verdict }, ...result.narrations)
+      commit(result.state) // 소비 이력(freeActionUsed) 반영 — 승인 시점 차감 (RULES.md 3절)
+    },
+
+    async rollDice() {
+      const game = get().game
+      const freeAction = get().freeAction
+      const pendingRoll = get().pendingRoll
+      if (!game || !freeAction || !pendingRoll || get().busy || get().ending) return
+      if (freeAction.phase !== 'awaiting-dice') return
+
+      const seq = get().turnSeq + 1
+      set({ busy: true, turnSeq: seq })
+      const result = await rollPersuasionDice({
+        gm: get().gm,
+        rng: get().rng,
+        state: game,
+        narrative: get().narrative,
+        freeAction,
+        pendingRoll,
+        turnId: `t${seq}`,
+        history: recentPlayerText(get().log, 5),
+      })
+      if (get().turnSeq !== seq) return // 늦게 온 응답 — 지나간 턴을 덮어쓰지 않는다
+      set({ busy: false, freeAction: result.freeAction, pendingRoll: null })
+      // 구조화 판정 라인 — 굴림 연출의 데이터원 (유저의 굴림 확정 시점에 방출)
+      pushLog(result.check.success ? 'check-success' : 'check-fail', '판정 — 말빨 (', L.dice(result.check), ')')
+      // 승인 후 재판단 최종 거절이면 마지막 서술이 거절 안내 — 거기에 reject cue (Codex 리뷰 PR #22)
+      const overturned = result.verdict === 'reject'
+      result.narrations.forEach((narration, i) => {
+        if (overturned && i === result.narrations.length - 1) {
           pushCued('narration', { type: 'verdict', verdict: 'reject' }, narration)
         } else {
           pushLog('narration', narration)
@@ -324,7 +362,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const hpDelta = result.state.player.hp - game.player.hp
       if (hpDelta < 0) pushLog('event', L.damage(-hpDelta, 'player'), ' — ', L.hp(result.state.player.hp))
       if (hpDelta > 0) pushLog('event', L.heal(hpDelta), ' — ', L.hp(result.state.player.hp))
-      if (result.success && turnType !== 'free-action') {
+      if (result.success && pendingRoll.turnType !== 'free-action') {
         set({ combat: null, freeAction: null })
         pushLog('check-success', '설득이 통했다 — 인카운터 해소.')
       }
@@ -342,7 +380,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (!game || get().busy || get().ending || get().combat?.status === 'ongoing') return
       const result = abandonNegotiation(game) // 이탈 가능 판정·해소는 core 소유
       if (!result.ok) return
-      set({ freeAction: null })
+      set({ freeAction: null, pendingRoll: null }) // 대기 굴림도 파기 (사용은 이미 차감)
       pushLog('event', '말을 거두고 물러선다 — 교섭 결렬.')
       commit(result.state)
     },
@@ -408,7 +446,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const loaded = loadSave(game, point)
       // 경계는 재발동 로그 방출 **전에** 긋는다 — 로드 라인·재발동 인카운터 로그(보스 cue·
       // 함정 판정)는 경계 이후가 되어 FX가 보존된다 (Codex 리뷰 PR #22)
-      set({ game: loaded, ending: null, epilogue: null, combat: null, trapSession: null, freeAction: null, turnSeq: get().turnSeq + 1, busy: false, fxCutoffId: nextLogId - 1 })
+      set({ game: loaded, ending: null, epilogue: null, combat: null, trapSession: null, freeAction: null, pendingRoll: null, turnSeq: get().turnSeq + 1, busy: false, fxCutoffId: nextLogId - 1 })
       pushLog('event', `저장 지점에서 다시 시작한다 — ${LOAD_POINT_LABEL[point]}.`)
       // 진입 직전 스냅샷은 인카운터 발동 전 상태 — 미해결 노드 위에서는 이동이 차단되므로
       // 진입 시맨틱대로 재발동해 세션을 복구한다 (안 하면 로드 직후 갇힘)

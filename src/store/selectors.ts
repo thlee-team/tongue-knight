@@ -66,6 +66,12 @@ export function selectCanPersuade(s: GameStore): boolean {
   return canAttempt(s.freeAction) || s.freeAction.phase === 'rejected'
 }
 
+/** 주사위 굴림 버튼 활성화 — 승인된 설득의 굴림 확정은 유저의 결정 (RULES.md 3절) */
+export function selectCanRollDice(s: GameStore): boolean {
+  if (!s.game || s.busy || s.ending !== null || !s.freeAction || !s.pendingRoll) return false
+  return s.freeAction.phase === 'awaiting-dice'
+}
+
 /** 이동 가능 여부 — 미해결 인카운터·전투·엔딩 중에는 false */
 export function selectCanMove(s: GameStore): boolean {
   const phase = selectPhase(s)

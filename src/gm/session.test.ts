@@ -3,15 +3,17 @@ import {
   FALLBACK_BOSS_DC,
   FALLBACK_DC,
   derivePersuasionTurn,
+  rollPersuasionDice,
   runEpilogue,
   runPersuasion,
   startNewGame,
+  submitPersuasion,
   type WorldNarrative,
 } from './session'
 import { FALLBACK_EPILOGUES, FALLBACK_PROLOGUE } from './fallbackContent'
 import { createMockGm } from './mockGm'
 import type { GmClient, GMTurnRequest, GMTurnResponse } from './types'
-import { createFreeActionState } from '@/core/freeAction'
+import { createFreeActionState, remainingFreeActionUses } from '@/core/freeAction'
 import { isEncounterResolved } from '@/core/exploration'
 import { loadSave } from '@/core/snapshot'
 import { initializeGame } from '@/core/initializeGame'
@@ -499,6 +501,78 @@ describe('derivePersuasionTurn — 턴 유형 판정 (pending 우선)', () => {
     const atStart = structuredClone(state)
     atStart.currentNodeId = atStart.map[atStart.currentFloor - 1].startNodeId
     expect(derivePersuasionTurn(atStart, null).turnType).toBe('free-action')
+  })
+})
+
+describe('submitPersuasion / rollPersuasionDice — 주사위 대기 분리 (RULES.md 3절)', () => {
+  it('approve는 사용을 즉시 차감하고 굴림 대기로 멈춘다 — 굴림은 별도 호출로 완결', async () => {
+    const { state, monsterId } = negotiationFixture()
+    const submitted = await submitPersuasion({
+      gm: stubGm({ negotiation: APPROVE_DC1 }),
+      rng: createSeededRng(1),
+      state,
+      narrative: null,
+      freeAction: createFreeActionState(),
+      turnType: 'negotiation',
+      userInput: '지나가게 해주면 좋은 소문을 내주겠다',
+      turnId: 't1',
+      monsterId,
+    })
+    expect(submitted.verdict).toBe('approve')
+    expect(submitted.freeAction).toMatchObject({ phase: 'awaiting-dice', usesLeft: 2 }) // 승인 시점 차감
+    expect(remainingFreeActionUses(submitted.state)).toBe(2) // 소비 이력도 승인 시점에 영속
+    expect(submitted.pendingRoll).toMatchObject({ dc: 1, turnType: 'negotiation', monsterId })
+    expect(isEncounterResolved(submitted.state, state.currentNodeId)).toBe(false) // 굴리기 전 — 미해소
+
+    const rolled = await rollPersuasionDice({
+      gm: stubGm({}),
+      rng: createSeededRng(1),
+      state: submitted.state,
+      narrative: null,
+      freeAction: submitted.freeAction,
+      pendingRoll: submitted.pendingRoll!,
+      turnId: 't2',
+    })
+    expect(rolled.check.dc).toBe(1)
+    expect(rolled.success).toBe(true)
+    expect(rolled.freeAction).toEqual({ phase: 'idle', usesLeft: 2, retriesLeft: null }) // 추가 차감 없음
+    expect(remainingFreeActionUses(rolled.state)).toBe(2)
+    expect(isEncounterResolved(rolled.state, state.currentNodeId)).toBe(true)
+    expect(rolled.state.playHistory.persuadedMonsterIds).toContain(monsterId)
+  })
+
+  it('reject는 차감 없이 재시도 가능 상태로 — pendingRoll 없음', async () => {
+    const { state, monsterId } = negotiationFixture()
+    const submitted = await submitPersuasion({
+      gm: stubGm({ negotiation: (req) => ({ turnId: req.turnId, verdict: 'reject', narration: '어림도 없다.' }) }),
+      rng: createSeededRng(1),
+      state,
+      narrative: null,
+      freeAction: createFreeActionState(),
+      turnType: 'negotiation',
+      userInput: '허무맹랑한 제안',
+      turnId: 't1',
+      monsterId,
+    })
+    expect(submitted.verdict).toBe('reject')
+    expect(submitted.pendingRoll).toBeUndefined()
+    expect(submitted.freeAction).toMatchObject({ phase: 'rejected', usesLeft: 3 }) // 아직 미차감
+    expect(remainingFreeActionUses(submitted.state)).toBe(3)
+  })
+
+  it('awaiting-dice 상태가 아니면 rollPersuasionDice는 던진다', async () => {
+    const { state, monsterId } = negotiationFixture()
+    await expect(
+      rollPersuasionDice({
+        gm: createMockGm(),
+        rng: createSeededRng(1),
+        state,
+        narrative: null,
+        freeAction: createFreeActionState(), // idle
+        pendingRoll: { dc: 10, turnType: 'negotiation', monsterId, userInput: 'x' },
+        turnId: 't1',
+      }),
+    ).rejects.toThrow()
   })
 })
 
