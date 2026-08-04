@@ -694,6 +694,7 @@
   .scene-panel,
   .game-menubar,
   .scene-action-panel,
+  .scene-dice-prompt,
   .overlay-panel {
     --frame-border: oklch(0.3 0.025 110);
     --frame-fill: oklch(0.17 0.015 130);
@@ -718,6 +719,7 @@
   .scene-panel::before,
   .game-menubar::before,
   .scene-action-panel::before,
+  .scene-dice-prompt::before,
   .overlay-panel::before {
     content: '';
     position: absolute;
@@ -730,6 +732,7 @@
   .scene-panel::after,
   .game-menubar::after,
   .scene-action-panel::after,
+  .scene-dice-prompt::after,
   .overlay-panel::after {
     content: '';
     position: absolute;
@@ -805,6 +808,19 @@
     letter-spacing: 0.1em;
     text-align: center;
     color: var(--panel-accent, var(--lantern));
+  }
+
+  /* ─── 판정 대기 카드 — 씬 중앙 (승인 후 굴림/재제안 선택을 화면 문법으로 노출.
+     주사위=랜턴 호박 톤, 층 이동 strong 버튼과 같은 "씬 중앙 = 주요 행동" 위계) ─── */
+  .scene-dice-prompt {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.75rem 1rem 0.65rem;
+    --frame-border: oklch(0.44 0.09 88);
+    --frame-fill: oklch(0.16 0.016 110 / 0.96);
   }
 }
 

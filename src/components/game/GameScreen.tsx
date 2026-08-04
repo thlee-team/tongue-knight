@@ -98,6 +98,9 @@ export default function GameScreen({ vm, fx, actions, onBack }: GameScreenProps)
         fxShake={sceneShake}
         monsterPopInSeq={monsterPopInSeq}
         monsterHitSeq={monsterHitSeq}
+        // 판정 대기 카드는 승인 스탬프 등 연출이 끝난 뒤 등장 (재생 중에는 숨김)
+        dicePrompt={fxEvent === null ? vm.scene.dicePrompt : null}
+        onRollDice={actions.onRollDice}
         onMove={actions.onMove}
         onAction={actions.onAction}
         onExamineMonster={() => vm.monsterDetail && setOverlay('examine')}
@@ -145,7 +148,6 @@ export default function GameScreen({ vm, fx, actions, onBack }: GameScreenProps)
         rejectPulse={verdictFx === 'reject'}
         preset={directivePreset}
         onSubmit={actions.onFreeAction}
-        onRollDice={actions.onRollDice}
       />
       <StatusPanel
         status={vm.status}
