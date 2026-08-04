@@ -3,19 +3,19 @@
 마지막 갱신: 2026-08-04
 
 ## 지금 하는 일
-UI 폴리싱 (ui-polish 브랜치, core-vertical-slice에서 분기) — 실플레이 테스트 결과
-최초 기획 UI가 적절하지 않은 부분들의 개편. 개편 대상 목록은 ali가 정리 예정.
-직전 작업: 코어 연동 수직 슬라이스 PR #21 제출 (전 화면 플로우·로그 모델 적응·오토맵 개편)
+UI 폴리싱 (ui-polish 브랜치, main 병합 완료 — PR #20·#21 반영) — 실플레이 테스트 결과
+최초 기획 UI가 적절하지 않은 부분들의 개편. 1차: GM 프롤로그 연결 + 타이핑 스킵 완료.
+남은 개편 대상 목록은 ali가 정리 예정
 
 ## 다음 할 일 (우선순위순)
-- [ ] UI 폴리싱 — 개편 대상 확정 후 진행 (ui-polish 브랜치)
-- [ ] core-vertical-slice PR #21 리뷰 대응 → main 병합 (로그 포맷팅 모델 khai-0804b 적응
-      포함 — LogPanel 토큰 렌더·채널 게이트·tok-* 스타일. 문자열 휴리스틱은 제거 완료)
+- [ ] UI 폴리싱 계속 — 개편 대상 확정 후 진행 (ui-polish 브랜치).
+      완료: GM 프롤로그 연결(khai-0804c 소비, gameText 중복 제거)·프롤로그 타이핑 스킵
+      (클릭/버튼 = 강제 완료, 비활성화 대기 제거)·로딩 멘트 LOADING_LINES 순환 티커.
+      후보: 엔딩 에필로그 타이핑에도 동일한 스킵 적용 검토
 - [ ] **연출 실플레이 연결** — 방출 방식은 별도 FxEvent 채널 대신 **로그 스트림 확장**으로
       제안 중 (ali-0804c — ali-0803c 구체화). khai 합의 후 토큰 확장 + UI 소비 규약 구현
 - [ ] 에셋 파일럿 병렬 트랙 — 몬스터 회색조 1종·씬 배경 1종 프롬프트 준비(ali 생성) →
       틴트 시스템·2× 크롭 실측 검증 후 양산
-- [ ] 프롤로그 GM 생성물 연결 — GenerateWorldResponse 확장 승인 후 (ali-0803d, 현재 폴백 문구)
 - [ ] 설득 '주사위 대기' 국면 — 세션 분리 + rollDice() 조율 (ali-0803e)
 - [ ] 마이너: 모달 포커스 트랩, 씬 묘사 vs 로그 역할 규칙 문서화
       (자유행동 IME Enter는 수직 슬라이스에서 처리 — isComposing 가드)
@@ -40,9 +40,8 @@ UI 폴리싱 (ui-polish 브랜치, core-vertical-slice에서 분기) — 실플�
      새 게임·로드 직후는 리플레이 방지로 소비 포인터 리셋
   어떤 연출로 표현할지의 매핑은 지금처럼 UI(GameScreen) 소유 유지. fx/fxEvents.ts의
   FxEvent 타입은 합의 결과에 따라 로그 엔트리→연출 매핑의 내부 표현으로 격하 가능
-- ali-0803d **GenerateWorldResponse에 프롤로그 필드 필요** — 프롤로그 화면은 연결됐고
-  폴백 문구(gameText.ts FALLBACK_PROLOGUE)로 동작 중. GM 인터페이스 변경(사전 승인 대상)이라
-  khai 승인 + ray 프롬프트 반영 필요 (PrologueContent: title/paragraphs/objective)
+- ali-0803d는 khai-0804c로 완결 — UI 소비 연결 완료 (narrative.prologue, 로그 목표 문구도
+  prologue.objective 우선). 데모 픽스처는 제안대로 fallbackContent 재수출로 전환
 - ali-0803e **설득 플로우에 '주사위 대기' 국면 필요 (ali 기획 결정)** — 승인 후 주사위를
   자동으로 굴리지 않는다: 승인 → 굴릴 수 있음 상태로 전이하고 **굴림 확정은 유저의 결정**
   (거절 → 굴림 불가). 현재 runPersuasion은 verdict→주사위→결과를 한 호출에 자동 진행하므로

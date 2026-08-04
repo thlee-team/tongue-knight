@@ -71,7 +71,8 @@ export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
       moveTargets: deriveMoveTargets(game, node, canMove),
     },
     log: {
-      objective: OBJECTIVE,
+      // 목표 문구의 정본은 GM 프롤로그 (khai-0804d: LORE 목표 문구와 일치 생성)
+      objective: input.narrative?.prologue.objective ?? OBJECTIVE,
       entries: input.showDevLog ? input.log : input.log.filter((e) => e.channel === 'player'),
     },
     status: {

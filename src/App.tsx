@@ -1,13 +1,12 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import TitleScreen from '@/components/TitleScreen'
 import GameScreenContainer from '@/components/game/GameScreenContainer'
-import { FALLBACK_PROLOGUE } from '@/components/game/gameText'
 import EndingScreen from '@/components/game/screens/EndingScreen'
 import LoadingScreen from '@/components/game/screens/LoadingScreen'
 import PrologueScreen from '@/components/game/screens/PrologueScreen'
 import ResolutionStage from '@/components/ResolutionStage'
-import { plainText } from '@/core/log'
+import { FALLBACK_PROLOGUE } from '@/gm/fallbackContent'
 import { useGameStore } from '@/store/gameStore'
 import { selectPhase } from '@/store/selectors'
 
@@ -16,7 +15,7 @@ import { selectPhase } from '@/store/selectors'
 // 2개(타이틀 복귀, 프롤로그 열람 완료)만 App이 로컬로 가진다 — 게임 규칙과 무관한 연출 상태다.
 function App() {
   const phase = useGameStore(selectPhase)
-  const log = useGameStore((s) => s.log)
+  const narrative = useGameStore((s) => s.narrative)
   const ending = useGameStore((s) => s.ending)
   const epilogue = useGameStore((s) => s.epilogue)
   const playHistory = useGameStore((s) => s.game?.playHistory ?? null)
@@ -26,12 +25,6 @@ function App() {
 
   const [atTitle, setAtTitle] = useState(true)
   const [prologueSeen, setPrologueSeen] = useState(false)
-
-  // 로딩 티커 라인 — 생성 상세는 dev 채널로 스트리밍된다 (플레이 화면 로그와 별개 표시)
-  const loadingLines = useMemo(
-    () => log.filter((entry) => entry.channel === 'dev').map(plainText),
-    [log],
-  )
 
   const startAdventure = () => {
     // 진행 중 GM 응답(busy)이 있으면 스토어 newGame이 무시된다 — 로컬 화면 상태만 리셋되어
@@ -50,11 +43,16 @@ function App() {
     screen = <TitleScreen onStart={startAdventure} />
   } else if (phase === 'loading') {
     key = 'loading'
-    screen = <LoadingScreen lines={loadingLines} />
+    screen = <LoadingScreen />
   } else if (!prologueSeen) {
-    // GM 계약에 프롤로그 필드가 아직 없어 폴백 문구를 쓴다 (STATE ali-0803d 협의 중)
+    // GM 시작 생성물의 프롤로그 소비 (khai-0804c) — 방어적 폴백만 fallbackContent 사용
     key = 'prologue'
-    screen = <PrologueScreen prologue={FALLBACK_PROLOGUE} onStart={() => setPrologueSeen(true)} />
+    screen = (
+      <PrologueScreen
+        prologue={narrative?.prologue ?? FALLBACK_PROLOGUE}
+        onStart={() => setPrologueSeen(true)}
+      />
+    )
   } else if (phase === 'ending' && ending && playHistory) {
     key = 'ending'
     screen = (
