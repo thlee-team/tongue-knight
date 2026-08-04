@@ -120,6 +120,8 @@ export interface Monster {
   persona: Persona | null
   /** 처치 드랍 — 시작 시 절차 생성으로 사전 배치 (RULES.md 7절), 승리 시 노드에 남는다 */
   drops: Item[]
+  /** GM stun-monster 행위의 잔여 턴 — 전투에서 몬스터 턴을 스킵하며 감소 (RULES.md 10절) */
+  stunnedTurns?: number
 }
 
 /** 보스 균열(약점) — 매 판 2~3개 활성화 (RULES.md 9절) */
@@ -189,7 +191,7 @@ export interface GameState {
   notes: string[]
   /** GM stateChanges.flags 저장소 (GMResponse 초안 — PROJECT.md) */
   flags: Record<string, boolean>
-  /** GM이 강제한 엔딩 — checkEnding이 최우선으로 반환 (decisions/0009) */
+  /** GM이 effects의 ending 행위로 강제한 엔딩 — checkEnding이 최우선으로 반환 (decisions/0009) */
   gmEnding: EndingInfo | null
   playHistory: PlayHistory
   saves: SaveSlots

@@ -207,6 +207,30 @@
 
 > GMResponse 인터페이스 자체의 변경은 사전 승인 대상 (AGENTS.md). 여기서는 운용 규칙만 정한다.
 
+- [x] **GM 행위(effects) 채널** (decisions/0008) — GM은 무엇을 할 수 있고, core는 어디까지 믿는가?
+  - GM 응답의 `effects` 배열(판별 유니온)이 GM 권한의 전부다 — **스키마가 곧 권한**.
+    core는 각 행위를 상태 기준으로 검증하고, 위반 시 미승인 사유를 붙여 재판단을 요청한다
+    (아래 stateChanges 재판단 프로토콜과 동일). 적용 순서는 배열 순서와 무관하게
+    **정산 → 장면 조작 → 흐름 제어**로 core가 고정한다.
+  - 행위 목록과 한도:
+    | 부류 | 행위 | 한도 (위반 시 재판단) |
+    |---|---|---|
+    | 정산 | stats (스탯·HP 증감) | 키당 ±5 |
+    | 정산 | items (지급/제거) | 인벤 6칸 초과 지급·없는 아이템 제거는 조용히 무시 |
+    | 정산 | flags / note | 형태 검증만 |
+    | 장면 | adjust-monster-hp | ±5, **하한 1** (처치는 전투로만 — 끝내려면 resolve-encounter) |
+    | 장면 | stun-monster | 1~3턴 (몬스터 턴 스킵) |
+    | 장면 | resolve-encounter | 현재 노드/pending 인카운터 해소 |
+    | 장면 | reveal-nodes | 실재 노드 ID만 (fog 제거) |
+    | 흐름 | spawn-encounter | 생존·비보스·현재 조우 아닌 몬스터 → 현재 노드 전투 발동 |
+    | 흐름 | teleport | 실재 노드면 층 불문 (진입 시맨틱: 발견·스냅샷·인카운터 발동) |
+    | 흐름 | ending | type(clear/gameover)·cause 자유 — 9절 엔딩 통합 |
+  - **흐름 제어형은 응답당 최대 1개.** 몬스터·노드 ID는 요청에 동봉된 후보 목록
+    (`candidates`)에서만 고른다 — core는 후보 목록과 무관하게 상태 기준으로 재검증한다.
+  - effects는 **dice-result·rejudge 응답에서만** 적용한다 (verdict 응답의 정산은 읽지
+    않음 — 승인 시점에 성공/실패 양 갈래를 확정하고 주사위는 갈래만 고른다).
+  - `stateChanges`는 effects로 전환 중인 구 채널 — core가 effects로 변환해 같은 경로로
+    적용한다. ray의 프롬프트 스키마 전환 완료 후 제거 예정 (decisions/0008 전환 절차).
 - [x] **stateChanges 적용 한계** — GM이 제안하는 상태 변화를 core가 그대로 믿는가?
   - 스탯(HP 포함) 변화 클램프는 **±5로 고정**. 범위를 벗어나면 GM의 결과를 미승인하는
     이유를 추가하여 재판단 요청. 재판단조차 실패할경우 'reject' 로 판단함.

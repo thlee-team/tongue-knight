@@ -260,6 +260,12 @@ export const useGameStore = create<GameStore>((set, get) => {
       const step = performAttack(game, combat, get().rng)
       set({ combat: step.combat })
       const monster = game.monsters[combat.monsterId]
+      if (step.stunSkipped || !step.result) {
+        // 기절 스킵 — 공격 굴림 없음, 몬스터 턴이 그대로 넘어간다 (GM stun-monster, RULES.md 10절)
+        pushLog('event', L.monster(monster), '이(가) 혼란에 빠져 움직이지 못한다.')
+        commit(step.state)
+        return
+      }
       const isPlayerAttack = step.result.attacker === 'player'
       const attackerToken: LogToken = isPlayerAttack ? '플레이어' : L.monster(monster)
       const defense = isPlayerAttack ? monster.stats.defense : game.player.stats.defense
@@ -390,7 +396,21 @@ export const useGameStore = create<GameStore>((set, get) => {
         set({ trapSession: null, freeAction: createFreeActionStateFor(result.state) })
         pushLog('check-success', '함정을 벗어났다.')
       }
+      // GM effects 후처리 — 세션 정리는 상태 데이터(resolvedNodeIds·currentNodeId)로만 판단
+      const combatNow = get().combat
+      if (combatNow && result.state.resolvedNodeIds.includes(combatNow.nodeId)) {
+        // resolve-encounter가 전투 노드를 해소 (성공 해소 분기가 이미 정리했으면 여긴 안 온다)
+        set({ combat: null, freeAction: createFreeActionStateFor(result.state) })
+        pushLog('event', '상대가 물러난다 — 인카운터 해소.')
+      }
+      if (result.state.currentNodeId !== game.currentNodeId) {
+        // teleport — 원래 노드의 함정 세션은 무효, 새 노드 컨텍스트로 초기화 (RULES.md 10절)
+        set({ trapSession: null, freeAction: createFreeActionStateFor(result.state) })
+        pushLog('event', '시야가 뒤틀리더니, 발밑이 낯선 땅이다.')
+      }
       commit(result.state, '설득 실패의 대가')
+      // spawn-encounter·teleport가 발동시킨 인카운터 — 엔딩이 아니면 세션 시작
+      if (result.triggered && !get().ending) onTriggered(result.triggered)
     },
 
     leaveEncounter() {

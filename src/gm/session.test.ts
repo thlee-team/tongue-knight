@@ -682,3 +682,127 @@ describe('GM 호출 타임아웃 — pending인 채 매달리면 폴백으로 (�
     expect(FALLBACK_EPILOGUES.clear).toContain(await runEpilogue(hanging, newGame(), { type: 'clear', cause: 'boss-persuaded' }, undefined, 20))
   })
 })
+
+describe('GM effects 채널 (RULES.md 10절, decisions/0008)', () => {
+  it('dice-result 요청에 effects 대상 후보(candidates)가 동봉된다', async () => {
+    const state = newGame()
+    let seen: GMTurnRequest | null = null
+    const gm = stubGm({
+      'free-action': APPROVE_DC1,
+      'dice-result': (req) => {
+        seen = req
+        return { turnId: req.turnId, verdict: 'approve', narration: '흘러간다.' }
+      },
+    })
+    await runPersuasion({
+      gm, rng: createSeededRng(1), state, narrative: null,
+      freeAction: createFreeActionState(), turnType: 'free-action',
+      userInput: '주변을 크게 소리치며 살펴본다', turnId: 't1',
+    })
+    expect(seen!.candidates).toBeDefined()
+    const totalNodes = state.map.flatMap((f) => f.nodes).length
+    expect(seen!.candidates!.nodes).toHaveLength(totalNodes)
+    expect(seen!.candidates!.monsters).not.toContain(state.boss.monsterId)
+  })
+
+  it('teleport effect가 적용된다 — 위치·층·발견이 진입 시맨틱으로 갱신', async () => {
+    const state = newGame()
+    const target = state.map[1].startNodeId // 2층 시작 노드 — 인카운터 없음 (발동 없음)
+    const gm = stubGm({
+      'free-action': APPROVE_DC1,
+      'dice-result': (req) => ({
+        turnId: req.turnId, verdict: 'approve', narration: '공간이 접힌다.',
+        effects: [{ type: 'teleport', nodeId: target }],
+      }),
+    })
+    const result = await runPersuasion({
+      gm, rng: createSeededRng(1), state, narrative: null,
+      freeAction: createFreeActionState(), turnType: 'free-action',
+      userInput: '벽의 균열에 대고 이동 주문을 왼다', turnId: 't1',
+    })
+    expect(result.success).toBe(true)
+    expect(result.state.currentNodeId).toBe(target)
+    expect(result.state.currentFloor).toBe(2)
+    expect(result.state.discoveredNodeIds).toContain(target)
+    expect(result.triggered).toBeNull()
+  })
+
+  it('spawn-encounter effect — 현재 노드 전투 발동이 triggered로 반환된다', async () => {
+    const state = newGame()
+    const monsterId = Object.keys(state.monsters).find((id) => id !== state.boss.monsterId)!
+    const gm = stubGm({
+      'free-action': APPROVE_DC1,
+      'dice-result': (req) => ({
+        turnId: req.turnId, verdict: 'approve', narration: '땅속에서 뼈 소리가 난다.',
+        effects: [{ type: 'spawn-encounter', monsterId }],
+      }),
+    })
+    const result = await runPersuasion({
+      gm, rng: createSeededRng(1), state, narrative: null,
+      freeAction: createFreeActionState(), turnType: 'free-action',
+      userInput: '괜히 땅을 한번 파본다', turnId: 't1',
+    })
+    expect(result.triggered).toEqual({ kind: 'combat', nodeId: state.currentNodeId, monsterId })
+    expect(result.state.pendingFollowUpEncounter).toEqual(result.triggered)
+  })
+
+  it('ending effect — GM 강제 엔딩이 결과 ending으로 반환된다 (decisions/0009)', async () => {
+    const state = newGame()
+    const gm = stubGm({
+      'free-action': APPROVE_DC1,
+      'dice-result': (req) => ({
+        turnId: req.turnId, verdict: 'approve', narration: '당신은 광산을 등졌다.',
+        effects: [{ type: 'ending', ending: { type: 'gameover', cause: '겁에 질려 광산을 떠났다' } }],
+      }),
+    })
+    const result = await runPersuasion({
+      gm, rng: createSeededRng(1), state, narrative: null,
+      freeAction: createFreeActionState(), turnType: 'free-action',
+      userInput: '너무 무서워서 도망가고 싶다고 빈다', turnId: 't1',
+    })
+    expect(result.ending).toEqual({ type: 'gameover', cause: '겁에 질려 광산을 떠났다' })
+  })
+
+  it('한도 위반 effects는 재판단으로 가고, 철회(정산 없음)면 승인은 유지된다', async () => {
+    const state = newGame()
+    let rejudged = false
+    const gm = stubGm({
+      'free-action': APPROVE_DC1,
+      'dice-result': (req) => ({
+        turnId: req.turnId, verdict: 'approve', narration: '강한 힘이 몰아친다.',
+        effects: [{ type: 'stats', changes: { hp: -9 } }], // ±5 위반
+      }),
+      rejudge: (req) => {
+        rejudged = true
+        expect(req.turnType === 'rejudge' && req.rejudge.reason).toContain('hp=-9')
+        return { turnId: req.turnId, verdict: 'approve', narration: '아니, 그 정도는 아니었다.' }
+      },
+    })
+    const result = await runPersuasion({
+      gm, rng: createSeededRng(1), state, narrative: null,
+      freeAction: createFreeActionState(), turnType: 'free-action',
+      userInput: '천장을 곡괭이로 힘껏 두드린다', turnId: 't1',
+    })
+    expect(rejudged).toBe(true)
+    expect(result.verdict).toBe('approve')
+    expect(result.state.player.hp).toBe(state.player.hp) // 위반 정산 미적용
+  })
+
+  it('구 stateChanges는 어댑터로 변환되어 같은 경로로 적용된다 (전환기 호환)', async () => {
+    const state = newGame()
+    const gm = stubGm({
+      'free-action': APPROVE_DC1,
+      'dice-result': (req) => ({
+        turnId: req.turnId, verdict: 'approve', narration: '은빛이 반짝인다.',
+        stateChanges: { hp: -2, items: { add: ['은 조각'] } },
+      }),
+    })
+    const result = await runPersuasion({
+      gm, rng: createSeededRng(1), state, narrative: null,
+      freeAction: createFreeActionState(), turnType: 'free-action',
+      userInput: '바닥 자갈을 헤집어 은맥을 찾는다', turnId: 't1',
+    })
+    expect(result.state.player.hp).toBe(state.player.hp - 2)
+    expect(result.state.player.inventory.some((s) => s?.name === '은 조각')).toBe(true)
+  })
+})

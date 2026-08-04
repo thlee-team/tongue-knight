@@ -254,6 +254,62 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     expect(gotItem !== lostHp, `success=${s.log.at(-1) ? plainText(s.log.at(-1)!) : '?'}`).toBe(true)
   })
 
+  it('GM effects 종단 — spawn-encounter가 전투 세션으로 이어진다 (RULES.md 10절)', async () => {
+    await useGameStore.getState().newGame(42)
+    const original = useGameStore.getState().gm
+    try {
+      const monsterId = Object.keys(useGameStore.getState().game!.monsters).find(
+        (id) => id !== useGameStore.getState().game!.boss.monsterId,
+      )!
+      useGameStore.setState({
+        gm: {
+          ...original,
+          turn: (req) =>
+            Promise.resolve(
+              req.turnType === 'dice-result'
+                ? { turnId: req.turnId, verdict: 'approve' as const, narration: '땅속에서 뼈 소리가 난다.', effects: [{ type: 'spawn-encounter' as const, monsterId }] }
+                : { turnId: req.turnId, verdict: 'approve' as const, narration: '해보아라.', diceRoll: { required: true, stat: 'tongue' as const, dc: 1 } },
+            ),
+        },
+      })
+      await useGameStore.getState().persuade('괜히 땅을 한번 파본다')
+      await useGameStore.getState().rollDice()
+      const s = useGameStore.getState()
+      expect(s.combat).not.toBeNull() // 소환된 전투 세션 시작 (onTriggered)
+      expect(s.combat!.monsterId).toBe(monsterId)
+      expect(s.game!.pendingFollowUpEncounter?.monsterId).toBe(monsterId)
+    } finally {
+      useGameStore.setState({ gm: original })
+    }
+  })
+
+  it('GM effects 종단 — ending이 GM 사유 그대로 엔딩·에필로그로 이어진다 (decisions/0009)', async () => {
+    await useGameStore.getState().newGame(42)
+    const original = useGameStore.getState().gm
+    try {
+      useGameStore.setState({
+        gm: {
+          ...original,
+          turn: (req) =>
+            Promise.resolve(
+              req.turnType === 'dice-result'
+                ? { turnId: req.turnId, verdict: 'approve' as const, narration: '당신은 광산을 등졌다.', effects: [{ type: 'ending' as const, ending: { type: 'gameover' as const, cause: '겁에 질려 광산을 떠났다' } }] }
+                : { turnId: req.turnId, verdict: 'approve' as const, narration: '그래, 가거라.', diceRoll: { required: true, stat: 'tongue' as const, dc: 1 } },
+            ),
+        },
+      })
+      await useGameStore.getState().persuade('너무 무서워서 도망가고 싶다고 빈다')
+      await useGameStore.getState().rollDice()
+      const s = useGameStore.getState()
+      expect(s.ending).toEqual({ type: 'gameover', cause: '겁에 질려 광산을 떠났다' })
+      expect(s.combat).toBeNull()
+      for (let i = 0; i < 10 && !useGameStore.getState().epilogue; i++) await flush()
+      expect(useGameStore.getState().epilogue).not.toBeNull()
+    } finally {
+      useGameStore.setState({ gm: original })
+    }
+  })
+
   it('층 이동·비묘사 노드 로드 직후에도 자유행동이 열린다 (RULES.md 3절 가능 시점)', async () => {
     await useGameStore.getState().newGame(42)
     const game = useGameStore.getState().game!

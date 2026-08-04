@@ -71,17 +71,29 @@ export function resolveAttack(rng: Rng, attackerAttack: number, defenderDefense:
   return { roll, attackValue, damage, evaded: damage === 0 }
 }
 
+export interface AttackStep {
+  state: GameState
+  combat: CombatSession
+  /** 공격이 수행됐을 때만 존재 — stunSkipped 턴에는 없다 */
+  result?: AttackResult
+  /** 몬스터가 기절(GM stun-monster)로 턴을 넘겼다 — 잔여 턴 감소 후 반환 (RULES.md 10절) */
+  stunSkipped?: { monsterId: string; remaining: number }
+}
+
 /** 현재 턴 주체의 공격 1회 수행 후 턴 교대. 사망/처치 시 상태 종결 */
-export function performAttack(
-  state: GameState,
-  combat: CombatSession,
-  rng: Rng,
-): { state: GameState; combat: CombatSession; result: AttackResult } {
+export function performAttack(state: GameState, combat: CombatSession, rng: Rng): AttackStep {
   if (combat.status !== 'ongoing') throw new Error(`종결된 전투에 공격 시도: ${combat.status}`)
 
   let next = structuredClone(state)
   const monster = next.monsters[combat.monsterId]
   const nextCombat: CombatSession = { ...combat }
+
+  // 기절한 몬스터는 턴을 스킵한다 — 주사위 미소비 (같은 시드의 이후 굴림이 밀리지 않게 명시)
+  if (combat.turn === 'monster' && (monster.stunnedTurns ?? 0) > 0) {
+    monster.stunnedTurns = (monster.stunnedTurns ?? 0) - 1
+    nextCombat.turn = 'player'
+    return { state: next, combat: nextCombat, stunSkipped: { monsterId: monster.id, remaining: monster.stunnedTurns } }
+  }
 
   if (combat.turn === 'player') {
     const result = { attacker: 'player' as const, ...resolveAttack(rng, next.player.stats.attack, monster.stats.defense) }
