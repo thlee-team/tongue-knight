@@ -273,6 +273,11 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
       if (s.game!.playHistory.defeatedMonsterIds.includes(stagedAt.monsterId)) {
         expect(s.combat).toBeNull() // 승리 — 전투 세션 정리 (잔존 시 교섭 이탈 차단 부작용)
         expect(s.freeAction).toBeNull() // 자유행동 세션도 정리
+        // 전투 공격 굴림도 구조화 check를 동봉한다 (ali-0804c ① — Codex 리뷰 PR #22)
+        const attackCheck = s.log
+          .flatMap((e) => e.tokens)
+          .find((t) => typeof t !== 'string' && t.check?.kind === 'attack')
+        expect(attackCheck).toBeDefined()
         return
       }
       // 사망이면 다음 시드에서 재시도
@@ -413,6 +418,71 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
       throw new Error('묘사 노드 시드를 찾지 못함')
     } finally {
       useGameStore.setState({ gm: original }) // 다른 테스트 오염 방지
+    }
+  })
+
+  it('GM stateChanges의 HP 변동은 damage/heal 토큰 라인으로 방출된다 (Codex 리뷰 PR #22)', async () => {
+    const original = useGameStore.getState().gm
+    try {
+      for (let seed = 0; seed < 12; seed++) {
+        await useGameStore.getState().newGame(seed)
+        const game = useGameStore.getState().game!
+        let found: { floor: 1 | 2 | 3; nodeId: string; neighbor: string } | null = null
+        for (const floor of game.map) {
+          const node = floor.nodes.find((n) => n.content.type === 'description')
+          if (node) {
+            found = { floor: floor.floor, nodeId: node.id, neighbor: node.adjacent[0] }
+            break
+          }
+        }
+        if (!found) continue
+        const staged = structuredClone(game)
+        staged.currentFloor = found.floor
+        staged.currentNodeId = found.neighbor
+        staged.resolvedNodeIds.push(found.neighbor)
+        staged.player.hp = 20 // 회복 케이스도 클램프 없이 관찰되도록 미리 깎아둔다
+        useGameStore.setState({ game: staged, combat: null, trapSession: null, freeAction: null, ending: null })
+        useGameStore.getState().move(found.nodeId)
+        if (useGameStore.getState().game!.currentNodeId !== found.nodeId) continue
+
+        const stubWithHp = (hp: number) => ({
+          generateWorld: (r: Parameters<typeof original.generateWorld>[0]) => original.generateWorld(r),
+          epilogue: (r: Parameters<typeof original.epilogue>[0]) => original.epilogue(r),
+          turn: (r: Parameters<typeof original.turn>[0]) => {
+            if (r.turnType === 'free-action')
+              return Promise.resolve({ turnId: r.turnId, verdict: 'approve' as const, narration: '좋다.', diceRoll: { required: true, stat: 'tongue' as const, dc: 1 } })
+            if (r.turnType === 'dice-result')
+              return Promise.resolve({ turnId: r.turnId, verdict: 'approve' as const, narration: '대가가 따른다.', stateChanges: { hp } })
+            return original.turn(r)
+          },
+        })
+
+        // 피해 방향 — 클램프 반영 실제 변화량이 damage 토큰으로
+        useGameStore.setState({ gm: stubWithHp(-3) })
+        let logStart = useGameStore.getState().log.length
+        await useGameStore.getState().persuade(PERSUADE_INPUT)
+        const damageToken = useGameStore
+          .getState()
+          .log.slice(logStart)
+          .flatMap((e) => e.tokens)
+          .find((t) => typeof t !== 'string' && t.tag === 'damage')
+        expect(damageToken, `seed=${seed}`).toMatchObject({ amount: 3, target: 'player' })
+
+        // 회복 방향
+        useGameStore.setState({ gm: stubWithHp(4) })
+        logStart = useGameStore.getState().log.length
+        await useGameStore.getState().persuade(PERSUADE_INPUT)
+        const healToken = useGameStore
+          .getState()
+          .log.slice(logStart)
+          .flatMap((e) => e.tokens)
+          .find((t) => typeof t !== 'string' && t.tag === 'heal' && t.amount !== undefined)
+        expect(healToken, `seed=${seed}`).toMatchObject({ amount: 4 })
+        return
+      }
+      throw new Error('묘사 노드 시드를 찾지 못함')
+    } finally {
+      useGameStore.setState({ gm: original })
     }
   })
 

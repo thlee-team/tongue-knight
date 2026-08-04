@@ -110,9 +110,21 @@ export const L = {
       },
     }
   },
-  /** 판정 상세 없이 굴림 값만 강조할 때 (선공 굴림 등) */
+  /** 판정 상세 없이 굴림 값만 강조할 때 (선공 굴림 등 — 기준값 없는 비교 굴림) */
   roll(value: number): TaggedToken {
     return { text: String(value), tag: 'dice' }
+  },
+  /**
+   * 전투 공격 굴림 — check.kind='attack', dc는 피격자 방어력(기준값), success는 명중
+   * (피해 발생 = 회피 아님). d20 데이터가 있는 굴림은 전부 check를 동봉한다 (Codex 리뷰 PR #22)
+   */
+  attackRoll(data: { roll: number; modifier: number; total: number; defense: number; hit: boolean }): TaggedToken {
+    const sign = data.modifier >= 0 ? '+' : ''
+    return {
+      text: `${data.roll}${sign}${data.modifier}=${data.total}`,
+      tag: 'dice',
+      check: { kind: 'attack', roll: data.roll, modifier: data.modifier, total: data.total, dc: data.defense, success: data.hit },
+    }
   },
   floor(floor: number): TaggedToken {
     return { text: `${floor}층`, tag: 'node' }

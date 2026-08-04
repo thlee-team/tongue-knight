@@ -218,7 +218,15 @@ export const useGameStore = create<GameStore>((set, get) => {
       const monster = game.monsters[combat.monsterId]
       const isPlayerAttack = step.result.attacker === 'player'
       const attackerToken: LogToken = isPlayerAttack ? '플레이어' : L.monster(monster)
-      const tokens: LogToken[] = [attackerToken, '의 공격 (', L.roll(step.result.attackValue), ')']
+      const defense = isPlayerAttack ? monster.stats.defense : game.player.stats.defense
+      const attackRoll = L.attackRoll({
+        roll: step.result.roll,
+        modifier: step.result.attackValue - step.result.roll,
+        total: step.result.attackValue,
+        defense,
+        hit: !step.result.evaded,
+      })
+      const tokens: LogToken[] = [attackerToken, '의 공격 (', attackRoll, ')']
       if (step.result.evaded) tokens.push(' — 회피됨')
       // 피해 대상 = 피격자 — 플레이어 공격이면 몬스터가 맞는다
       else tokens.push(' — ', L.damage(step.result.damage, isPlayerAttack ? 'monster' : 'player'))
@@ -300,6 +308,11 @@ export const useGameStore = create<GameStore>((set, get) => {
           pushLog('narration', narration)
         }
       })
+      // GM stateChanges로 HP가 변했으면 수치 토큰 라인 방출 — 서술 문장만으로는
+      // 소비 데이터가 없다. 클램프 반영된 실제 변화량 (Codex 리뷰 PR #22)
+      const hpDelta = result.state.player.hp - game.player.hp
+      if (hpDelta < 0) pushLog('event', L.damage(-hpDelta, 'player'), ' — ', L.hp(result.state.player.hp))
+      if (hpDelta > 0) pushLog('event', L.heal(hpDelta), ' — ', L.hp(result.state.player.hp))
       if (result.success && turnType !== 'free-action') {
         set({ combat: null, freeAction: null })
         pushLog('check-success', '설득이 통했다 — 인카운터 해소.')

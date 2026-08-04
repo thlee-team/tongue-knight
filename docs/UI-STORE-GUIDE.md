@@ -116,11 +116,15 @@ type LogTag = 'monster' | 'item' | 'damage' | 'heal' | 'dice' | 'node' | 'clue'
 매핑은 UI(GameScreen) 소유**다.
 
 - **구조화 데이터의 의미** (어떤 연출로 쓸지는 전적으로 UI 소유 — 여기는 해석 정의만):
-  - `dice.check` = 판정 상세 (kind/roll/modifier/total/dc/success). 굴림 주체는 항상
-    플레이어, 판정 종류는 `kind`로 구분한다
+  - `dice.check` = 굴림 상세 (kind/roll/modifier/total/dc/success). 판정 종류는 `kind`로
+    구분한다. `kind='attack'`(전투 공격)은 굴림 주체가 공격자(플레이어/몬스터 — 같은 줄의
+    문맥으로 구분), `dc` = 피격자 방어력(기준값), `success` = 명중. 그 외 kind는 굴림
+    주체가 항상 플레이어. check 없는 dice 토큰(선공 굴림)은 기준값 없는 비교 굴림이다
   - `damage.amount` = 피해량, `damage.target` = **피해를 받은 쪽** ('player' | 'monster')
   - `heal.amount` = **실제 회복량** — 현재 HP 표시 토큰에는 amount가 없다 (절대 HP와
     혼동 방지)
+  - GM stateChanges로 인한 HP 변동(설득의 대가·보상)도 damage/heal 토큰 라인으로
+    방출된다 — 클램프 반영된 실제 변화량
   - `text`는 렌더 폴백 — 구조화 데이터를 안 써도 줄은 항상 읽힌다
 - **cue** = 토큰으로 못 나르는 사실:
   - `{ type: 'verdict', verdict }` = 이 줄이 GM 판정 서술이고 그 판정이 approve/reject
