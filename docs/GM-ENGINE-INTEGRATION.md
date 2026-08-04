@@ -1,0 +1,316 @@
+# GM-ENGINE-INTEGRATION.md — GM 코어 ↔ 프롬프트 엔진 연동 스펙
+
+> **상태**: `src/gm/llmGmClient.ts`가 **구현·검증되어 있다** (ray, 2026-08-04).
+> 이 문서는 그 어댑터가 무엇을 어떻게 옮기는지에 대한 설명이고, 아래 코드 예시는
+> 실제 구현과 일치한다.
+>
+> - 계약 적합성·풀 플로우 (오프라인, `pnpm test`): `src/gm/llmGmClient.test.ts`
+> - 실호출 한 판 (`LIVE=1`): `scripts/live-playthrough.test.ts`
+>
+> **남은 것은 스토어 배선과 Lambda 중계다.** 브라우저에 키를 둘 수 없으므로
+> `gameStore`는 아직 `createMockGm()`을 쓴다. Lambda 중계(ray)가 서면 그때 교체한다.
+> `src/gm/` 소유권은 khai이므로 어댑터를 고치거나 스토어에 꽂는 것은 khai가 판단한다 —
+> 엔진 쪽 문제는 ray에게 넘긴다.
+>
+> 엔진 내부는 `docs/AI-PROMPT-ENGINE.md`, 호출 흐름은 `docs/AI-ENGINE-FLOW.md`.
+>
+> **`GmClient` 계약(`src/gm/types.ts`)은 바꾸지 않는다.** 엔진은 리치 포맷으로 받고
+> 어댑터가 `GmClient` 형태로 축약한다. mock GM과 완전히 교체 가능해야 한다.
+
+## 0. 어디에 끼는가
+
+```
+gameStore  →  src/gm/session.ts  →  GmClient
+                                      ├─ mockGm.ts        (LLM 없이 — 현재 스토어가 쓰는 것)
+                                      └─ llmGmClient.ts   (구현 완료 · 검증 완료)
+                                            ↓
+                                      packages/prompt-engine
+                                            ↓
+                                      Lambda → Anthropic API   (← 남은 작업)
+```
+
+`session.ts`는 어느 쪽이 꽂혔는지 몰라야 한다. 폴백·재판단 정책은 계속 `session.ts`가
+갖고, 엔진은 스키마·룰 위반 검출과 재요청 실행만 한다.
+
+## 1. 연동
+
+### 1-1. 엔진 생성 (앱 기동 시 1회)
+
+```ts
+import {
+  createAnthropicDriver, createPromptEngine, resolveAnthropicAuth,
+} from '@tongue-knight/prompt-engine'
+import { d20Routes, d20Skills, d20StableSections } from '@tongue-knight/prompt-engine/presets/d20'
+import { TONGUE_KNIGHT_RULESET as RULESET } from './ruleset'
+import world from '../../prompts/world.md?raw'
+
+// 브라우저는 relay transport로 Lambda를 부른다. 아래는 서버(Lambda) 쪽 구성.
+const { clientOptions } = resolveAnthropicAuth(process.env.ANTHROPIC_API_KEY!)
+const client = new Anthropic(clientOptions)   // API 키·OAuth 토큰 자동 판별
+
+export const engine = createPromptEngine({
+  driver: createAnthropicDriver({ client, model: process.env.GM_MODEL }),
+  stable: [
+    ...d20StableSections(RULESET),                        // 규칙·판정 절차·난이도 밴드
+    { id: 'world', title: '세계관', body: world },        // prompts/world.md
+  ],
+  skills: d20Skills(RULESET),                             // 지연 로드 지침 11종
+  routes: d20Routes({                                     // 요청 성격별 모델
+    craft: 'claude-opus-5',        // 월드빌드 — 크고 드물다
+    turn: 'claude-haiku-4-5',      // 턴 판정 — 짧고 잦다
+    epilogue: 'claude-opus-5',
+  }),
+  policy: { maxRetries: 1, concurrency: 8 },
+  onUnstable: 'throw',   // 안정 구간에 변동 값이 섞이면 기동 시점에 막는다
+})
+```
+
+**주의** — `stable`에 타임스탬프·랜덤 ID를 넣으면 프롬프트 캐시가 매번 깨진다.
+`onUnstable: 'throw'`가 이를 기동 시점에 잡는다.
+
+### 1-2. 세션 = 게임 한 판
+
+```ts
+const session = engine.session({ sessionId: `game-${saveId}` })
+```
+
+세션은 **LLM 대화 맥락**만 갖는다. 게임 상태는 계속 core 소유.
+세이브/로드 시 `session.snapshot()` / `session.restore(snap)`로 대화도 함께 되돌린다
+(RULES.md 9절 — 안 되돌리면 GM이 "없던 일"을 기억한다).
+
+## 2. 호출 3종
+
+`GmClient`의 세 메서드를 각각 어떻게 채우는가.
+
+---
+
+### 2-1. `generateWorld(request)` — 게임 시작 시 1회
+
+**요청** — core가 만든 뼈대를 엔진 `WorldSkeleton`으로 옮긴다.
+
+```ts
+const result = await buildWorld({
+  engine, ruleset: RULESET,
+  scenario: customScenarioText,      // 커스텀 시나리오. 없으면 기본 시나리오 텍스트
+  skeleton: {
+    floors: 3,
+    monsters: request.monsters.map((m) => ({ id: m.id, floor: m.floor })),
+    boss: { id: request.boss.monsterId, crackCount: request.boss.cracks.length },
+    encounters: request.encounters.map((e) => ({ nodeId: e.nodeId, floor: e.floor, kind: e.kind })),
+    descriptions: request.descriptions.map((d) => ({
+      nodeId: d.nodeId, floor: d.floor, steps: d.chain.length,
+    })),
+    clues: request.clues.map((c) => ({ id: c.id, floor: c.floor })),
+  },
+  chunkSize: 1,
+  onProgress: (stage, detail) => setLoadingLine(`${stage}: ${detail}`),   // 로딩 화면용
+})
+```
+
+**결과 JSON**
+
+```jsonc
+{
+  "brief": {                               // 시나리오 해석 — 프롤로그 데이터로도 쓴다
+    "title": "버려진 소금 광산",
+    "goal": "광산의 몬스터 문제를 해결하라",
+    "prologue": ["…문단1…", "…문단2…"],     // PrologueContent.paragraphs (ali-0803d)
+    "floors": [{ "floor": 1, "theme": "…", "mood": "…", "monsterTrend": "…" }],
+    "boss": {
+      "name": "광산장", "role": "…", "belief": "부하들에게 일자리를 줬다",
+      "cracks": [{ "id": "recognition", "label": "인정욕구", "hint": "누구도 고마워하지 않는다" }]
+    },
+    "forbidden": ["마법", "순간이동"],      // 판정에서 거절 기준이 된다
+    "props": ["소금통과 저울", "낡은 근무표", "기름등"]   // 환경 활용 재료
+  },
+  "personas":     [{ "monsterId": "m-f1-1", "name": "그릭", "role": "…", "personality": "…",
+                     "want": "…", "weakness": "…", "quirk": "…", "flaw": "…", "talkable": true }],
+  "encounters":   [{ "nodeId": "f1-n3", "intro": "…", "hotspots": ["…"], "choices": ["…"],
+                     "leverage": ["…"],
+                     // 폴백은 **주사위를 탈 수 있는 형태**로 온다 (RULES 10절
+                     // "verdict는 주사위 결과로 결정"). reject로 굳은 폴백은 오지 않는다
+                     "fallback": { "verdict": "approve", "narration": "…",
+                                   "diceRoll": { "required": true, "stat": "tongue", "dc": 13 },
+                                   "outcomes": { "success": "…", "failure": "…" } } }],
+  "descriptions": [{ "nodeId": "f1-n2", "steps": ["…", "…"] }],
+  "clues":        [{ "clueId": "clue-1", "crackId": "recognition", "text": "…" }],
+  "issues":       [],                      // 정합성 문제. 비어 있어야 정상
+  "stats":        { "calls": 17, "elapsedMs": 72000, "cacheReadTokens": 36596, "fallbacks": 0 }
+}
+```
+
+**`GenerateWorldResponse`로 축약**
+
+| GmClient 필드 | 엔진 결과 |
+|---|---|
+| `personas[monsterId]` | `personas[]` → `{ name, role, personality, want, weakness, habit: quirk, flaw }` |
+| `encounterDetails[nodeId]` | `encounters[]` → `{ intro, fallback }` (hotspots·choices·leverage는 확장 시 추가). `fallback`은 `GMResponse` 그대로 쓸 수 있다 — approve + diceRoll이라 `session.ts`의 주사위 경로를 그대로 탄다 |
+| `descriptionDetails[nodeId]` | `descriptions[].steps` — **chain 길이와 일치**(엔진이 검증기로 보장) |
+| (프롤로그 — 계약 확장 시) | `brief.prologue[]` → `PrologueContent.paragraphs`, `brief.title`·`goal` → title·objective |
+| `clueTexts[clueId]` | `clues[].text` |
+
+**이후 플로우**
+
+1. `issues`가 비어 있지 않으면 그 항목만 mock GM 생성물로 메운다 — 게임은 시작시킨다
+2. `brief`를 **세션 안정 구간에 넣어 둔다.** 이후 모든 판정이 같은 세계를 공유하고 캐시가 먹는다
+3. `brief.title` / `goal` / `floors[].theme`은 프롤로그 화면 데이터로 쓸 수 있다 (ali-0803d)
+4. `personas`를 core 상태에 반영 (`applyPersonas`)
+
+> `stats.elapsedMs` 69~75초(Haiku 기준, 2회 실측). 로딩 화면이 필수다.
+> 폴백을 주사위 경로에 맞추면서 45.8초 → 약 72초로 늘었다 — 규칙 준수가 먼저지만
+> 시작 시간 단축은 여전히 열린 문제다 (STATE-ray '막힌 것').
+
+---
+
+### 2-2. `turn(request)` — 자유행동·교섭·전투 설득
+
+**요청**
+
+```ts
+const r = await session.ask({
+  kind: request.node.kind === 'boss' ? 'boss' : request.node.kind,   // 라우팅·스킬 선택
+  prompt: request.userInput,
+  context: encounterIntro,                     // 이 인카운터의 상황
+  schema: adjudicationSchema(RULESET),
+  validators: d20RichValidators(RULESET),
+  transform: normalizeAdjudication,            // flags 배열 → Record
+  turnId: request.turnId,                      // 응답에 그대로 에코된다
+  aux: {
+    phase: 'adjudicate',                       // 'narrate'면 결과 확정 서술이 허용된다
+    floor: request.node.floor,
+    hp: request.player.hp,
+    monster: request.monster?.persona,         // 페르소나가 설득 난이도 근거가 된다
+    cracks: request.boss?.cracks,              // 보스전
+    notes: request.boss?.notes,                // 플레이어가 모은 단서
+    freeActionUsesLeft: request.freeAction?.usesLeft,
+  },
+  fallback: encounterFallback,                 // 생성 시 동봉된 것
+})
+```
+
+**결과 JSON**
+
+```jsonc
+{
+  "verdict": "approve",
+  "narration": "코볼트가 곡괭이를 고쳐 쥔다. 눈이 잠깐 흔들린다.",
+  "diceRoll": { "required": true, "stat": "tongue", "dc": 13 },
+
+  "difficulty": "medium",                      // dc와의 정합성을 검증기가 대조한다
+  "rationale": "상관에 대한 불만을 찌른 말이라 먹힐 여지가 있다",
+  "leverage": { "used": ["상관에 대한 불만"], "impact": "minor", "dcAdjustment": -2 },
+  "outcomes": {                                // ★ 굴리기 전에 이미 정해져 있다
+    "success": "코볼트가 곡괭이를 내리고 옆으로 비켜선다.",
+    "failure": "코웃음 치며 곡괭이를 고쳐 쥔다. 다만 눈길이 통로 안쪽을 한 번 훑는다."
+  },
+  "attitudeDelta": 1,
+  "stateChanges": { "hp": -2, "flags": { "koboldWarned": true } }
+}
+```
+
+엔진 반환값은 이 응답을 감싼 형태다.
+
+```jsonc
+{
+  "ok": true, "value": { …위 JSON… },
+  "source": "llm",              // llm | llm-retried | fallback | error
+  "sessionId": "game-1", "turnId": "t-42",
+  "violations": [], "attempts": 1,
+  "usage": { "inputTokens": 0, "outputTokens": 310, "cacheReadTokens": 4544 },
+  "elapsedMs": 11156,
+  "raw": "…모델 원문…",         // 디버깅·골든 로그용
+  "skillsLoaded": ["leverage", "negotiation"], "route": "d20-turn", "cached": false
+}
+```
+
+**`GMTurnResponse`로 축약** — `{ turnId, verdict, narration, diceRoll, stateChanges }`.
+`difficulty`·`rationale`·`leverage`·`outcomes`·`attitudeDelta`는 계약 밖이므로
+**어댑터가 보관**했다가 다음 단계에서 쓴다.
+
+**이후 플로우 — 여기가 핵심이다**
+
+```
+verdict === 'reject'  → 재시도 카운트 차감, 서술만 출력. 끝
+verdict === 'approve' → diceRoll을 core에 넘긴다 (GM은 DC만 제시했다)
+                        ↓
+                     core 주사위 (performCheck)
+                        ↓
+                     성공 → outcomes.success 를 그대로 출력
+                     실패 → outcomes.failure 를 그대로 출력
+                        ↓
+                     stateChanges를 core가 검증·적용 (±5 클램프)
+```
+
+**`outcomes`가 있으므로 결과 통보용 LLM 재호출이 필요 없다.**
+기존 `session.ts`의 `dice-result` 턴은 생략 가능하다 — 턴당 왕복이 2회에서 1회로 줄고
+지연이 절반이 된다. 다만 `dice-result` 경로를 유지하고 싶으면 `aux.phase: 'narrate'`로
+호출하면 된다(그 국면에서는 결과 확정 서술이 허용된다).
+
+`stateChanges` 검증은 **엔진과 core 양쪽에서 한다.** 중복이 아니라 경계 방어다 —
+mock GM 등 엔진을 안 거친 경로에서도 core는 스스로 지켜야 한다.
+
+---
+
+### 2-3. `epilogue(request)` — 엔딩 시 1회
+
+**요청**
+
+```ts
+const r = await session.ask({
+  kind: 'epilogue',
+  prompt: '이 모험의 마무리를 들려달라.',
+  schema: epilogueSchema(),
+  aux: { task: 'epilogue', ending: request.ending, ...request.history, ...request.deathContext },
+  fallback: { epilogue: FIXED_EPILOGUE[request.ending] },
+})
+```
+
+**결과 JSON** — `{ "epilogue": "…" }` → `EpilogueResponse` 그대로.
+
+**이후 플로우** — 엔딩 화면에 출력. 실패해도 `fallback`이 채워지므로 화면이 비지 않는다.
+
+## 3. 실패 경로
+
+```
+LLM 응답 → 스키마·룰 검증 → 위반 시 사유+교정지시를 붙여 1회 재요청
+                              ↓ 그래도 실패 / 드라이버 장애 / refusal
+                          인카운터 동봉 폴백 (생성 시점에 검증 통과한 것)
+                              ↓ 없음
+                          하드코딩 폴백 세트 (src/gm/fallback.ts)
+                              ↓ 없음
+                          mock GM
+```
+
+- `source` 필드로 어느 경로를 탔는지 알 수 있다. 로그에 남기면 운영 중 품질 추적이 된다
+- 드라이버 장애·`refusal`은 재요청하지 않고 바로 폴백으로 간다 (같은 결과가 나오므로)
+- **실패한 응답과 재요청은 세션 이력에 남지 않는다** — 다음 턴 맥락이 오염되지 않는다
+- `ok: false`여도 `fallback`을 줬으면 `value`가 채워져 있다. 게임은 멈추지 않는다
+
+## 4. 늦게 온 응답
+
+`turnId`가 응답에 그대로 에코된다. `session.ts`/스토어의 `turnSeq` 검증과 맞물려
+**지나간 턴의 응답을 버린다** (AGENTS.md 리뷰 규칙 P1).
+
+## 5. 실측치 (claude-haiku-4-5)
+
+| 구간 | 호출 | 소요 |
+|---|---|---|
+| 월드빌드 (게임 시작) | 14 | **45.8s** |
+| ├ 시나리오 해석 | 1 | 23s (병렬 불가 — 나머지가 이 결과 위에 선다) |
+| └ 생성 전체 (병렬) | 13 | 23s |
+| 자유행동 판정 | 1 | 약 11s |
+| 에필로그 | 1 | 10s |
+| 탐사 중 묘사·인카운터 서술 | **0** | 사전 생성 |
+
+안정 구간 캐시 적중 14,121토큰 확인.
+상위 모델(Opus 5 / Sonnet 5)은 토큰 쿼터 문제로 미측정.
+
+## 6. 체크리스트 (`llmGmClient` 구현 시)
+
+- [ ] `GmClient` 세 메서드를 모두 구현했는가 (mock과 교체 가능해야 한다)
+- [ ] `turnId`를 응답에 에코하는가
+- [ ] `outcomes`를 보관했다가 주사위 후에 쓰는가 (안 쓰면 왕복이 2회로 돌아간다)
+- [ ] `brief`를 세션 안정 구간에 넣었는가 (안 넣으면 판정이 세계관을 모른다)
+- [ ] `issues`가 있을 때 그 조각만 mock으로 메우고 게임은 시작시키는가
+- [ ] 세이브/로드에서 `session.snapshot()/restore()`를 함께 부르는가
+- [ ] API 키가 클라이언트 번들에 들어가지 않는가 (`VITE_` 접두사 금지)

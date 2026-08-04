@@ -66,3 +66,17 @@ force push / squash를 금지하므로 사후 교정 경로가 없고, 커밋 �
 
 훅 활성화가 로컬 설정이라 팀원이 실행하지 않으면 강제되지 않는다. 완전 강제가 필요해지면
 CI에서 PR 커밋 메시지를 검사하는 단계로 승격하되, 그 승격도 decisions/에 기록한다.
+
+---
+
+## 후속 (2026-08-04) — `prompt` 영역 추가
+
+`packages/prompt-engine/` 커밋을 `[gm]`으로 달고 있었는데, GM 계약·세션
+오케스트레이션(`src/gm/`)과 프롬프트 엔진은 계층이 다르다. 커밋 히스토리가 심사 대상인
+만큼 어느 계층을 건드렸는지 제목에서 구분되어야 한다.
+
+허용 영역에 `prompt`를 추가한다 (`.githooks/commit-msg`, AGENTS.md, commit-format 스킬).
+기존 `[gm]` 커밋은 rewrite 금지 원칙에 따라 그대로 둔다 — 이 시점 이후부터 적용한다.
+
+- `gm` — `src/gm/` (GM 계약·mock GM·session.ts)
+- `prompt` — `packages/prompt-engine/` (엔진·프리셋·드라이버) 및 그 실증 스크립트

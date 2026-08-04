@@ -1,0 +1,205 @@
+// 룰셋 → 프롬프트 섹션. 안정 구간에 들어가므로 **입력이 같으면 바이트가 같아야 한다**
+// (Object 순회 순서에 의존하지 않고 배열 순서만 쓴다).
+
+import type { PromptSection } from '../../prompt/layers'
+import type { D20Ruleset } from './ruleset'
+
+/** d20 판정 절차 — GM의 역할 경계를 명시한다 */
+export function adjudicationProcedureSection(): PromptSection {
+  return {
+    id: 'd20-procedure',
+    title: '판정 절차',
+    body: [
+      '너는 규칙의 심판이지 결과의 결정자가 아니다. 매 판정은 아래 순서로 처리한다.',
+      '',
+      '**1. 승인할지 거절할지 정한다.**',
+      '거절은 **이 세계에서 물리적으로 불가능할 때만** 한다. 어리석거나 무모하거나 성공 가능성이 희박한 것은',
+      '거절 사유가 아니다 — 승인하고 높은 난이도를 준다. 세계에 없는 능력(예: 마법이 없는 세계의 마법)을',
+      '쓰려 하거나, 있을 수 없는 물건을 꺼내려 할 때만 거절한다.',
+      '사소하고 위험도 없는 행동(말을 거는 것, 주변을 둘러보는 것)도 거절하지 않는다. 아주 낮은 난이도로 승인한다.',
+      '',
+      '**2. 능력치와 난이도를 정한다.**',
+      '먼저 이 행동이 어느 등급인지 판단하고(trivial/easy/medium/hard/extreme), 그 등급의 기준 DC를 잡는다.',
+      '그다음 플레이어가 활용한 것을 반영해 조정한다. 상대의 사정을 찌르거나 환경을 이용했다면 낮추고,',
+      '아무 근거 없이 결과만 요구했다면 낮추지 않는다. 조정한 내용은 leverage에 남긴다.',
+      'difficulty와 dc가 서로 어긋나면 승인되지 않는다.',
+      '',
+      '**3. 성공과 실패에 무엇이 벌어질지 미리 정한다.**',
+      'outcomes.success와 outcomes.failure를 모두 쓴다. 주사위는 그중 하나를 고를 뿐이다.',
+      '실패 서술이 막다른 길이 되지 않게 한다. 실패해도 상황은 달라지고 이야기는 이어진다.',
+      '',
+      '**4. 상황을 서술한다.**',
+      'narration에서는 **성공과 실패를 확정하지 않는다.** 긴장이 걸린 상태에서 끊는다.',
+      '결과 확정은 outcomes에만 쓴다.',
+      '',
+      '- 승인했는데 주사위를 요구하지 않는 것은 규칙 위반이다.',
+      '- 거절했다면 주사위를 요구하지 않고 outcomes도 쓰지 않는다.',
+      '- 플레이어의 행동이나 선택을 대신 정하지 않는다.',
+    ].join('\n'),
+  }
+}
+
+/** 룰셋 요약 — 능력치·판정·해소 공식·상태 변화 한계 */
+export function rulesetSection(r: D20Ruleset): PromptSection {
+  const abilities = r.abilities.map((a) => `- ${a.key}: ${a.label}${a.hidden ? ' (비공개)' : ''}`)
+  const checks = r.checks.map((c) => `- ${c.label}: ${c.ability}`)
+  const off = (Object.keys(r.features) as (keyof typeof r.features)[]).filter((k) => !r.features[k])
+
+  return {
+    id: 'd20-ruleset',
+    title: '규칙',
+    body: [
+      `판정은 20면 주사위 + 수정치가 난이도(DC) 이상이면 성공이다. 수정치는 ⌊(능력치 − ${r.modifier.base}) / ${r.modifier.divisor}⌋.`,
+      '',
+      '능력치:',
+      ...abilities,
+      '',
+      '판정 종류와 사용 능력치:',
+      ...checks,
+      '',
+      `DC 유효 범위: ${r.dc.min} ~ ${r.dc.max} (정수).`,
+      '',
+      '해소 규칙:',
+      ...r.resolution.map((line) => `- ${line}`),
+      '',
+      `상태 변화는 한 번에 ±${r.stateChange.clamp}을 넘길 수 없다. 넘기면 승인되지 않는다.`,
+      `인벤토리는 ${r.inventory.slots}칸이다.`,
+      '',
+      off.length > 0
+        ? `이 게임에 존재하지 않는 규칙: ${off.join(', ')}. 언급하거나 적용하지 않는다.`
+        : '',
+    ]
+      .filter((l) => l !== '')
+      .join('\n'),
+  }
+}
+
+/** 난이도 밴드 — DC 제시의 판 간 편차를 줄이는 캘리브레이션 기준 */
+export function difficultyBandSection(r: D20Ruleset): PromptSection {
+  return {
+    id: 'd20-dc-bands',
+    title: '난이도 기준',
+    body: [
+      'DC는 아래 기준에 맞춰 제시한다. 같은 난이도의 행동에는 매번 비슷한 DC를 준다.',
+      '',
+      ...r.dc.bands.map((b) => `- DC ${b.dc}: ${b.label}`),
+    ].join('\n'),
+  }
+}
+
+/** 출력 계약 — 호출자가 요구하는 기술 포맷 준수 */
+export function outputContractSection(): PromptSection {
+  return {
+    id: 'output-contract',
+    title: '출력 형식',
+    body: [
+      '지정된 JSON 스키마에 정확히 맞는 JSON 객체 하나만 출력한다.',
+      '설명, 머리말, 코드펜스, 주석을 붙이지 않는다.',
+      '스키마에 없는 필드를 추가하지 않는다.',
+    ].join('\n'),
+  }
+}
+
+/** 서술 규약 */
+export function narrationSection(r: D20Ruleset): PromptSection {
+  return {
+    id: 'narration-rules',
+    title: '서술 규약',
+    body: [
+      `narration은 **${r.narration.maxSentences}문장을 절대 넘기지 않는다.** ` +
+        `새로운 장소·사건·전투 결과여도 ${r.narration.maxSentencesEvent}문장이 상한이다.`,
+      '길게 써달라는 요청을 받아도 이 상한을 지킨다. 상한을 넘기면 응답이 반려된다.',
+      'outcomes의 각 항목도 두 문장을 넘기지 않는다.',
+      '항상 플레이어가 다음 행동을 정할 수 있는 상태에서 끝맺는다.',
+      r.metaTerms.length > 0
+        ? `서술에 다음 용어를 노출하지 않는다: ${r.metaTerms.join(', ')}. 세계 안의 말로 표현한다.`
+        : '',
+    ]
+      .filter((l) => l !== '')
+      .join('\n'),
+  }
+}
+
+/** 안정 구간에 넣을 d20 섹션 전체 (순서 고정) */
+export function d20StableSections(r: D20Ruleset): PromptSection[] {
+  return [
+    outputContractSection(),
+    adjudicationProcedureSection(),
+    rulesetSection(r),
+    difficultyBandSection(r),
+    narrationSection(r),
+  ]
+}
+
+
+/** 시나리오 해석 결과를 안정 구간 섹션으로. 한 판 동안 바뀌지 않는다. */
+export function scenarioSections(brief: {
+  title?: string
+  prologue?: string[]
+  premise?: string
+  tone?: string
+  goal?: string
+  factions?: { name: string; want: string }[]
+  floors?: { floor: number; theme: string; mood: string; monsterTrend: string }[]
+  boss?: {
+    name: string
+    role: string
+    belief: string
+    cracks?: { id: string; label: string; hint: string }[]
+  }
+  forbidden?: string[]
+  props?: string[]
+}): PromptSection[] {
+  const out: PromptSection[] = []
+
+  out.push({
+    id: 'scenario',
+    title: '이번 모험',
+    body: [
+      brief.title ? `제목: ${brief.title}` : '',
+      brief.premise ?? '',
+      brief.goal ? `플레이어의 목표: ${brief.goal}` : '',
+      brief.tone ? `톤: ${brief.tone}` : '',
+      ...(brief.factions ?? []).map((f) => `- ${f.name}: ${f.want}`),
+    ]
+      .filter((l) => l !== '')
+      .join('\n'),
+  })
+
+  if (brief.floors && brief.floors.length > 0) {
+    out.push({
+      id: 'scenario-floors',
+      title: '층 구성',
+      body: brief.floors
+        .map((f) => `${f.floor}층 — ${f.theme} / ${f.mood} / 서식: ${f.monsterTrend}`)
+        .join('\n'),
+    })
+  }
+
+  if (brief.boss) {
+    out.push({
+      id: 'scenario-boss',
+      title: '보스',
+      body: [
+        `${brief.boss.name} — ${brief.boss.role}`,
+        `믿는 것: ${brief.boss.belief}`,
+        '균열(설득의 실마리):',
+        ...(brief.boss.cracks ?? []).map((c) => `- ${c.id} · ${c.label}: ${c.hint}`),
+      ].join('\n'),
+    })
+  }
+
+  const limits: string[] = []
+  if (brief.forbidden && brief.forbidden.length > 0) {
+    limits.push(
+      '이 세계에 없는 것 — 플레이어가 시도하면 거절한다:',
+      ...brief.forbidden.map((f) => `- ${f}`),
+    )
+  }
+  if (brief.props && brief.props.length > 0) {
+    limits.push('', '던전에서 활용 가능한 것 — 플레이어가 쓰면 인정하고 난이도를 낮춘다:', ...brief.props.map((p) => `- ${p}`))
+  }
+  if (limits.length > 0) out.push({ id: 'scenario-limits', title: '세계의 경계', body: limits.join('\n') })
+
+  return out
+}

@@ -19,7 +19,8 @@ description: 커밋 메시지를 저장소 규칙([영역] 요약)에 맞게 생
    |---|---|
    | `src/core/` (게임 규칙·판정·상태 전이) | game-core |
    | `src/components/`, `src/App.tsx`, `src/index.css` | ui |
-   | `src/gm/`, `packages/gm-engine/`, `prompts/`, `lambda/` | gm |
+   | `src/gm/` (GM 계약·mock GM·session), `lambda/` | gm |
+   | `packages/prompt-engine/`, `prompts/`, 엔진 실증 스크립트(`scripts/live-*`, `scripts/stress-*`) | prompt |
    | `src/assets/`, `ASSETS.md` | assets |
    | `docs/`, `decisions/`, `session-state/`, 그 밖의 `*.md` | docs |
    | `.claude/`, `.githooks/`, `.github/`, 빌드·린트·패키지 설정 | infra |
