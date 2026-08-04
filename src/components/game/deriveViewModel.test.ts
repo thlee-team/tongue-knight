@@ -28,6 +28,7 @@ function baseInput(game: GameState): DeriveGameScreenInput {
     canMove: true,
     canPersuade: false,
     canLeave: false,
+    canAdvanceFloor: false,
   }
 }
 
@@ -61,12 +62,14 @@ describe('deriveViewModel — 탐사 국면', () => {
     expect(vm.status.freeAction.enabled).toBe(false)
   })
 
-  it.each(SEEDS)('시드 %i: 다음 층 이동 선택지는 canAdvanceFloor와 일치 (RULES.md 8절)', (seed) => {
+  it.each(SEEDS)('시드 %i: 다음 층 이동 선택지는 셀렉터 입력(canAdvanceFloor)과 일치 (RULES.md 8절)', (seed) => {
     const game = makeState(seed)
     const atEnd = structuredClone(game)
     atEnd.currentNodeId = currentFloorMap(atEnd).endNodeId
-    const vm = deriveGameScreenVM({ ...baseInput(atEnd), game: atEnd })
-    expect(vm.status.choices.some((c) => c.id === 'next-floor')).toBe(canAdvanceFloor(atEnd))
+    // 판정은 셀렉터 몫 — 뷰모델은 입력값을 그대로 표시로 매핑해야 한다 (core 함수는 테스트 오라클)
+    const can = canAdvanceFloor(atEnd)
+    const vm = deriveGameScreenVM({ ...baseInput(atEnd), game: atEnd, canAdvanceFloor: can })
+    expect(vm.status.choices.some((c) => c.id === 'next-floor')).toBe(can)
   })
 })
 

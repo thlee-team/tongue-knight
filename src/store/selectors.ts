@@ -3,7 +3,7 @@
 // (매 호출 새 객체/배열 반환 금지 — AGENTS.md 리뷰 규칙 P1, 무한 리렌더 방지).
 
 import type { GameStore } from './gameStore'
-import { canAbandonNegotiation, currentFloorMap } from '@/core/exploration'
+import { canAbandonNegotiation, canAdvanceFloor, currentFloorMap } from '@/core/exploration'
 import { canAttempt } from '@/core/freeAction'
 import { followUpChainLength } from '@/core/followUp'
 import type { MapNode, PlayerState } from '@/core/types'
@@ -70,6 +70,12 @@ export function selectCanPersuade(s: GameStore): boolean {
 export function selectCanMove(s: GameStore): boolean {
   const phase = selectPhase(s)
   return (phase === 'explore' || phase === 'description') && !s.busy
+}
+
+/** 다음 층 이동 가능 여부 — goNextFloor 액션의 허용 조건과 대칭 (판정은 core 소유) */
+export function selectCanAdvanceFloor(s: GameStore): boolean {
+  if (!s.game || s.busy || s.ending !== null) return false
+  return canAdvanceFloor(s.game)
 }
 
 /** 교섭 물러서기(leaveEncounter) 가능 여부 — 결렬 종결. 진행 중 전투의 이탈은 flee 사용 */

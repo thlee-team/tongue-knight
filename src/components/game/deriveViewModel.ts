@@ -3,7 +3,7 @@
 // 않는다 (docs/UI-STORE-GUIDE.md). core는 읽기 전용 유틸만 사용한다.
 
 import type { CombatSession } from '@/core/combat'
-import { canAdvanceFloor, currentFloorMap } from '@/core/exploration'
+import { currentFloorMap } from '@/core/exploration'
 import type { FreeActionState } from '@/core/freeAction'
 import type { LogEntry } from '@/core/log'
 import type { GameState, MapNode, Monster } from '@/core/types'
@@ -29,14 +29,15 @@ export interface DeriveGameScreenInput {
   log: LogEntry[]
   /** dev 채널 로그 포함 여부 — IS_DEV에서만 true (UI-STORE-GUIDE 4절 채널 게이트) */
   showDevLog: boolean
-  /** 셀렉터 결과 (selectCanMove / selectCanPersuade / selectCanLeave) */
+  /** 셀렉터 결과 (selectCanMove / selectCanPersuade / selectCanLeave / selectCanAdvanceFloor) */
   canMove: boolean
   canPersuade: boolean
   canLeave: boolean
+  canAdvanceFloor: boolean
 }
 
 export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
-  const { game, phase, combat, freeAction, canMove, canPersuade, canLeave } = input
+  const { game, phase, combat, freeAction, canMove, canPersuade, canLeave, canAdvanceFloor } = input
   const floorMap = currentFloorMap(game)
   const node = floorMap.nodes.find((n) => n.id === game.currentNodeId)!
   const floor = game.currentFloor
@@ -78,7 +79,7 @@ export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
       hp: game.player.hp,
       maxHp: game.player.stats.vitality,
       portrait: 'neutral', // verdict 리액션 표정은 FX가 덮어쓴다 (StatusPanel portraitOverride)
-      choices: deriveChoices(game, phase, combat, isBossFight, canMove, canLeave),
+      choices: deriveChoices(phase, combat, isBossFight, canMove, canLeave, canAdvanceFloor),
       freeAction: {
         enabled: canPersuade,
         remainingUses: freeAction?.usesLeft ?? 0,
@@ -110,7 +111,7 @@ function deriveSceneDescription(
   if (phase === 'description') return '눈길을 끄는 것이 있다. 더 살펴볼 수 있을 것 같다.'
   if (node.content.type === 'start' && game.currentFloor === 1)
     return '광산 입구다. 갱도가 어둠 속으로 이어진다.'
-  if (node.content.type === 'end' && canAdvanceFloor(game))
+  if (node.content.type === 'end' && input.canAdvanceFloor)
     return '아래층으로 내려가는 길이 열려 있다.'
   return FLOOR_AMBIENT[game.currentFloor]
 }
@@ -170,12 +171,12 @@ function deriveMoveTargets(game: GameState, node: MapNode, canMove: boolean): Mo
 
 /** 국면별 선택지 (RULES.md 3절 — 인카운터 정의에 따른 선택지. 설득은 자유행동 전용) */
 function deriveChoices(
-  game: GameState,
   phase: GamePhase,
   combat: CombatSession | null,
   isBossFight: boolean,
   canMove: boolean,
   canLeave: boolean,
+  canAdvanceFloor: boolean,
 ): ChoiceVM[] {
   switch (phase) {
     case 'combat':
@@ -195,7 +196,7 @@ function deriveChoices(
       return canLeave ? [{ id: 'leave', label: '물러선다' }] : []
     case 'explore':
     case 'description':
-      return canMove && canAdvanceFloor(game)
+      return canMove && canAdvanceFloor
         ? [{ id: 'next-floor', label: '다음 층으로 내려간다' }]
         : []
     case 'title':

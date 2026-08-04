@@ -20,6 +20,7 @@ function App() {
   const ending = useGameStore((s) => s.ending)
   const epilogue = useGameStore((s) => s.epilogue)
   const playHistory = useGameStore((s) => s.game?.playHistory ?? null)
+  const busy = useGameStore((s) => s.busy)
   const newGame = useGameStore((s) => s.newGame)
   const loadFrom = useGameStore((s) => s.loadFrom)
 
@@ -33,6 +34,9 @@ function App() {
   )
 
   const startAdventure = () => {
+    // 진행 중 GM 응답(busy)이 있으면 스토어 newGame이 무시된다 — 로컬 화면 상태만 리셋되어
+    // 유령 프롤로그가 뜨지 않도록 여기서도 대칭으로 가드 (Codex 리뷰 P1)
+    if (busy) return
     setAtTitle(false)
     setPrologueSeen(false)
     // 시드는 UI 경계에서 시각으로 생성 — core/스토어는 주입받은 시드로만 결정적으로 동작한다
@@ -56,7 +60,7 @@ function App() {
     screen = (
       <EndingScreen
         ending={ending}
-        epilogue={epilogue ?? ''}
+        epilogue={epilogue}
         summary={{
           reachedFloor: playHistory.reachedFloor,
           persuasionSuccess: playHistory.persuasionSuccess,

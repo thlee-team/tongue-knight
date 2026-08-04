@@ -24,6 +24,7 @@ import {
 import { checkEnding, type Ending } from '@/core/ending'
 import { activeTrap } from '@/core/trap'
 import { applyPersonas, buildGenerateWorldRequest, createMockGm } from './mockGm'
+import { FALLBACK_PROLOGUE, pickFallbackEpilogue } from './fallbackContent'
 import type { EpilogueRequest, GenerateWorldResponse, GmClient, GMTurnRequest, GMTurnResponse } from './types'
 
 /** GM diceRoll 누락·범위 밖 DC일 때 쓰는 보정 DC (폴백) */
@@ -52,11 +53,6 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   })
 }
 
-/** 에필로그 최종 안전망 — 고정 문구 (PROJECT.md 엔딩 시점 생성) */
-export const FIXED_EPILOGUE: Record<Ending, string> = {
-  clear: '혓바닥 전사는 광산의 몬스터 문제를 해결했다. 광산에는 다시 곡괭이 소리가 울린다.',
-  death: '혓바닥 전사는 광산 어딘가에서 혀를 깨물고 말았다. 다음 모험가는 말주변이 더 낫기를.',
-}
 
 /** 시작 생성 결과 중 core 상태 밖에 두는 서사 데이터 (스토어가 보관) */
 export type WorldNarrative = Omit<GenerateWorldResponse, 'personas'>
@@ -87,6 +83,8 @@ export async function startNewGame(
       encounterDetails: world.encounterDetails,
       descriptionDetails: world.descriptionDetails,
       clueTexts: world.clueTexts,
+      // 실제 GM 응답에 프롤로그가 비어 있어도 화면은 항상 채워진다 (하드코딩 폴백)
+      prologue: world.prologue ?? structuredClone(FALLBACK_PROLOGUE),
     },
   }
 }
@@ -218,7 +216,11 @@ export async function runPersuasion(args: PersuasionArgs): Promise<PersuasionRes
   return { state, freeAction: fa, verdict: 'approve', narrations, check, success: check.success, ending: checkEnding(state) }
 }
 
-/** 엔딩 에필로그 — GM 실패 시 고정 문구 폴백 */
+/**
+ * 엔딩 에필로그 — GM이 플레이 이력 기반 생성, 실패 시 범용 폴백 변형 출력.
+ * 폴백 선택은 플레이 이력 유도 결정적 인덱스 — 게임 RNG를 소비하지 않아
+ * GM 성공/실패가 로드 후 판정 결과에 영향을 주지 않는다 (Codex 리뷰 PR #20)
+ */
 export async function runEpilogue(
   gm: GmClient,
   state: GameState,
@@ -230,7 +232,7 @@ export async function runEpilogue(
     const response = await withTimeout(gm.epilogue({ ending, history: state.playHistory, deathContext }), timeoutMs)
     return response.epilogue
   } catch {
-    return FIXED_EPILOGUE[ending]
+    return pickFallbackEpilogue(ending, state.playHistory)
   }
 }
 

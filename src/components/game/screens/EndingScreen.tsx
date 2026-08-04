@@ -6,7 +6,8 @@ import { useTypewriter } from './useTypewriter'
 
 interface EndingScreenProps {
   ending: Ending
-  epilogue: string
+  /** null = GM 에필로그 생성 대기 중 — 도착 전에는 완료 액션을 잠근다 (늦은 응답 폐기 방지) */
+  epilogue: string | null
   /** 플레이 요약 (core PlayHistory에서 유도 — RULES.md 10절 기록 항목) */
   summary: { reachedFloor: number; persuasionSuccess: number; persuasionFail: number }
   /** 클리어: 타이틀로 */
@@ -23,8 +24,11 @@ const LOAD_CHOICES: { point: LoadPoint; label: string }[] = [
 
 // 엔딩 시퀀스 — 삽화 페이드인 → 에필로그 타이핑 → 플레이 요약 → 분기 CTA (ART.md)
 export default function EndingScreen({ ending, epilogue, summary, onTitle, onLoadFrom }: EndingScreenProps) {
-  const { shown, done } = useTypewriter(epilogue, 24)
+  const { shown, done } = useTypewriter(epilogue ?? '', 24)
   const isClear = ending === 'clear'
+  // 에필로그 도착 전에는 타이핑 완료로 치지 않는다 — 버튼을 먼저 누르면 turnSeq가 바뀌어
+  // 진행 중인 에필로그 응답이 폐기된다 (Codex 리뷰 P1)
+  const ready = epilogue !== null && done
 
   return (
     <main className="title-scene flex min-h-dvh flex-col items-center justify-center gap-7 px-6">
@@ -54,10 +58,10 @@ export default function EndingScreen({ ending, epilogue, summary, onTitle, onLoa
 
       <p className="min-h-20 w-full max-w-2xl text-center text-[15px] leading-relaxed text-[--ink-pale]">
         {shown}
-        {!done && <span className="animate-pulse">▌</span>}
+        {!ready && <span className="animate-pulse">▌</span>}
       </p>
 
-      {done && (
+      {ready && (
         <motion.div
           className="flex flex-col items-center gap-5"
           initial={{ opacity: 0, y: 10 }}

@@ -5,6 +5,7 @@
 
 import type { GameState, Persona } from '@/core/types'
 import { DC_MAX, DC_MIN } from '@/core/dice'
+import { FALLBACK_PROLOGUE } from './fallbackContent'
 import type {
   EpilogueRequest,
   EpilogueResponse,
@@ -119,7 +120,8 @@ export function createMockGm(): GmClient {
         clueTexts[clue.id] = `부하 몬스터의 불평을 들었다 — 대장의 약점(${clue.crackId})과 닿아 있는 듯하다.`
       }
 
-      return Promise.resolve({ personas, encounterDetails, descriptionDetails, clueTexts })
+      // 프롤로그는 당분간 하드코딩 — 실제 GM은 이번 판 세계에 맞춰 생성한다 (ali-0803d)
+      return Promise.resolve({ personas, encounterDetails, descriptionDetails, clueTexts, prologue: structuredClone(FALLBACK_PROLOGUE) })
     },
 
     turn(request: GMTurnRequest): Promise<GMTurnResponse> {
