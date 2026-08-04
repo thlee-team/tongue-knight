@@ -61,13 +61,13 @@ describe.runIf(ENABLED)('스키마가 API에 받아들여진다', () => {
     '엔진이 내보내는 스키마 전부가 400 없이 응답을 받는다',
     { timeout: 30 * 60 * 1000 },
     async () => {
-      const { clientOptions } = resolveAnthropicAuth(CRED!)
+      const { mode, clientOptions } = resolveAnthropicAuth(CRED!)
       const mod = (await import('@anthropic-ai/sdk')) as unknown as {
         default: new (o: Record<string, unknown>) => AnthropicLike
       }
       const client = new mod.default(clientOptions as unknown as Record<string, unknown>)
       const engine = createPromptEngine({
-        driver: createAnthropicDriver({ client, model: MODEL, maxTokens: 4000 }),
+        driver: createAnthropicDriver({ client, model: MODEL, maxTokens: 4000 , authMode: mode }),
         stable: [{ id: 'world', title: '세계관', body: '버려진 소금 광산. 마법은 없다.' }],
         policy: { maxRetries: 0 },
       })
