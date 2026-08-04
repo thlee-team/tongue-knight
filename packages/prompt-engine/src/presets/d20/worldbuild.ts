@@ -221,11 +221,18 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
   const descriptions: DescriptionOut[] = []
   const clues: ClueOut[] = []
 
-  const monsterChunks = chunk([...skeleton.monsters, { id: skeleton.boss.id, floor: skeleton.floors }], chunkSize)
+  const monsterChunks = chunk(
+    [...skeleton.monsters, { id: skeleton.boss.id, floor: skeleton.floors }],
+    chunkSize,
+  )
   const encounterChunks = chunk(skeleton.encounters, chunkSize)
   const descriptionChunks = chunk(skeleton.descriptions, chunkSize)
 
-  progress('craft', `페르소나 ${skeleton.monsters.length + 1} · 인카운터 ${skeleton.encounters.length} · 묘사 ${skeleton.descriptions.length} · 단서 ${skeleton.clues.length}`)
+  progress(
+    'craft',
+    `페르소나 ${skeleton.monsters.length + 1} · 인카운터 ${skeleton.encounters.length} · ` +
+      `묘사 ${skeleton.descriptions.length} · 단서 ${skeleton.clues.length}`,
+  )
 
   const session = craft('wb-craft')
 
@@ -289,7 +296,9 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
         transform: (v) => {
           const val = v as { details?: EncounterOut[] }
           if (Array.isArray(val?.details)) {
-            for (const d of val.details) d.fallback = normalizeAdjudication(d.fallback) as Record<string, unknown>
+            for (const d of val.details) {
+              d.fallback = normalizeAdjudication(d.fallback) as Record<string, unknown>
+            }
           }
           return val as { details: EncounterOut[] }
         },
@@ -339,7 +348,11 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
             `균열: ${brief.boss.cracks.map((c) => c.id).join(', ')}`,
           ].join('\n'),
           schema: clueSchema(),
-          aux: { task: 'clue', ids: skeleton.clues.map((c) => c.id), crackIds: brief.boss.cracks.map((c) => c.id) },
+          aux: {
+            task: 'clue',
+            ids: skeleton.clues.map((c) => c.id),
+            crackIds: brief.boss.cracks.map((c) => c.id),
+          },
           validators: [completeCoverage('clues', 'clueId')],
           remember: false,
         })
@@ -365,7 +378,11 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
 
   progress('craft', `생성 ${Date.now() - started - briefMs}ms`)
   stats.elapsedMs = Date.now() - started
-  const issues = checkWorldConsistency({ brief, personas, encounters, descriptions, clues }, skeleton, ruleset)
+  const issues = checkWorldConsistency(
+    { brief, personas, encounters, descriptions, clues },
+    skeleton,
+    ruleset,
+  )
   progress('done', `완료 ${stats.elapsedMs}ms · 호출 ${stats.calls} · 정합성 문제 ${issues.length}`)
 
   return { brief, personas, encounters, descriptions, clues, issues, stats }
@@ -443,7 +460,11 @@ export function checkWorldConsistency(
     const crackIds = new Set(brief.boss.cracks.map((c) => c.id))
     for (const c of clues) {
       if (!crackIds.has(c.crackId)) {
-        issues.push({ code: 'WB_CLUE_ORPHAN', field: c.clueId, detail: `${c.clueId}가 없는 균열 ${c.crackId}를 가리킴` })
+        issues.push({
+          code: 'WB_CLUE_ORPHAN',
+          field: c.clueId,
+          detail: `${c.clueId}가 없는 균열 ${c.crackId}를 가리킴`,
+        })
       }
     }
     const gotClue = new Set(clues.map((c) => c.clueId))

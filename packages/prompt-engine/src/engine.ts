@@ -121,7 +121,11 @@ function resolvePolicy(p: EnginePolicy | undefined): ResolvedPolicy & { concurre
 }
 
 /** 동시성 상한을 지키며 병렬 실행 */
-async function pooled<I, O>(items: readonly I[], limit: number, fn: (item: I, index: number) => Promise<O>): Promise<O[]> {
+async function pooled<I, O>(
+  items: readonly I[],
+  limit: number,
+  fn: (item: I, index: number) => Promise<O>,
+): Promise<O[]> {
   const out = new Array<O>(items.length)
   let cursor = 0
   const workers = Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, async () => {

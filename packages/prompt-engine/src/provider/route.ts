@@ -24,7 +24,10 @@ export interface RouteRule extends RouteDecision {
 }
 
 /** 첫 번째로 매칭되는 규칙을 적용한다. 매칭이 없으면 빈 결정(= 엔진 기본값). */
-export function resolveRoute(rules: readonly RouteRule[], input: RouteInput): RouteDecision & { rule?: string } {
+export function resolveRoute(
+  rules: readonly RouteRule[],
+  input: RouteInput,
+): RouteDecision & { rule?: string } {
   for (const r of rules) {
     let hit: boolean
     try {

@@ -334,7 +334,8 @@ export function narrationDiscipline(ruleset: D20Ruleset): Validator<Adjudication
         return out
       }
 
-      const limit = ctx.aux?.event === true ? ruleset.narration.maxSentencesEvent : ruleset.narration.maxSentences
+      const limit =
+        ctx.aux?.event === true ? ruleset.narration.maxSentencesEvent : ruleset.narration.maxSentences
       const n = countSentences(text)
       if (n > limit) {
         out.push({

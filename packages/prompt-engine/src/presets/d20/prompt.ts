@@ -106,7 +106,8 @@ export function narrationSection(r: D20Ruleset): PromptSection {
     id: 'narration-rules',
     title: '서술 규약',
     body: [
-      `narration은 **${r.narration.maxSentences}문장을 절대 넘기지 않는다.** 새로운 장소·사건·전투 결과여도 ${r.narration.maxSentencesEvent}문장이 상한이다.`,
+      `narration은 **${r.narration.maxSentences}문장을 절대 넘기지 않는다.** ` +
+        `새로운 장소·사건·전투 결과여도 ${r.narration.maxSentencesEvent}문장이 상한이다.`,
       '길게 써달라는 요청을 받아도 이 상한을 지킨다. 상한을 넘기면 응답이 반려된다.',
       'outcomes의 각 항목도 두 문장을 넘기지 않는다.',
       '항상 플레이어가 다음 행동을 정할 수 있는 상태에서 끝맺는다.',
@@ -140,7 +141,12 @@ export function scenarioSections(brief: {
   goal?: string
   factions?: { name: string; want: string }[]
   floors?: { floor: number; theme: string; mood: string; monsterTrend: string }[]
-  boss?: { name: string; role: string; belief: string; cracks?: { id: string; label: string; hint: string }[] }
+  boss?: {
+    name: string
+    role: string
+    belief: string
+    cracks?: { id: string; label: string; hint: string }[]
+  }
   forbidden?: string[]
   props?: string[]
 }): PromptSection[] {

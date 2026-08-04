@@ -64,7 +64,13 @@ export interface Driver {
 export class DriverError extends Error {
   constructor(
     message: string,
-    readonly kind: 'network' | 'rate-limit' | 'refusal' | 'invalid-request' | 'server' | 'unknown' = 'unknown',
+    readonly kind:
+      | 'network'
+      | 'rate-limit'
+      | 'refusal'
+      | 'invalid-request'
+      | 'server'
+      | 'unknown' = 'unknown',
     readonly cause?: unknown,
   ) {
     super(message)

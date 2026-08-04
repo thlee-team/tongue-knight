@@ -492,7 +492,11 @@ describe('라우팅', () => {
 describe('배치 — 동시성 상한 안에서 병렬 실행', () => {
   it('여러 질의를 한 번에 처리한다', async () => {
     const driver = createMockDriver({ script: { respond: (_r, i) => ({ answer: `a${i}` }) } })
-    const s = createPromptEngine({ driver, stable: STABLE, policy: { concurrency: 2, now: () => 0 } }).session()
+    const s = createPromptEngine({
+      driver,
+      stable: STABLE,
+      policy: { concurrency: 2, now: () => 0 },
+    }).session()
     const rs = await s.batch(
       Array.from({ length: 6 }, (_, i) => ({ prompt: `q${i}`, schema: SCHEMA, remember: false as const })),
     )
@@ -514,8 +518,14 @@ describe('배치 — 동시성 상한 안에서 병렬 실행', () => {
         return { text: '{"answer":"x"}' }
       },
     }
-    const s = createPromptEngine({ driver, stable: STABLE, policy: { concurrency: 3, now: () => 0 } }).session()
-    await s.batch(Array.from({ length: 9 }, (_, i) => ({ prompt: `q${i}`, schema: SCHEMA, remember: false as const })))
+    const s = createPromptEngine({
+      driver,
+      stable: STABLE,
+      policy: { concurrency: 3, now: () => 0 },
+    }).session()
+    await s.batch(
+      Array.from({ length: 9 }, (_, i) => ({ prompt: `q${i}`, schema: SCHEMA, remember: false as const })),
+    )
     expect(peak).toBeLessThanOrEqual(3)
   })
 })
@@ -561,7 +571,9 @@ describe('응답 캐시', () => {
 
   it('스키마·모델이 다르면 캐시가 적중하지 않는다', async () => {
     const store = new Map<string, string>()
-    const driver = createMockDriver({ script: sequenceScript([{ answer: 'x' }, { answer: 'y' }, { answer: 'z' }]) })
+    const driver = createMockDriver({
+      script: sequenceScript([{ answer: 'x' }, { answer: 'y' }, { answer: 'z' }]),
+    })
     const s = createPromptEngine({
       driver,
       stable: STABLE,

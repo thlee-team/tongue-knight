@@ -86,7 +86,10 @@ export class Conversation {
     Object.keys(this.meta).forEach((k) => delete this.meta[k])
     Object.assign(this.meta, structuredClone(snap.meta))
     if (snap.stableFingerprint !== this.fingerprint) {
-      return `안정 구간이 스냅샷과 다름 (snapshot=${snap.stableFingerprint}, current=${this.fingerprint}) — 룰·세계관이 바뀌었는지 확인 필요`
+      return (
+        `안정 구간이 스냅샷과 다름 (snapshot=${snap.stableFingerprint}, ` +
+        `current=${this.fingerprint}) — 룰·세계관이 바뀌었는지 확인 필요`
+      )
     }
     return null
   }

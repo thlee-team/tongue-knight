@@ -177,7 +177,11 @@ describe('생성된 폴백 (RULES.md 10절)', () => {
   })
 
   it('성공·실패 서술이 없으면 재요청된다 — 굴림 결과를 서술할 수 없다', async () => {
-    const noOutcomes = { verdict: ROLLABLE.verdict, narration: ROLLABLE.narration, diceRoll: ROLLABLE.diceRoll }
+    const noOutcomes = {
+      verdict: ROLLABLE.verdict,
+      narration: ROLLABLE.narration,
+      diceRoll: ROLLABLE.diceRoll,
+    }
     expect(await rejudgeReason(noOutcomes)).toContain('WB_FALLBACK_NO_OUTCOMES')
   })
 
@@ -271,10 +275,16 @@ describe('난이도 밴드는 주입된 룰셋을 따른다', () => {
       dc: { ...RULESET.dc, difficultyRanges: { medium: [12, 13] } },
     }
     const { d20RichValidators } = await import('./validators')
-    const value = { verdict: 'approve', narration: '.', difficulty: 'medium', diceRoll: { required: true, stat: 'tongue', dc: 16 } }
+    const value = {
+      verdict: 'approve',
+      narration: '.',
+      difficulty: 'medium',
+      diceRoll: { required: true, stat: 'tongue', dc: 16 },
+    }
 
-    const withDefault = d20RichValidators(RULESET).flatMap((v) => v.check(value, { sessionId: '', turnId: '' }))
-    const withInjected = d20RichValidators(narrow).flatMap((v) => v.check(value, { sessionId: '', turnId: '' }))
+    const ctx = { sessionId: '', turnId: '' }
+    const withDefault = d20RichValidators(RULESET).flatMap((v) => v.check(value, ctx))
+    const withInjected = d20RichValidators(narrow).flatMap((v) => v.check(value, ctx))
 
     expect(withDefault.map((v) => v.code)).not.toContain('ROLE_DIFFICULTY_MISMATCH')
     expect(withInjected.map((v) => v.code)).toContain('ROLE_DIFFICULTY_MISMATCH')
