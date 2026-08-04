@@ -132,7 +132,9 @@ export function validateEffects(
         break
       }
       case 'stun-monster': {
-        if (!state.monsters[effect.monsterId]) violations.push(`stun-monster: 알 수 없는 몬스터 '${effect.monsterId}'`)
+        const target = state.monsters[effect.monsterId]
+        if (!target) violations.push(`stun-monster: 알 수 없는 몬스터 '${effect.monsterId}'`)
+        else if (target.hp === 0) violations.push(`stun-monster: 이미 쓰러진 몬스터 '${effect.monsterId}'`)
         if (!Number.isInteger(effect.turns) || effect.turns < STUN_TURNS_MIN || effect.turns > STUN_TURNS_MAX) {
           violations.push(`stun-monster.turns=${String(effect.turns)} (허용범위 ${STUN_TURNS_MIN}~${STUN_TURNS_MAX})`)
         }
@@ -358,7 +360,16 @@ export function effectsFromStateChanges(changes: StateChanges): GMEffect[] {
     stats[key as StatChangeKey] = value as number
   }
   if (Object.keys(stats).length > 0) effects.push({ type: 'stats', changes: stats })
-  if (changes.items) effects.push({ type: 'items', add: changes.items.add, remove: changes.items.remove })
+  if (changes.items !== undefined) {
+    const items = changes.items as { add?: string[]; remove?: string[] } | unknown
+    if (typeof items === 'object' && items !== null && !Array.isArray(items)) {
+      effects.push({ type: 'items', add: (items as { add?: string[] }).add, remove: (items as { remove?: string[] }).remove })
+    } else {
+      // 형태 불일치를 조용히 버리지 않고 검증으로 넘긴다 — add가 비배열이라 items 위반으로
+      // 재판단된다 (구 validateStateChanges의 invalid-shape와 동등한 방어 유지)
+      effects.push({ type: 'items', add: items } as unknown as GMEffect)
+    }
+  }
   if (changes.flags) effects.push({ type: 'flags', set: changes.flags })
   return effects
 }

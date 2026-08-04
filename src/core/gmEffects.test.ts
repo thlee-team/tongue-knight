@@ -9,6 +9,7 @@ import { checkEnding } from './ending'
 import { fleeCombat, performAttack } from './combat'
 import { loadSave } from './snapshot'
 import { freeActionContextKey, remainingFreeActionUses } from './freeAction'
+import { canAdvanceFloor } from './exploration'
 import {
   applyEffects,
   effectsFromStateChanges,
@@ -346,6 +347,19 @@ describe('applyEffects (RULES.md 10절)', () => {
     const fled = fleeCombat(spawned, combat)
     expect(fled.state.pendingFollowUpEncounter).toBeNull()
     expect(fled.state.resolvedNodeIds).not.toContain(negotiationNode.id)
+  })
+
+  it('소환 pending 중에는 층 이동 불가 — pending이 층을 넘어 스냅샷에 박제되지 않는다 (셀프리뷰)', () => {
+    const state = structuredClone(newGame())
+    state.currentNodeId = state.map[0].endNodeId // 1층 사다리 위
+    expect(canAdvanceFloor(state)).toBe(true)
+    const { state: spawned } = applyEffects(
+      state,
+      [{ type: 'spawn-encounter', persona: SPAWN_PERSONA, intro: SPAWN_INTRO }],
+      CTX,
+      rng4(),
+    )
+    expect(canAdvanceFloor(spawned)).toBe(false) // moveToNode와 같은 원칙 — core가 강제
   })
 
   it('resolve-encounter가 소환 pending을 해소해도 노드의 원래 조우는 남는다', () => {

@@ -249,7 +249,8 @@ export const useGameStore = create<GameStore>((set, get) => {
 
     goNextFloor() {
       const game = get().game
-      if (!game || get().busy || get().ending || !canAdvanceFloor(game)) return
+      // 전투 중 층 이동 금지 — 세션이 층을 넘어 잔존하는 경로 차단 (pending은 core가 차단)
+      if (!game || get().busy || get().ending || get().combat?.status === 'ongoing' || !canAdvanceFloor(game)) return
       const next = advanceFloor(game)
       // 층 시작 노드도 "내 턴" — 새 컨텍스트로 초기화 (대기 굴림은 파기, RULES.md 3절)
       set({ freeAction: createFreeActionStateFor(next), pendingRoll: null })
@@ -392,6 +393,18 @@ export const useGameStore = create<GameStore>((set, get) => {
       const hpDelta = result.state.player.hp - game.player.hp
       if (hpDelta < 0) pushLog('event', L.damage(-hpDelta, 'player'), ' — ', L.hp(result.state.player.hp))
       if (hpDelta > 0) pushLog('event', L.heal(hpDelta), ' — ', L.hp(result.state.player.hp))
+      // GM effects로 몬스터 HP·기절이 변해도 수치 토큰 라인을 방출한다 — 서술 문장만으로는
+      // 연출·미터 소비 데이터가 없다 (플레이어 HP와 동일 원칙, Codex 리뷰 PR #22)
+      for (const [id, before] of Object.entries(game.monsters)) {
+        const after = result.state.monsters[id]
+        if (!after) continue
+        const monsterDelta = after.hp - before.hp
+        if (monsterDelta < 0) pushLog('event', L.monster(after), ' — ', L.damage(-monsterDelta, 'monster'))
+        if (monsterDelta > 0) pushLog('event', L.monster(after), ' — ', L.heal(monsterDelta))
+        if ((after.stunnedTurns ?? 0) > (before.stunnedTurns ?? 0)) {
+          pushLog('event', L.monster(after), '이(가) 혼란에 빠졌다.')
+        }
+      }
       if (result.success && pendingRoll.turnType !== 'free-action') {
         // 인카운터 해소 후에도 "내 턴" — 같은 노드 컨텍스트의 잔여 횟수로 재초기화 (RULES.md 3절)
         set({ combat: null, freeAction: createFreeActionStateFor(result.state) })
@@ -406,13 +419,16 @@ export const useGameStore = create<GameStore>((set, get) => {
       // GM effects 후처리 — 세션 정리는 상태 데이터·세션 결과 플래그로만 판단
       const combatNow = get().combat
       if (combatNow) {
-        const nodeResolved = result.state.resolvedNodeIds.includes(combatNow.nodeId)
-        // 소환 전투는 노드 해소가 아니라 해당 spawnId pending의 소멸이 해소 신호다 (RULES.md 10절)
+        // 해소 신호는 전투 종류별로 하나만 본다 — 소환 전투에 노드 해소 이력(과거에 해소된
+        // 노드 위 소환)을 OR로 얹으면 비해소 턴마다 세션이 잘못 정리되어 pending만 남는
+        // 소프트락이 된다 (서브에이전트 리뷰 PR #30)
         const pendingNow = result.state.pendingFollowUpEncounter
-        const spawnGone =
-          combatNow.spawnId !== undefined &&
-          !(pendingNow && pendingNow.kind !== 'boss' && pendingNow.spawned?.id === combatNow.spawnId)
-        if (nodeResolved || spawnGone) {
+        const cleared =
+          combatNow.spawnId !== undefined
+            ? // 소환 전투: 해당 spawnId pending의 소멸이 해소 신호 (RULES.md 10절)
+              !(pendingNow && pendingNow.kind !== 'boss' && pendingNow.spawned?.id === combatNow.spawnId)
+            : result.state.resolvedNodeIds.includes(combatNow.nodeId)
+        if (cleared) {
           // resolve-encounter가 이 전투를 해소 (성공 해소 분기가 이미 정리했으면 여긴 안 온다)
           set({ combat: null, freeAction: createFreeActionStateFor(result.state) })
           pushLog('event', '상대가 물러난다 — 인카운터 해소.')

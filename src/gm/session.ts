@@ -307,11 +307,18 @@ export async function rollPersuasionDice(args: RollPersuasionArgs): Promise<Roll
 
   let triggered: TriggeredEncounter | null = null
   let teleported = false
-  if (settled.effects) {
+  // 성공 해소가 이미 활성 인카운터(소환 포함)를 끝낸 턴에는 동봉된 resolve-encounter를
+  // 버린다 — 같은 의도의 중복이고, 남겨두면 적용 시점엔 pending이 사라진 뒤라 노드의
+  // '원래' 조우로 낙하해 상대하지도 않은 조우가 무단 해소된다 (서브에이전트 리뷰 PR #30)
+  const effectsToApply =
+    settled.effects && check.success && pendingRoll.turnType !== 'free-action'
+      ? settled.effects.filter((e) => e.type !== 'resolve-encounter')
+      : settled.effects
+  if (effectsToApply && effectsToApply.length > 0) {
     // 해소 반영 후 상태는 검증 시점보다 제약이 느슨해질 뿐이라(pending 해제 등) 재검증은
     // 통과가 보장되지만, 만약을 대비해 실패 시 정산만 조용히 생략한다 (성공·해소는 유지)
     try {
-      const applied = applyEffects(state, settled.effects, effectCtx, rng)
+      const applied = applyEffects(state, effectsToApply, effectCtx, rng)
       state = applied.state
       triggered = applied.triggered
       teleported = applied.teleported

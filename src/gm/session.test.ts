@@ -866,6 +866,36 @@ describe('GM effects 채널 (RULES.md 10절, decisions/0010)', () => {
     expect(result.state.player.hp).toBe(state.player.hp - 1)
   })
 
+  it('설득 성공과 resolve-encounter가 함께 와도 노드의 원래 조우는 보존된다 (셀프리뷰)', async () => {
+    // 미해소 교섭 노드 위에서 소환된 전투 중 설득 성공 — GM이 "물러난다" 서술과 함께
+    // resolve-encounter를 동봉하는 그럴듯한 응답
+    const { state: negoState, monsterId: negoMonster } = negotiationFixture()
+    const spawned = structuredClone(negoState)
+    const summonId = 'm-gm-test'
+    spawned.monsters[summonId] = { ...structuredClone(spawned.monsters[negoMonster]), id: summonId }
+    spawned.pendingFollowUpEncounter = {
+      kind: 'combat',
+      nodeId: spawned.currentNodeId,
+      monsterId: summonId,
+      spawned: { id: summonId, intro: '흙이 들썩인다.' },
+    }
+    const gm = stubGm({
+      'dice-result': (req) => ({
+        turnId: req.turnId, verdict: 'approve', narration: '소환수가 물러난다.',
+        effects: [{ type: 'resolve-encounter' }],
+      }),
+    })
+    const result = await rollPersuasionDice({
+      gm, rng: createSeededRng(1), state: spawned, narrative: null,
+      freeAction: { phase: 'awaiting-dice', usesLeft: 2, retriesLeft: null },
+      pendingRoll: { dc: 1, turnType: 'combat-persuasion', monsterId: summonId, userInput: '항복을 받아낸다' },
+      turnId: 't9',
+    })
+    expect(result.success).toBe(true)
+    expect(result.state.pendingFollowUpEncounter).toBeNull() // 소환은 해소됐다
+    expect(result.state.resolvedNodeIds).not.toContain(negoState.currentNodeId) // 원래 교섭 보존
+  })
+
   it('구 stateChanges는 어댑터로 변환되어 같은 경로로 적용된다 (전환기 호환)', async () => {
     const state = newGame()
     const gm = stubGm({

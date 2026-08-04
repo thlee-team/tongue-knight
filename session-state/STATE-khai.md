@@ -4,7 +4,7 @@
 
 ## 지금 하는 일
 gm-effects-channel 브랜치 — **GM 행위 채널(effects) + 엔딩 통합** (khai 결정,
-decisions/0010·0009, RULES 9·10절 갱신):
+decisions/0010·0011, RULES 9·10절 갱신):
 `GMResponse.effects` 판별 유니온 신설(스키마가 곧 권한 — stats/items/flags/note/
 adjust-monster-hp/stun-monster/resolve-encounter/reveal-nodes/spawn-encounter/teleport/
 ending). core `src/core/gmEffects.ts`가 검증(상태 기준·흐름형 1개·±5 일반화)·적용
@@ -103,7 +103,9 @@ ray 스키마 전환 완료 후 제거 (khai-0804j). PR 예정. (mock-gm-directi
      **속도 캐시(PR #31)와의 연동 주의**: 판정 응답의 outcomes를 재사용해 dice-result
      호출을 생략하는 구조라면, effects 전환 시 **성공/실패 갈래별 effects도 판정 응답에서
      미리 받아 캐시에 실어야** 한다 (effects는 dice-result 응답에서만 적용되므로 —
-     mock 지시의 양 갈래 사전 확정과 동일 구조)
+     mock 지시의 양 갈래 사전 확정과 동일 구조). 구체 지점: llmGmClient의
+     RichAdjudication에 effects 필드가 없고 turnAux가 candidates를 싣지 않아, 현재는
+     프롬프트가 effects를 내도 어댑터에서 버려진다 — 전환 시 두 곳 모두 손봐야 함
   2. 전환 기간에는 기존 `stateChanges`도 동작한다 (core가 effects로 변환하는 어댑터 유지,
      effects가 함께 오면 effects 우선). 회복 아이템 `이름(N)` 표기(khai-0804i)는 effects의
      items에도 동일 적용

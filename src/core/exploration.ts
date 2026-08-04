@@ -126,9 +126,18 @@ export function teleportToNode(state: GameState, nodeId: string): { state: GameS
   return entered
 }
 
-/** 현재 노드가 층의 End Node인가 (다음 층 이동 가능 여부) */
+/**
+ * 현재 노드가 층의 End Node인가 (다음 층 이동 가능 여부).
+ * 미해소 pending 인카운터(GM 소환 포함)가 있으면 불가 — moveToNode와 같은 원칙으로
+ * core가 강제한다. 안 막으면 pending이 층을 넘어 floorStart 스냅샷에 박제된다
+ * (서브에이전트 리뷰 PR #30)
+ */
 export function canAdvanceFloor(state: GameState): boolean {
-  return state.currentNodeId === currentFloorMap(state).endNodeId && state.currentFloor < 3
+  return (
+    state.pendingFollowUpEncounter === null &&
+    state.currentNodeId === currentFloorMap(state).endNodeId &&
+    state.currentFloor < 3
+  )
 }
 
 /** End Node에서 다음 층 시작 노드로 이동 */

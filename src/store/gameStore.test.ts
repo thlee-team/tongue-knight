@@ -294,6 +294,52 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     }
   })
 
+  it('해소된 노드 위 소환 전투는 비해소 굴림에 세션이 정리되지 않는다 (셀프리뷰)', async () => {
+    await useGameStore.getState().newGame(42)
+    const original = useGameStore.getState().gm
+    try {
+      // 현재(시작) 노드가 과거에 해소된 이력이 있는 상황을 재현
+      const staged = structuredClone(useGameStore.getState().game!)
+      staged.resolvedNodeIds.push(staged.currentNodeId)
+      useGameStore.setState({ game: staged, freeAction: { phase: 'idle', usesLeft: 3, retriesLeft: null } })
+      const persona = {
+        name: '뼈다귀 스켈레톤 덜그럭', role: '파묻힌 광부의 유해', personality: '언짢다',
+        want: '잠', weakness: '자장가', habit: '턱뼈 딱딱', flaw: '갈비뼈 세다 맒',
+      }
+      let spawnedOnce = false
+      useGameStore.setState({
+        gm: {
+          ...original,
+          turn: (req) => {
+            if (req.turnType === 'dice-result') {
+              if (!spawnedOnce) {
+                spawnedOnce = true
+                return Promise.resolve({
+                  turnId: req.turnId, verdict: 'approve' as const, narration: '뼈 소리가 난다.',
+                  effects: [{ type: 'spawn-encounter' as const, persona, intro: '뼈다귀 손이 튀어나온다.' }],
+                })
+              }
+              return Promise.resolve({ turnId: req.turnId, verdict: 'approve' as const, narration: '먹히지 않았다.' })
+            }
+            // 소환 유도는 DC 1(확정 성공), 전투 설득은 DC 30(확정 실패 — 비해소 굴림)
+            const dc = req.turnType === 'combat-persuasion' ? 30 : 1
+            return Promise.resolve({ turnId: req.turnId, verdict: 'approve' as const, narration: '해보아라.', diceRoll: { required: true, stat: 'tongue' as const, dc } })
+          },
+        },
+      })
+      await useGameStore.getState().persuade('괜히 땅을 한번 파본다')
+      await useGameStore.getState().rollDice() // 소환 → 전투 시작
+      expect(useGameStore.getState().combat).not.toBeNull()
+      await useGameStore.getState().persuade('그만두라고 소리친다')
+      await useGameStore.getState().rollDice() // 실패 — 해소 없음
+      const s = useGameStore.getState()
+      expect(s.combat).not.toBeNull() // 과거 노드 해소 이력에 속아 세션을 정리하면 안 된다
+      expect(s.game!.pendingFollowUpEncounter).not.toBeNull()
+    } finally {
+      useGameStore.setState({ gm: original })
+    }
+  })
+
   it('GM effects 종단 — ending이 GM 사유 그대로 엔딩·에필로그로 이어진다 (decisions/0011)', async () => {
     await useGameStore.getState().newGame(42)
     const original = useGameStore.getState().gm
