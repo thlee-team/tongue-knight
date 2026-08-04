@@ -3,12 +3,14 @@
 마지막 갱신: 2026-08-04
 
 ## 지금 하는 일
-core 연동 수직 슬라이스 (core-vertical-slice 브랜치) — 구현·브라우저 검증 완료, 커밋/PR 대기.
-title→loading→prologue→game→ending 전 플로우가 실제 스토어·mock GM으로 동작한다
+UI 폴리싱 (ui-polish 브랜치, core-vertical-slice에서 분기) — 실플레이 테스트 결과
+최초 기획 UI가 적절하지 않은 부분들의 개편. 개편 대상 목록은 ali가 정리 예정.
+직전 작업: 코어 연동 수직 슬라이스 PR #21 제출 (전 화면 플로우·로그 모델 적응·오토맵 개편)
 
 ## 다음 할 일 (우선순위순)
-- [ ] core-vertical-slice PR → main 병합 (로그 포맷팅 모델 khai-0804b 적응 포함 —
-      LogPanel 토큰 렌더·채널 게이트·tok-* 스타일. 문자열 휴리스틱은 제거 완료)
+- [ ] UI 폴리싱 — 개편 대상 확정 후 진행 (ui-polish 브랜치)
+- [ ] core-vertical-slice PR #21 리뷰 대응 → main 병합 (로그 포맷팅 모델 khai-0804b 적응
+      포함 — LogPanel 토큰 렌더·채널 게이트·tok-* 스타일. 문자열 휴리스틱은 제거 완료)
 - [ ] **연출 실플레이 연결** — 방출 방식은 별도 FxEvent 채널 대신 **로그 스트림 확장**으로
       제안 중 (ali-0804c — ali-0803c 구체화). khai 합의 후 토큰 확장 + UI 소비 규약 구현
 - [ ] 에셋 파일럿 병렬 트랙 — 몬스터 회색조 1종·씬 배경 1종 프롬프트 준비(ali 생성) →
