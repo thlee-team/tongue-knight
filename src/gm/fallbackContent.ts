@@ -38,7 +38,8 @@ export const FALLBACK_PROLOGUE: WorldPrologue = {
  * 자유행동에 노드 ID가 같다는 이유로 상대를 전제한 인카운터 폴백을 쓰면 안 된다
  * (RULES.md 3절 가능 시점, Codex 리뷰 PR #25)
  */
-export const FALLBACK_EXPLORE_NARRATION = '주변이 잠시 고요해진다. 될지 안 될지는 해봐야 안다.'
+// 폴백도 approve + diceRoll이라 이 멘트 뒤에 굴림이 이어진다 — 단정형이 아니라 여지를 남긴다
+export const FALLBACK_EXPLORE_NARRATION = '아무 일도 일어나지 않는다 — 아직은.'
 
 /**
  * 에필로그 폴백 — 엔딩 에필로그는 GM이 플레이 이력을 보고 생성하는 게 정본이고,
