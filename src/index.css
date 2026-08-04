@@ -162,6 +162,38 @@
   --line-hard: oklch(0.09 0.01 130);
 }
 
+/* ─── 전역 스크롤바 — OS 기본(밝은 회색)이 폐광산 무드를 깬다 (Windows 실측, ali).
+   Chromium은 webkit 의사요소로 각진 픽셀 바를 그리고, Firefox만 표준 속성 폴백.
+   (둘 다 지정하면 Chrome 121+가 표준을 우선해 각진 스타일이 무시된다 — 분기 필수) ─── */
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+::-webkit-scrollbar-track {
+  background: var(--mine-deep);
+  box-shadow: inset 1px 0 0 oklch(0.22 0.02 120);
+}
+::-webkit-scrollbar-thumb {
+  /* 각진 썸 + 트랙색 보더 = 홈에 끼운 픽셀 바. 라운딩 없음 (픽셀 톤) */
+  background: oklch(0.36 0.035 105);
+  border: 3px solid var(--mine-deep);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: oklch(0.5 0.06 95);
+}
+::-webkit-scrollbar-thumb:active {
+  background: var(--lantern);
+}
+::-webkit-scrollbar-corner {
+  background: var(--mine-deep);
+}
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: oklch(0.36 0.035 105) var(--mine-deep);
+  }
+}
+
 /* ─── 시작 화면 ─── */
 
 @layer components {
