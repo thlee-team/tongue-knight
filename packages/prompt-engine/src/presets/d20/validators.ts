@@ -43,6 +43,33 @@ export function countSentences(text: string): number {
   return normalized.split(/[.!?…。]+/).filter((s) => s.trim().length > 0).length
 }
 
+/**
+ * 앞에서부터 `max`문장만 남긴다. 종결부호를 포함해 자르므로 문장이 중간에 끊기지 않는다.
+ *
+ * **길이 위반은 반려보다 자르기가 낫다.** 반려하면 재요청 한 번이 붙고(생성은 약 13초,
+ * 판정 턴은 약 8초라 10초 예산을 넘겨 폴백이 나간다), 재요청도 실패하면 그 조각을
+ * 통째로 잃는다. 서술은 뒤 문장을 덜어내도 앞이 성립한다.
+ *
+ * 자르기로 **규칙 위반을 덮을 수는 없다** — 짧아질 뿐 성패를 확정하거나 없는 개념을
+ * 쓴 문장이 사라지지는 않는다. 그런 검증기는 자른 뒤에도 그대로 돈다.
+ */
+export function trimSentences(text: string, max: number): string {
+  const trimmed = text.trim()
+  if (trimmed.length === 0 || countSentences(trimmed) <= max) return trimmed
+  const re = /[.!?…。]+/g
+  let seen = 0
+  let m: RegExpExecArray | null
+  while ((m = re.exec(trimmed)) !== null) {
+    // 숫자 사이 마침표는 소수점이다 (countSentences와 같은 기준)
+    if (m[0] === '.' && /\d/.test(trimmed[m.index - 1] ?? '') && /\d/.test(trimmed[m.index + m[0].length] ?? '')) {
+      continue
+    }
+    seen++
+    if (seen === max) return trimmed.slice(0, m.index + m[0].length)
+  }
+  return trimmed
+}
+
 // 판정 결과를 확정하는 표현. 조건절("성공하면", "실패할지")은 걸리지 않는다.
 const OUTCOME_PATTERNS: { re: RegExp; label: string }[] = [
   { re: /(성공|실패)(했|한다|합니다|했습니다|하였|이다|입니다)/, label: '성공/실패 확정' },

@@ -20,6 +20,7 @@ import {
   epilogueSchema,
   normalizeAdjudication,
   scenarioSections,
+  trimSentences,
   type D20Ruleset,
   type QualityLevel,
   type ScenarioBrief,
@@ -182,7 +183,33 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
         aux: turnAux(request),
         schema: isResult ? diceResultSchema(ruleset) : adjudicationSchema(ruleset),
         validators: isResult ? d20ResultValidators(ruleset) : d20RichValidators(ruleset),
-        transform: (v) => normalizeAdjudication(v) as RichAdjudication,
+        // 길이 초과는 **반려가 아니라 잘라낸다.**
+        //
+        // 판정 턴에서 재요청은 약 8초를 더 쓴다 — session.ts의 GM_TIMEOUT_MS(10초)를
+        // 넘겨 폴백이 나가고, 플레이어는 GM 서술 대신 준비된 문구를 본다. 길이 하나로
+        // 그 대가를 치를 이유가 없다. 서술은 뒤 문장을 덜어내도 앞이 성립한다.
+        //
+        // 자르기로 규칙 위반이 덮이지는 않는다 — 성패를 확정했거나 없는 개념을 쓴
+        // 문장은 짧아져도 그대로 남고, 검증기가 자른 뒤에도 돈다.
+        transform: (v) => {
+          const value = normalizeAdjudication(v) as RichAdjudication
+          const limit = isResult ? ruleset.narration.maxSentencesEvent : ruleset.narration.maxSentences
+          if (typeof value.narration === 'string') {
+            const cut = trimSentences(value.narration, limit)
+            if (cut !== value.narration) {
+              options.onProgress?.('turn-trim', `${request.turnId}: 서술을 ${limit}문장으로 줄임`)
+              value.narration = cut
+            }
+          }
+          // 성공·실패 서술도 그대로 화면에 나간다 (굴림 결과 통보에 재사용된다)
+          const out = value.outcomes
+          if (out) {
+            for (const key of ['success', 'failure'] as const) {
+              if (typeof out[key] === 'string') out[key] = trimSentences(out[key], limit)
+            }
+          }
+          return value
+        },
         turnId: request.turnId,
       })
 

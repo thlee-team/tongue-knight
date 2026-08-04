@@ -30,6 +30,7 @@ import {
   countSentences,
   d20RichValidators,
   diceRollWithinRuleset,
+  trimSentences,
   verdictRollConsistency,
 } from './validators'
 
@@ -192,27 +193,6 @@ function keepRequested<T>(items: T[] | undefined, idKey: keyof T, wanted: readon
     out.push(item)
   }
   return out
-}
-
-/**
- * 앞에서부터 `max`문장만 남긴다. 종결부호를 포함해 자르므로 문장이 잘리지 않는다.
- * 숫자 사이 마침표는 소수점이라 문장 끝으로 세지 않는다 (countSentences와 같은 기준).
- */
-function trimSentences(text: string, max: number): string {
-  const trimmed = text.trim()
-  if (trimmed.length === 0 || countSentences(trimmed) <= max) return trimmed
-  const re = /[.!?…。]+/g
-  let seen = 0
-  let m: RegExpExecArray | null
-  while ((m = re.exec(trimmed)) !== null) {
-    // 소수점은 문장 끝이 아니다
-    const before = trimmed[m.index - 1]
-    const after = trimmed[m.index + m[0].length]
-    if (m[0] === '.' && /\d/.test(before ?? '') && /\d/.test(after ?? '')) continue
-    seen++
-    if (seen === max) return trimmed.slice(0, m.index + m[0].length)
-  }
-  return trimmed
 }
 
 /**

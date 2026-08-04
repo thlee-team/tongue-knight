@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest'
 import { createMockDriver, createPromptEngine } from '@tongue-knight/prompt-engine'
 import { createLlmGmClient } from './llmGmClient'
 import { TONGUE_KNIGHT_RULESET as TK } from './ruleset'
+import { countSentences } from '@tongue-knight/prompt-engine/presets/d20'
 import { createSeededRng } from '@/core/rng'
 import { createFreeActionStateFor } from '@/core/freeAction'
 import { derivePersuasionTurn, rollPersuasionDice, startNewGame, submitPersuasion } from './session'
@@ -175,6 +176,74 @@ describe('GmClient 계약 적합성', () => {
     expect(typeof gm.generateWorld).toBe('function')
     expect(typeof gm.turn).toBe('function')
     expect(typeof gm.epilogue).toBe('function')
+  })
+})
+
+// 길이 초과는 반려가 아니라 잘라낸다 — 판정 턴에서 재요청은 약 8초를 더 쓰고,
+// GM_TIMEOUT_MS(10초)를 넘겨 폴백이 나간다. 플레이어가 GM 서술 대신 준비된 문구를 본다.
+describe('긴 서술은 잘라서 내보낸다', () => {
+  const long = '하나. 둘. 셋. 넷. 다섯. 여섯.'
+  const PLAYER = { stats: { vitality: 10, attack: 10, defense: 10, tongue: 12, luck: 10 }, hp: 20, inventory: [] }
+
+  function driverWithNarration(narration: string) {
+    return createMockDriver({
+      script: {
+        respond(req) {
+          if (askedFor(req) !== 'turn') return { nodes: [], clues: [] }
+          return {
+            verdict: 'approve',
+            narration,
+            diceRoll: { required: true, stat: 'tongue', dc: 13 },
+            outcomes: { success: long, failure: '상대가 등을 돌린다.' },
+          }
+        },
+      },
+    })
+  }
+
+  it('상한을 넘긴 판정 서술은 잘리고 재요청하지 않는다', async () => {
+    const driver = driverWithNarration(long)
+    const trims: string[] = []
+    const engine = createPromptEngine({ driver, stable: [], policy: { maxRetries: 1, now: () => 0 } })
+    const gm = createLlmGmClient({
+      engine,
+      ruleset: TK,
+      scenario: SCENARIO,
+      onProgress: (stage, detail) => {
+        if (stage === 'turn-trim') trims.push(detail)
+      },
+    })
+
+    const v = await gm.turn({
+      turnId: 't1',
+      turnType: 'free-action',
+      userInput: '말을 건다',
+      player: PLAYER,
+      node: { id: 'f1-n1', floor: 1, kind: 'none' },
+      history: [],
+    })
+
+    expect(countSentences(v.narration ?? '')).toBeLessThanOrEqual(TK.narration.maxSentences)
+    expect(trims.length, '자른 사실을 알린다').toBe(1)
+    const retry = driver.calls
+      .flatMap((c) => c.messages)
+      .find((m) => m.role === 'user' && m.content.includes('승인되지 않았다'))
+    expect(retry, '길이 때문에 재요청하지 않는다').toBeUndefined()
+  })
+
+  it('상한 안이면 그대로 둔다', async () => {
+    const driver = driverWithNarration('짧다. 그뿐이다.')
+    const engine = createPromptEngine({ driver, stable: [], policy: { maxRetries: 1, now: () => 0 } })
+    const gm = createLlmGmClient({ engine, ruleset: TK, scenario: SCENARIO })
+    const v = await gm.turn({
+      turnId: 't2',
+      turnType: 'free-action',
+      userInput: '말을 건다',
+      player: PLAYER,
+      node: { id: 'f1-n1', floor: 1, kind: 'none' },
+      history: [],
+    })
+    expect(v.narration).toBe('짧다. 그뿐이다.')
   })
 })
 

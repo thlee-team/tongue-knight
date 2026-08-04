@@ -48,6 +48,7 @@ export {
   narrationDiscipline,
   noForbiddenConcepts,
   stateChangesWithinRuleset,
+  trimSentences,
   verdictRollConsistency,
   completeCoverage,
   d20RichValidators,
