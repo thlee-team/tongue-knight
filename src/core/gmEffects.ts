@@ -41,6 +41,11 @@ const SCENE_TYPES: readonly string[] = ['adjust-monster-hp', 'stun-monster', 're
 export interface EffectContext {
   /** 진행 중 전투의 상대 몬스터 (없으면 null) — spawn/teleport 차단 근거 */
   engagedMonsterId: string | null
+  /**
+   * 현재 설득 턴의 조우 상대 (교섭·전투 설득의 monsterId, 없으면 null) —
+   * "현재 조우 아닌 몬스터"만 소환 가능 (RULES.md 10절, Codex 리뷰 PR #30)
+   */
+  opponentMonsterId?: string | null
 }
 
 export type EffectValidation =
@@ -58,6 +63,10 @@ export function validateEffects(
 ): EffectValidation {
   const violations: string[] = []
   let flowCount = 0
+  // 같은 대상의 정산을 여러 effect로 쪼개 ±5를 우회하지 못하게 응답 전체를 합산 검증한다
+  // (개별 검사를 통과한 값만 합산 — Codex 리뷰 PR #30)
+  const statTotals: Record<string, number> = {}
+  const monsterHpTotals: Record<string, number> = {}
 
   for (const raw of effects) {
     const effect = raw as GMEffect
@@ -80,6 +89,8 @@ export function validateEffects(
             violations.push(`stats.${key}=${String(value)} (숫자 아님)`)
           } else if (Math.abs(value) > STATE_CHANGE_LIMIT) {
             violations.push(`stats.${key}=${value} (허용범위 ±${STATE_CHANGE_LIMIT})`)
+          } else {
+            statTotals[key] = (statTotals[key] ?? 0) + value
           }
         }
         break
@@ -108,6 +119,8 @@ export function validateEffects(
         else if (monster.hp === 0) violations.push(`adjust-monster-hp: 이미 쓰러진 몬스터 '${effect.monsterId}'`)
         if (typeof effect.delta !== 'number' || !Number.isFinite(effect.delta) || Math.abs(effect.delta) > STATE_CHANGE_LIMIT) {
           violations.push(`adjust-monster-hp.delta=${String(effect.delta)} (허용범위 ±${STATE_CHANGE_LIMIT})`)
+        } else {
+          monsterHpTotals[effect.monsterId] = (monsterHpTotals[effect.monsterId] ?? 0) + effect.delta
         }
         break
       }
@@ -143,6 +156,10 @@ export function validateEffects(
         else if (monster.hp === 0) violations.push(`spawn-encounter: 이미 쓰러진 몬스터 '${effect.monsterId}'`)
         else if (monster.id === state.boss.monsterId) violations.push('spawn-encounter: 보스는 소환 불가 (보스전은 보스 노드에서만)')
         if (ctx.engagedMonsterId) violations.push('spawn-encounter: 전투 중에는 소환 불가')
+        else if (effect.monsterId === ctx.opponentMonsterId) {
+          // 교섭 성공으로 설득 처리된 상대가 같은 턴에 전투로 재등장하는 모순 방지
+          violations.push(`spawn-encounter: 현재 조우 중인 상대 '${effect.monsterId}'는 소환 불가`)
+        }
         if (state.pendingFollowUpEncounter) violations.push('spawn-encounter: 미해소 인카운터가 이미 대기 중')
         break
       }
@@ -172,6 +189,14 @@ export function validateEffects(
     }
   }
 
+  for (const [key, total] of Object.entries(statTotals)) {
+    if (Math.abs(total) > STATE_CHANGE_LIMIT) violations.push(`stats.${key} 합산 ${total} (허용범위 ±${STATE_CHANGE_LIMIT})`)
+  }
+  for (const [monsterId, total] of Object.entries(monsterHpTotals)) {
+    if (Math.abs(total) > STATE_CHANGE_LIMIT) {
+      violations.push(`adjust-monster-hp '${monsterId}' 합산 ${total} (허용범위 ±${STATE_CHANGE_LIMIT})`)
+    }
+  }
   if (flowCount > 1) violations.push(`흐름 제어형 행위 ${flowCount}개 (응답당 최대 1개)`)
   if (violations.length === 0) return { ok: true }
   return { ok: false, violations, rejudgeReason: `effects 미승인: ${violations.join(', ')}` }

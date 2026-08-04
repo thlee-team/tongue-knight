@@ -46,7 +46,11 @@ ray 스키마 전환 완료 후 제거 (khai-0804j). PR 예정. (mock-gm-directi
   대체), 기절 스킵 `…이(가) 혼란에 빠져 움직이지 못한다.`, 텔레포트 `시야가 뒤틀리더니,
   발밑이 낯선 땅이다.` ③ GM effects로 전투 밖에서도 인카운터 팝인(spawn)·위치/층 변경
   (teleport)·fog 제거(reveal)가 일어날 수 있음 — 상태 diff 기반 useLiveFx라면 추가 작업
-  없이 흡수될 것으로 예상, 실플레이에서 확인 요망
+  없이 흡수될 것으로 예상, 실플레이에서 확인 요망.
+  ④ **[이관] PR #30 Codex P1**: EndingScreen이 비사망 gameover(도망 승인 등)에도 해골·
+  "사망 엔딩"·"혓바닥이 굳었다"를 표시 — 사망 표현을 `cause === 'player-death'`일 때만
+  쓰거나 실패 문구를 중립화하는 결정은 화면·연출 소유자인 ali 몫
+  (https://github.com/thlee-team/tongue-knight/pull/30#discussion_r3713249421)
 - khai-0804h **자유행동이 탐사 중에도 열림 (RULES 3절 가능 시점, khai 확정)** —
   빈 칸·시작·층 사다리·해소된 노드에서도 `selectCanPersuade`가 true가 된다 ("그냥 땅을
   파본다"). UI는 셀렉터만 보므로 추가 작업 없음 — 탐사 화면에서 입력창이 활성으로 바뀌는

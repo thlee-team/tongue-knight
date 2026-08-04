@@ -259,4 +259,14 @@ describe('mock GM — 에필로그', () => {
     expect(response.epilogue).toContain('1층')
     expect(response.epilogue.length).toBeGreaterThan(0)
   })
+
+  it('비사망 gameover: 사망 문구 대신 GM 사유가 반영된다 (decisions/0011, Codex 리뷰 PR #30)', async () => {
+    const response = await gm.epilogue({
+      ending: { type: 'gameover', cause: '겁에 질려 광산을 떠났다' },
+      history,
+    })
+    expect(response.epilogue).toContain('겁에 질려 광산을 떠났다')
+    expect(response.epilogue).not.toContain('혀를 깨물고')
+    expect(response.epilogue).not.toContain('다음 생')
+  })
 })

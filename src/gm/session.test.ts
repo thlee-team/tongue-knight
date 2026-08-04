@@ -788,6 +788,24 @@ describe('GM effects 채널 (RULES.md 10절, decisions/0010)', () => {
     expect(result.state.player.hp).toBe(state.player.hp) // 위반 정산 미적용
   })
 
+  it('빈 effects는 명시적 정산 철회다 — 함께 온 구 stateChanges로 폴백하지 않는다 (Codex 리뷰 PR #30)', async () => {
+    const state = newGame()
+    const gm = stubGm({
+      'free-action': APPROVE_DC1,
+      'dice-result': (req) => ({
+        turnId: req.turnId, verdict: 'approve', narration: '아무 일도 없었다.',
+        effects: [], // 새 채널의 명시적 철회
+        stateChanges: { hp: -3 }, // 전환기 잔재 — 무시되어야 한다
+      }),
+    })
+    const result = await runPersuasion({
+      gm, rng: createSeededRng(1), state, narrative: null,
+      freeAction: createFreeActionState(), turnType: 'free-action',
+      userInput: '벽을 괜히 한번 두드려 본다', turnId: 't1',
+    })
+    expect(result.state.player.hp).toBe(state.player.hp)
+  })
+
   it('구 stateChanges는 어댑터로 변환되어 같은 경로로 적용된다 (전환기 호환)', async () => {
     const state = newGame()
     const gm = stubGm({

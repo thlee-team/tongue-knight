@@ -257,9 +257,10 @@ export async function rollPersuasionDice(args: RollPersuasionArgs): Promise<Roll
   if (fa.phase !== 'awaiting-dice') throw new Error(`굴림 불가: phase=${fa.phase}`)
   const narrations: string[] = []
   const base = buildTurnBase(state, { monsterId: pendingRoll.monsterId, freeAction: fa, history: args.history })
-  // 전투 중 여부는 effects 검증 컨텍스트 (spawn/teleport 차단 — RULES.md 10절)
+  // 전투 중 여부 + 현재 조우 상대 — effects 검증 컨텍스트 (spawn/teleport 차단 — RULES.md 10절)
   const effectCtx: EffectContext = {
     engagedMonsterId: pendingRoll.turnType === 'combat-persuasion' ? (pendingRoll.monsterId ?? null) : null,
+    opponentMonsterId: pendingRoll.monsterId ?? null,
   }
 
   // 스탯은 GM 제안과 무관하게 core가 판정 종류로 결정한다 — 설득 판정 = 말빨 (RULES.md 2·6절)
@@ -455,7 +456,9 @@ function fallbackTurn(request: GMTurnRequest, narrative: WorldNarrative | null):
 
 /** 응답에서 적용할 effects 추출 — effects 우선, 구 stateChanges는 어댑터 변환 (decisions/0010) */
 function responseEffects(response: GMTurnResponse): GMEffect[] | null {
-  if (response.effects && response.effects.length > 0) return response.effects
+  // effects 필드가 존재하면 빈 배열도 "명시적 정산 철회"다 — 구 stateChanges로
+  // 폴백하면 GM이 철회한 변화가 적용된다 (Codex 리뷰 PR #30)
+  if (response.effects !== undefined) return response.effects.length > 0 ? response.effects : null
   if (response.stateChanges) {
     const converted = effectsFromStateChanges(response.stateChanges)
     if (converted.length > 0) return converted

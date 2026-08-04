@@ -83,6 +83,44 @@ describe('validateEffects (RULES.md 10절 한도표)', () => {
     expect(teleport.ok).toBe(false)
   })
 
+  it('같은 대상 정산을 여러 effect로 쪼개도 응답 합산으로 ±5가 강제된다 (Codex 리뷰 PR #30)', () => {
+    const state = newGame()
+    const monsterId = normalMonsterId(state)
+    const split = validateEffects(
+      state,
+      [
+        { type: 'stats', changes: { hp: -5 } },
+        { type: 'stats', changes: { hp: -5 } },
+      ],
+      CTX,
+    )
+    expect(split.ok).toBe(false)
+    if (!split.ok) expect(split.rejudgeReason).toContain('합산')
+    const monsterSplit = validateEffects(
+      state,
+      [
+        { type: 'adjust-monster-hp', monsterId, delta: -5 },
+        { type: 'adjust-monster-hp', monsterId, delta: -4 },
+      ],
+      CTX,
+    )
+    expect(monsterSplit.ok).toBe(false)
+    // 합산이 ±5 이내면 분할 자체는 허용된다
+    expect(validateEffects(state, [{ type: 'stats', changes: { hp: -3 } }, { type: 'stats', changes: { hp: -2 } }], CTX).ok).toBe(true)
+  })
+
+  it('현재 조우 중인 상대는 소환할 수 없다 — 설득 해소 직후 재등장 모순 방지 (Codex 리뷰 PR #30)', () => {
+    const state = newGame()
+    const monsterId = normalMonsterId(state)
+    const result = validateEffects(
+      state,
+      [{ type: 'spawn-encounter', monsterId }],
+      { engagedMonsterId: null, opponentMonsterId: monsterId },
+    )
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.rejudgeReason).toContain('현재 조우 중인 상대')
+  })
+
   it('보스 노드의 resolve-encounter는 위반이다 — 클리어 수단 소실 소프트락 방지', () => {
     const state = structuredClone(newGame())
     state.currentFloor = 3
