@@ -283,6 +283,35 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     // 결렬 후에도 "내 턴" — 노드 컨텍스트의 잔여 횟수로 재초기화 (소비 이력 기준, RULES.md 3절)
     expect(s.freeAction).toEqual({ phase: 'idle', usesLeft: 3, retriesLeft: null })
     expect(plainText(s.log.at(-1)!)).toContain('교섭 결렬')
+
+    // 결렬 후 자유행동은 떠난 상대와의 교섭이 아니다 — free-action·상대 없음·장면 none
+    // (교섭 재분류 시 성공이 인카운터 해소 흐름을 다시 탄다 — Codex 리뷰 PR #25)
+    const original = useGameStore.getState().gm
+    try {
+      const captured: { turnType: string; kind: string; hasMonster: boolean }[] = []
+      useGameStore.setState({
+        gm: {
+          generateWorld: (r) => original.generateWorld(r),
+          epilogue: (r) => original.epilogue(r),
+          turn: (r) => {
+            captured.push({ turnType: r.turnType, kind: r.node.kind, hasMonster: r.monster !== undefined })
+            return original.turn(r)
+          },
+        },
+      })
+      await useGameStore.getState().persuade(PERSUADE_INPUT)
+      expect(captured[0]).toEqual({ turnType: 'free-action', kind: 'none', hasMonster: false })
+      const logStart = useGameStore.getState().log.length
+      if (useGameStore.getState().freeAction?.phase === 'awaiting-dice') {
+        await useGameStore.getState().rollDice()
+        const persuadedAfter = useGameStore.getState().game!.playHistory.persuadedMonsterIds
+        const newLines = useGameStore.getState().log.slice(logStart).map(plainText)
+        expect(newLines.some((l) => l.includes('인카운터 해소'))).toBe(false) // 재해소 흐름 금지
+        expect(persuadedAfter).toEqual([]) // 떠난 상대가 설득 기록에 추가되지 않는다
+      }
+    } finally {
+      useGameStore.setState({ gm: original })
+    }
   })
 
   it('busy(설득 응답 대기) 중에는 전투·아이템 액션이 차단된다 (경합 방지)', async () => {

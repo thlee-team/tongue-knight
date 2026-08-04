@@ -502,6 +502,19 @@ describe('derivePersuasionTurn — 턴 유형 판정 (pending 우선)', () => {
     atStart.currentNodeId = atStart.map[atStart.currentFloor - 1].startNodeId
     expect(derivePersuasionTurn(atStart, null).turnType).toBe('free-action')
   })
+
+  it('해소된 교섭·보스 노드는 free-action이다 — 떠난 상대와 교섭 재유도 금지 (RULES.md 3절 가능 시점)', () => {
+    const { state } = negotiationFixture()
+    const resolved = structuredClone(state)
+    resolved.resolvedNodeIds.push(resolved.currentNodeId)
+    expect(derivePersuasionTurn(resolved, null)).toEqual({ turnType: 'free-action' }) // monsterId 없음
+
+    const atBoss = structuredClone(state)
+    atBoss.currentFloor = 3
+    atBoss.currentNodeId = atBoss.map[2].endNodeId
+    atBoss.resolvedNodeIds.push(atBoss.currentNodeId)
+    expect(derivePersuasionTurn(atBoss, null)).toEqual({ turnType: 'free-action' })
+  })
 })
 
 describe('submitPersuasion / rollPersuasionDice — 주사위 대기 분리 (RULES.md 3절)', () => {

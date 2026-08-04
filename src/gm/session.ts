@@ -107,6 +107,9 @@ export function derivePersuasionTurn(
     return { turnType: 'free-action', monsterId: pending.monsterId }
   }
   const node = state.map[state.currentFloor - 1].nodes.find((n) => n.id === state.currentNodeId)!
+  // 해소된 인카운터 노드는 상대가 떠난 탐사 장면 — 교섭으로 재분류하면 떠난 monsterId로
+  // GM 요청이 가고, 성공 시 인카운터 해소 흐름을 다시 탄다 (RULES.md 3절 가능 시점, PR #25 리뷰)
+  if (state.resolvedNodeIds.includes(node.id)) return { turnType: 'free-action' }
   if (node.content.type === 'encounter' && node.content.kind === 'negotiation') {
     return { turnType: 'negotiation', monsterId: node.content.monsterId }
   }
@@ -340,12 +343,18 @@ function buildTurnBase(state: GameState, args: Pick<PersuasionArgs, 'monsterId' 
   const floor = state.map[state.currentFloor - 1]
   const node = floor.nodes.find((n) => n.id === state.currentNodeId)!
   // GM에 전달하는 노드 유형도 pending 후속 인카운터를 우선한다 (derivePersuasionTurn과 동일 순위).
-  // 비인카운터 노드는 콘텐츠 유형 그대로 — description/start/end/none (탐사 중 자유행동, RULES.md 3절)
+  // 비인카운터 노드는 콘텐츠 유형 그대로 — description/start/end/none (탐사 중 자유행동, RULES.md 3절).
+  // 해소된 인카운터·보스 노드는 상대가 떠난 장면이므로 none으로 전달 (derivePersuasionTurn과 동일 기준)
+  const resolved = state.resolvedNodeIds.includes(node.id)
   const kind = state.pendingFollowUpEncounter
     ? state.pendingFollowUpEncounter.kind
     : node.content.type === 'encounter'
-      ? node.content.kind
-      : node.content.type
+      ? resolved
+        ? ('none' as const)
+        : node.content.kind
+      : node.content.type === 'boss' && resolved
+        ? ('none' as const)
+        : node.content.type
   const monster = args.monsterId ? state.monsters[args.monsterId] : undefined
   const isBoss = args.monsterId === state.boss.monsterId
   return {
