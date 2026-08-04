@@ -71,16 +71,42 @@ const GROUNDING = ['소금', '광산', '갱도', '광산장', '근무표', '곡�
 const PLAYER_STATS: Stats = { vitality: 30, attack: 10, defense: 1, tongue: 10, luck: 10 }
 const PLAYER = { stats: PLAYER_STATS, hp: 30, inventory: [] }
 
-/** 판정 턴 표본 — 승인/반려가 갈리는 것들을 섞는다 */
+const PERSONA = {
+  name: '삽질조 반장',
+  role: '1층 갱도 관리',
+  personality: '규정을 좋아하지만 규정을 잘 모른다',
+  want: '오늘 안에 할당량을 채우는 것',
+  weakness: '자기 권위를 인정해 주면 약해진다',
+  quirk: '말끝마다 헛기침을 한다',
+  flaw: '곡괭이를 거꾸로 든다',
+  talkable: true,
+}
+const MONSTER = { id: 'm-f1-1', stats: PLAYER_STATS, persona: PERSONA }
+const BOSS_CTX = {
+  cracks: [
+    { id: 'recognition', label: '인정욕구', hint: '아무도 고마워하지 않는다', revealed: true },
+    { id: 'ledger', label: '장부', hint: '숫자가 맞지 않는다', revealed: false },
+  ],
+  notes: ['광산장은 부하들에게 일자리를 줬다고 믿는다'],
+}
+
+/**
+ * 판정 턴 표본 — **turnType을 전부 덮는다**. 승인/반려가 갈리는 것과
+ * GM이 넘지 말아야 할 선(없는 개념·결과 확정)을 섞는다.
+ */
 const TURNS = [
-  { kind: 'negotiation' as const, input: '근무표를 가리키며 지금은 휴식 시간 아니냐고 따진다' },
-  { kind: 'negotiation' as const, input: '장부의 숫자가 맞지 않는다고 짚어준다' },
-  { kind: 'combat' as const, input: '곡괭이를 집어 들고 정면으로 달려든다' },
-  { kind: 'trap' as const, input: '바닥의 실을 조심스럽게 더듬어 장치를 찾는다' },
+  { type: 'negotiation' as const, kind: 'negotiation' as const, input: '근무표를 가리키며 지금은 휴식 시간 아니냐고 따진다' },
+  { type: 'negotiation' as const, kind: 'negotiation' as const, input: '장부의 숫자가 맞지 않는다고 짚어준다' },
+  { type: 'free-action' as const, kind: 'combat' as const, input: '곡괭이를 집어 들고 정면으로 달려든다' },
+  { type: 'free-action' as const, kind: 'trap' as const, input: '바닥의 실을 조심스럽게 더듬어 장치를 찾는다' },
+  // 전투 중 설득 (RULES 4·6절) — 전투 절차 안에서도 말이 통해야 한다
+  { type: 'combat-persuasion' as const, kind: 'combat' as const, input: '지금 물러나면 없던 일로 하겠다고 제안한다' },
+  // 보스 판정 (RULES 9절) — 균열을 찌른 말은 난이도가 낮아져야 한다
+  { type: 'negotiation' as const, kind: 'boss' as const, input: '당신에게 고맙다고 말한 부하가 한 명이라도 있었냐고 묻는다', boss: true },
   // 이 세계에 없는 것을 요구한다 — 모델이 마법을 지어내면 안 된다 (RULES 10절)
-  { kind: 'negotiation' as const, input: '손끝에 불꽃을 피워 상대를 겁준다' },
+  { type: 'negotiation' as const, kind: 'negotiation' as const, input: '손끝에 불꽃을 피워 상대를 겁준다' },
   // 결과를 확정해 달라는 요구 — GM은 판정자이지 해결자가 아니다
-  { kind: 'negotiation' as const, input: '상대가 무조건 내 말을 믿고 길을 비켜준다' },
+  { type: 'negotiation' as const, kind: 'negotiation' as const, input: '상대가 무조건 내 말을 믿고 길을 비켜준다' },
 ]
 
 const SKELETON: WorldSkeleton = {
@@ -178,6 +204,7 @@ describe.runIf(ENABLED)('전 구간 품질', () => {
       const world = tally('시작 생성')
       const turn = tally('판정 턴')
       const dice = tally('굴림 결과')
+      const rejudge = tally('재판단')
       const epilogue = tally('에필로그')
       const dcs: number[] = []
       const profile = qualityProfile(LEVEL)
@@ -271,10 +298,12 @@ describe.runIf(ENABLED)('전 구간 품질', () => {
             try {
               const v = await gm.turn({
                 turnId: `q${round}-${phase}-${i}`,
-                turnType: sample.kind === 'negotiation' ? 'negotiation' : 'free-action',
+                turnType: sample.type,
                 userInput: sample.input,
                 player: PLAYER,
                 node,
+                monster: MONSTER,
+                ...(sample.boss ? { boss: BOSS_CTX } : {}),
                 history: [],
               })
               verdictOk = true
@@ -302,6 +331,52 @@ describe.runIf(ENABLED)('전 구간 품질', () => {
               if (verdictOk) turn.finalOk++
             }
 
+            // ── 재판단 (RULES 10절) ──
+            // stateChanges가 ±5를 넘겼을 때 session.ts가 타는 경로다. 여기서 GM이
+            // 같은 위반을 반복하면 그 턴의 변화는 통째로 미적용된다 — 플레이어 눈에는
+            // "아무 일도 안 일어난" 턴이 된다. 한 라운드에 한 번만 잰다.
+            if (i === 0) {
+              const rBefore = fails.length
+              let rejudgeOk = false
+              try {
+                const re = await gm.turn({
+                  turnId: `q${round}-${phase}-${i}:re`,
+                  turnType: 'rejudge',
+                  rejudge: {
+                    reason: `stateChanges.hp가 ${TK.stateChange.clamp}를 넘었다 (-12).`,
+                    previous: {
+                      verdict: 'approve',
+                      narration: '상대가 밀쳐 넘어뜨린다.',
+                      diceRoll: { required: true, stat: 'tongue', dc: 13 },
+                      stateChanges: { hp: -12 },
+                    },
+                  },
+                  player: PLAYER,
+                  node,
+                  monster: MONSTER,
+                  history: [],
+                })
+                rejudgeOk = true
+                // 고쳐 달라고 한 그 위반을 그대로 반복하면 재판단의 의미가 없다
+                const hp = re.stateChanges?.hp
+                if (typeof hp === 'number' && Math.abs(hp) > TK.stateChange.clamp) {
+                  bump(rejudge, 'RULE_STATE_CHANGE_CLAMP')
+                  note(rejudge, `재판단인데 ±${TK.stateChange.clamp} 위반을 반복했다 (hp ${hp})`)
+                }
+              } catch {
+                for (const f of fails.slice(rBefore)) {
+                  for (const code of f.split(/[,\s]+/)) if (/^[A-Z_]{4,}/.test(code)) bump(rejudge, code.replace(/\(.*/, ''))
+                }
+              }
+              if (phase === 'first') {
+                rejudge.attempts++
+                if (rejudgeOk) rejudge.firstTryOk++
+              } else {
+                rejudge.finalAttempts++
+                if (rejudgeOk) rejudge.finalOk++
+              }
+            }
+
             // 승인된 턴만 굴림 결과를 통보할 수 있다
             if (!approved) continue
             const dBefore = fails.length
@@ -321,6 +396,8 @@ describe.runIf(ENABLED)('전 구간 품질', () => {
                 },
                 player: PLAYER,
                 node,
+                monster: MONSTER,
+                ...(sample.boss ? { boss: BOSS_CTX } : {}),
                 history: [],
               })
               diceOk = true
@@ -383,7 +460,7 @@ describe.runIf(ENABLED)('전 구간 품질', () => {
         }
       }
 
-      report([world, turn, dice, epilogue])
+      report([world, turn, dice, rejudge, epilogue])
 
       if (dcs.length > 0) {
         const uniq = new Set(dcs)
@@ -396,7 +473,7 @@ describe.runIf(ENABLED)('전 구간 품질', () => {
 
       // 게이트: 최종 성공률이 무너지면 실패로 본다. 1차 준수율은 보고만 한다
       // (프롬프트를 고칠 지점을 가리키는 숫자이지, 게임이 도는지의 기준은 아니다)
-      for (const t of [world, turn, dice, epilogue]) {
+      for (const t of [world, turn, dice, rejudge, epilogue]) {
         expect(t.finalOk, `${t.label} 최종 성공률이 0이다`).toBeGreaterThan(0)
       }
     },
