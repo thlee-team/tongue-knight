@@ -121,10 +121,12 @@ type LogTag = 'monster' | 'item' | 'damage' | 'heal' | 'dice' | 'node' | 'clue'
 매핑은 UI(GameScreen) 소유**다.
 
 - **구조화 데이터의 의미** (어떤 연출로 쓸지는 전적으로 UI 소유 — 여기는 해석 정의만):
-  - `dice.check` = 굴림 상세 (kind/roll/modifier/total/dc/success). 판정 종류는 `kind`로
-    구분한다. `kind='attack'`(전투 공격)은 굴림 주체가 공격자(플레이어/몬스터 — 같은 줄의
-    문맥으로 구분), `dc` = 피격자 방어력(기준값), `success` = 명중. 그 외 kind는 굴림
-    주체가 항상 플레이어. check 없는 dice 토큰(선공 굴림)은 기준값 없는 비교 굴림이다
+  - `dice.check` = 굴림 상세 (kind/roll/modifier/total/dc/success). 모든 kind에서
+    `success === (total >= dc)` 관례가 성립한다. 판정 종류는 `kind`로 구분:
+    `kind='attack'`(전투 공격)은 굴림 주체가 공격자(플레이어/몬스터 — 같은 줄의 문맥으로
+    구분), `dc` = 명중 최소치(피격자 방어력 + 1 — 공격치 == 방어력은 회피), `success` =
+    명중. 그 외 kind는 굴림 주체가 항상 플레이어. check 없는 dice 토큰(선공 굴림)은
+    기준값 없는 비교 굴림이다
   - `damage.amount` = 피해량, `damage.target` = **피해를 받은 쪽** ('player' | 'monster')
   - `heal.amount` = **실제 회복량** — 현재 HP 표시 토큰에는 amount가 없다 (절대 HP와
     혼동 방지)
@@ -138,8 +140,11 @@ type LogTag = 'monster' | 'item' | 'damage' | 'heal' | 'dice' | 'node' | 'clue'
   - `{ type: 'boss-intro' }` = 이 줄이 보스 등장 서술이라는 사실
   - 설득 판정은 별도 판정 라인(dice 토큰 포함)으로 방출된다
 - **소비 포인터**: `id`는 세션 내 전역 단조 증가라(새 게임·로드에도 리셋되지 않음)
-  마지막 소비 id 이후의 diff만 FX 큐에 넣으면 된다. **구독 시작·새 게임·로드 직후에는
-  포인터를 현재 마지막 id로 리셋**해 백로그 리플레이를 방지한다.
+  마지막 소비 id 이후의 diff만 FX 큐에 넣으면 된다. **포인터 초기값·리셋 기준은
+  스토어의 `fxCutoffId`** — `id ≤ fxCutoffId`인 로그는 백로그로 간주하고 재생하지
+  않는다. 스토어가 새 게임·로드 시점에 갱신하며, 경계를 재발동 로그 방출 전에 긋기
+  때문에 로드가 재발동시킨 인카운터 로그(보스 등장·함정 판정)의 FX는 보존된다.
+  ("현재 마지막 id로 리셋"하면 로드 재발동 연출이 삼켜진다 — 반드시 fxCutoffId 기준)
 - 나머지 연출 계기(인카운터 돌입·층 전환·엔딩 등)는 selectPhase·게임 상태 diff로
   유도한다 — 로그 텍스트 패턴 매칭은 금지 (문구는 바뀔 수 있다).
 

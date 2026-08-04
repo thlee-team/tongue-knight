@@ -32,12 +32,16 @@ describe('로그 포맷팅 모델 (태그드 세그먼트)', () => {
     // 피해는 대상 필수 — 대상 없는 amount는 소비자(비네트=플레이어 피해)가 오해석한다
     expect(L.damage(7, 'player')).toMatchObject({ amount: 7, target: 'player' })
     expect(L.damage(7, 'monster').target).toBe('monster')
-    // 전투 공격 굴림 — dc는 피격자 방어력, success는 명중 (d20 데이터가 있는 굴림은 check 필수)
+    // 전투 공격 굴림 — dc는 명중 최소치(방어력+1), success는 명중 (d20 굴림은 check 필수)
     expect(L.attackRoll({ roll: 12, modifier: 3, total: 15, defense: 2, hit: true })).toMatchObject({
       text: '12+3=15',
       tag: 'dice',
-      check: { kind: 'attack', roll: 12, modifier: 3, total: 15, dc: 2, success: true },
+      check: { kind: 'attack', roll: 12, modifier: 3, total: 15, dc: 3, success: true },
     })
+    // 경계값: 공격치 == 방어력은 회피 — success === (total >= dc) 관례가 유지되어야 한다
+    const boundary = L.attackRoll({ roll: 2, modifier: 0, total: 2, defense: 2, hit: false }).check!
+    expect(boundary.success).toBe(false)
+    expect(boundary.total >= boundary.dc).toBe(false) // dc = 방어력+1 = 3 > total 2
     // heal은 실제 회복량만 amount로 — 현재 HP 표시(L.hp)는 연출 데이터가 아니다 (절대 HP 오방출 방지)
     expect(L.heal(3).amount).toBe(3)
     expect(L.hp(24).amount).toBeUndefined()

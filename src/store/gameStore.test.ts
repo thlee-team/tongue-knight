@@ -274,10 +274,15 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
         expect(s.combat).toBeNull() // 승리 — 전투 세션 정리 (잔존 시 교섭 이탈 차단 부작용)
         expect(s.freeAction).toBeNull() // 자유행동 세션도 정리
         // 전투 공격 굴림도 구조화 check를 동봉한다 (ali-0804c ① — Codex 리뷰 PR #22)
-        const attackCheck = s.log
+        const attackChecks = s.log
           .flatMap((e) => e.tokens)
-          .find((t) => typeof t !== 'string' && t.check?.kind === 'attack')
-        expect(attackCheck).toBeDefined()
+          .filter((t) => typeof t !== 'string' && t.check?.kind === 'attack')
+        expect(attackChecks.length).toBeGreaterThan(0)
+        // success === (total >= dc) 관례 — 모든 공격 토큰에서 (경계값: 공격치==방어력은 회피)
+        for (const token of attackChecks) {
+          if (typeof token === 'string') continue
+          expect(token.check!.success).toBe(token.check!.total >= token.check!.dc)
+        }
         return
       }
       // 사망이면 다음 시드에서 재시도
@@ -499,6 +504,23 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     expect(s.game!.currentNodeId).toBe(floor3.endNodeId)
     expect(s.log.some((e) => e.cue?.type === 'boss-intro')).toBe(true)
     useGameStore.setState({ combat: null, freeAction: null }) // 다음 테스트 오염 방지 — 보스 전투 세션 정리
+  })
+
+  it('fxCutoffId: 로드 재발동 로그는 경계 이후로 보존된다 (Codex 리뷰 PR #22)', async () => {
+    await useGameStore.getState().newGame(42)
+    let s = useGameStore.getState()
+    // 새 게임: 이번 판 로그는 전부 경계 이후 (백로그 아님)
+    expect(s.log.every((e) => e.id > s.fxCutoffId)).toBe(true)
+
+    const beforeLoad = s.log.length
+    useGameStore.getState().loadFrom('encounter-entry')
+    s = useGameStore.getState()
+    // 로드 전 로그는 전부 백로그, 로드가 방출한 로그(로드 라인 + 재발동)는 전부 경계 이후
+    expect(s.log.slice(0, beforeLoad).every((e) => e.id <= s.fxCutoffId)).toBe(true)
+    const afterLoad = s.log.slice(beforeLoad)
+    expect(afterLoad.length).toBeGreaterThan(0) // 최소한 로드 라인은 방출된다
+    expect(afterLoad.every((e) => e.id > s.fxCutoffId)).toBe(true)
+    useGameStore.setState({ combat: null, trapSession: null, freeAction: null }) // 재발동 세션 정리 (테스트 오염 방지)
   })
 
   it('해제 선택 경로에서 지각 굴림의 dice 데이터는 한 번만 방출된다 (한 굴림 = 한 토큰)', async () => {

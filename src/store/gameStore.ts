@@ -38,6 +38,12 @@ export interface GameStore {
   freeAction: FreeActionState | null
   /** 모험 기록 — player 채널만 플레이 화면에 노출, dev 채널은 DEV 게이트 (core/log.ts) */
   log: LogEntry[]
+  /**
+   * FX 소비 경계 — id ≤ 이 값인 로그는 백로그(재생 대상 아님). 새 게임·로드 시점에
+   * 스토어가 갱신하므로, 로드가 재발동시킨 인카운터 로그는 경계 이후라 보존된다
+   * (UI-STORE-GUIDE 4절 FX 소비 규약, Codex 리뷰 PR #22)
+   */
+  fxCutoffId: number
   busy: boolean
   ending: Ending | null
   epilogue: string | null
@@ -162,6 +168,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     trapSession: null,
     freeAction: null,
     log: [],
+    fxCutoffId: -1,
     busy: false,
     ending: null,
     epilogue: null,
@@ -171,7 +178,8 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (get().busy) return
       const rng = createSeededRng(seed)
       const seq = get().turnSeq + 1
-      set({ busy: true, turnSeq: seq, rng, game: null, narrative: null, combat: null, trapSession: null, freeAction: null, log: [], ending: null, epilogue: null })
+      // 이전 판 로그는 전부 백로그 — 이번 판 방출분부터 FX 대상
+      set({ busy: true, turnSeq: seq, rng, game: null, narrative: null, combat: null, trapSession: null, freeAction: null, log: [], fxCutoffId: nextLogId - 1, ending: null, epilogue: null })
       // 생성 상세는 dev 채널로 실시간 방출 — 로딩 화면 티커가 소비하고,
       // 플레이 화면(player 채널)에는 노출하지 않는다 (ali-0804a 스트리밍 + 채널 분리)
       const { state, narrative } = await startNewGame(get().gm, rng, (line) => {
@@ -398,7 +406,9 @@ export const useGameStore = create<GameStore>((set, get) => {
       const game = get().game
       if (!game) return
       const loaded = loadSave(game, point)
-      set({ game: loaded, ending: null, epilogue: null, combat: null, trapSession: null, freeAction: null, turnSeq: get().turnSeq + 1, busy: false })
+      // 경계는 재발동 로그 방출 **전에** 긋는다 — 로드 라인·재발동 인카운터 로그(보스 cue·
+      // 함정 판정)는 경계 이후가 되어 FX가 보존된다 (Codex 리뷰 PR #22)
+      set({ game: loaded, ending: null, epilogue: null, combat: null, trapSession: null, freeAction: null, turnSeq: get().turnSeq + 1, busy: false, fxCutoffId: nextLogId - 1 })
       pushLog('event', `저장 지점에서 다시 시작한다 — ${LOAD_POINT_LABEL[point]}.`)
       // 진입 직전 스냅샷은 인카운터 발동 전 상태 — 미해결 노드 위에서는 이동이 차단되므로
       // 진입 시맨틱대로 재발동해 세션을 복구한다 (안 하면 로드 직후 갇힘)

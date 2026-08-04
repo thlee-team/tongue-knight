@@ -115,15 +115,17 @@ export const L = {
     return { text: String(value), tag: 'dice' }
   },
   /**
-   * 전투 공격 굴림 — check.kind='attack', dc는 피격자 방어력(기준값), success는 명중
-   * (피해 발생 = 회피 아님). d20 데이터가 있는 굴림은 전부 check를 동봉한다 (Codex 리뷰 PR #22)
+   * 전투 공격 굴림 — check.kind='attack', dc는 명중 최소치(피격자 방어력 + 1),
+   * success는 명중. 공격치 == 방어력은 회피(피해 0)라 dc를 방어력 그대로 쓰면
+   * total === dc에서 "total ≥ dc = 성공" 관례와 어긋난다 (Codex 리뷰 PR #22).
+   * d20 데이터가 있는 굴림은 전부 check를 동봉한다
    */
   attackRoll(data: { roll: number; modifier: number; total: number; defense: number; hit: boolean }): TaggedToken {
     const sign = data.modifier >= 0 ? '+' : ''
     return {
       text: `${data.roll}${sign}${data.modifier}=${data.total}`,
       tag: 'dice',
-      check: { kind: 'attack', roll: data.roll, modifier: data.modifier, total: data.total, dc: data.defense, success: data.hit },
+      check: { kind: 'attack', roll: data.roll, modifier: data.modifier, total: data.total, dc: data.defense + 1, success: data.hit },
     }
   },
   floor(floor: number): TaggedToken {
