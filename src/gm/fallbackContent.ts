@@ -2,9 +2,8 @@
 // 톤·설정은 LORE.md를 따른다 (광산 던전·말빨 기사·"약간"의 사례금).
 // 원문은 ali의 화면 데모 픽스처(components/game/fx/mockFxFixtures.ts)에서 승격했다.
 
-import type { Rng } from '@/core/rng'
-import { randomInt } from '@/core/rng'
 import type { Ending } from '@/core/ending'
+import type { PlayHistory } from '@/core/types'
 import type { WorldPrologue } from './types'
 
 /**
@@ -53,8 +52,21 @@ export const FALLBACK_EPILOGUES: Record<Ending, string[]> = {
   ],
 }
 
-/** 폴백 에필로그 랜덤 선택 — RNG 주입 (Math.random 금지, AGENTS.md) */
-export function pickFallbackEpilogue(rng: Rng, ending: Ending): string {
+/**
+ * 폴백 에필로그 선택 — 플레이 이력에서 유도한 결정적 인덱스.
+ * 게임 진행 RNG를 쓰면 GM 성공/실패 여부에 따라 소비 횟수가 갈려 로드 후 d20 결과가
+ * 비결정적으로 달라진다 (Codex 리뷰 PR #20) — 장식용 선택은 RNG 없이 상태에서 유도한다.
+ * 판마다 이력이 다르므로 출력 다양성은 유지된다.
+ */
+export function pickFallbackEpilogue(ending: Ending, history: PlayHistory): string {
   const pool = FALLBACK_EPILOGUES[ending]
-  return pool[randomInt(rng, 0, pool.length - 1)]
+  const index =
+    (history.persuasionSuccess * 7 +
+      history.persuasionFail * 5 +
+      history.reachedFloor * 3 +
+      history.defeatedMonsterIds.length * 2 +
+      history.persuadedMonsterIds.length +
+      history.approvedActions.length) %
+    pool.length
+  return pool[index]
 }

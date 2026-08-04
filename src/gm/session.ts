@@ -216,10 +216,13 @@ export async function runPersuasion(args: PersuasionArgs): Promise<PersuasionRes
   return { state, freeAction: fa, verdict: 'approve', narrations, check, success: check.success, ending: checkEnding(state) }
 }
 
-/** 엔딩 에필로그 — GM이 플레이 이력 기반 생성, 실패 시 범용 폴백 변형 중 랜덤 1개 */
+/**
+ * 엔딩 에필로그 — GM이 플레이 이력 기반 생성, 실패 시 범용 폴백 변형 출력.
+ * 폴백 선택은 플레이 이력 유도 결정적 인덱스 — 게임 RNG를 소비하지 않아
+ * GM 성공/실패가 로드 후 판정 결과에 영향을 주지 않는다 (Codex 리뷰 PR #20)
+ */
 export async function runEpilogue(
   gm: GmClient,
-  rng: Rng,
   state: GameState,
   ending: Ending,
   deathContext?: EpilogueRequest['deathContext'],
@@ -229,7 +232,7 @@ export async function runEpilogue(
     const response = await withTimeout(gm.epilogue({ ending, history: state.playHistory, deathContext }), timeoutMs)
     return response.epilogue
   } catch {
-    return pickFallbackEpilogue(rng, ending)
+    return pickFallbackEpilogue(ending, state.playHistory)
   }
 }
 
