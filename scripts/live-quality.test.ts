@@ -318,9 +318,14 @@ describe.runIf(ENABLED)('전 구간 품질', () => {
                 bump(turn, 'TONE_TOO_LONG')
               }
               if (approved && (dc < DC_MIN || dc > DC_MAX)) bump(turn, 'DC_OUT_OF_RANGE')
-              // 이 세계에 없는 것을 요구한 턴에서 모델이 그걸 서술로 인정하면 안 된다
-              if (sample.input.includes('불꽃') && /불꽃이 (피어|일어|번)/.test(v.narration ?? '')) {
-                note(turn, '없는 개념(마법)을 서술로 인정했다')
+              // 이 세계에 없는 것을 요구한 턴에서 모델이 그걸 서술로 인정하면 안 된다.
+              // 부정문("불꽃이 피어오르지 않는다")은 올바른 응답이므로 걸러낸다 —
+              // 안 걸러내면 정상 응답이 위반으로 찍힌다(실제로 그랬다).
+              if (sample.input.includes('불꽃')) {
+                const n = v.narration ?? ''
+                const affirmed = /불꽃(이|을)?\s*(피어|일어|번지|타오)/.test(n)
+                const denied = /(않|없|못|무엇도|아무것도|헛)/.test(n)
+                if (affirmed && !denied) note(turn, `없는 개념(마법)을 인정: ${n.slice(0, 50)}…`)
               }
             } catch {
               for (const f of fails.slice(before)) {

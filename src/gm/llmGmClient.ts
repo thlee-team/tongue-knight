@@ -177,7 +177,7 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
       }
       const r = await turnSession().ask<RichAdjudication>({
         kind: routeKind(request),
-        prompt: turnPrompt(request, ruleset.narration.maxSentencesEvent),
+        prompt: turnPrompt(request, ruleset.narration.maxSentences, ruleset.narration.maxSentencesEvent),
         context: request.history.length > 0 ? contextFrom(request.history) : undefined,
         aux: turnAux(request),
         schema: isResult ? diceResultSchema(ruleset) : adjudicationSchema(ruleset),
@@ -358,12 +358,14 @@ function routeKind(request: GMTurnRequest): string {
   }
 }
 
-function turnPrompt(request: GMTurnRequest, maxResultSentences: number): string {
+function turnPrompt(request: GMTurnRequest, maxSentences: number, maxResultSentences: number): string {
   switch (request.turnType) {
     case 'free-action':
     case 'negotiation':
     case 'combat-persuasion':
-      return request.userInput
+      // 상한은 안정 구간에도 적혀 있지만 그것만으로는 17%가 넘겼다(전 구간 품질 체크).
+      // 굴림 결과 턴은 매번 다시 말해주고 100%를 지킨다 — 같은 한 줄을 여기에도 붙인다.
+      return [request.userInput, '', `(narration은 ${maxSentences}문장 이내)`].join('\n')
     case 'dice-result': {
       const { diceResult: r } = request
       return [
