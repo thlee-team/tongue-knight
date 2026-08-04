@@ -126,3 +126,64 @@ devDependency이고 엔진 패키지는 런타임 의존성 0(클라이언트 �
 
 - `pnpm test` 593 통과 (신설 게이트: 구조 검증 11 · 드라이버 8 · GM 연동 8)
 - `pnpm build` 통과. 브라우저 번들에 키·SDK·엔진 코드 유출 0건
+
+---
+
+## 3차 — 실호출 풀 플레이에서 드러난 것 (2026-08-04)
+
+`src/gm/llmGmClient.ts`를 만들어 실제 GM 엔진 경유로 게임 한 판을 돌렸다. **오프라인
+테스트가 전부 통과하는 상태에서 실호출은 거의 전부 폴백으로 돌고 있었다.**
+증상은 "GM이 밋밋한 문구로 대답한다" 하나뿐이라 원인 특정에 계측이 필요했다.
+
+### 원인 1 — API가 스키마를 거부하고 있었다 (판정 턴이 100% 실패)
+
+```
+400 {"type":"error","error":{"type":"invalid_request_error",
+     "message":"Schema is too complex."},"request_id":"req_011Cdhid…"}
+```
+
+그 400이 **180초 뒤에** 온다. 판정 턴은 실제 Claude로 **한 번도 성공한 적이 없었고**,
+매번 `session.ts`의 하드코딩 폴백이 나갔다. DC가 항상 12였던 것이 증거다(FALLBACK_DC=12).
+
+스키마를 계단식으로 키우며 경계를 찾았다 (Haiku 4.5):
+
+| 스키마 | 결과 |
+|---|---|
+| verdict+narration | 6.3초 정상 |
+| +diceRoll | 6.4초 정상 |
+| +difficulty+outcomes | 17초 정상 |
+| +rationale+leverage(중첩)+attitudeDelta+stateChanges | **180초 → 400** |
+
+`stateChanges`는 애초에 판정 턴에 필요가 없었다 — core는 굴림 결과 통보 턴에서만
+적용한다(`applyChangesWithRejudge`는 `resultResponse`에 대해 돈다). 그쪽으로 옮기고
+`leverage` 중첩 객체를 `leverageImpact`·`dcAdjustment`로 폈다. → 판정 8.6초 정상.
+
+### 원인 2 — 우리 검증기가 정상 응답을 반려하고 있었다 (결과 통보 턴)
+
+API 실패가 아니었다. `[turn-fail] dice-result: TONE_TOO_LONG(narration)`.
+
+LORE.md 7절은 "평상시 2~3문장, **새로운 장소·이벤트·전투 결과는 최대 5문장**"이라고
+정했는데, 어댑터가 결과 통보 턴에 `aux.event`를 표시하지 않아 평상시 상한(3문장)으로
+재고 있었다. 모델은 규칙대로 4~5문장을 썼고 검증기가 반려했다. 명세를 어긴 쪽은 우리다.
+
+`aux.event = true`로 표시하고, 프롬프트에도 상한을 명시했다(말해주지 않으면 넘겨 쓰고
+재요청 한 번을 더 쓴다).
+
+### 결과 (실측, Haiku 4.5)
+
+- 판정 턴 **180초 실패 → 6~11초 정상**. DC가 10·12·13으로 갈리며 GM이 실제로 판단한다
+- 결과 통보 서술이 게임에 도달한다 (이전에는 전부 하드코딩 문구)
+- 3턴 연속 폴백 0건
+
+### 남은 것
+
+`GM_TIMEOUT_MS`가 10초인데 판정 턴이 6~11초라 **경계에 걸린다**(3턴 중 1턴 초과).
+값 조정은 `session.ts` 정책이라 khai와 협의 대상 (ray-0804l).
+
+### 재발 방지
+
+- `scripts/live-schema.test.ts` — 엔진이 내보내는 스키마 8종이 API에 받아들여지는지 실호출
+- `scripts/live-playthrough.test.ts` — **하드코딩 폴백 문구가 나오면 실패**한다.
+  이 단언이 없어서 1차 실호출에서 "테스트 통과 + 전부 폴백"을 놓쳤다
+- 어댑터가 실패 사유를 `onProgress('turn-fail', …)`로 흘린다 — 게임에서도 원인이 보인다
+- 오프라인 조기 경보: 판정 스키마 노드 수 상한

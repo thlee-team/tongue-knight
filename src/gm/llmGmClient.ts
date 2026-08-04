@@ -110,7 +110,7 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
       const isResult = request.turnType === 'dice-result'
       const r = await turnSession().ask<RichAdjudication>({
         kind: routeKind(request),
-        prompt: turnPrompt(request),
+        prompt: turnPrompt(request, ruleset.narration.maxSentencesEvent),
         context: request.history.length > 0 ? contextFrom(request.history) : undefined,
         aux: turnAux(request),
         schema: isResult ? diceResultSchema(ruleset) : adjudicationSchema(ruleset),
@@ -119,8 +119,14 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
         turnId: request.turnId,
       })
 
-      // 폴백을 여기서 만들지 않는다 — session.ts의 폴백 계층이 받아야 한다
-      if (!r.ok) throw new Error(`GM 응답 실패: ${r.violations.map((v) => v.code).join(', ') || r.error?.message}`)
+      // 폴백을 여기서 만들지 않는다 — session.ts의 폴백 계층이 받아야 한다.
+      // 다만 **왜 실패했는지는 알려준다.** 이걸 안 흘리면 게임에서는 "GM이 밋밋한
+      // 문구로 대답한다"로만 보이고 원인을 알 수 없다 (실제로 그렇게 새고 있었다).
+      if (!r.ok) {
+        const why = r.violations.map((v) => `${v.code}${v.field ? `(${v.field})` : ''}`).join(', ')
+        options.onProgress?.('turn-fail', `${request.turnType}: ${why || r.error?.message || '알 수 없음'}`)
+        throw new Error(`GM 응답 실패: ${why || r.error?.message}`)
+      }
 
       // 결과 통보 응답에는 verdict가 없다. approve로 채워야 session.ts가 서술을 채택한다.
       if (isResult) {
@@ -271,7 +277,7 @@ function routeKind(request: GMTurnRequest): string {
   }
 }
 
-function turnPrompt(request: GMTurnRequest): string {
+function turnPrompt(request: GMTurnRequest, maxResultSentences: number): string {
   switch (request.turnType) {
     case 'free-action':
     case 'negotiation':
@@ -283,6 +289,8 @@ function turnPrompt(request: GMTurnRequest): string {
         `주사위 결과를 알린다: d20 ${r.roll} + 수정치 ${r.modifier} = ${r.total} (DC ${r.dc}).`,
         r.success ? '성공이다. 성공 서술을 써라.' : '실패다. 실패 서술을 써라.',
         '이번 턴은 결과를 확정해 서술한다. 새 판정을 요구하지 마라.',
+        // 상한을 말해주지 않으면 넘겨 쓰고, 검증기가 반려해 재요청 한 번을 더 쓴다.
+        `서술은 ${maxResultSentences}문장 이내로 쓴다.`,
       ].join('\n')
     }
     case 'rejudge':
@@ -304,6 +312,10 @@ function turnAux(request: GMTurnRequest): Record<string, unknown> {
     turnType: request.turnType,
     // 서술 상한 완화 판단에 쓰인다 (narrationDiscipline)
     phase: request.turnType === 'dice-result' ? 'narrate' : 'judge',
+    // LORE.md 7절 — "새로운 장소, 이벤트, 전투 결과는 최대 5문장". 판정 결과 통보가
+    // 바로 그 자리다. 표시하지 않으면 평상시 상한(3문장)으로 재서, 정상 응답을
+    // TONE_TOO_LONG으로 반려하고 폴백으로 떨어진다(실호출로 확인).
+    event: request.turnType === 'dice-result',
     node: request.node,
     player: { stats: request.player.stats, hp: request.player.hp },
     inventory: request.player.inventory.filter(Boolean).map((i) => i?.name),
