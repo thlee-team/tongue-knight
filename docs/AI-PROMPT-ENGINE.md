@@ -85,6 +85,12 @@ ask()
 **실패한 응답과 재요청은 세션 이력에 남지 않는다.** 맥락 오염 방지.
 드라이버 장애·`refusal`은 재요청하지 않고 바로 폴백으로 간다.
 
+**구조 검증(`checkSchema`)은 파싱 직후, `transform` 전에 돈다.** 네이티브 구조화 출력을
+강제하는 드라이버(Anthropic)는 프로바이더가 형태를 보장하지만 mock·스텁은 그렇지 않다.
+"mock GM만으로 전체 플로우가 돌아야 한다"(AGENTS.md)를 지키려면 필수 필드 누락·타입
+불일치도 재요청으로 이어져야 한다. `transform` 뒤에 검사하면 게임 형태로 바뀐 값을
+원본 스키마와 대조하게 되므로 순서가 중요하다.
+
 ## 3. 프롬프트 레이어와 캐싱
 
 캐싱은 바이트 단위 프리픽스 일치로 동작하므로 **안정/변동 구간을 타입으로 분리**한다.
@@ -185,16 +191,20 @@ RULES.md 10절이 "인카운터 생성시 fallback 값도 함께 생성됨 … v
 
 ## 8. 검증 현황
 
-`pnpm test` — 412 tests / 29 files 통과.
+`pnpm test` — 593 tests / 37 files 통과 (엔진 외 팀 전체 포함).
 
 | 파일 | 대상 | 케이스 |
 |---|---|---|
 | `src/gm/ruleMaster.test.ts` | **d20 룰마스터 역할** (메인) | 112 (유효 응답 시드 fan-out 300회 포함) |
 | `packages/prompt-engine/src/engine.test.ts` | 엔진 코어 | 61 |
+| `packages/prompt-engine/src/prompt/schema.test.ts` | 구조 검증 게이트 (mock 경로 형태 강제) | 11 |
+| `packages/prompt-engine/src/provider/anthropic.test.ts` | 드라이버가 SDK에 넘기는 모양 | 8 |
 | `packages/prompt-engine/src/presets/d20/worldbuild.test.ts` | 생성된 폴백·항목 개수 규약 (RULES 10절) | 10 |
+| **`src/gm/llmGmClient.test.ts`** | **GmClient 계약 적합성 + 풀 플로우 배선** | 8 |
 | `src/gm/scenarioInjection.test.ts` | 룰·세계관 주입 | 27 |
 | `src/gm/fullPlaythrough.test.ts` | 풀 시나리오 (시작→클리어) | 10 (시드 20판 반복) |
 | `scripts/stress-eval.test.ts` (`STRESS=1`) | 검증기 오탐·미검출 | 46,000 |
+| `scripts/live-*.test.ts` (`LIVE=1`) | 실호출 — 기능별 생성 · 판정 품질 · **게임 한 판** | — |
 
 ## 9. 사용 플로우
 

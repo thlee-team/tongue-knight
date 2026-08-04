@@ -582,7 +582,8 @@ describe('응답 캐시', () => {
     }).session()
 
     await s.ask({ prompt: 'q', schema: SCHEMA, remember: false })
-    const other = { ...SCHEMA, required: ['answer'], properties: { answer: { type: 'number' } } }
+    // 같은 응답을 만족시키되 바이트가 다른 스키마 — 캐시 키만 달라져야 한다
+    const other = { ...SCHEMA, required: [] }
     const b = await s.ask({ prompt: 'q', schema: other, remember: false })
     const c = await s.ask({ prompt: 'q', schema: SCHEMA, model: '다른모델', remember: false })
 

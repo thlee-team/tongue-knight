@@ -10,7 +10,11 @@ import { DriverError } from './driver'
 /** @anthropic-ai/sdk 의 messages.create 만 구조적으로 요구한다 */
 export interface AnthropicLike {
   messages: {
-    create(params: Record<string, unknown>): Promise<AnthropicMessage>
+    /** `options`는 SDK의 요청 옵션(signal 등) — 본문이 아니다 */
+    create(
+      params: Record<string, unknown>,
+      options?: { signal?: AbortSignal },
+    ): Promise<AnthropicMessage>
   }
 }
 
@@ -74,14 +78,28 @@ export function createAnthropicDriver(options: AnthropicDriverOptions): Driver {
     async send(req: DriverRequest): Promise<DriverResponse> {
       const model = req.model ?? options.model ?? DEFAULT_MODEL
       const adaptive = supportsAdaptiveThinking(model)
+
+      // Messages API의 대화 메시지는 user·assistant만 받는다. 계약이 허용하는 system 역할은
+      // 시스템 프롬프트 쪽으로 올린다 — 그대로 넣으면 400이다 (Codex 리뷰 PR #18).
+      //
+      // 단, 안정 구간 **뒤에** 별도 블록으로 붙인다. 앞에 합치거나 한 덩어리로 이으면
+      // 캐시 프리픽스의 바이트가 매 턴 달라져 프롬프트 캐시가 통째로 깨진다.
+      const conversation = req.messages.filter((m) => m.role !== 'system')
+      const operator = req.messages.filter((m) => m.role === 'system')
+
       const params: Record<string, unknown> = {
         model,
         max_tokens: req.maxTokens ?? options.maxTokens ?? DEFAULT_MAX_TOKENS,
         system:
-          req.cache === false
+          req.cache === false && operator.length === 0
             ? req.system
-            : [{ type: 'text', text: req.system, cache_control: { type: 'ephemeral' } }],
-        messages: req.messages.map((m) => ({ role: m.role, content: m.content })),
+            : [
+                req.cache === false
+                  ? { type: 'text', text: req.system }
+                  : { type: 'text', text: req.system, cache_control: { type: 'ephemeral' } },
+                ...operator.map((m) => ({ type: 'text', text: m.content })),
+              ],
+        messages: conversation.map((m) => ({ role: m.role, content: m.content })),
       }
 
       // 이전 세대 모델에 adaptive/effort를 보내면 400이 난다 — 모델 능력에 맞춰 생략한다
@@ -95,11 +113,14 @@ export function createAnthropicDriver(options: AnthropicDriverOptions): Driver {
           format: { type: 'json_schema', schema: req.schema },
         }
       }
-      if (req.signal) params.signal = req.signal
+      // signal은 요청 본문이 아니라 **요청 옵션**이다. params에 넣으면 중단이 HTTP 요청을
+      // 취소하지 못하고, 알 수 없는 본문 필드를 거부하는 환경에서는 400이 난다
+      // (Codex 리뷰 PR #18).
+      const requestOptions = req.signal ? { signal: req.signal } : undefined
 
       let msg: AnthropicMessage
       try {
-        msg = await client.messages.create(params)
+        msg = await client.messages.create(params, requestOptions)
       } catch (err) {
         throw toDriverError(err)
       }

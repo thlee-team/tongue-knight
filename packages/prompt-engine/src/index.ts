@@ -56,6 +56,7 @@ export { findStabilityIssues, renderSections, stableFingerprint } from './prompt
 export type { PromptSection, StabilityIssue, StableLayers, VolatileLayers } from './prompt/layers'
 export { parseJsonResponse } from './prompt/parse'
 export type { ParseOutcome } from './prompt/parse'
+export { checkSchema } from './prompt/schema'
 export {
   alwaysSkillSections,
   keywordSkill,

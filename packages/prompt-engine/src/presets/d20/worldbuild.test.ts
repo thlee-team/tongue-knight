@@ -42,14 +42,21 @@ const SKELETON: WorldSkeleton = {
   clues: [],
 }
 
+// scenarioBriefSchema를 실제로 만족해야 한다 — 구조 검증이 켜져 있으므로
+// 필드가 빠지면 여기서부터 재요청으로 떨어진다 (Codex 리뷰 PR #18이 짚은 지점)
 const BRIEF = {
   title: '테스트 광산',
   goal: '나가기',
   prologue: ['광산이 있었다.', '들어갔다.'],
-  floors: [{ floor: 1, name: '입구', mood: '축축하다', hook: '물소리' }],
-  boss: { name: '보스', presence: '크다', cracks: [{ id: 'c1', hint: '외롭다' }] },
-  forbidden: [],
-  props: [],
+  floors: [{ floor: 1, theme: '입구', mood: '축축하다', monsterTrend: '겁 많은 잡부' }],
+  boss: {
+    name: '보스',
+    role: '광산장',
+    belief: '부하들에게 일자리를 줬다',
+    cracks: [{ id: 'c1', label: '외로움', hint: '아무도 고마워하지 않는다' }],
+  },
+  forbidden: ['마법'],
+  props: ['곡괭이'],
 }
 
 const PERSONAS = {
@@ -165,15 +172,18 @@ describe('생성된 폴백 (RULES.md 10절)', () => {
     expect(result.encounters[0].fallback).toMatchObject(ROLLABLE)
   })
 
+  // 아래 넷은 구조 검증(SCHEMA_*)이 먼저 잡는다 — 폴백 스키마가 approve·diceRoll·outcomes를
+  // 필수로 못 박고 있기 때문이다. 어느 계층이 잡든 굴림 없는 폴백이 게임에 들어가지
+  // 않는다는 결과는 같고, 재요청 사유가 어디를 고쳐야 하는지 가리키면 된다.
   it('reject로 굳힌 폴백은 재요청된다 — 자유행동이 굴려보지도 못하고 잘린다', async () => {
-    expect(await rejudgeReason({ verdict: 'reject', narration: '아무 일도 없다.' })).toContain(
-      'WB_FALLBACK_NO_OUTCOMES',
-    )
+    const reason = await rejudgeReason({ verdict: 'reject', narration: '아무 일도 없다.' })
+    expect(reason).toContain('fallback.verdict')
+    expect(reason).toContain('approve')
   })
 
   it('approve인데 diceRoll이 없으면 재요청된다', async () => {
     const noRoll = { verdict: ROLLABLE.verdict, narration: ROLLABLE.narration, outcomes: ROLLABLE.outcomes }
-    expect(await rejudgeReason(noRoll)).toContain('ROLE_APPROVE_NEEDS_ROLL')
+    expect(await rejudgeReason(noRoll)).toContain('fallback.diceRoll')
   })
 
   it('성공·실패 서술이 없으면 재요청된다 — 굴림 결과를 서술할 수 없다', async () => {
@@ -182,17 +192,24 @@ describe('생성된 폴백 (RULES.md 10절)', () => {
       narration: ROLLABLE.narration,
       diceRoll: ROLLABLE.diceRoll,
     }
-    expect(await rejudgeReason(noOutcomes)).toContain('WB_FALLBACK_NO_OUTCOMES')
+    expect(await rejudgeReason(noOutcomes)).toContain('fallback.outcomes')
   })
 
   it('룰셋에 없는 능력치를 쓰면 재요청된다', async () => {
     const alien = { ...ROLLABLE, diceRoll: { required: true, stat: '마법', dc: 14 } }
-    expect(await rejudgeReason(alien)).toContain('RULE_UNKNOWN_ABILITY')
+    expect(await rejudgeReason(alien)).toContain('fallback.diceRoll.stat')
   })
 
-  it('룰셋 DC 범위를 벗어나면 재요청된다', async () => {
+  // 아래 둘은 스키마로 표현할 수 없어 **룰마스터 검증기만** 잡을 수 있다.
+  // dc는 스키마상 그냥 integer이고, 빈 문자열도 스키마상으로는 정상 string이다.
+  it('룰셋 DC 범위를 벗어나면 재요청된다 — 스키마는 잡지 못하는 지점', async () => {
     const outOfRange = { ...ROLLABLE, diceRoll: { required: true, stat: 'tongue', dc: 99 } }
     expect(await rejudgeReason(outOfRange)).toContain('RULE_DC_OUT_OF_RANGE')
+  })
+
+  it('성공·실패 서술이 빈 문자열이면 재요청된다 — 스키마는 잡지 못하는 지점', async () => {
+    const blank = { ...ROLLABLE, outcomes: { success: '  ', failure: '' } }
+    expect(await rejudgeReason(blank)).toContain('WB_FALLBACK_NO_OUTCOMES')
   })
 
   it('재요청해도 고쳐지지 않으면 그 인카운터는 게임에 들어가지 않는다', async () => {

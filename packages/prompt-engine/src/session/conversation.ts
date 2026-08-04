@@ -6,6 +6,7 @@ import { DriverError } from '../provider/driver'
 import type { PromptSection, StableLayers } from '../prompt/layers'
 import { renderSections, stableFingerprint } from '../prompt/layers'
 import { parseJsonResponse } from '../prompt/parse'
+import { checkSchema } from '../prompt/schema'
 import type { Validator, Violation } from '../validate/types'
 import { runValidators, toRejudgeReason } from '../validate/types'
 import type { AskInput, AskResult, ConversationSnapshot } from './types'
@@ -190,6 +191,18 @@ export class Conversation {
           continue
         }
         parsed = p.value
+
+        // 구조 검증 — transform 전에 본다. transform은 모델 출력을 게임 형태로 바꾸므로
+        // 그 뒤에 검사하면 스키마와 어긋나는 게 정상이다.
+        // 네이티브 구조화 출력을 강제하지 않는 드라이버(mock·스텁)에서도 형태가 깨진 응답이
+        // 채택되지 않게 한다 (AGENTS.md "mock GM만으로 전체 플로우가 돌아야 함").
+        const shape = checkSchema(parsed, input.schema)
+        if (shape.length > 0) {
+          lastViolations = shape
+          attemptMessages.push({ role: 'assistant', content: res.text })
+          attemptMessages.push({ role: 'user', content: toRejudgeReason(shape) })
+          continue
+        }
       }
 
       const value = (input.transform ? input.transform(parsed) : parsed) as T
