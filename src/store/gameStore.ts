@@ -15,7 +15,7 @@ import {
 } from '@/core/exploration'
 import { fleeCombat, performAttack, startCombat, type CombatSession } from '@/core/combat'
 import { beginTrap, continueTrap, type TrapOutcome, type TrapSession } from '@/core/trap'
-import { canAttempt, createFreeActionStateFor, type FreeActionState } from '@/core/freeAction'
+import { abandonPendingDice, canAttempt, createFreeActionStateFor, type FreeActionState } from '@/core/freeAction'
 import { advanceFollowUp } from '@/core/followUp'
 import { collectClueAtCurrentNode } from '@/core/notes'
 import { pickupTreasure, consumeItem } from '@/core/inventory'
@@ -95,6 +95,16 @@ export const useGameStore = create<GameStore>((set, get) => {
     set((s) => ({
       log: [...s.log, ...lines.map((line) => ({ id: nextLogId++, channel: 'dev' as const, kind: 'event' as const, tokens: [line] }))],
     }))
+
+  /**
+   * 대기 중 굴림 파기 — 장면을 진행/전환하는 행동이 선택됐을 때 (RULES.md 3절).
+   * 파기 전이는 core(abandonPendingDice) 소유. 부가 행동(줍기·단서·아이템 사용)은 유지
+   */
+  const discardPendingRoll = () => {
+    const fa = get().freeAction
+    if (!get().pendingRoll && fa?.phase !== 'awaiting-dice') return
+    set({ pendingRoll: null, freeAction: fa && fa.phase === 'awaiting-dice' ? abandonPendingDice(fa) : fa })
+  }
 
   /** 상태 반영 + 엔딩 검사 (사망·클리어 시 에필로그 요청). deathCause는 사망 유발 액션이 전달 */
   const commit = (game: GameState, deathCause?: string) => {
@@ -238,9 +248,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       // busy 중(설득 응답 대기) 전투 액션 차단 — 늦은 응답이 전투 진행을 덮어쓰는 경합 방지
       if (!game || !combat || combat.status !== 'ongoing' || get().busy || get().ending) return
       // 굴림 대기 중 공격 = 대기 굴림 파기 (사용은 이미 차감 — RULES.md 3절 다른 행동 선택)
-      if (get().pendingRoll) {
-        set({ pendingRoll: null, freeAction: get().freeAction ? { ...get().freeAction!, phase: 'idle', retriesLeft: null } : null })
-      }
+      discardPendingRoll()
       const step = performAttack(game, combat, get().rng)
       set({ combat: step.combat })
       const monster = game.monsters[combat.monsterId]
@@ -390,6 +398,8 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (!game || get().busy || get().ending) return
       const node = currentFloorMap(game).nodes.find((n) => n.id === game.currentNodeId)!
       if (node.content.type !== 'description' || game.pendingFollowUpEncounter) return
+      // 묘사 진행 = 장면 전환 행동 — 대기 중 굴림 파기 (RULES.md 3절)
+      discardPendingRoll()
       const progressBefore = game.followUpProgress[game.currentNodeId] ?? 0
       const { state, outcome } = advanceFollowUp(game)
       const text = get().narrative?.descriptionDetails[game.currentNodeId]?.[progressBefore]

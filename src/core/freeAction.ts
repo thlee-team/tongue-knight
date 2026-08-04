@@ -106,6 +106,15 @@ export function abandonUse(fa: FreeActionState): FreeActionState {
   return consumeUse(fa)
 }
 
+/**
+ * 대기 중인 굴림 파기 — 다른 행동 선택 시 (RULES.md 3절).
+ * 사용횟수는 approve 시점에 이미 차감됐으므로 추가 변화 없음 (환불도 없음)
+ */
+export function abandonPendingDice(fa: FreeActionState): FreeActionState {
+  if (fa.phase !== 'awaiting-dice') throw new Error(`굴림 파기 불가: phase=${fa.phase}`)
+  return { phase: 'idle', usesLeft: fa.usesLeft, retriesLeft: null }
+}
+
 function consumeUse(fa: FreeActionState): FreeActionState {
   return { phase: 'idle', usesLeft: fa.usesLeft - 1, retriesLeft: null }
 }

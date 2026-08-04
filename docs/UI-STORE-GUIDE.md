@@ -56,7 +56,9 @@ function GameScreen() {
   `rollDice()`로 유저가 확정**해야 굴러간다 (판정 라인·결과 서술·정산이 이때 방출).
   굴림 버튼 활성 조건은 `selectCanRollDice`. **사용횟수는 승인 시점에 이미 차감**되어
   있고, 대기 중에도 남은 횟수가 있으면 `persuade`로 새 제안 제출 가능(기존 대기 굴림
-  파기). 대기 중 이탈(`leaveEncounter`·이동·공격)도 가능 — 대기 굴림은 파기된다.
+  파기). 장면을 진행·전환하는 행동(`leaveEncounter`·이동·공격·`advanceDescription`·
+  함정 해제)은 대기 굴림을 파기하고, 무비용 부가 행동(`pickup`·`collectClue`·
+  `useInventoryItem`)은 유지한다 (RULES 3절 파기 기준).
 - **자유행동 입력창은 상시 노출 + 비활성화 제어** (STATE-ali 결정): 활성 조건은
   `selectCanPersuade` 하나만 본다 (사용 3회·재시도 소진·busy·국면을 모두 반영 —
   주사위 대기 중 재제안 가능도 포함).

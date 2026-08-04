@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   FREE_ACTION_RETRIES,
   FREE_ACTION_USES,
+  abandonPendingDice,
   abandonUse,
   applyVerdict,
   canAttempt,
@@ -141,6 +142,12 @@ describe('자유행동 상태기계 (RULES.md 3절)', () => {
       }
     }
     throw new Error('묘사 노드 시드를 찾지 못함')
+  })
+
+  it('대기 굴림 파기(abandonPendingDice) — 추가 차감 없이 idle 복귀 (RULES.md 3절 파기 기준)', () => {
+    const awaiting = applyVerdict(submitAttempt(createFreeActionState()), 'approve')
+    expect(abandonPendingDice(awaiting)).toEqual({ phase: 'idle', usesLeft: FREE_ACTION_USES - 1, retriesLeft: null })
+    expect(() => abandonPendingDice(createFreeActionState())).toThrow() // awaiting-dice에서만
   })
 
   it('잘못된 phase 전이는 던진다', () => {

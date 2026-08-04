@@ -557,6 +557,52 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     throw new Error('묘사 노드 시드를 찾지 못함')
   })
 
+  it('장면 진행 행동은 대기 굴림을 파기하고, 무비용 부가 행동은 유지한다 (RULES.md 3절 파기 기준)', async () => {
+    for (let seed = 0; seed < 12; seed++) {
+      await useGameStore.getState().newGame(seed)
+      const game = useGameStore.getState().game!
+      let found: { floor: 1 | 2 | 3; nodeId: string; neighbor: string } | null = null
+      for (const floor of game.map) {
+        const node = floor.nodes.find((n) => n.content.type === 'description')
+        if (node) {
+          found = { floor: floor.floor, nodeId: node.id, neighbor: node.adjacent[0] }
+          break
+        }
+      }
+      if (!found) continue
+      const staged = structuredClone(game)
+      staged.currentFloor = found.floor
+      staged.currentNodeId = found.neighbor
+      staged.resolvedNodeIds.push(found.neighbor)
+      staged.player.inventory[0] = { id: 'test-potion', name: '회복 물약', heal: 5 }
+      staged.player.hp = 20 // 아이템 사용이 가능하도록
+      useGameStore.setState({ game: staged, combat: null, trapSession: null, freeAction: null, ending: null })
+      useGameStore.getState().move(found.nodeId)
+      if (useGameStore.getState().game!.currentNodeId !== found.nodeId) continue
+
+      await useGameStore.getState().persuade(PERSUADE_INPUT) // approve → 대기
+      if (useGameStore.getState().freeAction?.phase !== 'awaiting-dice') continue
+
+      // 무비용 부가 행동(아이템 사용)은 대기 굴림 유지 — 물약 마시고 굴려도 된다
+      useGameStore.getState().useInventoryItem(0)
+      let s = useGameStore.getState()
+      expect(s.pendingRoll, `seed=${seed}`).not.toBeNull()
+      expect(s.freeAction?.phase, `seed=${seed}`).toBe('awaiting-dice')
+
+      // 장면 진행 행동(묘사 진행)은 대기 굴림 파기 — 추가 차감 없음
+      const usesBefore = s.freeAction!.usesLeft
+      useGameStore.getState().advanceDescription()
+      s = useGameStore.getState()
+      expect(s.pendingRoll, `seed=${seed}`).toBeNull()
+      // 후속 인카운터가 발동됐다면 freeAction은 새 컨텍스트로 교체됨 — 파기 확인은 pendingRoll로 충분
+      if (s.freeAction && s.freeAction.phase === 'idle') {
+        expect(s.freeAction.usesLeft, `seed=${seed}`).toBe(usesBefore) // 파기는 환불도 추가 차감도 없음
+      }
+      return
+    }
+    throw new Error('묘사 노드 시드를 찾지 못함')
+  })
+
   it('fxCutoffId: 로드 재발동 로그는 경계 이후로 보존된다 (Codex 리뷰 PR #22)', async () => {
     await useGameStore.getState().newGame(42)
     let s = useGameStore.getState()
