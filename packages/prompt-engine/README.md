@@ -163,8 +163,7 @@ await buildWorld({ engine, ruleset, scenario, skeleton, quality: level })
 |---|---|---|---|
 | 판정 턴 effort · 확장 사고 | low · 끔 | low · 끔 | high · **켬** |
 | 생성 effort · 확장 사고 | low · 끔 | medium · 끔 | high · **켬** |
-| 검증 위반 재요청 | 1회 | 1회 | **2회** |
-| 배치 청크 | 2 | 1 | 1 |
+| 검증 위반 재요청 | 1회 | 2회 | 2회 |
 | 해석 쪼개기 | 함 | 함 | **안 함** (층 테마와 보스가 서로를 본다) |
 | 느린 호출 헤지 | 켬 | 켬 | **끔** (재현성) |
 

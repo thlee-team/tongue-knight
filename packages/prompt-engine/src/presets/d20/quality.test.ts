@@ -45,9 +45,9 @@ describe('정확도 레벨', () => {
     const [fast, balanced, accurate] = LEVELS.map(qualityProfile)
     expect(fast.maxRetries).toBeLessThan(balanced.maxRetries)
     expect(balanced.maxRetries).toBeLessThanOrEqual(accurate.maxRetries)
-    // 청크가 작을수록 항목당 주의가 커진다 — 방향이 반대다
-    expect(accurate.chunkSize).toBeLessThanOrEqual(balanced.chunkSize)
-    expect(balanced.chunkSize).toBeLessThanOrEqual(fast.chunkSize)
+    // 청크는 속도 손잡이가 아니다 — 묶으면 벽시계가 길어지고 항목당 주의도 준다.
+    // 어느 레벨에서도 키울 이유가 없다 (비용을 아낄 때만 호출자가 직접 올린다)
+    for (const p of [fast, balanced, accurate]) expect(p.chunkSize).toBe(1)
   })
 
   it('정책에도 같은 값이 실린다 — 라우팅만 바뀌고 재요청이 기본값에 머무르지 않는다', () => {

@@ -32,7 +32,14 @@ export interface QualityProfile {
   craft: QualityAxis
   /** 검증 위반 시 재요청 횟수 (RULES.md 10절 "재판단 1회"가 기본) */
   maxRetries: number
-  /** 생성 배치 한 호출에 담는 항목 수. 작을수록 항목당 주의가 커지고 호출이 늘어난다 */
+  /**
+   * 생성 배치 한 호출에 담는 항목 수.
+   *
+   * **속도 손잡이가 아니다.** 동시성이 허용하는 한 호출들은 병렬로 나가므로, 묶으면
+   * 벽시계는 그만큼 길어진다(청크 1→3 실측: 더 느림). 줄어드는 것은 호출 수와
+   * 캐시 프리픽스 비용이다. 그리고 묶을수록 항목당 주의가 줄어 품질이 깎인다.
+   * 그래서 세 레벨 모두 1이다 — 비용을 아껴야 할 때만 올린다.
+   */
   chunkSize: number
   /** 동시 호출 상한 */
   concurrency: number
@@ -68,7 +75,8 @@ const PROFILES: Record<QualityLevel, Omit<QualityProfile, 'level'>> = {
     turn: { effort: 'low', thinking: false, maxTokens: 2000 },
     craft: { effort: 'low', thinking: false, maxTokens: 8000 },
     maxRetries: 1,
-    chunkSize: 2,
+    // 속도 우선 레벨이라고 청크를 키우면 오히려 느려진다 (위 주석)
+    chunkSize: 1,
     concurrency: 16,
     hedge: { factor: 1.8, minMs: 20_000, max: 3 },
     requestTimeoutMs: 45_000,
