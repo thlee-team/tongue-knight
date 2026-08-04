@@ -20,7 +20,7 @@ const SCENARIO = '버려진 소금 광산. 몬스터들이 나름의 질서로 �
 /** aux.task / turnType으로 무엇을 묻는지 가려낸다 */
 function askedFor(req: DriverRequest): string {
   const last = req.messages[req.messages.length - 1]?.content ?? ''
-  for (const t of ['scenario', 'persona', 'encounter', 'description', 'clue', 'epilogue']) {
+  for (const t of ['scenario-flavor', 'scenario-boss', 'scenario', 'persona', 'encounter', 'description', 'clue', 'epilogue']) {
     if (last.includes(`"task": "${t}"`)) return t
   }
   if (last.includes('"turnType"')) return 'turn'
@@ -39,10 +39,14 @@ function stepsFor(req: DriverRequest, nodeId: string): number {
   return m ? Number(m[1]) : 1
 }
 
-const BRIEF = {
+// 해석은 core(생성이 기다리는 구조)와 flavor(화면 문구)로 나뉘어 나간다
+const FLAVOR = {
   title: '소금 광산의 재개발',
   goal: '광산을 되찾는다',
   prologue: ['광산이 문을 닫은 지 세 해.', '당신은 계약서에 서명했다.'],
+}
+
+const CORE = {
   floors: [1, 2, 3].map((floor) => ({
     floor,
     theme: `${floor}층 갱도`,
@@ -63,9 +67,8 @@ const BRIEF = {
   props: ['소금통', '근무표', '기름등'],
 }
 
-function wiringDriverBrief() {
-  return BRIEF
-}
+/** 무대만 — 해석이 무대·보스로 쪼개져 나가므로 응답도 나뉜다 */
+const STAGE = { floors: CORE.floors, forbidden: CORE.forbidden, props: CORE.props }
 
 const ROLLABLE_FALLBACK = {
   verdict: 'approve',
@@ -81,7 +84,11 @@ function wiringDriver() {
       respond(req) {
         switch (askedFor(req)) {
           case 'scenario':
-            return BRIEF
+            return STAGE
+          case 'scenario-boss':
+            return { boss: CORE.boss }
+          case 'scenario-flavor':
+            return FLAVOR
           case 'persona':
             return {
               personas: idsOf(req).map((id) => ({
@@ -101,9 +108,6 @@ function wiringDriver() {
               details: idsOf(req).map((nodeId) => ({
                 nodeId,
                 intro: '갱도 그늘에서 무언가 움직인다.',
-                hotspots: ['무너진 받침목'],
-                choices: ['말을 건다', '물러선다'],
-                leverage: ['어두움'],
                 fallback: ROLLABLE_FALLBACK,
               })),
             }
@@ -216,7 +220,11 @@ describe('시작 생성 (startNewGame 경유)', () => {
         respond(req) {
           switch (askedFor(req)) {
             case 'scenario':
-              return wiringDriverBrief()
+              return STAGE
+            case 'scenario-boss':
+              return { boss: CORE.boss }
+            case 'scenario-flavor':
+              return FLAVOR
             case 'encounter':
               return { details: [] } // 인카운터를 통째로 실패시킨다
             case 'persona':

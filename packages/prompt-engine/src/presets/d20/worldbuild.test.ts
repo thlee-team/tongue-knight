@@ -12,6 +12,7 @@ import { createPromptEngine } from '../../engine'
 import { createMockDriver } from '../../provider/mock'
 import type { DriverRequest } from '../../provider/driver'
 import type { D20Ruleset } from './ruleset'
+import { encounterDetailSchema } from './schemas'
 import { buildWorld, type WorldSkeleton } from './worldbuild'
 
 const RULESET: D20Ruleset = {
@@ -42,12 +43,10 @@ const SKELETON: WorldSkeleton = {
   clues: [],
 }
 
-// scenarioBriefSchema를 실제로 만족해야 한다 — 구조 검증이 켜져 있으므로
-// 필드가 빠지면 여기서부터 재요청으로 떨어진다 (Codex 리뷰 PR #18이 짚은 지점)
-const BRIEF = {
-  title: '테스트 광산',
-  goal: '나가기',
-  prologue: ['광산이 있었다.', '들어갔다.'],
+// 해석은 두 조각으로 나뉘어 나간다 — core(생성이 기다리는 것)와 flavor(화면용).
+// 각 스키마를 실제로 만족해야 한다. 구조 검증이 켜져 있으므로 필드가 빠지면
+// 여기서부터 재요청으로 떨어진다 (Codex 리뷰 PR #18이 짚은 지점)
+const CORE = {
   floors: [{ floor: 1, theme: '입구', mood: '축축하다', monsterTrend: '겁 많은 잡부' }],
   boss: {
     name: '보스',
@@ -57,6 +56,15 @@ const BRIEF = {
   },
   forbidden: ['마법'],
   props: ['곡괭이'],
+}
+
+/** 무대만 — 해석이 무대·보스로 쪼개져 나가므로 응답도 나뉜다 */
+const STAGE = { floors: CORE.floors, forbidden: CORE.forbidden, props: CORE.props }
+
+const FLAVOR = {
+  title: '테스트 광산',
+  goal: '나가기',
+  prologue: ['광산이 있었다.', '들어갔다.'],
 }
 
 const PERSONAS = {
@@ -78,7 +86,7 @@ const PERSONAS = {
 /** 요청의 aux.task로 무엇을 묻는지 가려낸다 (프롬프트 조립에 aux가 들어간다) */
 function taskOf(req: DriverRequest): string {
   const last = req.messages[req.messages.length - 1]?.content ?? ''
-  for (const t of ['scenario', 'persona', 'encounter', 'description', 'clue']) {
+  for (const t of ['scenario-flavor', 'scenario-boss', 'scenario', 'persona', 'encounter', 'description', 'clue']) {
     if (last.includes(`"task": "${t}"`)) return t
   }
   return 'unknown'
@@ -90,9 +98,7 @@ function encounterDetail(fallback: unknown) {
       {
         nodeId: 'n1',
         intro: '광부가 곡괭이를 내려놓는다.',
-        hotspots: ['갱도'],
-        choices: ['말을 건다'],
-        leverage: ['어두움'],
+        // hotspots·choices·leverage는 기본으로 만들지 않는다 (계약이 받지 않는다)
         fallback,
       },
     ],
@@ -124,7 +130,11 @@ function driverWith(fallback: unknown, fixOnRetry: boolean) {
       respond(req) {
         switch (taskOf(req)) {
           case 'scenario':
-            return BRIEF
+            return STAGE
+          case 'scenario-boss':
+            return { boss: CORE.boss }
+          case 'scenario-flavor':
+            return FLAVOR
           case 'persona':
             // 요청받은 id를 하나도 빠뜨리지 않아야 통과한다 (completeCoverage)
             return { personas: idsOf(req).map((id) => ({ ...PERSONAS.personas[0], monsterId: id })) }
@@ -220,6 +230,25 @@ describe('생성된 폴백 (RULES.md 10절)', () => {
   })
 })
 
+// 인카운터는 시작 생성에서 가장 느린 배치다. 계약이 받지 않는 필드를 만들면 그만큼
+// 느려지는데, 버려지므로 결과물만 봐서는 알 수 없다 — 스키마에서 못 박는다.
+describe('인카운터는 계약이 쓰는 것만 만든다', () => {
+  const fieldsOf = (schema: ReturnType<typeof encounterDetailSchema>) => {
+    const details = (schema.properties as { details: { items: { required: string[] } } }).details
+    return details.items.required
+  }
+
+  it('기본은 intro와 fallback뿐이다 — 나머지는 어댑터가 버린다', () => {
+    expect(fieldsOf(encounterDetailSchema(RULESET))).toEqual(['nodeId', 'intro', 'fallback'])
+  })
+
+  it('rich를 켜면 RULES 3절 선택지·살펴보기용 필드가 돌아온다', () => {
+    expect(fieldsOf(encounterDetailSchema(RULESET, true))).toEqual([
+      'nodeId', 'intro', 'hotspots', 'choices', 'leverage', 'fallback',
+    ])
+  })
+})
+
 describe('요청한 항목만 만든다', () => {
   /** 인카운터 응답을 마음대로 바꾸는 드라이버 */
   function withEncounters(make: (real: ReturnType<typeof encounterDetail>) => object) {
@@ -228,7 +257,11 @@ describe('요청한 항목만 만든다', () => {
         respond(req) {
           switch (taskOf(req)) {
             case 'scenario':
-              return BRIEF
+              return STAGE
+            case 'scenario-boss':
+              return { boss: CORE.boss }
+            case 'scenario-flavor':
+              return FLAVOR
             case 'persona':
               return { personas: idsOf(req).map((id) => ({ ...PERSONAS.personas[0], monsterId: id })) }
             case 'encounter':

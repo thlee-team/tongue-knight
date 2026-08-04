@@ -150,23 +150,22 @@ export function normalizeAdjudication(raw: unknown): unknown {
 
 // ── 시나리오 해석 (월드빌드 1단계) ──────────────────────────────────────────
 
-/**
- * 자유 형식 시나리오 텍스트 → 구조화된 세계 정의.
- * 이 결과가 이후 모든 호출의 **안정 구간**에 들어가므로 한 판에 한 번만 만든다.
- */
-export function scenarioBriefSchema(floors: number): JsonSchema {
-  // 시나리오 **원문은 안정 구간에 그대로 들어간다.** 여기서는 원문만으로는 얻을 수 없는,
-  // 게임이 구조적으로 요구하는 것만 뽑는다 — 층별 테마·보스 균열·세계의 경계·활용 요소.
-  // 제목/배경/톤까지 다시 쓰게 하면 해석 호출이 길어지고, 원문에 이미 있는 것을 반복하게 된다.
-  return obj(['title', 'goal', 'prologue', 'floors', 'boss', 'forbidden', 'props'], {
-    title: str('이 모험의 제목. 짧게'),
-    goal: str('플레이어의 클리어 목표 한 줄'),
-    // 프롤로그 화면 본문 (ali-0803d) — 게임 시작 시 세계관을 보여주는 문단들
-    prologue: {
-      type: 'array',
-      description: '시작 화면에 보여줄 도입부. 2~3개 문단, 각 문단 2~3문장. 플레이어를 이 세계로 데려온다',
-      items: { type: 'string' },
-    },
+// 원문은 안정 구간에 그대로 들어간다. 해석은 원문만으로는 얻을 수 없는,
+// 게임이 구조적으로 요구하는 것만 뽑는다 — 층별 테마·보스 균열·세계의 경계·활용 요소.
+//
+// 해석은 **두 조각으로 나눠 동시에** 던진다. 인카운터·단서 생성은 층 테마와 보스 균열을
+// 기다려야 하는데, 프롤로그·제목까지 한 응답에 묶으면 그 문장들이 다 나올 때까지 생성이
+// 멈춰 선다. 실측(claude-sonnet-5): 한 덩어리 1188토큰 24초, 그중 프롤로그가 약 30%.
+// 지연을 정하는 것은 **출력 토큰 수**(약 50 tok/s)이므로, 쪼개면 그만큼 앞당겨진다.
+//
+//   core    층·보스·금지·소품 → 인카운터·단서가 기다리는 것
+//   flavor  제목·목표·프롤로그 → 화면에만 쓰인다. 아무도 기다리지 않는다
+//
+// 둘을 합치면 기존 ScenarioBrief와 같은 모양이 된다(`mergeScenario`).
+
+/** 해석 중 **무대** — 층 테마와 세계의 경계. 인카운터·묘사가 이걸 기다린다 */
+export function scenarioStageSchema(floors: number): JsonSchema {
+  return obj(['floors', 'forbidden', 'props'], {
     floors: {
       type: 'array',
       description: `층별 설계. 정확히 ${floors}개`,
@@ -177,6 +176,14 @@ export function scenarioBriefSchema(floors: number): JsonSchema {
         monsterTrend: str('서식 몬스터 경향 한 구절'),
       }),
     },
+    forbidden: strArray('이 세계에 없는 것. 3~5개, 각각 짧게'),
+    props: strArray('활용 가능한 환경 요소. 5~8개, 각각 단어나 짧은 구'),
+  })
+}
+
+/** 해석 중 **보스** — 단서가 균열에 걸리므로 단서 생성이 이걸 기다린다 */
+export function scenarioBossSchema(): JsonSchema {
+  return obj(['boss'], {
     boss: obj(['name', 'role', 'belief', 'cracks'], {
       name: str('보스 이름'),
       role: str('보스의 위치와 역할'),
@@ -191,9 +198,51 @@ export function scenarioBriefSchema(floors: number): JsonSchema {
         }),
       },
     }),
-    forbidden: strArray('이 세계에 없는 것. 3~5개, 각각 짧게'),
-    props: strArray('활용 가능한 환경 요소. 5~8개, 각각 단어나 짧은 구'),
   })
+}
+
+/**
+ * 무대 + 보스 — 생성물이 기다리는 전부를 한 응답으로.
+ *
+ * 나눠 던지면 빠르지만 층 테마와 보스가 서로를 못 보고 만들어진다.
+ * `accurate` 레벨은 이 합본을 써서 그 응집을 산다 (`quality.ts`).
+ */
+export function scenarioCoreSchema(floors: number): JsonSchema {
+  const stage = scenarioStageSchema(floors)
+  const boss = scenarioBossSchema()
+  return obj(
+    [...(stage.required as string[]), ...(boss.required as string[])],
+    { ...(stage.properties as object), ...(boss.properties as object) },
+  )
+}
+
+/** 해석 중 **화면에만 쓰이는** 부분 — 어떤 생성물도 이걸 기다리지 않는다 */
+export function scenarioFlavorSchema(): JsonSchema {
+  return obj(['title', 'goal', 'prologue'], {
+    title: str('이 모험의 제목. 짧게'),
+    goal: str('플레이어의 클리어 목표 한 줄'),
+    // 프롤로그 화면 본문 (ali-0803d) — 게임 시작 시 세계관을 보여주는 문단들
+    prologue: {
+      type: 'array',
+      description: '시작 화면에 보여줄 도입부. 2~3개 문단, 각 문단 2~3문장. 플레이어를 이 세계로 데려온다',
+      items: { type: 'string' },
+    },
+  })
+}
+
+/**
+ * 자유 형식 시나리오 텍스트 → 구조화된 세계 정의 (한 덩어리 판).
+ *
+ * `buildWorld`는 속도 때문에 `scenarioCoreSchema` + `scenarioFlavorSchema`로 나눠 쓴다.
+ * 이 합본은 한 번에 받고 싶은 외부 호출자를 위해 남긴다.
+ */
+export function scenarioBriefSchema(floors: number): JsonSchema {
+  const core = scenarioCoreSchema(floors)
+  const flavor = scenarioFlavorSchema()
+  return obj(
+    [...(flavor.required as string[]), ...(core.required as string[])],
+    { ...(flavor.properties as object), ...(core.properties as object) },
+  )
 }
 
 // ── 생성물 ──────────────────────────────────────────────────────────────────
@@ -221,17 +270,31 @@ export function personaSchema(): JsonSchema {
   })
 }
 
-/** 인카운터 상황 디테일 + 폴백 (RULES 10절 — 생성 시점에 폴백을 함께 만든다) */
-export function encounterDetailSchema(ruleset: D20Ruleset): JsonSchema {
-  return obj(['details'], {
-    details: {
-      type: 'array',
-      items: obj(['nodeId', 'intro', 'hotspots', 'choices', 'leverage', 'fallback'], {
-        nodeId: str('요청받은 노드 식별자 그대로'),
-        intro: str('인카운터 돌입 서술. 3문장 이내'),
+/**
+ * 인카운터 상황 디테일 + 폴백 (RULES 10절 — 생성 시점에 폴백을 함께 만든다).
+ *
+ * `rich`는 **아직 GM 계약이 받지 않는** 필드까지 만들지 정한다 — hotspots·choices·
+ * leverage는 `EncounterDetail`(src/gm/types.ts)에 자리가 없어 어댑터가 버린다.
+ * 인카운터는 시작 생성에서 가장 느린 배치이고 이 셋이 출력의 약 40%였다. 기본은 끈다.
+ *
+ * RULES 3절의 선택지·살펴보기를 화면에 붙이려면 **계약에 필드를 먼저 열고** 여기를
+ * 켠다. 능력은 남겨두되 값을 안 하는 동안은 만들지 않는다.
+ */
+export function encounterDetailSchema(ruleset: D20Ruleset, rich = false): JsonSchema {
+  const extra = rich
+    ? {
         hotspots: strArray('살펴볼 수 있는 지점'),
         choices: strArray('플레이어에게 제시할 선택지'),
         leverage: strArray('이 자리에서 활용 가능한 환경 요소'),
+      }
+    : {}
+  return obj(['details'], {
+    details: {
+      type: 'array',
+      items: obj(['nodeId', 'intro', ...(rich ? ['hotspots', 'choices', 'leverage'] : []), 'fallback'], {
+        nodeId: str('요청받은 노드 식별자 그대로'),
+        intro: str('인카운터 돌입 서술. 3문장 이내'),
+        ...extra,
         // 폴백은 LLM 장애 때 **실제로 게임에 나가는 응답**이다. RULES 10절이
         // "verdict는 주사위 결과로 결정"이라고 정했으므로 approve + 주사위가 필수다.
         // reject로 굳히면 플레이어의 자유행동이 굴림 없이 잘리고 사용 횟수만 소모된다.
