@@ -161,7 +161,8 @@ no text, no watermark
 ART.md 필요 에셋 9번 (2026-08-06 ali 결정 — 나레이션 패널 좌측 화자, 유머 톤 강화).
 나레이션 패널의 GM 초상 슬롯(ScenePanel `gm-portrait-slot`)이 플레이스홀더로 기다린다.
 표정 4종: **neutral**(평소 나레이션) / **thinking**(GM 응답 생성 대기 표시용 — 연동은
-수령 후 별도 작업) / **approve**(승인 리액션) / **reject**(거절 리액션). 주인공 초상화와
+수령 후 별도 작업) / **approve**(승인 리액션) / **reject**(거절 리액션) + **글쓰기 삽화
+1장**(gm_writing — 로딩·에필로그 화면용, 절 하단). 주인공 초상화와
 같은 방식 — **기본(neutral)을 먼저 생성**하고, 표정 변형 3종은 기본을 레퍼런스 이미지로
 첨부해 표정 지시만 바꿔 생성한다 (동일 인물 유지).
 
@@ -170,15 +171,19 @@ reject), 후처리: **128×128** 최근접 이웃 리사이즈 (배경 포함 �
 아님). 96이 아닌 128인 이유: 표시 슬롯이 패널 높이 연동(FHD 기준 약 137px)이라 96 원본은
 확대 시 픽셀이 뭉개진다.
 
-기본(neutral) 프롬프트 — 던전을 읽어주고 주인공의 말빨을 심판하는 익살스러운 화자:
+기본(neutral) 프롬프트 — 던전을 읽어주고 주인공의 말빨을 심판하는 화자. 컨셉:
+**마법사 차림의 AI 로봇** (판타지 세계에 AI GM이라는 유머 — 2026-08-06 ali 결정).
+표정은 발광 눈 + 입 디스플레이로 표현해 변형 생성 시 읽기 쉽게 한다:
 
 ```
 cute chibi pixel art, 128x128 character portrait, bust shot,
-the game master of a comedy dungeon crawler: a mysterious hooded storyteller
-who narrates the dungeon and judges the hero's silver tongue,
+the game master of a comedy dungeon crawler: a friendly little AI robot
+storyteller dressed like a fantasy wizard,
 front view, head and shoulders centered and filling most of the frame,
-dark hooded robe with warm amber trim, face clearly visible under the hood,
-calm all-knowing smile, half-lidded eyes, one eyebrow slightly raised,
+round polished bronze-and-iron robot head with big expressive glowing amber eyes,
+a tiny antenna poking through a pointed dark wizard hat with warm amber trim,
+dark hooded wizard robe draped over boxy metal shoulders,
+calm all-knowing expression, a gentle smile on a simple glowing mouth display,
 simple dark mine rock background kept plain and out of focus,
 thick dark outline, limited palette, flat shading,
 saturated character accent colors over a dark-toned base,
@@ -191,7 +196,8 @@ no text, no watermark
 
 ```
 same character as the attached reference image:
-keep the exact same art style, palette, hood, robe and background,
+keep the exact same art style, palette, wizard hat, robe,
+robot head design and background,
 only change the facial expression as follows —
 {표정별 지시}
 cute chibi pixel art, 128x128 character portrait, bust shot, front view,
@@ -201,15 +207,41 @@ no text, no watermark
 
 표정별 지시:
 
-- **thinking (생각중 — GM 응답 대기)**: `a pondering expression: eyes narrowed and
-  looking up to one side, small pursed mouth, one hand stroking the chin —
-  the face of a game master weighing whether to allow a clever plea`
-- **approve (승인 리액션)**: `a delighted approving expression: wide entertained grin,
-  bright open eyes, eyebrows raised — the face of a game master genuinely amused
-  by a clever plea`
+- **thinking (생각중 — GM 응답 대기)**: `a pondering expression: glowing eyes
+  narrowed and looking up to one side, mouth display showing a small wavy line,
+  one metal hand stroking the chin — the face of a game master weighing whether
+  to allow a clever plea`
+- **approve (승인 리액션)**: `a delighted approving expression: glowing eyes curved
+  into happy arcs, mouth display showing a wide entertained grin, antenna perked
+  straight up — the face of a game master genuinely amused by a clever plea`
 - **reject (거절 리액션)**: `an unimpressed rejecting expression: flat half-lidded
-  eyes, deadpan frown, one eyebrow raised high — the face of a game master who
-  has just heard a terrible excuse`
+  glowing eyes, mouth display showing a deadpan flat line, antenna drooping to
+  one side — the face of a game master who has just heard a terrible excuse`
+
+**글쓰기 삽화 (gm_writing)** — 로딩 화면·에필로그 등 "GM이 글을 쓰는 중" 화면용.
+표정 변형이 아니라 구도가 다른 별도 삽화(허리 위, 책상)라 프롬프트를 분리한다.
+완성된 neutral을 레퍼런스 이미지로 첨부해 동일 인물 유지. 파일명:
+`src/assets/portrait/gm_writing.png`, 후처리: **256×256** 최근접 이웃 리사이즈
+(배경 포함 정방형 — 화면 중앙 삽화라 표정 초상보다 큰 원본):
+
+```
+same character as the attached reference image:
+keep the exact same art style, palette, wizard hat, robe and robot head design,
+cute chibi pixel art, 256x256 illustration, waist-up shot at a slight 3/4 view,
+the little robot game master hunched over a small wooden writing desk,
+writing on a parchment scroll with a big feather quill
+held in a clumsy metal claw,
+free hand stroking the chin in deep thought,
+glowing eyes narrowed at the page,
+a few crumpled paper balls and an ink pot on the desk,
+a small lantern casting warm amber light over the desk,
+simple dark mine rock background kept plain and out of focus,
+thick dark outline, limited palette, flat shading,
+saturated character accent colors over a dark-toned base,
+simple 2-3 step shading,
+avoid large pure black or pure white areas except the outline,
+only abstract scribble lines on the parchment, no readable text, no watermark
+```
 
 ### 보스 일러스트 프롬프트 — 코볼트 대장 (생성 예정)
 
