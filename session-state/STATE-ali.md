@@ -3,20 +3,18 @@
 마지막 갱신: 2026-08-05
 
 ## 지금 하는 일
-에셋 트랙 (asset-track 브랜치) — **2·3층 배경 9종 수령·와이어링·실플레이 검증 완료**
-(커밋 대기 지점).
-이번 세션 완료: ① 2층 기본 프롬프트가 삼거리를 그려 결과물을 `2f_scene_flr`로 선채택
-(원인: `maze-like branching tunnels` 무드 묘사를 구조로 그림) + `2f_scene_f` 전용
-프롬프트(구조 지시 명시) ASSETS.md 신설 ② 2층 7종·3층 2종 전량 수령 → 이미지 검수
-(구조=출구 코드 일치 확인) → 일괄 후처리(1672×941 → 1664×936 중앙 크롭 → NN 640×360)
-③ gameAssets 와이어링(SCENE_2F 7종·SCENE_3F f/boss) ④ ASSETS.md 대장 9행 추가
-⑤ **3층 보스방 왕좌 논의(ali 제기)**: 프롬프트에 없던 왕좌·깃발이 생성됐으나 LORE 5절
-"광산 주인 자처·인정욕구"와 부합해 채택 판단 (대장 비고 기재) ⑥ 실플레이 검증 —
-1층 계단→2층 진입→3층 보스방까지 완주. 2층 f/fl/l/lr/stairs + r(반전)·fr(반전),
-3층 f/boss 실렌더 확인, 함정·교섭·전투(주도권 굴림)·설득 대기 카드 동작, 콘솔 에러 0.
-빌드·테스트 통과(625 passed). 2층 dead·flr는 이번 런 경로에 없어 이미지 검수로만 확인.
-**다음**: 커밋(ali 확인 대기) → 몬스터 컬러 스프라이트 6종(종 배정 해시 추가·ART.md 표
-디테일) → 보스(코볼트 대장) 일러스트·초상화·엔딩 2종
+두 트랙 병행 (2026-08-05 세션, main 최신화 후 각각 분기):
+① **monster-sprites 브랜치** — 종별 컬러 프롬프트 6종 ASSETS.md 확정 커밋(c0e101c):
+   공통 베이스 + 종별 지시 문법, 파일명 규칙 `src/assets/monster/{종코드}.png`
+   (goblin/kobold/slime/bat/mushroom/golem), 후처리 투명 배경 유지 + 128×128 NN.
+   **이미지 생성 대기(ali)** → 수령 후 후처리·와이어링(monsterVisual 종 배정 해시,
+   gameAssets 종별 맵, MonsterSprite 교체)·ASSETS.md 대장 기재
+② **llm-mock-capture 브랜치** — 실제 LLM 응답을 목업 픽스처로 변환 (커밋 대기):
+   캡처 스크립트(scripts/capture-mock-fixtures.test.ts, claude-sonnet-5 한 판 캡처 완료)
+   → 증류 팩(src/gm/fixtures/mockContent.ts 생성 파일) → fixtureGm 오버레이 재생
+   (판정 규칙은 mock 유지, 문구만 캡처 재생 — 테스트는 하드코딩 mock 고정) →
+   실플레이·오프라인 완주 검증 → **부족한 점 7건 decisions/0013 문서화**
+   (판정 관대·청크 간 이름 불일치·페르소나 풀 부족 등 — 프롬프트 협의 대상 포함)
 
 ## 다음 할 일 (우선순위순)
 - [ ] UI 폴리싱 계속 (ui-polish 브랜치).
