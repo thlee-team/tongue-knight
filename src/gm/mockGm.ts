@@ -3,7 +3,7 @@
 // 결정적(입력이 같으면 응답이 같음) — 시드 테스트 가능.
 // 서술 톤: LORE.md 7절 (2~3문장, 동화풍, 메타 발언 금지). mock 문구는 최소 수준.
 
-import type { GameState, Persona } from '@/core/types'
+import type { EndingInfo, GameState, Persona } from '@/core/types'
 import { DC_MAX, DC_MIN } from '@/core/dice'
 import { effectsFromStateChanges } from '@/core/gmEffects'
 import type { StateChanges } from '@/core/stateChanges'
@@ -186,11 +186,16 @@ function defaultOutcomes(solo: boolean): GMOutcomes {
 /** 지시 승인의 번들 — 구획 생략 = 정산 없음(서술만). 지시가 정산의 전부다 (기본 핸디캡 미부착) */
 function directiveOutcomes(directive: MockDirective, solo: boolean): GMOutcomes {
   const n = branchNarrations(solo)
-  const branch = (narration: string, changes?: StateChanges): GMOutcome => {
+  const branch = (narration: string, changes?: StateChanges, ending?: EndingInfo): GMOutcome => {
     const effects = changes && Object.keys(changes).length > 0 ? effectsFromStateChanges(changes) : []
+    // 엔딩 토큰 — 흐름 제어형 ending 행위 (갈래당 최대 1개, 엔딩 분기 테스트용)
+    if (ending) effects.push({ type: 'ending', ending })
     return effects.length > 0 ? { narration, effects } : { narration }
   }
-  return { success: branch(n.success, directive.onSuccess), failure: branch(n.failure, directive.onFailure) }
+  return {
+    success: branch(n.success, directive.onSuccess, directive.onSuccessEnding),
+    failure: branch(n.failure, directive.onFailure, directive.onFailureEnding),
+  }
 }
 
 function mockTurn(request: GMTurnRequest): GMResponse {

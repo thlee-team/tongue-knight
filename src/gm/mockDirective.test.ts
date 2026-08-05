@@ -38,6 +38,30 @@ describe('mock GM 지시 입력 파서 (docs/MOCK-GM-GUIDE.md 문법)', () => {
     expect(d.onSuccess).toEqual({ items: { add: ['회복 물약(5)'] } })
   })
 
+  it('엔딩 토큰 — 클리어/게임오버(:사유), 다른 정산과 콤마 병기 가능', () => {
+    const clear = parseMockDirective('!승인 1 / 성공: 엔딩(클리어)')!
+    expect(clear.onSuccessEnding).toEqual({ type: 'clear', cause: '지시 강제 클리어' })
+    expect(clear.warnings).toEqual([])
+
+    const death = parseMockDirective('!승인 1 / 성공: 엔딩(게임오버:player-death)')!
+    expect(death.onSuccessEnding).toEqual({ type: 'gameover', cause: 'player-death' })
+
+    const neutral = parseMockDirective('!승인 30 / 실패: hp-3, 엔딩(게임오버:추방당했다)')!
+    expect(neutral.onFailureEnding).toEqual({ type: 'gameover', cause: '추방당했다' })
+    expect(neutral.onFailure).toEqual({ hp: -3 }) // 병기된 일반 정산도 함께 해석
+
+    expect(parseMockDirective('!승인 / 성공: 엔딩(gameover)')!.onSuccessEnding).toEqual({
+      type: 'gameover',
+      cause: '지시 강제 종료',
+    })
+  })
+
+  it('엔딩 토큰 해석 불가는 warnings — 조용히 무시하지 않는다', () => {
+    const d = parseMockDirective('!승인 / 성공: 엔딩(승리)')!
+    expect(d.onSuccessEnding).toBeUndefined()
+    expect(d.warnings.some((w) => w.includes('엔딩 해석 불가'))).toBe(true)
+  })
+
   it('아이템 제거·복수 정산 — 복잡한 교섭 시나리오(양 갈래 소모)', () => {
     const d = parseMockDirective('물약을 던진다 !승인 12 / 성공: -회복 물약 / 실패: -회복 물약, hp-3')!
     expect(d.onSuccess).toEqual({ items: { remove: ['회복 물약'] } })
