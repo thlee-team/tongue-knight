@@ -142,19 +142,8 @@ export default function SceneFxLayer({ event, seq, sceneHasMonster = false }: Sc
         </motion.div>
       )}
 
-      {event?.type === 'move-transition' && (
-        // 노드 이동 — 짧은 암전을 유지했다가 걷혀 새 장소가 드러난다 (걸음 줌은
-        // ScenePanel의 fx-move-scene 클래스가 스테이지 영역에 함께 재생 — UI 폴리싱 ③)
-        <motion.div
-          key={`move-${seq}`}
-          className="pointer-events-none absolute inset-0 z-20 bg-[oklch(0.05_0.005_130)]"
-          initial={{ opacity: 0.95 }}
-          animate={{ opacity: [0.95, 0.95, 0] }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.6, times: [0, 0.35, 1] }}
-          aria-hidden
-        />
-      )}
+      {/* move-transition은 여기서 그리지 않는다 — 암전 베일은 ScenePanel(moveVeil)이
+          소유하고 나레이션 타이핑 완료까지 유지된다 (피드백 ① — 이벤트는 타이밍 앵커) */}
 
       {event?.type === 'encounter-start' && event.kind === 'trap' && (
         // 함정 돌입 — 씬 영역 백색 플래시 2~3회 번쩍 (씬 떨림은 ScenePanel fx-shake-scene).

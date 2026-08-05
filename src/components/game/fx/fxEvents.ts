@@ -65,6 +65,25 @@ export type FxEvent =
   | { type: 'boss-intro'; monsterName: string; line: string }
 
 /**
+ * 나레이션 게이트 대상 — 씬 서술이 빌드업이고 이 연출이 그 결말인 이벤트들 (ali 기획:
+ * 서술이 긴장을 깔고 → 타이핑이 끝나면 → 경고·팝인·획득이 터진다. 인트로 서술에
+ * 등장·발견이 포함되어 있어 연출이 먼저 나가면 서사가 스포일러된다).
+ * 판정·피해·이동/층 전환은 게이트 대상이 아니다 — 이동은 반대로 "도착 후 서술"이 맞다
+ */
+export function isNarrationGatedFx(event: FxEvent): boolean {
+  switch (event.type) {
+    case 'encounter-alert':
+    case 'encounter-start':
+    case 'trap-alert':
+    case 'boss-intro':
+    case 'item-gain':
+      return true
+    default:
+      return false
+  }
+}
+
+/**
  * 대기 중(미재생) 이벤트가 나를 HP 변화량의 역적용 값 — 미터 표시를 연출 시점에
  * 동기화한다: 표시 HP = 실제 HP + 대기 피해 − 대기 회복 (클램프는 표시 측 책임).
  * 해당 연출이 시작되는 순간 대기에서 빠지므로 바가 연출과 동시에 움직인다.

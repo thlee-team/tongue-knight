@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { motion } from 'framer-motion'
+import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from 'lucide-react'
 import { BOSS_SPRITE, GM_PORTRAITS, sceneBackgroundOf } from './gameAssets'
 import MonsterSprite from './MonsterSprite'
-import { formatNarration } from './narrationFormat'
 import TypewriterText from './TypewriterText'
 import type { GameActionId, MoveDirection, MoveTargetVM, SceneVM } from './viewModel'
 
@@ -13,8 +12,12 @@ interface ScenePanelProps {
   overlay?: React.ReactNode
   /** 함정 돌입 씬 떨림 (ART.md — 함정은 몬스터 팝인 대신 중앙 화면 떨림) */
   fxShake?: boolean
-  /** 노드 이동 걸음 줌 재생 시퀀스 (암전 오버레이는 SceneFxLayer — UI 폴리싱 ③) */
-  moveSeq?: number | null
+  /** 표시할 나레이션 (포맷 완료본 — FX 진행에 동기화, GameScreenContainer 소유) */
+  narrationText: string
+  /** 이동 암전 베일 — 켜지면 스테이지를 덮고, 새 장소 서술 타이핑이 끝나면 걷힌다 (①) */
+  moveVeil?: boolean
+  /** 나레이션 타이핑 완료 통지 — FX 나레이션 게이트 해제 신호 (GameScreenContainer 소유) */
+  onNarrationDone?: (text: string) => void
   /** 전투·보스 돌입 팝인 — 재생 시퀀스 (null=평상시). 값이 바뀔 때마다 낙하 재생 */
   monsterPopInSeq?: number | null
   /** 몬스터 피격 — 스프라이트 플래시+떨림 재생 시퀀스 (피해 숫자는 SceneFxLayer) */
@@ -64,7 +67,9 @@ export default function ScenePanel({
   scene,
   overlay,
   fxShake,
-  moveSeq = null,
+  narrationText,
+  moveVeil = false,
+  onNarrationDone,
   monsterPopInSeq = null,
   monsterHitSeq = null,
   onMove,
@@ -73,6 +78,20 @@ export default function ScenePanel({
 }: ScenePanelProps) {
   const stageAreaRef = useRef<HTMLDivElement>(null)
   const [fit, setFit] = useState({ scale: 1, cropVertical: false, stageBottom: 0 })
+
+  // 걸음 줌 — 베일이 걷히는 순간(도착) 스테이지가 1.045→1로 내려앉는다 (UI 폴리싱 ③).
+  // 베일 유지 중에는 보이지 않으므로 닫힘 전이에만 건다
+  const [arrivePulse, setArrivePulse] = useState(false)
+  const prevVeilRef = useRef(moveVeil)
+  useEffect(() => {
+    const wasVeiled = prevVeilRef.current
+    prevVeilRef.current = moveVeil
+    if (wasVeiled && !moveVeil) {
+      setArrivePulse(true)
+      const timer = window.setTimeout(() => setArrivePulse(false), 650)
+      return () => window.clearTimeout(timer)
+    }
+  }, [moveVeil])
 
   useEffect(() => {
     const el = stageAreaRef.current
@@ -108,9 +127,8 @@ export default function ScenePanel({
 
       <div
         ref={stageAreaRef}
-        // key 리마운트 금지 — ResizeObserver가 이 요소에 붙어 있다 (mount 1회 effect).
-        // 이동 연출 사이에는 이벤트 간극으로 클래스가 떼졌다 붙어 애니메이션이 재시작된다
-        className={moveSeq !== null ? 'scene-stage-area fx-move-scene' : 'scene-stage-area'}
+        // key 리마운트 금지 — ResizeObserver가 이 요소에 붙어 있다 (mount 1회 effect)
+        className={arrivePulse ? 'scene-stage-area fx-move-scene' : 'scene-stage-area'}
         // 스테이지 좌표계를 오버레이(FX 대역)에 전파 — 자식 어디서든 var로 참조 가능
         style={
           {
@@ -283,6 +301,22 @@ export default function ScenePanel({
           )
         })()}
 
+        {/* 이동 암전 베일 — 페이드아웃 후 암전을 유지한 채 아래 나레이션이 타이핑되고,
+            타이핑이 끝나면(클릭 스킵 포함) 페이드인으로 새 장소가 드러난다 (피드백 ①) */}
+        <AnimatePresence>
+          {moveVeil && (
+            <motion.div
+              key="move-veil"
+              className="pointer-events-none absolute inset-0 z-40 bg-[oklch(0.05_0.005_130)]"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0, transition: { duration: 0.45, ease: 'easeOut' } }}
+              transition={{ duration: 0.25 }}
+              aria-hidden
+            />
+          )}
+        </AnimatePresence>
+
         {overlay}
       </div>
 
@@ -293,7 +327,7 @@ export default function ScenePanel({
         <span className="gm-portrait-slot" aria-hidden>
           <img src={GM_PORTRAITS.neutral} alt="" width={128} height={128} draggable={false} />
         </span>
-        <TypewriterText className="scene-description-text" text={formatNarration(scene.description)} />
+        <TypewriterText className="scene-description-text" text={narrationText} onDone={onNarrationDone} />
       </div>
     </section>
   )

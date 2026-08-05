@@ -51,6 +51,12 @@ interface GameScreenProps {
   fx: FxController
   /** GM verdict 응답 대기 중 — 판정 대기 카드(전체 차단)를 띄운다 (컨테이너가 추적) */
   awaitingVerdict?: boolean
+  /** 표시할 나레이션 (포맷 완료본) — FX 진행에 동기화된 텍스트 (컨테이너 소유, 피드백 ④) */
+  narrationText: string
+  /** 이동 암전 베일 — 페이드아웃 → 암전 중 나레이션 → 페이드인 (컨테이너 소유, 피드백 ①) */
+  moveVeil?: boolean
+  /** 나레이션 타이핑 완료 통지 — 컨테이너의 FX 나레이션 게이트가 소비한다 */
+  onNarrationDone?: (text: string) => void
   actions: GameScreenActions
   onBack: () => void
 }
@@ -59,7 +65,7 @@ interface GameScreenProps {
 // 행동 UI의 위상을 보장한다. 씬 비주얼은 가로 풀블리드 연속 스케일 (ScenePanel). 최하단 메뉴바.
 // FX는 로그 스트림·상태 diff에서 구동된다 (ali-0804c 합의 — 매핑은 fx/logFx).
 // DEV 데모 트리거(FxDemoBar)는 연출 단독 검증용으로 유지한다
-export default function GameScreen({ vm, fx, awaitingVerdict = false, actions, onBack }: GameScreenProps) {
+export default function GameScreen({ vm, fx, awaitingVerdict = false, narrationText, moveVeil = false, onNarrationDone, actions, onBack }: GameScreenProps) {
   const [overlay, setOverlay] = useState<OverlayKind | null>(null)
   const [preview, setPreview] = useState<ScreenPreview | null>(null)
   const [fxDemoOpen, setFxDemoOpen] = useState(false)
@@ -82,8 +88,6 @@ export default function GameScreen({ vm, fx, awaitingVerdict = false, actions, o
     fxEvent?.type === 'encounter-start' && fxEvent.kind !== 'trap' ? fxSeq : null
   // 몬스터 피격 = 스프라이트 플래시+떨림 (피해 숫자는 SceneFxLayer가 같은 이벤트로 재생)
   const monsterHitSeq = fxEvent?.type === 'monster-hit' ? fxSeq : null
-  // 노드 이동 = 씬 암전 스텝(SceneFxLayer) + 걸음 줌(스테이지 영역 클래스 — UI 폴리싱 ③)
-  const moveSeq = fxEvent?.type === 'move-transition' ? fxSeq : null
 
   // DEV — FX 데모 패널이 열려 있으면 씬에 데모 몬스터를 세워 실물 스프라이트 경로
   // (ScenePanel 팝인·피격, HP 증감 겹침)로 연출을 검증한다. 처치 재생 중에는 실게임처럼
@@ -151,7 +155,9 @@ export default function GameScreen({ vm, fx, awaitingVerdict = false, actions, o
       <ScenePanel
         scene={scene}
         fxShake={sceneShake}
-        moveSeq={moveSeq}
+        narrationText={narrationText}
+        moveVeil={moveVeil}
+        onNarrationDone={onNarrationDone}
         monsterPopInSeq={monsterPopInSeq}
         monsterHitSeq={monsterHitSeq}
         onMove={actions.onMove}

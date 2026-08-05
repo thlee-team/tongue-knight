@@ -2,8 +2,8 @@
 // + 로그 공개 동기화 (revealUpTo — 라인의 연출이 끝나야 로그가 공개된다)
 
 import { describe, expect, it } from 'vitest'
-import { EMPTY_FX_QUEUE, advanceFx, clearFx, enqueueFx, replaceFx, type FxItem } from './fxQueue'
-import { fxDuration, pendingHpAdjust, type FxEvent } from './fxEvents'
+import { EMPTY_FX_QUEUE, advanceFx, clearFx, enqueueFx, replaceFx, resumeFx, type FxItem } from './fxQueue'
+import { fxDuration, isNarrationGatedFx, pendingHpAdjust, type FxEvent } from './fxEvents'
 
 // 좁은 타입으로 선언 — { ...dice, variant } 스프레드 변형이 유니온으로 흐려지지 않게
 const dice: Extract<FxEvent, { type: 'dice-roll' }> = { type: 'dice-roll', label: '말빨', roll: 14, modifier: 0, dc: 12, success: true, variant: 'full', roller: 'player' }
@@ -89,6 +89,50 @@ describe('fxQueue', () => {
       expect(fxDuration(event, true), event.type).toBeGreaterThan(0)
       expect(fxDuration(event, true), event.type).toBeLessThanOrEqual(fxDuration(event, false))
     }
+  })
+})
+
+describe('fxQueue — 나레이션 게이트 (서술 타이핑 후 연출 — ali 기획)', () => {
+  const alert: FxEvent = { type: 'encounter-alert' }
+  const popIn: FxEvent = { type: 'encounter-start', kind: 'combat', monsterName: '고블린' }
+  const closed = () => false // 게이트 닫힘 — 나레이션 타이핑 중
+  const open = () => true
+
+  it('게이트가 닫혀 있으면 이벤트는 승격되지 않고 선두에 남는다 (선행 마커는 소화)', () => {
+    const q = enqueueFx(EMPTY_FX_QUEUE, [{ event: null, revealUpTo: 2 }, item(alert), item(popIn)], closed)
+    expect(q.current).toBeNull()
+    expect(q.pending).toEqual([item(alert), item(popIn)])
+    expect(q.revealedLogId).toBe(2) // 게이트 앞의 공개 마커는 즉시 소화된다
+  })
+
+  it('resume은 게이트가 열리면 보류 이벤트를 승격하고, 변화가 없으면 원본을 반환한다', () => {
+    const held = enqueueFx(EMPTY_FX_QUEUE, [item(alert), item(popIn)], closed)
+    expect(resumeFx(held, closed)).toBe(held) // 여전히 닫힘 — 참조 동일 (재렌더 루프 방지)
+    const resumed = resumeFx(held, open)
+    expect(resumed.current).toEqual(item(alert))
+    expect(resumed.pending).toEqual([item(popIn)])
+    const idle = advanceFx(advanceFx(resumed, open), open)
+    expect(resumeFx(idle, open)).toBe(idle) // 유휴 큐도 참조 동일
+  })
+
+  it('advance도 게이트를 본다 — 재생 종료 시점에 닫혀 있으면 다음 이벤트를 보류한다', () => {
+    let q = enqueueFx(EMPTY_FX_QUEUE, [item(dice, 5), item(alert)], open)
+    q = advanceFx(q, closed)
+    expect(q.revealedLogId).toBe(5) // 끝난 연출의 공개는 적용
+    expect(q.current).toBeNull()
+    expect(q.pending).toEqual([item(alert)])
+  })
+
+  it('게이트 대상은 서술이 빌드업인 이벤트뿐 — 판정·피해·이동은 통과한다', () => {
+    expect(isNarrationGatedFx(alert)).toBe(true)
+    expect(isNarrationGatedFx(popIn)).toBe(true)
+    expect(isNarrationGatedFx({ type: 'trap-alert' })).toBe(true)
+    expect(isNarrationGatedFx({ type: 'boss-intro', monsterName: '두목', line: '…' })).toBe(true)
+    expect(isNarrationGatedFx({ type: 'item-gain', names: ['은 조각'] })).toBe(true)
+    expect(isNarrationGatedFx(dice)).toBe(false)
+    expect(isNarrationGatedFx(damage)).toBe(false)
+    expect(isNarrationGatedFx({ type: 'move-transition' })).toBe(false)
+    expect(isNarrationGatedFx({ type: 'floor-transition', floor: 2, floorName: '중앙 갱도' })).toBe(false)
   })
 })
 

@@ -10,10 +10,12 @@ interface TypewriterTextProps {
   text: string
   /** 문자당 공개 간격(ms) — 기본 24ms (한 문장 ≈ 1초 안팎) */
   charIntervalMs?: number
+  /** 타이핑 완료 통지 (스킵·reduced-motion 포함) — 나레이션 게이트(FX 큐 보류 해제)의 신호 */
+  onDone?: (text: string) => void
   className?: string
 }
 
-export default function TypewriterText({ text, charIntervalMs = 24, className }: TypewriterTextProps) {
+export default function TypewriterText({ text, charIntervalMs = 24, onDone, className }: TypewriterTextProps) {
   const reducedMotion = useReducedMotion() ?? false
   // 코드 포인트 단위 분해 — 한글·이모지 등 서러게이트 쌍이 반쪽으로 잘리지 않는다
   const chars = useMemo(() => Array.from(text), [text])
@@ -42,6 +44,12 @@ export default function TypewriterText({ text, charIntervalMs = 24, className }:
   }, [text, chars.length, charIntervalMs, reducedMotion])
 
   const typing = count < chars.length
+
+  // 완료 통지 — 타이핑이 끝난 텍스트를 부모(나레이션 게이트)에 알린다.
+  // onDone은 안정 참조를 전달할 것 (컨테이너 useCallback) — 재생성되면 재통지된다
+  useEffect(() => {
+    if (!typing) onDone?.(text)
+  }, [typing, text, onDone])
   return (
     // 타이핑 중 클릭 = 스킵 (버튼 대신 본문 자체 — 대사창 관례). 완료 후에는 무반응
     <p

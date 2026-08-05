@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useReducedMotion } from 'framer-motion'
 import { fxDuration, type FxEvent } from './fxEvents'
-import { advanceFx, clearFx, EMPTY_FX_QUEUE, enqueueFx, replaceFx, type FxItem, type FxQueueState } from './fxQueue'
+import { advanceFx, clearFx, EMPTY_FX_QUEUE, enqueueFx, replaceFx, resumeFx, type FxGate, type FxItem, type FxQueueState } from './fxQueue'
 
 export interface FxController {
   /** 현재 재생 중인 이벤트 (null = 유휴) */
@@ -23,11 +23,21 @@ export interface FxController {
   clear: () => void
 }
 
-/** FX 큐 재생 훅 — 순수 로직(fxQueue)을 감싸고 이벤트별 재생 시간만큼 자동 진행한다 */
-export function useFxQueue(): FxController {
+/**
+ * FX 큐 재생 훅 — 순수 로직(fxQueue)을 감싸고 이벤트별 재생 시간만큼 자동 진행한다.
+ * gate: 승격 게이트 (나레이션 게이트 — fxQueue.FxGate). 식별자가 바뀌면(게이트 개폐)
+ * 보류된 선두 이벤트의 승격을 재시도한다. 생략 시 전부 통과
+ */
+export function useFxQueue(gate?: FxGate): FxController {
   const [queue, setQueue] = useState<FxQueueState>(EMPTY_FX_QUEUE)
   const reducedMotion = useReducedMotion() ?? false
   const timerRef = useRef<number | null>(null)
+  // setQueue 콜백(타이머·이벤트 핸들러)에서 최신 게이트를 읽기 위한 latest ref.
+  // layout effect 갱신 — 같은 커밋의 후속 layout effect(useLiveFx enqueue)보다 먼저 실행
+  const gateRef = useRef<FxGate | undefined>(gate)
+  useLayoutEffect(() => {
+    gateRef.current = gate
+  }, [gate])
 
   // 타이머는 현재 아이템 참조에만 의존한다 — enqueueFx는 재생 중인 current 참조를
   // 보존하므로(fxQueue 게이트 테스트), 재생 중 새 이벤트가 대기열에 추가돼도 진행 중인
@@ -36,7 +46,7 @@ export function useFxQueue(): FxController {
   useEffect(() => {
     if (currentItem === null || currentItem.event === null) return
     timerRef.current = window.setTimeout(
-      () => setQueue(advanceFx),
+      () => setQueue((q) => advanceFx(q, gateRef.current)),
       fxDuration(currentItem.event, reducedMotion),
     )
     return () => {
@@ -44,8 +54,14 @@ export function useFxQueue(): FxController {
     }
   }, [currentItem, reducedMotion])
 
+  // 게이트 개폐(식별자 변화) 시 보류된 선두 이벤트 승격 재시도 — resumeFx는 변화가
+  // 없으면 원본을 돌려주므로 무한 재렌더가 없다
+  useEffect(() => {
+    setQueue((q) => resumeFx(q, gateRef.current))
+  }, [gate])
+
   const play = useCallback((...items: FxItem[]) => {
-    setQueue((q) => enqueueFx(q, items))
+    setQueue((q) => enqueueFx(q, items, gateRef.current))
   }, [])
 
   const playNow = useCallback((...events: FxEvent[]) => {

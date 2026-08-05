@@ -2,7 +2,7 @@
 // 화면(GameScreen 이하)은 뷰모델만 소비하고, 스토어 접점은 이 파일 하나로 모은다
 // (docs/UI-STORE-GUIDE.md: 화면은 셀렉터를 읽고 액션만 호출한다).
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { IS_DEV } from '@/lib/dev'
 import { useGameStore } from '@/store/gameStore'
 import {
@@ -13,10 +13,11 @@ import {
   selectPhase,
 } from '@/store/selectors'
 import { deriveGameScreenVM } from './deriveViewModel'
-import { pendingHpAdjust } from './fx/fxEvents'
+import { isNarrationGatedFx, pendingHpAdjust, type FxEvent } from './fx/fxEvents'
 import { useFxQueue } from './fx/useFxQueue'
 import { useLiveFx } from './fx/useLiveFx'
 import GameScreen from './GameScreen'
+import { formatNarration } from './narrationFormat'
 import type { GameActionId } from './viewModel'
 
 interface GameScreenContainerProps {
@@ -43,8 +44,23 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
   const canRollDice = useGameStore(selectCanRollDice)
   const pendingRollDc = useGameStore((s) => s.pendingRoll?.dc ?? null) // 판정 대기 카드 DC 표기
 
+  // 나레이션 게이트 (ali 기획: 서술이 빌드업 — 경고·팝인·획득은 씬 서술 타이핑이 끝나야
+  // 터진다). 완료 텍스트는 state(게이트 개폐 신호), 현재 표시 텍스트는 latest ref —
+  // 게이트 판정 시점(타이머·enqueue)에 최신 서술과 비교한다. ref는 vm 계산 뒤 렌더에서 갱신
+  const [narrationDone, setNarrationDone] = useState<string | null>(null)
+  const narrationRef = useRef<string | null>(null)
+  const fxGate = useCallback(
+    (event: FxEvent) => {
+      if (!isNarrationGatedFx(event)) return true
+      const text = narrationRef.current
+      return text === null || text === narrationDone
+    },
+    [narrationDone], // 완료 시점마다 식별자 갱신 → 큐가 보류 이벤트 승격을 재시도한다
+  )
+  const onNarrationDone = useCallback((text: string) => setNarrationDone(text), [])
+
   // FX 큐를 뷰모델보다 먼저 만든다 — 로그 공개 상한(revealedLogId)·미터 보정이 vm 유도 입력이다
-  const fx = useFxQueue()
+  const fx = useFxQueue(fxGate)
 
   // GM verdict 응답 대기 — persuade 왕복 동안 판정 대기 카드(전체 차단)를 띄우는 근거.
   // 스토어 busy는 rollDice·newGame과 공유라 UI 경계(제출 시점을 아는 곳)에서 추적한다.
@@ -104,13 +120,44 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
     [game, phase, narrative, combat, freeAction, log, fx.revealedLogId, fxCutoffId, canMove, canPersuade, canAdvanceFloor, canRollDice, pendingRollDc, hpAdjust, lingeringMonsterId],
   )
 
+  // ── 나레이션 표시 동기화 (ali 피드백 ④) ─────────────────────────────────
+  // 씬 서술을 상태 즉시 반영하면 연출(굴림 등)이 끝나기 전에 결과 이후의 서술로 바뀌어
+  // 스포일러가 된다. 로그 공개(revealUpTo)와 같은 원칙: FX 큐가 소진될 때까지 이전
+  // 서술을 유지한다. 예외 — 큐 선두가 나레이션 게이트 대상이면 즉시 갱신한다 (그 연출이
+  // 반대로 새 서술의 타이핑 완료를 기다리는 중이다 — 상호 대기 방지)
+  const vmText = vm ? formatNarration(vm.scene.description) : null
+  const queueBusy = fx.current !== null || fx.pendingEvents.length > 0
+  const headGatedWaiting =
+    fx.current === null && fx.pendingEvents.length > 0 && isNarrationGatedFx(fx.pendingEvents[0])
+  const holdNarration = queueBusy && !headGatedWaiting
+  const [shownNarration, setShownNarration] = useState<string | null>(null)
+  if (!holdNarration && vmText !== shownNarration) setShownNarration(vmText) // 렌더 중 파생 조정
+  // 게이트가 읽는 최신 표시 텍스트 — paint 전 갱신 (아래 useLiveFx의 enqueue보다 먼저
+  // 선언되어 같은 커밋에서 항상 앞서 실행된다)
+  useLayoutEffect(() => {
+    narrationRef.current = shownNarration
+  }, [shownNarration])
+
+  // ── 이동 암전 베일 (ali 피드백 ①) ────────────────────────────────────────
+  // 페이드아웃 → 암전 상태에서 새 장소 나레이션 타이핑 → 완료(또는 스킵) 시 페이드인.
+  // move-transition 이벤트로 켜지고 새 서술 타이핑이 끝날 때까지 유지 — 전이는 전부
+  // 파생 조건이라 렌더 중 조정한다 (effect+setState 동기화 금지 규칙)
+  const moveActive = fx.current?.type === 'move-transition'
+  const narrationPending = shownNarration !== null && shownNarration !== narrationDone
+  const [veilLatch, setVeilLatch] = useState(false)
+  if (moveActive && !veilLatch) setVeilLatch(true)
+  else if (veilLatch && !moveActive && !narrationPending) setVeilLatch(false)
+  const moveVeil = moveActive || (veilLatch && narrationPending)
+
   // 실플레이 연출 구동 — 로그 diff + 상태 diff (매핑·소비 규약은 fx/logFx·fx/useLiveFx).
   // 인카운터 식별은 vm이 이미 확정한 활성 몬스터를 재사용한다 (국면 재판정 금지)
 
   // 몬스터 턴 자동 진행 — attack() 한 번 = 현재 턴 주체의 공격 1회이므로, 몬스터 턴이면
   // UI가 이어서 호출한다 (docs/UI-STORE-GUIDE.md 액션 규약: "연출 후 이어서" — 페이스는
-  // UI 소유). FX 큐가 빌 때까지 기다렸다가 한 박자 두고 진행 — 굴림·피격 연출과 겹치지 않는다
-  const fxIdle = fx.current === null
+  // UI 소유). FX 큐가 빌 때까지 기다렸다가 한 박자 두고 진행 — 굴림·피격 연출과 겹치지 않는다.
+  // 나레이션 게이트로 보류된 대기 이벤트도 유휴가 아니다 — current만 보면 서술 타이핑 중에
+  // 팝인도 전에 몬스터 턴이 진행돼 버린다
+  const fxIdle = fx.current === null && fx.pendingEvents.length === 0
   useEffect(() => {
     if (!combat || combat.status !== 'ongoing' || combat.turn !== 'monster' || busy || !fxIdle) return
     const timer = window.setTimeout(attack, 450)
@@ -183,6 +230,9 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
       vm={vm}
       fx={fx}
       awaitingVerdict={awaitingVerdict}
+      narrationText={shownNarration ?? ''}
+      moveVeil={moveVeil}
+      onNarrationDone={onNarrationDone}
       actions={{
         onAction,
         onMove: move,
