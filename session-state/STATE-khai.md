@@ -1,20 +1,26 @@
 # STATE-khai
 
-마지막 갱신: 2026-08-04
+마지막 갱신: 2026-08-05
 
 ## 지금 하는 일
-gm-effects-channel 브랜치 — **GM 행위 채널(effects) + 엔딩 통합** (khai 결정,
-decisions/0010·0011, RULES 9·10절 갱신):
-`GMResponse.effects` 판별 유니온 신설(스키마가 곧 권한 — stats/items/flags/note/
-adjust-monster-hp/stun-monster/resolve-encounter/reveal-nodes/spawn-encounter/teleport/
-ending). core `src/core/gmEffects.ts`가 검증(상태 기준·흐름형 1개·±5 일반화)·적용
-(정산→장면→흐름 고정 순서)·전이 반환. 요청에 `candidates`(몬스터·노드 후보) 동봉.
-엔딩은 `EndingInfo { type: clear|gameover, cause }` 단일 상태로 통합, GM 강제 엔딩
-(`gmEnding`)이 core 판정보다 우선. stateChanges는 어댑터 경유 유지(deprecated) —
-ray 스키마 전환 완료 후 제거 (khai-0804j). PR 예정. (mock-gm-directive PR #26 머지 완료)
+**LLM GM 스토어 배선 완료** (llm-gm-wiring 브랜치, 2026-08-05) — Lambda 없이도 실플레이
+가능: vite dev 서버가 로컬 중계 `/gm-relay`로 .env 키를 주입(vite.config.ts — 브라우저
+지문 헤더 제거 포함, OAuth 토큰 자동 판별), `createGmClient()`(src/gm/gmClientFactory.ts)가
+mock ↔ LLM 선택(기본 mock·테스트 mock 고정·명시 선언+중계 존재 시에만 LLM),
+src/gm/llmGmSetup.ts가 ray 실호출 검증 구성으로 엔진 구동(판당 새 대화 세션).
+GM_TIMEOUT_MS 20초 상향(ray-0804l) + 시작 생성 전용 GM_WORLD_TIMEOUT_MS 180초.
+**실플레이 검증 완료**: 시작 생성 86초·33호출·정합성 0, LLM 프롤로그·판정·결과 서술 확인.
+검증 중 발견한 통합 버그 수정: 결과 통보 turnId를 판정 턴 기준으로 (PendingRoll.turnId —
+어긋나면 outcomes 재사용이 안 돼 매 턴 LLM 왕복 2회). PR 예정.
 
 ## 다음 할 일
-- [ ] gm-effects-channel PR 생성·머지
+- [ ] llm-gm-wiring PR 생성·머지
+- [ ] **세이브/로드 시 LLM 대화 세션 스냅샷** — `session.snapshot()/restore()` 미배선
+      (RULES 9절 — 안 되돌리면 GM이 "없던 일"을 기억). llmGmSetup.ts 알려진 한계 주석 참조
+- [ ] Lambda 중계(ray)가 서면 `VITE_GM_RELAY_URL` 경로 실검증 (클라이언트 배선은 그대로,
+      브라우저 지문 헤더 제거를 Lambda도 해야 함 — khai-0805a)
+- [ ] 주의: 현재 llmGmClient는 effects 미수신(RichAdjudication·turnAux — khai-0804j)이라
+      ray 전환 전까지 GM 행위는 stateChanges 범위만 동작
 - [ ] ray의 stateChanges 제거 요청 대기 → 요청 오면 인터페이스·어댑터 제거로 전환 종료
       (decisions/0010 전환 절차 3)
 - [ ] mock 지시 문법의 effects 확장 검토 — 테스터가 소환·텔레포트·엔딩도 지정 가능하게
@@ -87,6 +93,16 @@ ray 스키마 전환 완료 후 제거 (khai-0804j). PR 예정. (mock-gm-directi
 - khai-0803b (기존) 스토어 연결 가이드는 docs/UI-STORE-GUIDE.md — core 연동 슬라이스 때 필독 유지
 
 ## ray에게 전달
+- khai-0805a **LLM GM 실플레이 배선 완료 — Lambda 중계 설계 참고 2건**:
+  ① 브라우저발 요청은 `Origin`·`anthropic-dangerous-direct-browser-access`·`sec-*`·
+  `cookie` 등 **브라우저 지문 헤더를 중계가 벗겨야** 한다 — 남기면 Anthropic이 CORS 요청으로 판정해
+  조직 설정에 따라 401 `CORS requests are not allowed`로 거부된다 (dev 로컬 중계
+  실호출로 확인, vite.config.ts /gm-relay가 하는 처리 그대로 Lambda에도 필요).
+  ② OAuth 토큰(sk-ant-oat)은 Bearer + `anthropic-beta: oauth-2025-04-20` 주입도 중계 몫.
+  클라이언트 엔진 구성은 src/gm/llmGmSetup.ts — Lambda가 서면 VITE_GM_RELAY_URL만 교체.
+  추가: 결과 통보 turnId가 판정 턴 기준이 아니어서 **outcomes 재사용(ray-0804f)이 실제
+  게임에서 한 번도 안 타고 있었다** — PendingRoll.turnId로 수정 완료(게이트 테스트 포함).
+  엔진 쪽 조치는 불필요, 공유용
 - khai-0804j **[요청] GM 응답 스키마를 stateChanges → effects로 전환** (khai 결정,
   decisions/0010 — 프롬프트 출력 규칙 반영 요청):
   1. `GMResponse.effects?: GMEffect[]` 신설 — 행위 유니온·한도표는 `src/core/gmEffects.ts`

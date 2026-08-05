@@ -39,8 +39,24 @@ export const FALLBACK_DC = 12
 /** 보스 설득 하드코딩 폴백 DC — 장애 판에서만 난이도가 낮아지지 않도록 유지 (RULES.md 9절) */
 export const FALLBACK_BOSS_DC = 18
 
-/** GM 호출 제한 시간 — 초과 시 거절로 취급해 폴백 계층으로 넘어간다 (RULES.md 10절) */
-export const GM_TIMEOUT_MS = 10_000
+/**
+ * GM 호출 제한 시간 — 초과 시 거절로 취급해 폴백 계층으로 넘어간다 (RULES.md 10절).
+ * 실측 판정 턴 최대 9.9초(Sonnet 5, PR #31)가 10초에 딱 붙어 있어 20초로 상향 (ray-0804l)
+ */
+export const GM_TIMEOUT_MS = 20_000
+
+/**
+ * 시작 생성 전용 제한 시간 — 월드빌드는 실측 40.4초(Sonnet 5, PR #31)로 턴과 자릿수가
+ * 다르다. 턴 타임아웃을 그대로 쓰면 LLM 생성이 매번 mock 안전망으로 떨어진다
+ */
+export const GM_WORLD_TIMEOUT_MS = 180_000
+
+/**
+ * 에필로그 전용 제한 시간 — craft 경로(effort medium·maxTokens 8000, llmGmSetup 라우팅)라
+ * 턴(effort low)과 소요 자릿수가 다를 수 있다 (실측 10초 — GM-ENGINE-INTEGRATION 5절).
+ * 엔딩 화면은 ready 게이트로 대기하므로 여유 있게 잡는다
+ */
+export const GM_EPILOGUE_TIMEOUT_MS = 60_000
 
 /** pending인 채 매달리는 GM 호출을 시간 초과로 거절시킨다 (연결 끊김 등 — 영구 busy 방지) */
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
@@ -168,6 +184,13 @@ export interface PersuasionResult {
 export interface PendingRoll {
   /** 검증·보정된 DC (GM 제시 또는 폴백) */
   dc: number
+  /**
+   * 이 굴림을 승인한 **판정 턴**의 식별자. 결과 통보는 `${turnId}:dice`로 나가서
+   * GM 계층이 같은 판정의 후속임을 알 수 있다 — llmGmClient가 판정 응답의 outcomes를
+   * 재사용하는 키다 (턴당 왕복 2→1회, ray-0804f). 스토어가 굴림 시점에 새 식별자를
+   * 발급하면 이 연결이 끊겨 매 턴 LLM을 한 번 더 부르게 된다 (실플레이로 확인)
+   */
+  turnId: string
   turnType: PersuasionTurnType
   monsterId?: string
   userInput: string
@@ -220,7 +243,7 @@ export async function submitPersuasion(args: PersuasionArgs): Promise<SubmitPers
     freeAction: fa,
     verdict: 'approve',
     narrations,
-    pendingRoll: { dc, turnType: args.turnType, monsterId: args.monsterId, userInput: args.userInput },
+    pendingRoll: { dc, turnId: args.turnId, turnType: args.turnType, monsterId: args.monsterId, userInput: args.userInput },
   }
 }
 
@@ -269,9 +292,12 @@ export async function rollPersuasionDice(args: RollPersuasionArgs): Promise<Roll
   // 스탯은 GM 제안과 무관하게 core가 판정 종류로 결정한다 — 설득 판정 = 말빨 (RULES.md 2·6절)
   // 주사위는 core가 굴리고 GM에는 결과만 통보 (조작 불가 보장 — 10절)
   const check: CheckResult = performCheck(rng, 'negotiation', state.player.stats, pendingRoll.dc)
+  // 결과 통보의 턴 식별자는 **판정 턴 기준** — GM 계층이 판정 응답의 outcomes를
+  // 재사용할 수 있는 키다 (PendingRoll.turnId 주석 참고). 굴림 액션의 args.turnId는
+  // 재판단 식별자로만 쓴다
   const resultResponse = await turnWithFallback(
     gm,
-    { ...base, turnId: `${args.turnId}:dice`, turnType: 'dice-result', diceResult: { ...check, checkKind: 'negotiation' } },
+    { ...base, turnId: `${pendingRoll.turnId}:dice`, turnType: 'dice-result', diceResult: { ...check, checkKind: 'negotiation' } },
     args.narrative,
     timeoutMs,
   )

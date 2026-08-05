@@ -22,9 +22,11 @@ import { pickupTreasure, consumeItem } from '@/core/inventory'
 import { loadSave, type LoadPoint } from '@/core/snapshot'
 import { L, recentPlayerText, type LogCue, type LogEntry, type LogEntryKind, type LogToken } from '@/core/log'
 import { checkEnding, type EndingInfo } from '@/core/ending'
-import { createMockGm } from '@/gm/mockGm'
+import { createGmClient } from '@/gm/gmClientFactory'
 import {
   derivePersuasionTurn,
+  GM_EPILOGUE_TIMEOUT_MS,
+  GM_WORLD_TIMEOUT_MS,
   rollPersuasionDice,
   runEpilogue,
   startNewGame,
@@ -125,7 +127,8 @@ export const useGameStore = create<GameStore>((set, get) => {
               cause: ending.cause === 'player-death' ? (deathCause ?? '알 수 없는 위험') : ending.cause,
             }
           : undefined
-      void runEpilogue(get().gm, game, ending, deathContext).then((epilogue) => {
+      // 에필로그는 craft 경로라 턴 타임아웃과 자릿수가 다르다 — 전용 타임아웃 (셀프리뷰 P2)
+      void runEpilogue(get().gm, game, ending, deathContext, GM_EPILOGUE_TIMEOUT_MS).then((epilogue) => {
         if (get().turnSeq === seq) {
           set({ epilogue })
           pushLog('narration', epilogue)
@@ -196,7 +199,8 @@ export const useGameStore = create<GameStore>((set, get) => {
   }
 
   return {
-    gm: createMockGm(),
+    // mock ↔ LLM(중계 경유) 선택은 팩토리가 한다 — LLM 진행·실패 사유는 dev 채널로 흘림
+    gm: createGmClient((stage, detail) => pushDev(`[gm:${stage}] ${detail}`)),
     rng: createSeededRng(0),
     game: null,
     narrative: null,
@@ -219,9 +223,15 @@ export const useGameStore = create<GameStore>((set, get) => {
       set({ busy: true, turnSeq: seq, rng, game: null, narrative: null, combat: null, trapSession: null, freeAction: null, pendingRoll: null, log: [], fxCutoffId: nextLogId - 1, ending: null, epilogue: null })
       // 생성 상세는 dev 채널로 실시간 방출 — 로딩 화면 티커가 소비하고,
       // 플레이 화면(player 채널)에는 노출하지 않는다 (ali-0804a 스트리밍 + 채널 분리)
-      const { state, narrative } = await startNewGame(get().gm, rng, (line) => {
-        if (get().turnSeq === seq) pushDev(line)
-      })
+      // 시작 생성은 턴과 시간 자릿수가 다르다 (LLM 실측 40초대) — 전용 타임아웃 사용
+      const { state, narrative } = await startNewGame(
+        get().gm,
+        rng,
+        (line) => {
+          if (get().turnSeq === seq) pushDev(line)
+        },
+        GM_WORLD_TIMEOUT_MS,
+      )
       if (get().turnSeq !== seq) return // 새 요청이 끼어듦 — 폐기
       // 시작 노드도 "내 턴" — 자유행동은 모든 컨텍스트에서 열린다 (RULES.md 3절 가능 시점)
       set({ game: state, narrative, busy: false, freeAction: createFreeActionStateFor(state) })

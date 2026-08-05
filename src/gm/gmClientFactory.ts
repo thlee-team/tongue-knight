@@ -1,0 +1,60 @@
+// GM 클라이언트 선택 — mock ↔ LLM(중계 경유).
+//
+// LLM은 **중계가 있을 때만** 켤 수 있다: dev 서버 로컬 중계(vite.config.ts /gm-relay)
+// 또는 VITE_GM_RELAY_URL(Lambda — ray 예정). 브라우저 번들에 키가 들어갈 경로는 없다.
+// 켜는 방법: .env에 VITE_GM_USE_MOCK=false (+ dev 서버 프로세스에 ANTHROPIC_API_KEY).
+
+import { IS_DEV } from '@/lib/dev'
+import type { GmClient } from './types'
+import { createMockGm } from './mockGm'
+
+export type GmProgress = (stage: string, detail: string) => void
+
+export type GmMode = 'mock' | 'llm'
+
+/**
+ * 선택 규칙 (순수 함수 — 게이트 테스트 대상).
+ * 기본은 mock — LLM은 명시적 선언(useMock === 'false') + 중계 존재가 모두 필요하다.
+ * localRelay는 "dev 서버가 실제로 중계를 세웠는가"다 — dev라도 .env에 자격증명이 없으면
+ * 중계가 없어서(vite.config.ts) LLM을 켜면 매 턴 404→폴백으로 조용히 강등된다 (셀프리뷰 P2).
+ * 테스트 환경은 .env 값과 무관하게 mock 고정 (오프라인 전체 플로우 보장 — AGENTS.md)
+ */
+export function resolveGmMode(env: { useMock?: string; relayUrl?: string; localRelay: boolean; test: boolean }): GmMode {
+  if (env.test) return 'mock'
+  if (env.useMock !== 'false') return 'mock'
+  if (env.relayUrl || env.localRelay) return 'llm'
+  return 'mock'
+}
+
+export function createGmClient(onProgress?: GmProgress): GmClient {
+  const mode = resolveGmMode({
+    useMock: import.meta.env.VITE_GM_USE_MOCK as string | undefined,
+    relayUrl: import.meta.env.VITE_GM_RELAY_URL as string | undefined,
+    // VITE_GM_AUTH_MODE는 dev 서버가 중계를 세울 때만 채워진다 (vite.config.ts define)
+    localRelay: IS_DEV && Boolean(import.meta.env.VITE_GM_AUTH_MODE),
+    test: import.meta.env.MODE === 'test',
+  })
+  if (mode === 'llm') {
+    return lazyGm(() => import('./llmGmSetup').then((m) => m.createRelayLlmGm(onProgress)))
+  }
+  return createMockGm()
+}
+
+/**
+ * LLM 셋업(SDK·프롬프트 원문)은 첫 호출 시점에만 로드 — mock 경로 번들에 실리지 않는다.
+ * 로드 실패는 각 호출의 reject로 흐르고, session.ts 폴백 계층(mock 안전망)이 받는다.
+ * 실패한 로드는 캐시하지 않는다 — 일시 오류(청크 로드 순단)가 영구 강등이 되지 않게 (셀프리뷰 P2)
+ */
+function lazyGm(load: () => Promise<GmClient>): GmClient {
+  let loading: Promise<GmClient> | null = null
+  const get = () =>
+    (loading ??= load().catch((error: unknown) => {
+      loading = null
+      throw error
+    }))
+  return {
+    generateWorld: (request) => get().then((gm) => gm.generateWorld(request)),
+    turn: (request) => get().then((gm) => gm.turn(request)),
+    epilogue: (request) => get().then((gm) => gm.epilogue(request)),
+  }
+}
