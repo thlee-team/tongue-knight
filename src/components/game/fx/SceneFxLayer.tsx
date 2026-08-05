@@ -4,7 +4,7 @@ import { BOSS_SPRITE } from '../gameAssets'
 import MonsterSprite from '../MonsterSprite'
 import DiceRollFx from './DiceRollFx'
 import InitiativeRollFx from './InitiativeRollFx'
-import { SPARKS, StampGlowFx, StampTearsFx } from './stampDecorFx'
+import { SPARKS } from './stampDecorFx'
 import type { FxEvent } from './fxEvents'
 
 interface SceneFxLayerProps {
@@ -214,31 +214,9 @@ export default function SceneFxLayer({ event, seq, sceneHasMonster = false }: Sc
         </motion.div>
       )}
 
-      {event?.type === 'verdict' && (
-        // verdict 스탬프 — 씬 중앙 (초상화 리액션은 좌하단이라 시선에서 멀어 부가 요소로만).
-        // 승인은 랜턴 빛 버스트 + 픽셀 스파클로 보강 (피해/거절의 셰이크에 대응하는 피드백)
-        <motion.div
-          key={`verdict-${seq}`}
-          className="absolute inset-0 z-30 flex items-center justify-center"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.1 }}
-        >
-          {/* 승인 = 글로우+스파클 / 거절 = 화면 떨림(ScreenFx)에 더해 낙담 줄기 (공용 장식) */}
-          {event.verdict === 'approve' ? <StampGlowFx /> : <StampTearsFx />}
-          <motion.span
-            className={
-              event.verdict === 'approve' ? 'fx-stamp fx-stamp--approve' : 'fx-stamp fx-stamp--fail'
-            }
-            initial={{ opacity: 0, scale: 2.2 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.18, ease: 'easeIn' }}
-          >
-            {event.verdict === 'approve' ? '승인' : '거절'}
-          </motion.span>
-        </motion.div>
-      )}
+      {/* verdict(승인/거절) 씬 중앙 스탬프는 제거 — 판정 대기 카드(GmPendingCard)가
+          결과 표현(스탬프 + 표정 교체 + 백드롭 장식)을 전담한다 (ali 결정). 화면 떨림·
+          초상 리액션·입력창 펄스는 여전히 verdict 이벤트에서 유도된다 (GameScreen) */}
 
       {event?.type === 'damage' && (
         // 피해 보강 — 회복과 대칭: 씬 중앙에서 피해량이 가라앉는다 (비네트·셰이크는 화면 레벨)

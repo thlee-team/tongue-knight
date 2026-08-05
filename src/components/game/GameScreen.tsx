@@ -4,6 +4,7 @@ import { Terminal } from 'lucide-react'
 import AutoMapPanel from './AutoMapPanel'
 import DevGmDirectiveOverlay from './DevGmDirectiveOverlay'
 import FreeActionPanel from './FreeActionPanel'
+import GmPendingCard from './GmPendingCard'
 import InventoryPanel from './InventoryPanel'
 import LogPanel from './LogPanel'
 import MenuBar from './MenuBar'
@@ -14,6 +15,7 @@ import FxDemoBar, { type ScreenPreview } from './fx/FxDemoBar'
 import { MOCK_ENDING_CLEAR, MOCK_ENDING_DEATH, MOCK_LOADING_LINES, MOCK_PROLOGUE } from './fx/mockFxFixtures'
 import SceneFxLayer from './fx/SceneFxLayer'
 import ScreenFxLayer from './fx/ScreenFxLayer'
+import { StampGlowFx, StampTearsFx } from './fx/stampDecorFx'
 import type { FxController } from './fx/useFxQueue'
 import EndingScreen from './screens/EndingScreen'
 import LoadingScreen from './screens/LoadingScreen'
@@ -57,6 +59,9 @@ export default function GameScreen({ vm, fx, actions, onBack }: GameScreenProps)
   const [overlay, setOverlay] = useState<OverlayKind | null>(null)
   const [preview, setPreview] = useState<ScreenPreview | null>(null)
   const [fxDemoOpen, setFxDemoOpen] = useState(false)
+  // DEV — GM 판정 대기 카드 데모 토글 (비동기 verdict 대기 인터페이스 미구현 —
+  // 스토어에 대기 상태가 생기면 이 로컬 상태 대신 셀렉터로 노출을 전환한다)
+  const [verdictPendingDemo, setVerdictPendingDemo] = useState(false)
   // DEV — mock GM 지시 도우미 모달 + 레시피 → 자유행동 입력창 채움 (MOCK-GM-GUIDE 요약본)
   const [gmGuideOpen, setGmGuideOpen] = useState(false)
   const [directivePreset, setDirectivePreset] = useState<{ text: string; seq: number } | null>(null)
@@ -91,6 +96,11 @@ export default function GameScreen({ vm, fx, actions, onBack }: GameScreenProps)
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (verdictPendingDemo) {
+        // 판정 대기 중에는 단축키도 차단 (포인터는 오버레이가 삼킨다). Esc 해제는 데모 전용 탈출구
+        if (e.key === 'Escape') setVerdictPendingDemo(false)
+        return
+      }
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return // 자유행동 입력 중에는 단축키 무시
       if (e.key === 'n' || e.key === 'N') toggleOverlay('note')
       // Esc는 모달 닫기 전용 — 타이틀 복귀까지 겸하면 연타로 게임을 이탈하게 된다
@@ -101,7 +111,7 @@ export default function GameScreen({ vm, fx, actions, onBack }: GameScreenProps)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
+  }, [verdictPendingDemo])
 
   return (
     <div className="game-stage-wrap">
@@ -190,13 +200,41 @@ export default function GameScreen({ vm, fx, actions, onBack }: GameScreenProps)
                 <Terminal size={13} className="mr-1.5 inline-block align-[-2px]" aria-hidden />
                 GM 지시
               </button>
-              <FxDemoBar fx={fx} onPreview={setPreview} onOpenChange={setFxDemoOpen} />
+              <FxDemoBar
+                fx={fx}
+                onPreview={setPreview}
+                onOpenChange={setFxDemoOpen}
+                onToggleVerdictPending={() => setVerdictPendingDemo((v) => !v)}
+              />
             </>
           ) : undefined
         }
       />
 
       <ScreenFxLayer event={fxEvent} seq={fxSeq} />
+
+      {/* GM 판정 대기 — 화면 전체를 덮는 차단 오버레이 (대기 중에는 어떤 조작도 불가:
+          백드롭이 포인터를 삼키고 키보드 단축키는 위 keydown 가드가 막는다).
+          현재는 DEV 데모 토글 — 비동기 verdict 대기 상태가 생기면 셀렉터로 전환 */}
+      {IS_DEV && verdictPendingDemo && (
+        // 백드롭 클릭·Esc 해제는 데모 전용 탈출구 (전체 차단이라 토글 버튼도 눌리지 않는다) —
+        // 실연동에서는 GM 응답 도착만이 해제 조건. 카드가 떠 있는 동안 verdict FX(승인/거절
+        // 데모 버튼)가 재생되면 카드가 결과 상태로 전환된다 — 장식(글로우/낙담)은 카드가
+        // clip-path 프레임이라 밖으로 못 나가므로 백드롭 레벨에서 재생
+        <div
+          className="absolute inset-0 z-40 flex items-center justify-center bg-[oklch(0_0_0/0.45)]"
+          onClick={() => setVerdictPendingDemo(false)}
+        >
+          <GmPendingCard verdict={verdictFx} />
+          {/* 장식은 카드 위 레이어 — 카드(clip-path 프레임)가 스태킹 컨텍스트를 만들어
+              z 지정 없는 형제는 카드 뒤로 깔린다 (실측 발견) */}
+          {verdictFx !== null && (
+            <div className="pointer-events-none absolute inset-0 z-10">
+              {verdictFx === 'approve' ? <StampGlowFx /> : <StampTearsFx />}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* DEV 전용 — 연출 데모 트리거 + 화면 미리보기 (스토어 연동 전 검증 장치) */}
       {IS_DEV && preview !== null && (

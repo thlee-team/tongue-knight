@@ -11,12 +11,14 @@ interface FxDemoBarProps {
   /** 패널 개폐 알림 — 열려 있는 동안 GameScreen이 씬에 데모 몬스터를 세운다
       (피격·팝인·HP 증감 연출을 실물 스프라이트 경로로 검증) */
   onOpenChange?: (open: boolean) => void
+  /** GM 판정 대기 카드 토글 — 비동기 verdict 대기 UI 검증 (스토어 연동 전 데모 전용) */
+  onToggleVerdictPending?: () => void
 }
 
 // DEV 전용 연출 데모 트리거 — 메뉴바 인라인 토글 버튼 + 위로 펼쳐지는 패널 (devtools 스타일).
 // 스토어 방출 연동 전까지 전 연출을 눈으로 검증하는 장치, 프로덕션 빌드에는
 // 포함되지 않는다 (GameScreen이 IS_DEV로 게이트, MenuBar devTools 슬롯에 배치)
-export default function FxDemoBar({ fx, onPreview, onOpenChange }: FxDemoBarProps) {
+export default function FxDemoBar({ fx, onPreview, onOpenChange, onToggleVerdictPending }: FxDemoBarProps) {
   const [open, setOpen] = useState(false)
 
   const toggleOpen = () => {
@@ -37,6 +39,7 @@ export default function FxDemoBar({ fx, onPreview, onOpenChange }: FxDemoBarProp
     ['함정 떨림', () => fx.playNow({ type: 'encounter-start', kind: 'trap' })],
     ['승인', () => fx.playNow({ type: 'verdict', verdict: 'approve' })],
     ['거절', () => fx.playNow({ type: 'verdict', verdict: 'reject' })],
+    ['판정 대기 토글', () => onToggleVerdictPending?.()],
     ['피해', () => fx.playNow({ type: 'damage', amount: 5 })],
     ['회복', () => fx.playNow({ type: 'heal', amount: 8 })],
     ['층 전환', () => fx.playNow({ type: 'floor-transition', floor: 2, floorName: '중앙 갱도' })],

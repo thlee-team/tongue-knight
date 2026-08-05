@@ -762,6 +762,24 @@
       0 100px var(--locket-brass),
       100px 100px var(--locket-brass);
   }
+  /* 판정 대기 카드용 대형 로켓 — 상태창과 동일한 프레임 문법(황동 리벳·이중 인셋),
+     128 초상 크기만 보정 (리벳 오프셋이 크기 의존이라 변형으로 분리) */
+  .portrait-locket--lg {
+    width: 140px;
+    height: 140px;
+  }
+  .portrait-locket--lg > img {
+    width: 128px;
+    height: 128px;
+    image-rendering: pixelated; /* 용사 초상(96 원본)의 확대 표시 대비 */
+  }
+  .portrait-locket--lg::after {
+    box-shadow:
+      132px 0 var(--locket-brass),
+      0 132px var(--locket-brass),
+      132px 132px var(--locket-brass);
+  }
+
   .portrait-tongue-badge {
     font-family: 'Galmuri9';
     font-size: 11px;
@@ -1002,6 +1020,47 @@
     --frame-border: oklch(0.44 0.09 88);
     --frame-fill: oklch(0.16 0.016 110 / 0.96);
   }
+
+  /* GM 판정 대기 카드 — scene-dice-prompt 프레임 재사용 + 가로 배치 모디파이어.
+     생각하는 GM ↔ 용사 초상 사이에 판정 문구·진행 바 (비동기 verdict 대기 국면 UI) */
+  .gm-pending-card {
+    flex-direction: row;
+    gap: 1.3rem;
+    padding: 1.1rem 1.3rem;
+  }
+  /* 진행 점 — 문구 뒤에서 . .. ... 순환 (content 애니메이션은 크로미움 지원 — 데스크톱 우선) */
+  .gm-pending-message::after {
+    content: '';
+    animation: gm-pending-dots 1.2s steps(1) infinite;
+  }
+  .gm-pending-bar {
+    position: relative;
+    width: 100%;
+    height: 12px;
+    overflow: hidden;
+    background: oklch(0.12 0.01 130);
+    box-shadow: inset 0 0 0 1px oklch(0.3 0.025 110);
+  }
+  .gm-pending-bar-runner {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 26%;
+    background: var(--lantern);
+    animation: gm-pending-run 1.4s steps(12) infinite;
+  }
+}
+
+@keyframes gm-pending-dots {
+  0% { content: ''; }
+  25% { content: '.'; }
+  50% { content: '..'; }
+  75% { content: '...'; }
+}
+
+@keyframes gm-pending-run {
+  from { left: -26%; }
+  to { left: 100%; }
 }
 
 /* ─── 판정·연출 FX (ART.md 연출 절) ─── */
@@ -1209,6 +1268,7 @@
 @media (prefers-reduced-motion: reduce) {
   .fx-shake-scene, .fx-shake-screen, .fx-heal-glow, .fx-input-pulse,
   .fx-portrait-approve, .fx-portrait-reject, .fx-monster-hit { animation: none; }
+  .gm-pending-bar-runner, .gm-pending-message::after { animation: none; }
 }
 
 @keyframes lantern-breathe {
