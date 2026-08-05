@@ -3,8 +3,25 @@
 마지막 갱신: 2026-08-05
 
 ## 지금 하는 일
-**전투 고정행동 3종·함정 즉시 피해·교섭 인카운터 폐지** (2026-08-05, decisions/0015,
-combat-trap-encounter-rework 브랜치 — 커밋 대기):
+**아이템 모델 일반화 + 골드 재화 도입** (2026-08-05, decisions/0016, gold-currency
+브랜치 — ali-0805a 인수, PR 대기):
+- Item = `{id, name, type(gold|potion|normal), stackable, description, effect, count}` —
+  heal 폐지(potion+effect로 일반화), description은 `{n}` 템플릿
+- 사전 정의 카탈로그 `src/core/items.json` (gold·potion-5/10/20 ID 사전 발급),
+  미정의 GM 창작은 결정적 ID 신규 발급(`gm-<이름>[-<회복량>]`) — 같은 창작물은 스택
+- 스택: **같은 ID + stackable** 한 슬롯 병합(count). GM 수량은 `{name, count}` 객체
+  표기만("이름(N)"은 회복량 해석과 충돌 — ali 지적). remove 부족 시 있는 만큼 제거
+- 시작 10골드 지급(`STARTING_GOLD`) — 교섭 협상 재료. 프롬프트: 재화 지침(소액 단위·
+  remove 정산 강제·판정 없는 대가 해결 허용)+카탈로그 품목 안내(D20Ruleset.currency/
+  itemCatalog — core에서 파생)
+- 엔진 검증기 2곳 `{name, count?, heal?}` 객체 허용(core와 기준 일치).
+  SAVE_SCHEMA_VERSION 3→4 (heal 개편 — 조용히 폐기)
+- **UI 표시 개선(수량 배지·툴팁)은 ali 몫** — khai는 기계적 호환 수정만, 가이드는
+  UI-STORE-GUIDE "아이템 표시 가이드" 절 (khai 지시)
+- 게이트: 테스트 778건·빌드·린트 통과. 주의: 브랜치 초반 3커밋은 1차 안(이름+heal
+  병합)이고 khai 방향 전환으로 카탈로그 커밋이 대체 (rewrite 금지 — 이력 보존)
+직전: **전투 고정행동 3종·함정 즉시 피해·교섭 인카운터 폐지** (2026-08-05,
+decisions/0015, PR #40 머지 완료):
 - ① 전투 플레이어 턴 = 공격/방어/대기/아이템/도망 (RULES 4절). 방어 = 다음 실제 공격
   1회에 방어력 +5(`DEFEND_BONUS`, `CombatSession.defendActive`, 기절 스킵엔 유지),
   대기 = 순수 턴 넘김, 아이템 = 전투 중에만 턴 소비(밖은 무비용 유지). core
@@ -104,8 +121,10 @@ decisions/0013, PR #37 — Codex P1 2건 반영·답글 완료) — khai-0804j(e
       판정 보정(축복/저주), 자유행동 횟수 증감, 함정 설치/해제, 몬스터 스탯 변경, 페르소나 변화
 - [ ] 시나리오 정적 콘텐츠 반영 (2026-08-04 합의된 설정: 페르소나 2종 추가(덜컹·무르),
       균열별 단서 텍스트, 유형별 인트로 다양화 — mock generateWorld 쪽. 지시 입력과 별개 커밋)
-- [ ] 게임 시작 시 생성 항목 정리 계속 — 남은 빈칸: 아이템 종류(회복 물약뿐, RULES 7절 대조),
-      묘사 후속 비율(25×4 mock), 밸런싱 수치(몬스터·함정·보스·보물 — 밸런싱 시점으로 미룸)
+- [ ] 게임 시작 시 생성 항목 정리 계속 — 남은 빈칸: 아이템 품목 확충(카탈로그
+      items.json에 gold·물약 3종뿐 — normal 품목·배치 다양화, RULES 7절 대조),
+      묘사 후속 비율(25×4 mock), 밸런싱 수치(몬스터·함정·보스·보물·시작 골드 10 —
+      밸런싱 시점으로 미룸)
 - [ ] **복잡한 교섭(아이템을 거는 시도) 지원 잔여** — 2026-08-04 설계 논의 결과, 시기 미정:
       ① GM 턴 요청에 인카운터 내 대화 이력 구조화 (GM 역제안을 다음 시도가 기억 — ray 합의 대상)
       ② items 제거의 인벤토리 실재 검증 → 없는 아이템이면 rejudge
@@ -118,6 +137,16 @@ decisions/0013, PR #37 — Codex P1 2건 반영·답글 완료) — khai-0804j(e
 - [ ] 몬테카를로 밸런싱 목표 밴드(생존율·전투 턴 수) 결정 — 밸런싱 시점에, decisions/ 기록
 
 ## ali에게 전달
+- khai-0805d **골드·아이템 카탈로그 도입 완료 (ali-0805a 회신) — UI 표시는 ali 몫**:
+  ① 요청대로 items 채널 재사용 + 중첩 도입 — 모델은 khai가 일반화:
+  `{id, name, type(gold|potion|normal), stackable, description, effect, count}`,
+  사전 정의는 `src/core/items.json`(gold·potion-5/10/20 ID 발급), "이름(N)" 충돌은
+  수량을 `{name, count}` 객체 표기로 분리해 해소. 시작 10골드 지급(슬롯 0).
+  ② **UI 표시 개선은 배선 안 함** (khai 영역 아님 — 지시): 수량 배지(×N)·description
+  템플릿 툴팁 등은 UI-STORE-GUIDE 3절 "아이템 표시 가이드" 절 참고 (헬퍼
+  `itemCount`/`itemDescription` 준비됨). itemCategoryOf는 type 우선으로 바꿔 둠
+  (potion·gold 확정 매칭 — 게이트 테스트 갱신 완료, 확인 요망).
+  ③ 시작 골드 10·물약 3종 회복량(5/10/20)은 밸런싱 대상 — 조정 의견 환영
 - khai-0805c **localStorage 세이브 영속화 — 타이틀·App 최소 치환 확인 요망**:
   ① TitleScreen props에 `canResume`/`onResume` 추가 — 자리만 있던 "이어하기" 버튼을
   `disabled={!canResume}`+`onClick={onResume}`로 연결, 안내 문구를 "마지막 지점부터
@@ -264,6 +293,13 @@ decisions/0013, PR #37 — Codex P1 2건 반영·답글 완료) — khai-0804j(e
   stateChanges는 core가 버림 — approve 응답에 아이템 소비를 싣지 말 것)
 
 ## 최근 결정 사항 (최근 5개)
+- 아이템 카탈로그 + 골드 재화 (khai 2026-08-05, decisions/0016): Item 일반화(type/
+  stackable/effect, heal 폐지), items.json ID 사전 발급 + 미정의 결정적 발급, 스택 =
+  같은 ID + stackable, GM 수량은 {name, count} 객체만, 시작 10골드, 세이브 v4.
+  UI 표시는 ali 몫 (khai는 기계 호환만)
+- 전투 고정행동·함정 즉시 피해·교섭 인카운터 폐지 (khai 2026-08-05, decisions/0015):
+  플레이어 턴 5행동(방어 +5·대기·아이템 턴 소비), 해체 실패 즉시 피해, EncounterKind
+  2종 + GM 턴 negotiation 삭제. 세이브 v3
 - 판정 응답 통합 + dice-result 폐지 (khai 2026-08-05, decisions/0013): outcomes 갈래
   번들(서술+effects 사전 확정), 굴림 후 갈래 선택은 core 몫 — GM 재호출 0. 번들은
   세이브에 실림(v2). effects 전송은 JSON 문자열 배열 (객체 스키마는 복잡도 400 실측)
@@ -274,15 +310,6 @@ decisions/0013, PR #37 — Codex P1 2건 반영·답글 완료) — khai-0804j(e
   `type: clear|gameover`는 삽화 구분·`cause`는 사유. GM은 effects의 ending으로 임의
   시점·임의 사유 종료 가능 (core 판정보다 우선). GM 약화로 몬스터 처치 불가(HP 하한 1),
   보스 소환 불가, 전투 중 spawn/teleport 불가
-- 자유행동 가능 시점(RULES 3절 확정, khai 2026-08-04): 선택 가능한 모든 "내 턴"에 열림
-  (탐사 포함). 컨텍스트당 3회·재시도 2회·승인 시 주사위 예외 없음 유지
-- 설득 주사위 대기(RULES 3절 확정): approve 시점에 사용횟수 즉시 차감(승인 낚시 파밍
-  방지), 굴림 확정은 유저 결정(rollDice), 대기 중 남은 횟수로 재제안 가능·이탈/이동/공격
-  시 대기 굴림 파기(환불 없음)
-- 복잡한 교섭 정산 규약(확정): reject = 행동 미발생·무비용, 비용·보상 정산은 dice-result
-  응답에서만 — 주사위 실패 시에도 적용됨 (물약은 던져졌다). RULES 10절에 effects 기준으로
-  명문화 완료
-
 ## 막힌 것 / 주의
 - GM LLM 프로바이더 미정 — Lambda 구현 전 결정 필요 (STATE-ali와 공통)
 - 교섭 물러서기(leaveEncounter)는 GM 미경유 무비용 종결 — RULES 6절 "결렬 핸디캡은

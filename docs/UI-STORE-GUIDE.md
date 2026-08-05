@@ -106,6 +106,20 @@ function GameScreen() {
 - 진행 텍스트는 전부 `log: LogEntry[]`에 순서대로 쌓인다 (append-only) — 대화·서술 로그는
   이것만 렌더하면 된다. GM 서술 원문을 UI에서 조립하지 않는다. 렌더 방법은 아래 4절.
 
+### 아이템 표시 가이드 — 재화·중첩 도입분 (ali 작업 대상, khai는 배선 안 함)
+
+아이템 모델이 일반화되었다 (RULES.md 7절, 2026-08-05):
+`{ id, name, type: 'gold'|'potion'|'normal', stackable, description?, effect?, count? }`.
+core·계약은 완료됐고 아래 **표시 개선은 UI 몫**으로 남긴다:
+
+- **수량 배지**: `count`(없으면 1)가 2 이상인 슬롯에 수량 표기 (예: `×10`).
+  헬퍼 `itemCount(item)` (`src/core/inventory.ts`). 시작 시 골드 10이 슬롯 0에 있다.
+- **설명 툴팁**: `itemDescription(item)` (`src/core/itemCatalog.ts`) — description의
+  `{n}` 템플릿을 effect로 치환해 돌려준다. InventoryPanel title에 이미 기계 배선만 해둠.
+- **카테고리 아이콘**: `itemCategoryOf`가 구조화 `type` 우선으로 바뀜 (potion·gold는
+  이름 무관 확정, 키워드 매칭은 normal의 보조). gold 아이콘은 준비돼 있음.
+- **로그 수량 표기**: `L.item()`이 스택이면 "골드 ×10" 형태로 찍는다 — 렌더 쪽 추가 작업 없음.
+
 ## 4. 로그 렌더링 — LogEntry 계약 (`src/core/log.ts`)
 
 로그 한 줄 = `LogEntry`. 줄 수준 톤(`kind`)과 인라인 강조(`tokens`)가 분리되어 있다.
