@@ -1,4 +1,4 @@
-// 전 구간 품질 체크 — 시작 생성만이 아니라 **판정 턴·굴림 결과·에필로그까지** 반복 실행해
+// 전 구간 품질 체크 — 시작 생성만이 아니라 **판정 턴·갈래 번들·에필로그까지** 반복 실행해
 // 모델이 어떤 규칙을 어기는지 코드별로 센다.
 //
 // 벤치(live-bench·live-worldbench·live-timeline)는 **얼마나 걸리는가**를 잰다.
@@ -39,6 +39,7 @@ import { TONGUE_KNIGHT_RULESET as TK } from '@/gm/ruleset'
 import { DC_MAX, DC_MIN } from '@/core/dice'
 import { FALLBACK_PROLOGUE } from '@/gm/fallbackContent'
 import type { Stats } from '@/core/types'
+import type { GMOutcomes } from '@/gm/types'
 
 function cred(): string | undefined {
   if (process.env.ANTHROPIC_API_KEY) return process.env.ANTHROPIC_API_KEY
@@ -203,7 +204,7 @@ describe.runIf(ENABLED)('전 구간 품질', () => {
     async () => {
       const world = tally('시작 생성')
       const turn = tally('판정 턴')
-      const dice = tally('굴림 결과')
+      const dice = tally('갈래 번들')
       const rejudge = tally('재판단')
       const epilogue = tally('에필로그')
       const dcs: number[] = []
@@ -301,7 +302,7 @@ describe.runIf(ENABLED)('전 구간 품질', () => {
             const before = fails.length
             let verdictOk = false
             let approved = false
-            let dc = 0
+            let outcomes: GMOutcomes | undefined
             try {
               const v = await gm.turn({
                 turnId: `q${round}-${phase}-${i}`,
@@ -315,7 +316,8 @@ describe.runIf(ENABLED)('전 구간 품질', () => {
               })
               verdictOk = true
               approved = v.verdict === 'approve'
-              dc = v.diceRoll?.dc ?? 0
+              outcomes = v.outcomes
+              const dc = v.diceRoll?.dc ?? 0
               if (dc > 0) dcs.push(dc)
               if (v.narration && countSentences(v.narration) > TK.narration.maxSentences) {
                 bump(turn, 'TONE_TOO_LONG')
@@ -389,46 +391,31 @@ describe.runIf(ENABLED)('전 구간 품질', () => {
               }
             }
 
-            // 승인된 턴만 굴림 결과를 통보할 수 있다
+            // ── 갈래 번들 (decisions/0013 — 굴림 결과 통보 턴 폐지) ──
+            // 승인된 턴은 성공/실패 갈래(서술+정산)가 응답에 이미 실려 있어야 한다.
+            // 굴림 후 GM 재호출이 없으므로 여기 빠지면 core가 중립 폴백 문구로 때운다
             if (!approved) continue
-            const dBefore = fails.length
-            let diceOk = false
-            try {
-              const res = await gm.turn({
-                turnId: `q${round}-${phase}-${i}:dice`,
-                turnType: 'dice-result',
-                diceResult: {
-                  kind: sample.kind === 'combat' ? 'combat' : sample.kind === 'trap' ? 'trap' : 'negotiation',
-                  roll: 9,
-                  modifier: 0,
-                  total: 9,
-                  dc: dc || 12,
-                  success: false,
-                  checkKind: sample.kind === 'combat' ? 'combat' : 'negotiation',
-                },
-                player: PLAYER,
-                node,
-                monster: MONSTER,
-                ...(sample.boss ? { boss: BOSS_CTX } : {}),
-                history: [],
-              })
-              diceOk = true
-              // LORE 7절 — **사건·전투 결과는 maxSentencesEvent까지**다. 평시 상한
-              // (maxSentences)으로 재면 정상 응답이 전부 위반으로 찍힌다(실제로 그랬다)
-              if (countSentences(res.narration ?? '') > TK.narration.maxSentencesEvent) {
-                bump(dice, 'TONE_TOO_LONG')
+            const bundleOk =
+              outcomes !== undefined &&
+              (outcomes.success?.narration ?? '').trim().length > 0 &&
+              (outcomes.failure?.narration ?? '').trim().length > 0
+            if (bundleOk) {
+              // LORE 7절 — 사건·전투 결과는 maxSentencesEvent까지. 평시 상한으로 재면
+              // 정상 응답이 전부 위반으로 찍힌다(굴림 결과 통보 시절 실측과 동일 기준)
+              for (const key of ['success', 'failure'] as const) {
+                if (countSentences(outcomes![key].narration) > TK.narration.maxSentencesEvent) {
+                  bump(dice, 'TONE_TOO_LONG')
+                }
               }
-            } catch {
-              for (const f of fails.slice(dBefore)) {
-                for (const code of f.split(/[,\s]+/)) if (/^[A-Z_]{4,}/.test(code)) bump(dice, code.replace(/\(.*/, ''))
-              }
+            } else {
+              bump(dice, 'ROLE_NO_OUTCOMES')
             }
             if (phase === 'first') {
               dice.attempts++
-              if (diceOk) dice.firstTryOk++
+              if (bundleOk) dice.firstTryOk++
             } else {
               dice.finalAttempts++
-              if (diceOk) dice.finalOk++
+              if (bundleOk) dice.finalOk++
             }
           }
         }

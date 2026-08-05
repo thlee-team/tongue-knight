@@ -5,6 +5,8 @@
 
 import type { GameState, Persona } from '@/core/types'
 import { DC_MAX, DC_MIN } from '@/core/dice'
+import { effectsFromStateChanges } from '@/core/gmEffects'
+import type { StateChanges } from '@/core/stateChanges'
 import { FALLBACK_PROLOGUE } from './fallbackContent'
 import { parseMockDirective, type MockDirective } from './mockDirective'
 import type {
@@ -12,6 +14,8 @@ import type {
   EpilogueResponse,
   GenerateWorldRequest,
   GenerateWorldResponse,
+  GMOutcome,
+  GMOutcomes,
   GMResponse,
   GMTurnRequest,
   GMTurnResponse,
@@ -76,9 +80,8 @@ function fallbackResponse(kind: string): GMResponse {
 }
 
 export function createMockGm(): GmClient {
-  // 지시 입력의 성공/실패 정산은 승인 시점에 확정되지만 stateChanges는 dice-result 응답에
-  // 실려야 한다 — 승인 턴의 지시를 기억했다가 굴림 결과 통보 턴에서 소비한다 (호출 순서 결정적)
-  const directiveState: DirectiveState = { pending: null }
+  // 무상태 — 지시의 갈래 정산은 승인 응답의 outcomes 번들에 그대로 실린다 (decisions/0013).
+  // dice-result 턴이 사라지면서 "승인 지시를 기억했다가 결과 통보에서 소비"하는 상태도 제거됨
   return {
     generateWorld(request: GenerateWorldRequest): Promise<GenerateWorldResponse> {
       const personas: GenerateWorldResponse['personas'] = {}
@@ -129,7 +132,7 @@ export function createMockGm(): GmClient {
     },
 
     turn(request: GMTurnRequest): Promise<GMTurnResponse> {
-      return Promise.resolve({ turnId: request.turnId, ...mockTurn(request, directiveState) })
+      return Promise.resolve({ turnId: request.turnId, ...mockTurn(request) })
     },
 
     epilogue(request: EpilogueRequest): Promise<EpilogueResponse> {
@@ -161,38 +164,37 @@ export function createMockGm(): GmClient {
   }
 }
 
-interface DirectiveState {
-  /** 승인된 지시 — 다음 dice-result 턴에서 소비 (파기 후 재제안 시 새 지시로 교체됨) */
-  pending: MockDirective | null
+/** mock 갈래 서술 — 굴림 눈금과 무관 (판정 라인이 눈금을 따로 보여준다, decisions/0013) */
+function branchNarrations(solo: boolean): { success: string; failure: string } {
+  return {
+    success: solo
+      ? '시도가 먹혀들었다. 기대한 대로 흘러간다.'
+      : '시도가 먹혀들었다. 상대의 태도가 눈에 띄게 누그러진다.',
+    failure: solo ? '아슬아슬하게 빗나갔다. 괜한 짓이었나.' : '아슬아슬하게 빗나갔다. 상대의 표정이 굳는다.',
+  }
 }
 
-function mockTurn(request: GMTurnRequest, directiveState: DirectiveState): GMResponse {
+/** 평문 승인의 기본 번들 — 실패 갈래에 mock 핸디캡 (RULES.md 6절 — GM이 제시) */
+function defaultOutcomes(solo: boolean): GMOutcomes {
+  const n = branchNarrations(solo)
+  return {
+    success: { narration: n.success },
+    failure: { narration: n.failure, effects: [{ type: 'stats', changes: { hp: -2 } }] },
+  }
+}
+
+/** 지시 승인의 번들 — 구획 생략 = 정산 없음(서술만). 지시가 정산의 전부다 (기본 핸디캡 미부착) */
+function directiveOutcomes(directive: MockDirective, solo: boolean): GMOutcomes {
+  const n = branchNarrations(solo)
+  const branch = (narration: string, changes?: StateChanges): GMOutcome => {
+    const effects = changes && Object.keys(changes).length > 0 ? effectsFromStateChanges(changes) : []
+    return effects.length > 0 ? { narration, effects } : { narration }
+  }
+  return { success: branch(n.success, directive.onSuccess), failure: branch(n.failure, directive.onFailure) }
+}
+
+function mockTurn(request: GMTurnRequest): GMResponse {
   switch (request.turnType) {
-    case 'dice-result': {
-      const result = request.diceResult
-      // 몬스터 없는 장면(탐사 자유행동 — start/end/none)은 상대를 전제하지 않는 문구로
-      const solo = !request.monster
-      const narration = result.success
-        ? solo
-          ? `주사위가 ${result.total}. 시도가 먹혀들었다. 기대한 대로 흘러간다.`
-          : `주사위가 ${result.total}. 시도가 먹혀들었다. 상대의 태도가 눈에 띄게 누그러진다.`
-        : solo
-          ? `주사위가 ${result.total}. 아슬아슬하게 빗나갔다. 괜한 짓이었나.`
-          : `주사위가 ${result.total}. 아슬아슬하게 빗나갔다. 상대의 표정이 굳는다.`
-      // 지시 모드: 승인 시점에 확정해 둔 갈래 정산을 그대로 적용 — 구획 생략 = 정산 없음(서술만)
-      const directive = directiveState.pending
-      if (directive) {
-        directiveState.pending = null
-        const outcome = result.success ? directive.onSuccess : directive.onFailure
-        return outcome && Object.keys(outcome).length > 0 ? { verdict: 'approve', narration, stateChanges: outcome } : { verdict: 'approve', narration }
-      }
-      if (result.success) return { verdict: 'approve', narration }
-      return {
-        verdict: 'approve',
-        narration,
-        stateChanges: { hp: -2 }, // mock 실패 핸디캡 (RULES.md 6절 — GM이 제시)
-      }
-    }
     case 'rejudge': {
       // mock 재판단: 문제가 된 stateChanges를 포기하고 서술만 유지 (안전 쪽으로)
       const previous = request.rejudge.previous
@@ -209,23 +211,21 @@ function mockTurn(request: GMTurnRequest, directiveState: DirectiveState): GMRes
       if (directive) {
         const warn = directive.warnings.length > 0 ? ` (지시 해석 불가: ${directive.warnings.join(' · ')})` : ''
         if (directive.verdict === 'approve') {
-          directiveState.pending = directive
           const dc = directive.dc ?? (request.node.kind === 'boss' ? MOCK_BOSS_DC : MOCK_DEFAULT_DC)
           return {
             verdict: 'approve',
             narration: (directive.narration ?? '지시대로 승인한다. 주사위가 갈래를 고를 것이다.') + warn,
             diceRoll: { required: true, stat: 'tongue', dc },
+            // 지시의 갈래 정산은 승인 응답의 번들에 그대로 실린다 (사전 확정, decisions/0013)
+            outcomes: directiveOutcomes(directive, solo),
           }
         }
-        directiveState.pending = null
         const fallbackNarration =
           directive.verdict === 'counter'
             ? '조건이 하나 붙었다. 다음 제안으로 응답해 보자.'
             : '지시대로 거절한다.'
         return { verdict: 'reject', narration: (directive.narration ?? fallbackNarration) + warn }
       }
-      // 평문 입력 — 직전 지시의 정산이 새 시도에 붙지 않게 정리
-      directiveState.pending = null
 
       // 설득 시도 판정 (기존 mock 규칙: 입력 길이 기준)
       const input = request.userInput.trim()
@@ -244,6 +244,7 @@ function mockTurn(request: GMTurnRequest, directiveState: DirectiveState): GMRes
           ? '해볼 만한 시도다. 어떻게 될지는 운에 달렸다 — 혀끝에 운을 실어보자.'
           : '그럴듯한 말이다. 상대가 귀를 기울이기 시작한다. 이제 혀끝에 운을 실어보자.',
         diceRoll: { required: true, stat: 'tongue', dc },
+        outcomes: defaultOutcomes(solo),
       }
     }
     default: {

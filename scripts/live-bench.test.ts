@@ -70,7 +70,7 @@ const PLAYER_STATS: Stats = { vitality: 30, attack: 10, defense: 1, tongue: 10, 
 const PLAYER = { stats: PLAYER_STATS, hp: 30, inventory: [] }
 const NODE = { id: 'f1-n3', floor: 1, kind: 'negotiation' as const }
 
-async function makeGm(model: string, useOutcomes: boolean) {
+async function makeGm(model: string) {
   const { mode, clientOptions } = resolveAnthropicAuth(CRED!)
   const mod = (await import('@anthropic-ai/sdk')) as unknown as {
     default: new (o: Record<string, unknown>) => AnthropicLike
@@ -88,8 +88,7 @@ async function makeGm(model: string, useOutcomes: boolean) {
     engine,
     ruleset: TK,
     scenario: SCENARIO,
-    useOutcomes,
-    sessionId: `bench-${model}-${useOutcomes}`,
+    sessionId: `bench-${model}`,
     onProgress: (stage, detail) => {
       if (stage === 'turn-fail') fails.push(detail)
     },
@@ -137,52 +136,34 @@ function report(label: string, times: number[], fails: string[]) {
 
 describe.runIf(ENABLED)('게임 경로 턴 속도', () => {
   it(
-    '승인 → 굴림 결과까지 한 턴',
+    // 굴림 결과 통보 턴은 폐지됐다 (decisions/0013) — 판정 응답의 outcomes 번들에서
+    // core가 갈래를 고르므로 게임 경로 한 턴 = 판정 호출 1회다
+    '판정 한 턴 (갈래 번들 포함)',
     { timeout: 60 * 60 * 1000 },
     async () => {
       for (const model of MODELS) {
         console.log(`\n──── ${model}${WARM_WORLD ? ' · 시작 생성 후(실게임 경로)' : ' · 시작 생성 없이'} ────`)
-        for (const useOutcomes of [true, false]) {
-          const { gm, fails } = await makeGm(model, useOutcomes)
-          if (WARM_WORLD) await warmWorld(gm)
-          const times: number[] = []
-          for (let i = 0; i < RUNS; i++) {
-            const t = Date.now()
-            try {
-              const verdict = await gm.turn({
-                turnId: `b${i}`,
-                turnType: 'free-action',
-                userInput: INPUTS[i % INPUTS.length],
-                player: PLAYER,
-                node: NODE,
-                history: [],
-              })
-              if (verdict.verdict === 'approve') {
-                await gm.turn({
-                  turnId: `b${i}:dice`,
-                  turnType: 'dice-result',
-                  diceResult: {
-                    kind: 'negotiation',
-                    roll: 12,
-                    modifier: 0,
-                    total: 12,
-                    dc: verdict.diceRoll?.dc ?? 12,
-                    success: true,
-                    checkKind: 'negotiation',
-                  },
-                  player: PLAYER,
-                  node: NODE,
-                  history: [],
-                })
-              }
-            } catch (e) {
-              // 실패도 시간에 포함한다 — 게임에서는 그만큼 기다렸다가 폴백이 나간다
-              fails.push(String((e as Error).message).slice(0, 80))
-            }
-            times.push(Date.now() - t)
+        const { gm, fails } = await makeGm(model)
+        if (WARM_WORLD) await warmWorld(gm)
+        const times: number[] = []
+        for (let i = 0; i < RUNS; i++) {
+          const t = Date.now()
+          try {
+            await gm.turn({
+              turnId: `b${i}`,
+              turnType: 'free-action',
+              userInput: INPUTS[i % INPUTS.length],
+              player: PLAYER,
+              node: NODE,
+              history: [],
+            })
+          } catch (e) {
+            // 실패도 시간에 포함한다 — 게임에서는 그만큼 기다렸다가 폴백이 나간다
+            fails.push(String((e as Error).message).slice(0, 80))
           }
-          report(`outcomes 재사용=${useOutcomes}`, times, fails)
+          times.push(Date.now() - t)
         }
+        report('판정 턴', times, fails)
       }
       expect(true).toBe(true)
     },

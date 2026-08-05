@@ -54,6 +54,10 @@ function GameScreen() {
 - **설득은 2단계다 (RULES.md 3절 주사위 대기 — ali 기획)**: `persuade(text)`는 GM verdict
   까지만 진행한다. approve면 `freeAction.phase === 'awaiting-dice'`로 멈추며, **주사위는
   `rollDice()`로 유저가 확정**해야 굴러간다 (판정 라인·결과 서술·정산이 이때 방출).
+  **`rollDice`는 이제 사실상 즉시 완료된다** (decisions/0013 — 성공/실패 결과가 승인
+  응답에 사전 확정되어 굴림 후 GM 재호출이 없다. LLM 모드에서도 `busy`가 순간만 true —
+  굴림 연출 페이스는 GM 대기가 아니라 UI가 정하면 된다. 예외: 정산이 규칙을 벗어난
+  드문 경우만 재판단 호출로 수 초 걸릴 수 있다).
   굴림 버튼 활성 조건은 `selectCanRollDice`. **사용횟수는 승인 시점에 이미 차감**되어
   있고, 대기 중에도 남은 횟수가 있으면 `persuade`로 새 제안 제출 가능(기존 대기 굴림
   파기). 장면을 진행·전환하는 행동(`leaveEncounter`·이동·공격·`advanceDescription`·
@@ -87,7 +91,8 @@ function GameScreen() {
   세션 없이 되감긴 경우(사망 상태로 저장된 판)만 인카운터가 자동 재발동된다(`loadFrom`과
   동일 규약, FX는 fxCutoffId 경계로 보존). 이어하기 판은 프롤로그를 다시 틀지 않는 게
   자연스럽다.
-  알려진 한계: LLM GM의 대화 맥락은 복원되지 않는다 (세션 스냅샷 미배선 — 후속 트랙).
+  LLM GM의 대화 맥락도 세이브에 함께 실려 복원되고, 인게임 되감기(loadFrom)도 슬롯별
+  스냅샷으로 같은 시점의 대화로 되돌아간다 (decisions/0013 후속 — UI 추가 작업 없음).
 - 진행 텍스트는 전부 `log: LogEntry[]`에 순서대로 쌓인다 (append-only) — 대화·서술 로그는
   이것만 렌더하면 된다. GM 서술 원문을 UI에서 조립하지 않는다. 렌더 방법은 아래 4절.
 

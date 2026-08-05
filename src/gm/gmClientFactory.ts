@@ -53,14 +53,32 @@ export function createGmClient(onProgress?: GmProgress): GmClient {
  */
 function lazyGm(load: () => Promise<GmClient>): GmClient {
   let loading: Promise<GmClient> | null = null
+  let inner: GmClient | null = null
+  /** 로드 전에 들어온 복원 스냅샷 — 로드 완료 시 적용하고, 그때까지 스냅샷 요청에 되돌려준다 */
+  let pendingRestore: unknown
   const get = () =>
-    (loading ??= load().catch((error: unknown) => {
-      loading = null
-      throw error
-    }))
+    (loading ??= load()
+      .then((gm) => {
+        inner = gm
+        if (pendingRestore !== undefined) gm.restoreConversation?.(pendingRestore)
+        return gm
+      })
+      .catch((error: unknown) => {
+        loading = null
+        throw error
+      }))
   return {
     generateWorld: (request) => get().then((gm) => gm.generateWorld(request)),
     turn: (request) => get().then((gm) => gm.turn(request)),
     epilogue: (request) => get().then((gm) => gm.epilogue(request)),
+    // 스냅샷은 동기 계약인데 로드는 비동기다 — 로드 전에는 마지막 복원 값을 그대로
+    // 되돌려준다 (복원 직후 첫 GM 호출 전에 저장이 돌아도 대화 스냅샷이 유실되지 않게)
+    snapshotConversation: () => (inner ? (inner.snapshotConversation?.() ?? null) : (pendingRestore ?? null)),
+    restoreConversation: (snapshot) => {
+      pendingRestore = snapshot
+      if (inner) inner.restoreConversation?.(snapshot)
+      // 로드를 당겨 복원을 미리 적용해 둔다 — 실패해도 다음 호출이 재시도한다
+      else void get().catch(() => {})
+    },
   }
 }

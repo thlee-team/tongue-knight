@@ -3,8 +3,39 @@
 마지막 갱신: 2026-08-05
 
 ## 지금 하는 일
-**localStorage 세이브 영속화 구현 완료** (2026-08-05) — 새로고침해도 판이 유지되고
-타이틀 "이어하기"가 마지막 상태를 복원한다.
+**판정 응답 통합(outcomes 갈래 번들) + dice-result 턴 폐지 + GM 기억 4종** (2026-08-05,
+decisions/0013, PR #37 — Codex P1 2건 반영·답글 완료) — khai-0804j(effects 프롬프트
+전환, 원래 ray 몫)를 khai가 인수해 엔진까지 함께 수행.
+- 계약: `GMResponse.outcomes = { success, failure }`, 갈래 = `{ narration, effects? }` —
+  서술과 정산이 한 몸으로 사전 확정. GMTurnType에서 **dice-result 제거** — 굴림 후 core가
+  갈래를 선택 (GM 재호출 0). 눈금 반영 서술(useOutcomes:false)은 포기
+- 세이브: 번들이 PendingRoll에 실려 **localStorage에 함께 저장** (SAVE_SCHEMA_VERSION 2,
+  구버전 조용히 폐기) — 새로고침 복원 후 굴림도 LLM 호출 0. 로더에 번들 골격 가드
+- 엔진(ray 영역 인수): 판정 스키마에 갈래 번들, **effects는 JSON 문자열 배열**로 전송 —
+  객체 스키마는 `$defs` 공유로도 `400 Schema is too complex` (실호출 244초 후 400 확인).
+  normalize 파싱 → effectsWithinRuleset 검증기(형태·한도·candidates ID) → core 최종 검증
+  3중 강제. effectsChannelSection(안정 구간)이 effect JSON 형태를 가르침.
+  diceResultSchema·d20ResultValidators 제거, live-bench/quality/schema 스크립트 개편
+- mock GM 무상태화(지시 정산이 승인 응답 번들에 직접), 어댑터 pendingOutcomes 캐시 제거 +
+  candidates를 aux로 동봉
+- 검증: 테스트 719건·빌드·린트 통과, LIVE 스키마 수용 확인, LIVE 풀 플레이스루 완주
+  (갈래 서술 정상 채택). 브라우저 실플레이는 미실시 (스토어 게이트가 커버)
+- **GM 기억 3종 후속 완료** (같은 브랜치, 커밋 3개 분리):
+  ① flags·notes 턴 요청 동봉 — 기록의 읽기 통로 (비어 있으면 생략)
+  ② GM 대화 스냅샷(GmClient.snapshotConversation/restoreConversation 선택 계약)을
+  세이브에 포함 → 이어하기 때 복원 — "새로고침하면 GM이 잊는" 알려진 한계 해소.
+  래퍼 3곳(lazyGm·relay·콘솔로깅)이 메서드 전달, lazyGm은 로드 전 복원을 큐잉
+  ③ 컨텍스트 대화 이력(GMTurnRequest.dialogue) — freeActionContextKey 단위로 스토어가
+  수집(키 바뀌면 자동 리셋·상한 20줄), 역제안을 재시도가 기억. 세이브 포함 (khai-0804a 해소)
+  ④ **슬롯별 대화 스냅샷(스토어 gmSaves)** — core 세이브 슬롯의 거울. 전이 액션 4곳
+  (newGame·move·goNextFloor·teleport)이 core 기록과 같은 시점에 명시적으로 찍고,
+  되감기(loadFrom·resumeGame 사망 되감기)가 그 슬롯으로 restore — GM이 "없던 일"을
+  기억하는 RULES 9절 한계 완전 해소
+- **셀프리뷰(서브에이전트) P1×4·P2×4 전건 조치** (decisions/0013 셀프리뷰 절): restore를
+  set() 이전으로(복원 직후 저장이 대화를 null로 파괴하던 재현 실증 결함), 거울 슬롯
+  기록을 휴리스틱→명시 기록으로, rejudge 교정 effects 어댑터 통과(죽은 채널 복구),
+  엔진 stun 정수·전투 중 spawn/teleport 1차 컷, 세이브 크기 게이트(~650KB 추정 < 2MB)
+직전: localStorage 세이브 영속화 (PR #34) — 새로고침 유지·이어하기 복원.
 - `src/store/persistence.ts` 신설: `game`(saves 슬롯 포함)+`narrative`+**세션 상태 4종**
   (`combat`·`trapSession`·`freeAction`·`pendingRoll` — Codex P1 PR #34: 빼면 선공·지각
   재굴림, 차감된 승인 굴림 유실)+**모험 로그**(Codex P1 2차: 로그 패널 기록이자 GM 턴
@@ -29,11 +60,26 @@
       (새로고침이면 새 sessionId `game-0`으로 turn이 감). 배선 시 함께 해소할 것
 - [ ] Lambda 중계(ray)가 서면 `VITE_GM_RELAY_URL` 경로 실검증 (클라이언트 배선은 그대로,
       브라우저 지문 헤더 제거를 Lambda도 해야 함 — khai-0805a)
-- [ ] 주의: 현재 llmGmClient는 effects 미수신(RichAdjudication·turnAux — khai-0804j)이라
-      ray 전환 전까지 GM 행위는 stateChanges 범위만 동작. **outcomes 재사용 경로는 정산이
-      아예 없음**(서술만 재사용) — 갈래별 effects 사전 수령이 ray 전환에 걸려 있음
-- [ ] ray의 stateChanges 제거 요청 대기 → 요청 오면 인터페이스·어댑터 제거로 전환 종료
-      (decisions/0010 전환 절차 3)
+- [ ] **stateChanges 인터페이스 제거** (트랙 2 — decisions/0010 전환 절차 종결):
+      LLM·mock 모두 effects로 전환됐으므로 잔여는 계약 정리뿐 — GMResponse.stateChanges,
+      effectsFromStateChanges 어댑터, 엔진 stateChangesSchema·stateChangesWithinRuleset,
+      session responseEffects의 변환 경로, 관련 문서. rejudge 응답의 구 stateChanges
+      호환도 이때 함께 제거
+- [ ] **effects "성향" 만들기 — 사용 시나리오 지침 + 방출률 실측** (khai 예약, 2026-08-05
+      분석 완료): 현재 GM은 spawn/teleport 등을 **낼 능력은 있지만 성향이 낮다** —
+      effectsChannelSection이 권한·형태·한도만 가르치고 "언제 쓰라"(연출 판단)가 없으며,
+      마지막 줄("사소한 시도까지 정산을 붙일 필요는 없다")이 보수 쪽으로 기울어 있고,
+      판정 스킬들도 effects 활용을 언급하지 않는다 (+ 턴은 effort low).
+      ① 지침 추가 후보: "탐사 자유행동의 극적 성공/실패엔 장면 전환(spawn-encounter·
+      teleport·reveal-nodes)을 적극 고려" / "위험한 시도의 실패 갈래에는 대가(hp·아이템)" /
+      "약속·경고·거래는 flags로 새겨라" — effectsChannelSection 또는 판정 스킬에.
+      ② live-quality 갈래 번들 구간에 effects 방출률·유형 분포·JSON 파싱 실패율 카운트를
+      추가해 지침 전/후 비교 (스키마는 형태를 강제하지 못하므로 프롬프트가 유일한 유도
+      장치 — 참고: outcome 갈래 서술의 기준은 스키마 description "success=시도가 통했을
+      때의 확정 서술, failure=막다른 길이 아니라 상황이 달라지게" + 턴 컨텍스트 전부)
+- [ ] GM 권한 확장(트랙 3, decisions/0010 후속 후보): 판정 보정(축복/저주)·자유행동 횟수
+      증감·함정 설치/해제·몬스터 스탯 변경·페르소나 변화 — 각각 core 유니온+검증+적용+
+      게이트, RULES 10절 표, 프롬프트 절이 한 세트 (항목별 한도 결정 필요)
 - [ ] mock 지시 문법의 effects 확장 검토 — 테스터가 소환·텔레포트·엔딩도 지정 가능하게
       (`!승인 / 성공: 이동(f2-n3)` 등). 필요해지면 MOCK-GM-GUIDE와 함께 갱신
 - [ ] effects 미구현 후속 후보(권한 필요 시 스키마+구현 동시 추가 — decisions/0010):
@@ -112,6 +158,23 @@
 - khai-0803b (기존) 스토어 연결 가이드는 docs/UI-STORE-GUIDE.md — core 연동 슬라이스 때 필독 유지
 
 ## ray에게 전달
+- khai-0805d **khai-0804j(effects 전환)를 khai가 인수해 완료 + dice-result 턴 폐지**
+  (decisions/0013 — prompt-engine을 khai가 직접 수정했음, 충돌 방지용 공유):
+  ① 판정 응답이 갈래 번들로 통합: `outcomes.{success,failure}.{narration, effects[]}`.
+  정산도 굴리기 전에 양 갈래로 확정되고, **dice-result 턴은 프로토콜에서 제거**됨 —
+  diceResultSchema·d20ResultValidators 삭제, 굴림 후 core가 갈래 선택 (왕복 항상 1회)
+  ② **effects 전송 표현은 JSON 문자열 배열** — 객체 스키마는 `$defs` 공유로도
+  `400 Schema is too complex` (실호출 확인, live-schema.test.ts에 게이트 남김).
+  형태는 effectsChannelSection(안정 구간 신설)이 가르치고 effectsWithinRuleset
+  검증기(신설)가 형태·한도·candidates ID를 강제
+  ③ 스크립트 개편: live-bench(dice-result 구간·useOutcomes 축 제거), live-quality
+  (굴림 결과 구간 → 갈래 번들 구간 — 승인 응답의 번들 완비율 측정)
+  ④ 남은 것: 프롬프트의 effects 출력 품질(실제 방출률·파싱 실패율) 튜닝 — 측정 후
+  프롬프트 개선은 ray 재량 영역. **stateChanges 제거 요청은 이제 불필요** — khai가
+  트랙 2로 직접 제거 예정 (decisions/0010 전환 절차의 남은 단계 흡수)
+  ⑤ 턴 aux에 신규 필드 3종이 실린다: `flags`(GM이 새긴 사실)·`notes`(플레이어 노트)·
+  `dialogue`(컨텍스트 내 대화 — role/text/verdict). 프롬프트가 활용하도록 지침을 붙이면
+  좋은 자리 (없어도 aux JSON으로는 전달됨)
 - khai-0805b **ray-0805a 해소** — GM_TIMEOUT_MS를 20초로 상향해 머지 완료 (PR #33).
   재요청 붙은 판정 턴 최악 ~17.9초(9.9+8)도 폴백 없이 도달한다. 항목 지워도 됨
 - khai-0805a **LLM GM 실플레이 배선 완료 — Lambda 중계 설계 참고 2건**:
@@ -183,10 +246,12 @@
   stateChanges는 core가 버림 — approve 응답에 아이템 소비를 싣지 말 것)
 
 ## 최근 결정 사항 (최근 5개)
+- 판정 응답 통합 + dice-result 폐지 (khai 2026-08-05, decisions/0013): outcomes 갈래
+  번들(서술+effects 사전 확정), 굴림 후 갈래 선택은 core 몫 — GM 재호출 0. 번들은
+  세이브에 실림(v2). effects 전송은 JSON 문자열 배열 (객체 스키마는 복잡도 400 실측)
 - GM 행위 채널(effects) 전환 (khai 2026-08-04, decisions/0010): 스키마가 곧 권한 —
   판별 유니온 11종, 상태 기준 검증·±5 일반화·흐름형 1개 제한·candidates 동봉.
-  stateChanges는 ray 전환 완료 후 제거 (전환 절차: khai-0804j → ray 완료 통지 →
-  ray가 khai에게 제거 요청 → 제거로 종료)
+  stateChanges 제거는 khai 트랙 2로 흡수 (0013)
 - 엔딩 통합 (khai 2026-08-04, decisions/0011): 종료 상태는 ending 단일,
   `type: clear|gameover`는 삽화 구분·`cause`는 사유. GM은 effects의 ending으로 임의
   시점·임의 사유 종료 가능 (core 판정보다 우선). GM 약화로 몬스터 처치 불가(HP 하한 1),

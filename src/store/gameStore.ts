@@ -20,7 +20,7 @@ import { advanceFollowUp } from '@/core/followUp'
 import { collectClueAtCurrentNode } from '@/core/notes'
 import { pickupTreasure, consumeItem } from '@/core/inventory'
 import { loadSave, type LoadPoint } from '@/core/snapshot'
-import { clearPersistedSave, hasPersistedSave, loadPersistedSave, persistSave } from './persistence'
+import { clearPersistedSave, hasPersistedSave, loadPersistedSave, persistSave, type GmConversationSaves } from './persistence'
 import { L, recentPlayerText, type LogCue, type LogEntry, type LogEntryKind, type LogToken } from '@/core/log'
 import { checkEnding, type EndingInfo } from '@/core/ending'
 import { createGmClient } from '@/gm/gmClientFactory'
@@ -35,7 +35,8 @@ import {
   type PendingRoll,
   type WorldNarrative,
 } from '@/gm/session'
-import type { GmClient } from '@/gm/types'
+import type { DialogueEntry, GmClient } from '@/gm/types'
+import { freeActionContextKey } from '@/core/freeAction'
 
 export interface GameStore {
   gm: GmClient
@@ -51,6 +52,18 @@ export interface GameStore {
   pendingRoll: PendingRoll | null
   /** 모험 기록 — player 채널만 플레이 화면에 노출, dev 채널은 DEV 게이트 (core/log.ts) */
   log: LogEntry[]
+  /**
+   * 현재 컨텍스트(인카운터·소환·노드)의 대화 이력 (khai-0804a) — GM 역제안을 다음 시도가
+   * 기억한다. key = freeActionContextKey — 키가 바뀌면(이동·소환 전환) 자동 리셋.
+   * 인카운터 해소는 키를 바꾸지 않는다 — 해소 후 같은 노드의 탐사 자유행동은 그 대화를
+   * 이어받는다 (의도된 연속성 — 상한 20줄이 성장을 막는다)
+   */
+  dialogue: { key: string; entries: DialogueEntry[] } | null
+  /**
+   * 슬롯별 GM 대화 스냅샷 — core 세이브 슬롯의 거울 (RULES.md 9절): 되감기(loadFrom) 때
+   * GM 기억도 같은 시점으로 되돌린다. 기록은 subscriber가 노드 진입 감지로 수행
+   */
+  gmSaves: GmConversationSaves | null
   /**
    * FX 소비 경계 — id ≤ 이 값인 로그는 백로그(재생 대상 아님). 새 게임·로드 시점에
    * 스토어가 갱신하므로, 로드가 재발동시킨 인카운터 로그는 경계 이후라 보존된다
@@ -105,6 +118,42 @@ export const useGameStore = create<GameStore>((set, get) => {
     set((s) => ({
       log: [...s.log, ...lines.map((line) => ({ id: nextLogId++, channel: 'dev' as const, kind: 'event' as const, tokens: [line] }))],
     }))
+
+  /** 대화 이력 상한 — 한 컨텍스트의 대화가 무한히 자라 토큰·세이브를 먹지 않게 (최근만 유지) */
+  const DIALOGUE_MAX = 20
+
+  /** 현재 컨텍스트의 대화 이력 — 키가 다르면(장면이 바뀌었으면) 빈 이력 (자동 리셋) */
+  const dialogueFor = (state: GameState): DialogueEntry[] => {
+    const d = get().dialogue
+    return d && d.key === freeActionContextKey(state) ? d.entries : []
+  }
+
+  const appendDialogue = (state: GameState, ...entries: DialogueEntry[]) => {
+    const key = freeActionContextKey(state)
+    set({ dialogue: { key, entries: [...dialogueFor(state), ...entries].slice(-DIALOGUE_MAX) } })
+  }
+
+  /**
+   * 슬롯별 대화 스냅샷 기록 — core가 세이브 슬롯을 쓰는 **그 액션에서 명시적으로** 찍는다
+   * (RULES.md 9절 되감기 정합, 셀프리뷰 조치). subscriber 휴리스틱(노드 diff)은 되감기를
+   * 진입으로 오인하고 core의 층 슬롯 시맨틱(advanceFloor 덮어쓰기/teleport 부재 시만)과
+   * 어긋났다 — 기록 지점: newGame(초기 3종) · move · goNextFloor(층 덮어쓰기) · teleport
+   */
+  const captureEntrySlots = (opts: { floorOverwrite?: boolean }) => {
+    const gm = get().gm
+    const snapshot = gm.snapshotConversation?.bind(gm)
+    if (!snapshot) return // mock GM — 대화 상태 없음
+    const game = get().game
+    if (!game) return
+    const gs = get().gmSaves ?? { gameStart: null, floorStart: {}, lastNodeEntry: null }
+    let next: GmConversationSaves = { ...gs, lastNodeEntry: snapshot() }
+    // 층 슬롯은 core와 같은 시맨틱 — advanceFloor는 항상 덮어쓰고(새 타임라인),
+    // teleport 진입은 슬롯이 없을 때만 쓴다 (exploration.ts)
+    if (opts.floorOverwrite || next.floorStart[game.currentFloor] == null) {
+      next = { ...next, floorStart: { ...next.floorStart, [game.currentFloor]: snapshot() } }
+    }
+    set({ gmSaves: next })
+  }
 
   /**
    * 대기 중 굴림 파기 — 장면을 진행/전환하는 행동이 선택됐을 때 (RULES.md 3절).
@@ -239,6 +288,8 @@ export const useGameStore = create<GameStore>((set, get) => {
     trapSession: null,
     freeAction: null,
     pendingRoll: null,
+    dialogue: null,
+    gmSaves: null,
     log: [],
     fxCutoffId: -1,
     busy: false,
@@ -252,7 +303,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const rng = createSeededRng(seed)
       const seq = get().turnSeq + 1
       // 이전 판 로그는 전부 백로그 — 이번 판 방출분부터 FX 대상
-      set({ busy: true, turnSeq: seq, rng, game: null, narrative: null, combat: null, trapSession: null, freeAction: null, pendingRoll: null, log: [], fxCutoffId: nextLogId - 1, ending: null, epilogue: null })
+      set({ busy: true, turnSeq: seq, rng, game: null, narrative: null, combat: null, trapSession: null, freeAction: null, pendingRoll: null, dialogue: null, gmSaves: null, log: [], fxCutoffId: nextLogId - 1, ending: null, epilogue: null })
       // 생성 상세는 dev 채널로 실시간 방출 — 로딩 화면 티커가 소비하고,
       // 플레이 화면(player 채널)에는 노출하지 않는다 (ali-0804a 스트리밍 + 채널 분리)
       // 시작 생성은 턴과 시간 자릿수가 다르다 (LLM 실측 40초대) — 전용 타임아웃 사용
@@ -267,6 +318,12 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (get().turnSeq !== seq) return // 새 요청이 끼어듦 — 폐기
       // 시작 노드도 "내 턴" — 자유행동은 모든 컨텍스트에서 열린다 (RULES.md 3절 가능 시점)
       set({ game: state, narrative, busy: false, freeAction: createFreeActionStateFor(state) })
+      // core initializeGame이 세이브 슬롯 3종을 찍는 시점 — 거울도 같은 시점의 대화로
+      const gmAtStart = get().gm
+      if (gmAtStart.snapshotConversation) {
+        const conv = gmAtStart.snapshotConversation()
+        set({ gmSaves: { gameStart: conv, floorStart: { 1: conv }, lastNodeEntry: conv } })
+      }
       pushLog('event', '새로운 모험이 시작되었다.')
     },
 
@@ -280,6 +337,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         return
       }
       commit(result.state)
+      captureEntrySlots({}) // core enterNode가 lastNodeEntry를 찍는 시점
       if (result.triggered) {
         onTriggered(result.triggered)
       } else {
@@ -297,6 +355,8 @@ export const useGameStore = create<GameStore>((set, get) => {
       // 층 시작 노드도 "내 턴" — 새 컨텍스트로 초기화 (대기 굴림은 파기, RULES.md 3절)
       set({ freeAction: createFreeActionStateFor(next), pendingRoll: null })
       commit(next)
+      // core advanceFloor는 floorStart를 **항상 덮어쓴다**(새 타임라인) — 거울도 동일하게
+      captureEntrySlots({ floorOverwrite: true })
       pushLog('event', L.floor(next.currentFloor), '으로 내려간다.')
     },
 
@@ -387,6 +447,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         turnId: `t${seq}`,
         // dev 채널은 제외 — 내부 생성 정보가 GM 컨텍스트로 새면 안 된다
         history: recentPlayerText(get().log, 5),
+        dialogue: dialogueFor(game),
         monsterId,
       })
       if (get().turnSeq !== seq) return // 늦게 온 응답 — 지나간 턴을 덮어쓰지 않는다
@@ -395,6 +456,12 @@ export const useGameStore = create<GameStore>((set, get) => {
       pushLog('input', `> ${userInput}`)
       // 이 단계의 verdict가 곧 GM 최초 판정 — cue로 동봉 (재판단 뒤집힘은 rollDice 단계 소관)
       pushCued('narration', { type: 'verdict', verdict: result.verdict }, ...result.narrations)
+      // 컨텍스트 대화 이력에 축적 — 역제안·거절을 다음 시도가 기억한다 (khai-0804a)
+      appendDialogue(
+        game,
+        { role: 'player', text: userInput },
+        ...result.narrations.map((text) => ({ role: 'gm' as const, text, verdict: result.verdict })),
+      )
       commit(result.state) // 소비 이력(freeActionUsed) 반영 — 승인 시점 차감 (RULES.md 3절)
     },
 
@@ -416,9 +483,13 @@ export const useGameStore = create<GameStore>((set, get) => {
         pendingRoll,
         turnId: `t${seq}`,
         history: recentPlayerText(get().log, 5),
+        dialogue: dialogueFor(game),
       })
       if (get().turnSeq !== seq) return // 늦게 온 응답 — 지나간 턴을 덮어쓰지 않는다
       set({ busy: false, freeAction: result.freeAction, pendingRoll: null })
+      // 갈래 서술도 컨텍스트 대화에 축적 — 굴림 전 상태의 키로 기록 (소환 해소·이동 시 새 키.
+      // 노드 해소는 키 불변 — 해소 후 같은 노드의 대화가 이어진다, 의도된 연속성)
+      appendDialogue(game, ...result.narrations.map((text) => ({ role: 'gm' as const, text })))
       // 구조화 판정 라인 — 굴림 연출의 데이터원 (유저의 굴림 확정 시점에 방출)
       pushLog(result.check.success ? 'check-success' : 'check-fail', '판정 — 말빨 (', L.dice(result.check), ')')
       // 승인 후 재판단 최종 거절이면 마지막 서술이 거절 안내 — 거기에 reject cue (Codex 리뷰 PR #22)
@@ -480,6 +551,8 @@ export const useGameStore = create<GameStore>((set, get) => {
         // teleport — 같은 노드 재진입 포함. 기존 함정 세션은 무효, 새 컨텍스트로 초기화
         // (위치 비교가 아니라 teleport 자체가 기준 — Codex 리뷰 PR #30, RULES.md 10절)
         set({ trapSession: null, freeAction: createFreeActionStateFor(result.state) })
+        // core teleportToNode도 lastNodeEntry를 찍는다 — 같은 노드 재진입 포함 (셀프리뷰 P2)
+        captureEntrySlots({})
         pushLog('event', '시야가 뒤틀리더니, 발밑이 낯선 땅이다.')
       }
       commit(result.state, '설득 실패의 대가')
@@ -559,9 +632,16 @@ export const useGameStore = create<GameStore>((set, get) => {
       const game = get().game
       if (!game) return
       const loaded = loadSave(game, point)
+      // GM 기억도 같은 시점으로 되감는다 (RULES.md 9절 — 안 되돌리면 "없던 일"을 기억).
+      // set() **이전에** — set이 저장 subscriber를 동기 실행하므로, 복원 전이면 되감기 전
+      // (취소된 턴 포함) 대화가 세이브에 실린다 (셀프리뷰 P1). 슬롯이 비면 그대로 둔다
+      const gs = get().gmSaves
+      const slot =
+        point === 'game-start' ? gs?.gameStart : point === 'floor-start' ? gs?.floorStart[loaded.currentFloor] : gs?.lastNodeEntry
+      if (slot != null) get().gm.restoreConversation?.(slot)
       // 경계는 재발동 로그 방출 **전에** 긋는다 — 로드 라인·재발동 인카운터 로그(보스 cue·
       // 함정 판정)는 경계 이후가 되어 FX가 보존된다 (Codex 리뷰 PR #22)
-      set({ game: loaded, ending: null, epilogue: null, combat: null, trapSession: null, freeAction: null, pendingRoll: null, turnSeq: get().turnSeq + 1, busy: false, fxCutoffId: nextLogId - 1 })
+      set({ game: loaded, ending: null, epilogue: null, combat: null, trapSession: null, freeAction: null, pendingRoll: null, dialogue: null, turnSeq: get().turnSeq + 1, busy: false, fxCutoffId: nextLogId - 1 })
       pushLog('event', `저장 지점에서 다시 시작한다 — ${LOAD_POINT_LABEL[point]}.`)
       retriggerAfterRestore(loaded)
     },
@@ -582,12 +662,20 @@ export const useGameStore = create<GameStore>((set, get) => {
       const trapSession = ended ? null : persisted.trapSession
       const freeAction = ended ? null : persisted.freeAction
       const pendingRoll = ended ? null : persisted.pendingRoll
+      const dialogue = ended ? null : persisted.dialogue
       // 로그도 복원한다 — 로그 패널의 기록이자 다음 GM 턴의 대화 맥락(recentPlayerText)
       // (Codex 리뷰 P1 PR #34 2차). 되감기여도 유지 — loadFrom이 로그를 남기는 것과 동형.
       // id는 전역 단조 증가 규약(React key·FX 포인터)이라 발급 카운터를 최대 id 다음으로
       // 되돌린다 (새로고침으로 0에서 다시 시작하면 복원 로그와 id가 겹친다)
       const maxLogId = persisted.log.reduce((max, entry) => Math.max(max, entry.id), -1)
       nextLogId = Math.max(nextLogId, maxLogId + 1)
+      // GM 대화 맥락 복원은 set() **이전에** — set이 저장 subscriber를 동기 실행하므로,
+      // 복원 전이면 snapshotConversation()이 null이라 방금 읽은 세이브의 대화를 null로
+      // 덮어써 파괴한다 (셀프리뷰 P1 — 이어하기 후 재새로고침 시 대화 전량 소실 재현).
+      // 되감기(ended)면 현재 대화가 아니라 **되감은 지점의 슬롯**으로 — 현재 대화에는
+      // 취소된(사망까지의) 턴이 들어 있다. 슬롯이 없으면 복원하지 않는 쪽이 낫다
+      const conversation = ended ? persisted.gmSaves?.lastNodeEntry : persisted.gmConversation
+      if (conversation != null) get().gm.restoreConversation?.(conversation)
       // 경계는 재발동 로그 방출 **전에** 긋는다 — loadFrom과 동일한 FX 보존 규약.
       // 복원된 로그 전체는 백로그(경계 이전)라 FX가 재생되지 않는다
       set({
@@ -598,6 +686,8 @@ export const useGameStore = create<GameStore>((set, get) => {
         trapSession,
         freeAction,
         pendingRoll,
+        dialogue,
+        gmSaves: persisted.gmSaves,
         log: persisted.log,
         ending: null,
         epilogue: null,
@@ -638,6 +728,7 @@ useGameStore.subscribe((s, prev) => {
     s.trapSession !== prev.trapSession ||
     s.freeAction !== prev.freeAction ||
     s.pendingRoll !== prev.pendingRoll ||
+    s.dialogue !== prev.dialogue ||
     s.log !== prev.log
   if (s.game && s.narrative && changed) {
     const ok = persistSave({
@@ -649,6 +740,14 @@ useGameStore.subscribe((s, prev) => {
       freeAction: s.freeAction,
       pendingRoll: s.pendingRoll,
       log: s.log,
+      // GM 대화 맥락도 함께 — 상태가 확정된 시점의 대화가 곧 그 상태의 기억이다
+      // (decisions/0013 후속). mock GM은 메서드가 없어 null. 복원 액션들은 restore를
+      // set() 이전에 호출하므로 여기서 null로 덮어쓸 일이 없다 (셀프리뷰 P1)
+      gmConversation: s.gm.snapshotConversation?.() ?? null,
+      dialogue: s.dialogue,
+      // 슬롯별 대화 스냅샷 — 기록은 전이 액션(newGame·move·goNextFloor·teleport)이
+      // 명시적으로 한다 (captureEntrySlots). 여기서는 실어 보내기만
+      gmSaves: s.gmSaves,
     })
     if (ok !== s.hasSavedRun) useGameStore.setState({ hasSavedRun: ok })
   }

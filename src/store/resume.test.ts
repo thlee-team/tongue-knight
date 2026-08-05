@@ -83,6 +83,37 @@ describe('localStorage 세이브 영속화', () => {
     expect(useGameStore.getState().pendingRoll).toBeNull()
   })
 
+  it('GM 대화 스냅샷이 세이브에 실리고, 이어하기 직후의 저장도 대화를 보존한다 (셀프리뷰 P1)', () => {
+    const original = useGameStore.getState().gm
+    /** 상태형 스텁 — 실제 클라이언트처럼 복원된 대화를 이후 스냅샷이 되돌려준다 */
+    const makeEchoGm = () => {
+      let conv: unknown = null
+      return {
+        ...original,
+        snapshotConversation: () => conv,
+        restoreConversation: (snap: unknown) => void (conv = snap),
+      }
+    }
+    try {
+      const first = makeEchoGm()
+      useGameStore.setState({ gm: first })
+      first.restoreConversation({ marker: 'gm-conv' }) // 판이 진행되며 대화가 쌓인 상황
+      // 상태 확정 1회 — subscriber가 대화 스냅샷을 세이브에 싣는다
+      useGameStore.setState({ log: [...useGameStore.getState().log] })
+      expect(loadPersistedSave(fakeStorage)!.gmConversation).toEqual({ marker: 'gm-conv' })
+
+      // 새로고침 재현 — 메모리도, GM 클라이언트의 대화 상태도 빈 새 것
+      resetStoreMemory()
+      useGameStore.setState({ gm: makeEchoGm() })
+      useGameStore.getState().resumeGame(66)
+      // 복원(restore)이 set()보다 먼저여야 한다 — 순서가 뒤집히면 복원 자체가 유발하는
+      // 저장이 빈 스냅샷(null)으로 세이브의 대화를 파괴한다 (셀프리뷰 P1 재현 시나리오)
+      expect(loadPersistedSave(fakeStorage)!.gmConversation).toEqual({ marker: 'gm-conv' })
+    } finally {
+      useGameStore.setState({ gm: original })
+    }
+  })
+
   it('사망 상태로 저장된 판은 마지막 노드 진입 지점으로 되감는다', () => {
     const alive = useGameStore.getState().game!
     const narrative = useGameStore.getState().narrative!
@@ -95,8 +126,17 @@ describe('localStorage 세이브 영속화', () => {
         combat: null,
         trapSession: null,
         freeAction: { phase: 'awaiting-dice', usesLeft: 1, retriesLeft: 1 },
-        pendingRoll: { dc: 10, turnId: 't9', turnType: 'free-action', userInput: '유언' },
+        pendingRoll: {
+          dc: 10,
+          turnId: 't9',
+          turnType: 'free-action',
+          userInput: '유언',
+          outcomes: { success: { narration: 's' }, failure: { narration: 'f' } },
+        },
         log: useGameStore.getState().log,
+        gmConversation: null,
+        dialogue: null,
+        gmSaves: null,
       },
       fakeStorage,
     )

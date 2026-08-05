@@ -1,9 +1,10 @@
 // GM 세션 오케스트레이션 — core 순수 함수와 GmClient를 엮는 비동기 프로토콜 계층.
 // React·Zustand 의존 없음. 스토어는 이 함수들을 호출만 한다 (액션 본문에 게임 로직 금지).
 //
-// 프로토콜 (RULES.md 3·6·10절):
-//   설득 시도 = GM verdict → (approve) core 주사위 → dice-result 통보 →
-//   stateChanges 검증 → (위반 시) 재판단 1회 → (재실패 시) 미적용
+// 프로토콜 (RULES.md 3·6·10절, decisions/0013):
+//   설득 시도 = GM verdict + 양 갈래 결과 번들(outcomes) → (approve) core 주사위 →
+//   core가 갈래 선택(GM 재호출 없음) → 갈래 effects 검증 → (위반 시) 재판단 1회 →
+//   (재실패 시) 미적용
 // 폴백 계층 (RULES.md 10절): GM 실패 → 사전 생성 fallback → 하드코딩 최종 안전망
 
 import type { GameState, TriggeredEncounter, Verdict } from '@/core/types'
@@ -31,7 +32,17 @@ import { checkEnding, type EndingInfo } from '@/core/ending'
 import { activeTrap } from '@/core/trap'
 import { applyPersonas, buildGenerateWorldRequest, createMockGm } from './mockGm'
 import { FALLBACK_EXPLORE_NARRATION, FALLBACK_PROLOGUE, pickFallbackEpilogue } from './fallbackContent'
-import type { EpilogueRequest, GenerateWorldResponse, GmClient, GMTurnRequest, GMTurnResponse } from './types'
+import type {
+  DialogueEntry,
+  EpilogueRequest,
+  GenerateWorldResponse,
+  GmClient,
+  GMOutcome,
+  GMOutcomes,
+  GMResponse,
+  GMTurnRequest,
+  GMTurnResponse,
+} from './types'
 
 /** GM diceRoll 누락·범위 밖 DC일 때 쓰는 보정 DC (폴백) */
 export const FALLBACK_DC = 12
@@ -151,6 +162,8 @@ export interface PersuasionArgs {
   turnId: string
   /** 최근 로그 (GM 연속성 참고용) */
   history?: string[]
+  /** 이 컨텍스트의 대화 이력 (khai-0804a) — 스토어가 컨텍스트 키 단위로 수집한다 */
+  dialogue?: DialogueEntry[]
   /** 대상 몬스터 (교섭·전투 설득·보스) */
   monsterId?: string
   /** GM 호출 제한 시간 (기본 GM_TIMEOUT_MS) */
@@ -184,16 +197,16 @@ export interface PersuasionResult {
 export interface PendingRoll {
   /** 검증·보정된 DC (GM 제시 또는 폴백) */
   dc: number
-  /**
-   * 이 굴림을 승인한 **판정 턴**의 식별자. 결과 통보는 `${turnId}:dice`로 나가서
-   * GM 계층이 같은 판정의 후속임을 알 수 있다 — llmGmClient가 판정 응답의 outcomes를
-   * 재사용하는 키다 (턴당 왕복 2→1회, ray-0804f). 스토어가 굴림 시점에 새 식별자를
-   * 발급하면 이 연결이 끊겨 매 턴 LLM을 한 번 더 부르게 된다 (실플레이로 확인)
-   */
+  /** 이 굴림을 승인한 **판정 턴**의 식별자 (로그·디버그·복원 정합용) */
   turnId: string
   turnType: PersuasionTurnType
   monsterId?: string
   userInput: string
+  /**
+   * 승인 시점에 확정된 양 갈래 결과 번들 (decisions/0013) — 굴림은 이 중 하나를 고를
+   * 뿐이며 GM 재호출이 없다. 세이브에 함께 실려 새로고침 복원 후의 굴림도 LLM 호출 0
+   */
+  outcomes: GMOutcomes
 }
 
 export interface SubmitPersuasionResult {
@@ -238,12 +251,15 @@ export async function submitPersuasion(args: PersuasionArgs): Promise<SubmitPers
   // diceRoll 필수 (RULES.md 3절). 누락·범위 밖 DC는 폴백 DC로 보정.
   const dice = verdictResponse.diceRoll
   const dc = dice && isValidDc(dice.dc) ? dice.dc : FALLBACK_DC
+  // 양 갈래 결과 번들 — 누락·형태 불량 갈래는 정산 없는 중립 서술로 보정 (decisions/0013).
+  // 갈래 effects 검증은 굴림 후 적용 시점에 한다 (승인~굴림 사이 상태 드리프트 대비)
+  const outcomes = normalizeOutcomes(verdictResponse.outcomes, base.monster !== undefined)
   return {
     state,
     freeAction: fa,
     verdict: 'approve',
     narrations,
-    pendingRoll: { dc, turnId: args.turnId, turnType: args.turnType, monsterId: args.monsterId, userInput: args.userInput },
+    pendingRoll: { dc, turnId: args.turnId, turnType: args.turnType, monsterId: args.monsterId, userInput: args.userInput, outcomes },
   }
 }
 
@@ -257,6 +273,8 @@ export interface RollPersuasionArgs {
   pendingRoll: PendingRoll
   turnId: string
   history?: string[]
+  /** 이 컨텍스트의 대화 이력 — 재판단(rejudge) 요청에 실린다 */
+  dialogue?: DialogueEntry[]
   timeoutMs?: number
 }
 
@@ -275,7 +293,7 @@ export interface RollPersuasionResult {
   teleported: boolean
 }
 
-/** 설득 2단계: 유저가 굴림을 확정 → 주사위 → 결과 통보 → effects 검증·정산 → 해소 */
+/** 설득 2단계: 유저가 굴림 확정 → 주사위 → core가 갈래 선택(사전 확정 번들) → effects 검증·정산 → 해소 */
 export async function rollPersuasionDice(args: RollPersuasionArgs): Promise<RollPersuasionResult> {
   const { gm, rng, pendingRoll } = args
   const timeoutMs = args.timeoutMs ?? GM_TIMEOUT_MS
@@ -283,27 +301,36 @@ export async function rollPersuasionDice(args: RollPersuasionArgs): Promise<Roll
   let fa = args.freeAction
   if (fa.phase !== 'awaiting-dice') throw new Error(`굴림 불가: phase=${fa.phase}`)
   const narrations: string[] = []
-  const base = buildTurnBase(state, { monsterId: pendingRoll.monsterId, freeAction: fa, history: args.history })
+  const base = buildTurnBase(state, {
+    monsterId: pendingRoll.monsterId,
+    freeAction: fa,
+    history: args.history,
+    dialogue: args.dialogue,
+  })
   // 전투 중 여부 — effects 검증 컨텍스트 (spawn/teleport 차단 — RULES.md 10절)
   const effectCtx: EffectContext = {
     engagedMonsterId: pendingRoll.turnType === 'combat-persuasion' ? (pendingRoll.monsterId ?? null) : null,
   }
 
   // 스탯은 GM 제안과 무관하게 core가 판정 종류로 결정한다 — 설득 판정 = 말빨 (RULES.md 2·6절)
-  // 주사위는 core가 굴리고 GM에는 결과만 통보 (조작 불가 보장 — 10절)
+  // 주사위는 core가 굴린다 (조작 불가 보장 — 10절)
   const check: CheckResult = performCheck(rng, 'negotiation', state.player.stats, pendingRoll.dc)
-  // 결과 통보의 턴 식별자는 **판정 턴 기준** — GM 계층이 판정 응답의 outcomes를
-  // 재사용할 수 있는 키다 (PendingRoll.turnId 주석 참고). 굴림 액션의 args.turnId는
-  // 재판단 식별자로만 쓴다
-  const resultResponse = await turnWithFallback(
+  // 갈래 선택은 core 몫 — 승인 시점에 확정된 번들에서 고른다. GM 재호출 없음 (decisions/0013).
+  // 새로고침 복원 후의 굴림도 세이브에 실린 번들로 동일하게 동작한다
+  const branch: GMOutcome = check.success ? pendingRoll.outcomes.success : pendingRoll.outcomes.failure
+  narrations.push(branch.narration)
+
+  // 갈래 effects는 적용 시점 상태로 검증 — 위반 시 판정 턴을 앵커로 재판단 (RULES.md 10절)
+  const settled = await settleEffectsWithRejudge(
     gm,
-    { ...base, turnId: `${pendingRoll.turnId}:dice`, turnType: 'dice-result', diceResult: { ...check, checkKind: 'negotiation' } },
-    args.narrative,
+    state,
+    outcomeEffects(branch),
+    { verdict: 'approve', narration: branch.narration, ...(branch.effects !== undefined ? { effects: branch.effects } : {}) },
+    base,
+    effectCtx,
+    `${args.turnId}:rejudge`,
     timeoutMs,
   )
-  narrations.push(resultResponse.narration)
-
-  const settled = await settleEffectsWithRejudge(gm, state, resultResponse, base, effectCtx, `${args.turnId}:rejudge`, timeoutMs)
   if (settled.rejected) {
     // 재판단조차 실패 → 최종 reject (RULES.md 10절) — 결과 미적용·성공 기록·해소 없음
     narrations.push('GM의 결과가 규칙을 벗어나 승인되지 않았다. 시도는 무효로 처리된다.')
@@ -371,6 +398,7 @@ export async function runPersuasion(args: PersuasionArgs): Promise<PersuasionRes
     pendingRoll: submitted.pendingRoll,
     turnId: args.turnId,
     history: args.history,
+    dialogue: args.dialogue,
     timeoutMs: args.timeoutMs,
   })
   return {
@@ -409,7 +437,7 @@ export async function runEpilogue(
 
 // ── 내부 ────────────────────────────────────────────────────────────────────
 
-function buildTurnBase(state: GameState, args: Pick<PersuasionArgs, 'monsterId' | 'freeAction' | 'history'>) {
+function buildTurnBase(state: GameState, args: Pick<PersuasionArgs, 'monsterId' | 'freeAction' | 'history' | 'dialogue'>) {
   const floor = state.map[state.currentFloor - 1]
   const node = floor.nodes.find((n) => n.id === state.currentNodeId)!
   // GM에 전달하는 노드 유형도 pending 후속 인카운터를 우선한다 (derivePersuasionTurn과 동일 순위).
@@ -435,6 +463,9 @@ function buildTurnBase(state: GameState, args: Pick<PersuasionArgs, 'monsterId' 
     node: { id: node.id, floor: floor.floor, kind, ...(spawnedScene ? { spawned: true } : {}) },
     monster: monster ? { id: monster.id, stats: monster.stats, persona: monster.persona } : undefined,
     boss: isBoss ? { cracks: state.boss.cracks, notes: state.notes } : undefined,
+    // GM이 새겨 둔 기록의 읽기 통로 — flags(사실)·notes(노트)를 모든 턴에 동봉 (0013 후속)
+    ...(Object.keys(state.flags).length > 0 ? { flags: state.flags } : {}),
+    ...(state.notes.length > 0 ? { notes: state.notes } : {}),
     freeAction: { usesLeft: args.freeAction.usesLeft, retriesLeft: args.freeAction.retriesLeft },
     // effects 대상 후보 (RULES.md 10절) — GM은 이 안에서만 ID를 고른다 (core가 재검증).
     // monsters는 장면 조작(약화·기절) 대상이라 현재 조우 상대·보스도 포함한다
@@ -446,6 +477,9 @@ function buildTurnBase(state: GameState, args: Pick<PersuasionArgs, 'monsterId' 
       nodes: state.map.flatMap((f) => f.nodes.map((n) => n.id)),
     },
     history: args.history ?? [],
+    // 컨텍스트 내 대화 이력 (khai-0804a) — 역제안 후 재시도가 흐름을 잇는 근거.
+    // 재판단(rejudge) 요청에도 base로 함께 실린다
+    ...(args.dialogue && args.dialogue.length > 0 ? { dialogue: args.dialogue } : {}),
   }
 }
 
@@ -466,15 +500,6 @@ async function turnWithFallback(
 }
 
 function fallbackTurn(request: GMTurnRequest, narrative: WorldNarrative | null): GMTurnResponse {
-  if (request.turnType === 'dice-result') {
-    return {
-      turnId: request.turnId,
-      verdict: 'approve',
-      narration: request.diceResult.success
-        ? `주사위가 ${request.diceResult.total}. 시도가 통했다.`
-        : `주사위가 ${request.diceResult.total}. 시도가 빗나갔다.`,
-    }
-  }
   // 인카운터 생성 시 만들어 둔 fallback 우선 (RULES.md 10절) — 단, 활성 인카운터 장면에서만.
   // 해소된 노드(none)·묘사·빈 칸의 자유행동은 노드 ID가 같아도 상대를 전제한 인카운터
   // 폴백을 쓰지 않는다 (Codex 리뷰 PR #25 — kind는 buildTurnBase가 해소 여부를 반영해 전달)
@@ -502,6 +527,43 @@ function fallbackTurn(request: GMTurnRequest, narrative: WorldNarrative | null):
   }
 }
 
+/**
+ * 갈래 번들 정규화 — 누락·형태 불량 갈래는 정산 없는 중립 서술로 보정한다 (decisions/0013).
+ * effects는 형태를 여기서 거르지 않는다 — 비배열 등 불량은 적용 시점 검증에 태워
+ * 재판단으로 반려한다 (조용한 무시로 방어가 약화되지 않게 — responseEffects와 동일 원칙)
+ */
+function normalizeOutcomes(outcomes: GMOutcomes | undefined, hasMonster: boolean): GMOutcomes {
+  const fallback = fallbackOutcomes(hasMonster)
+  if (!outcomes || typeof outcomes !== 'object') return fallback
+  const pick = (branch: GMOutcome | undefined, safe: GMOutcome): GMOutcome => {
+    if (!branch || typeof branch !== 'object' || typeof branch.narration !== 'string' || branch.narration.trim().length === 0) {
+      return safe
+    }
+    return branch.effects !== undefined ? { narration: branch.narration, effects: branch.effects } : { narration: branch.narration }
+  }
+  return { success: pick(outcomes.success, fallback.success), failure: pick(outcomes.failure, fallback.failure) }
+}
+
+/** 번들 폴백 — 굴림 눈금과 무관한 중립 서술, 정산 없음 (판정 라인이 눈금을 따로 보여준다) */
+function fallbackOutcomes(hasMonster: boolean): GMOutcomes {
+  return hasMonster
+    ? {
+        success: { narration: '시도가 먹혀들었다. 상대의 태도가 눈에 띄게 누그러진다.' },
+        failure: { narration: '시도가 빗나갔다. 상대의 표정이 굳는다.' },
+      }
+    : {
+        success: { narration: '시도가 먹혀들었다. 기대한 대로 흘러간다.' },
+        failure: { narration: '시도가 빗나갔다. 괜한 짓이었나.' },
+      }
+}
+
+/** 갈래 번들에서 적용할 effects 추출 — 비배열 등 형태 불량은 검증에 태워 재판단으로 반려 */
+function outcomeEffects(outcome: GMOutcome): GMEffect[] | null {
+  if (outcome.effects === undefined || outcome.effects === null) return null
+  if (!Array.isArray(outcome.effects)) return [outcome.effects] as unknown as GMEffect[]
+  return outcome.effects.length > 0 ? outcome.effects : null
+}
+
 /** 응답에서 적용할 effects 추출 — effects 우선, 구 stateChanges는 어댑터 변환 (decisions/0010) */
 function responseEffects(response: GMTurnResponse): GMEffect[] | null {
   // GM 응답은 외부 입력 — null은 "없음"으로, 배열이 아닌 값은 그대로 검증에 태워
@@ -523,18 +585,19 @@ function responseEffects(response: GMTurnResponse): GMEffect[] | null {
 /**
  * effects 검증 → 위반 시 재판단 1회 → 재실패 시 미적용 + rejected 플래그 (RULES.md 10절).
  * rejected는 호출자가 최종 reject 흐름(성공 기록·해소 취소)으로 처리한다.
- * 적용은 호출자 몫 — 성공 시 해소를 원래 노드에 먼저 반영해야 하기 때문 (rollPersuasionDice)
+ * 적용은 호출자 몫 — 성공 시 해소를 원래 노드에 먼저 반영해야 하기 때문 (rollPersuasionDice).
+ * previous는 재판단 요청에 실을 직전 응답 — 갈래 번들 경로에서는 선택된 갈래로 합성한다
  */
 async function settleEffectsWithRejudge(
   gm: GmClient,
   state: GameState,
-  response: GMTurnResponse,
+  effects: GMEffect[] | null,
+  previous: GMResponse,
   base: ReturnType<typeof buildTurnBase>,
   ctx: EffectContext,
   turnId: string,
   timeoutMs: number,
 ): Promise<{ effects: GMEffect[] | null; rejected: boolean }> {
-  const effects = responseEffects(response)
   if (!effects) return { effects: null, rejected: false }
   const validation = validateEffects(state, effects, ctx)
   if (validation.ok) return { effects, rejected: false }
@@ -546,7 +609,7 @@ async function settleEffectsWithRejudge(
         ...base,
         turnId,
         turnType: 'rejudge',
-        rejudge: { reason: validation.rejudgeReason, previous: response },
+        rejudge: { reason: validation.rejudgeReason, previous },
       }),
       timeoutMs,
     )

@@ -8,8 +8,9 @@
 // 엔진 구성은 ray의 실호출 검증 구성을 따른다 (scripts/live-playthrough.test.ts,
 // 속도 실측 PR #31 — 턴 effort low, 시작 생성 effort medium).
 //
-// 알려진 한계: 세이브/로드가 LLM 대화 세션을 되돌리지 않는다
-// (session.snapshot()/restore() 미배선 — GM이 "없던 일"을 기억할 수 있음. 후속 작업)
+// 대화 세션은 세이브에 함께 실려 새로고침 이어하기 때 복원되고, 인게임 되감기(loadFrom)도
+// 슬롯별 거울 스냅샷(스토어 gmSaves)으로 같은 시점의 대화로 되돌아간다 (RULES.md 9절,
+// decisions/0013 후속 — GM이 "없던 일"을 기억하지 않는다)
 
 import Anthropic from '@anthropic-ai/sdk'
 import {
@@ -67,12 +68,11 @@ function makeClient(engine: PromptEngine, gameNo: number, onProgress?: GmProgres
   })
 }
 
-/** 콘솔 로그용 턴 용도 라벨 — RULES.md 10절 호출 시점 3종 + 턴 5종 */
+/** 콘솔 로그용 턴 용도 라벨 — RULES.md 10절 호출 시점 3종 + 턴 4종 (dice-result 없음, decisions/0013) */
 const TURN_PURPOSE: Record<GMTurnRequest['turnType'], string> = {
   'free-action': '자유행동 판정',
   negotiation: '교섭 판정',
   'combat-persuasion': '전투 설득 판정',
-  'dice-result': '주사위 결과 통보',
   rejudge: '재판단',
 }
 
@@ -81,8 +81,8 @@ const TURN_PURPOSE: Record<GMTurnRequest['turnType'], string> = {
  * (khai 요청 2026-08-05: 게임 로그가 아니라 콘솔 로그로).
  *
  * GmClient 계약 경계의 전문이다 — 엔진이 내부에서 쪼개는 실제 모델 호출(시작 생성은
- * 수십 회)은 ray의 prompt-engine 계층이라 여기서 보이지 않는다. dice-result가 0ms대로
- * 찍히면 판정 응답의 outcomes를 재사용한 것 (호출 0회 — [gm:turn-cached] 진행 로그와 대응)
+ * 수십 회)은 ray의 prompt-engine 계층이라 여기서 보이지 않는다. 굴림 결과는 GM 호출
+ * 없이 판정 응답의 outcomes 번들에서 core가 고르므로 여기 찍히지 않는다 (decisions/0013)
  */
 function withConsoleLogging(gm: GmClient): GmClient {
   let callSeq = 0
@@ -104,6 +104,9 @@ function withConsoleLogging(gm: GmClient): GmClient {
     turn: (request) =>
       wrap(`turn · ${TURN_PURPOSE[request.turnType]} (turnId ${request.turnId})`, request, () => gm.turn(request)),
     epilogue: (request) => wrap('epilogue · 에필로그', request, () => gm.epilogue(request)),
+    // 대화 스냅샷/복원은 로깅 없이 통과 — 저장 주기(액션마다)라 콘솔이 시끄러워진다
+    ...(gm.snapshotConversation ? { snapshotConversation: gm.snapshotConversation.bind(gm) } : {}),
+    ...(gm.restoreConversation ? { restoreConversation: gm.restoreConversation.bind(gm) } : {}),
   }
 }
 
@@ -128,5 +131,9 @@ export function createRelayLlmGm(onProgress?: GmProgress): GmClient {
     },
     turn: (request) => current.turn(request),
     epilogue: (request) => current.epilogue(request),
+    // 대화 스냅샷/복원은 현재 판의 클라이언트로 위임 — 복원은 generateWorld 없이 턴부터
+    // 시작하는 이어하기 경로라 초기 클라이언트(game-0)가 받는다 (decisions/0013 후속)
+    snapshotConversation: () => current.snapshotConversation?.() ?? null,
+    restoreConversation: (snapshot) => current.restoreConversation?.(snapshot),
   })
 }

@@ -16,8 +16,9 @@ import {
 import {
   adjudicationSchema,
   d20GmValidators,
+  d20RichValidators,
   d20StableSections,
-  diceResultSchema,
+  normalizeAdjudication,
   type D20Ruleset,
 } from '@tongue-knight/prompt-engine/presets/d20'
 import { TONGUE_KNIGHT_RULESET as TK } from './ruleset'
@@ -209,17 +210,12 @@ describe('룰셋 주입 — 구조화 출력 스키마에 반영된다', () => {
     expect(at(schema, 'properties', 'diceRoll', 'properties', 'dc', 'maximum')).toBeUndefined()
   })
 
-  // stateChanges는 판정 턴이 아니라 **굴림 결과 통보 턴**의 스키마에 있다.
-  // 판정 스키마에 넣었더니 API가 400 "Schema is too complex."로 거부했다(실호출 확인)
-  it('상태 변화 클램프가 description으로 전달되고 수치 제약은 들어가지 않는다', () => {
-    const schema = diceResultSchema(TK)
-    const desc = at(schema, 'properties', 'stateChanges', 'properties', 'hp', 'description')
-    expect(String(desc)).toContain(`${TK.stateChange.clamp} 이하`)
-    expect(at(schema, 'properties', 'stateChanges', 'properties', 'hp', 'minimum')).toBeUndefined()
-  })
-
-  it('판정 스키마에는 stateChanges가 없다 — 복잡도 한계를 넘지 않기 위해', () => {
+  it('판정 스키마에는 구 stateChanges가 없다 — 정산은 outcomes 갈래의 effects로', () => {
     expect(at(adjudicationSchema(TK), 'properties', 'stateChanges')).toBeUndefined()
+    // effects는 객체 스키마가 아니라 JSON 문자열 배열이다 — 객체로 펼치면($defs 공유 포함)
+    // "Schema is too complex" 400 (실호출 확인, decisions/0013). 형태 강제는 검증기 몫
+    const branch = at(adjudicationSchema(TK), 'properties', 'outcomes', 'properties', 'success') as object
+    expect(at(branch, 'properties', 'effects', 'items', 'type')).toBe('string')
   })
 
   it('스키마 전체에 구조화 출력 미지원 키워드가 없다', () => {
@@ -342,19 +338,55 @@ describe('주입한 룰 위반 → 사유를 붙여 재요청 → 통과', () =>
     expect(retry).toContain(`${TK.dc.min} 이상 ${TK.dc.max} 이하`)
   })
 
-  it('클램프 초과 응답을 교정시킨다', async () => {
+  it('판정 턴의 최상위 effects는 반려된다 — 갈래로 옮기게 교정 (Codex 리뷰 P1 PR #37)', async () => {
+    const base = {
+      verdict: 'approve',
+      narration: SAFE,
+      diceRoll: { required: true, stat: 'tongue', dc: 12 },
+      outcomes: { success: { narration: SAFE }, failure: { narration: SAFE } },
+    }
     const driver = createMockDriver({
       script: sequenceScript([
-        { narration: SAFE, stateChanges: { hp: -30 } },
-        { narration: SAFE, stateChanges: { hp: -5 } },
+        // 정산을 rejudge 전용 자리(최상위)에 잘못 실은 응답 — 통과시키면 조용히 버려진다
+        { ...base, effects: [JSON.stringify({ type: 'stats', changes: { hp: -2 } })] },
+        // 교정: 갈래 안으로 이동
+        { ...base, outcomes: { success: { narration: SAFE, effects: [JSON.stringify({ type: 'stats', changes: { hp: -2 } })] }, failure: { narration: SAFE } } },
       ]),
     })
     const e = createPromptEngine({ driver, stable: d20StableSections(TK), policy: { now: () => 0 } })
-    // stateChanges는 결과 통보 턴에 실린다 — 그 스키마로 검증한다
+    const r = await e.session().ask({
+      prompt: '벽을 두드린다',
+      aux: { turnType: 'negotiation' },
+      schema: adjudicationSchema(TK),
+      validators: d20RichValidators(TK),
+      transform: normalizeAdjudication,
+    })
+    expect(r.ok).toBe(true)
+    expect(driver.calls.length).toBe(2) // 1차 반려 → 교정 재요청
+    expect(driver.calls[1].messages.at(-1)!.content).toContain('outcomes.success.effects')
+  })
+
+  it('클램프 초과 effects를 교정시킨다 (갈래 번들 — decisions/0013)', async () => {
+    const withHp = (hp: number) => ({
+      verdict: 'approve',
+      narration: SAFE,
+      diceRoll: { required: true, stat: 'tongue', dc: 12 },
+      outcomes: {
+        // effects 전송 표현은 JSON 문자열 배열이다 (schemas.ts effectsAsStrings)
+        success: { narration: SAFE, effects: [JSON.stringify({ type: 'stats', changes: { hp } })] },
+        failure: { narration: SAFE },
+      },
+    })
+    const driver = createMockDriver({
+      script: sequenceScript([withHp(-30), withHp(-5)]),
+    })
+    const e = createPromptEngine({ driver, stable: d20StableSections(TK), policy: { now: () => 0 } })
     const r = await e.session().ask({
       prompt: '뛰어내린다',
-      schema: diceResultSchema(TK),
-      validators: d20GmValidators(TK),
+      schema: adjudicationSchema(TK),
+      validators: d20RichValidators(TK),
+      // 실제 호출자(llmGmClient)와 동일 — effects JSON 문자열을 객체로 파싱한 뒤 검증한다
+      transform: normalizeAdjudication,
     })
 
     expect(r.ok).toBe(true)

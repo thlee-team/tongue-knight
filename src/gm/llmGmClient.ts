@@ -14,9 +14,7 @@ import type { PromptEngine, PromptSession } from '@tongue-knight/prompt-engine'
 import {
   adjudicationSchema,
   buildWorld,
-  d20ResultValidators,
   d20RichValidators,
-  diceResultSchema,
   epilogueSchema,
   normalizeAdjudication,
   scenarioSections,
@@ -28,11 +26,13 @@ import {
 } from '@tongue-knight/prompt-engine/presets/d20'
 import type { Persona, Stats } from '@/core/types'
 import { DC_MAX, DC_MIN } from '@/core/dice'
+import type { GMEffect } from '@/core/gmEffects'
 import type {
   EpilogueRequest,
   EpilogueResponse,
   GenerateWorldRequest,
   GenerateWorldResponse,
+  GMOutcome,
   GMResponse,
   GMTurnRequest,
   GMTurnResponse,
@@ -59,29 +59,27 @@ export interface LlmGmClientOptions {
   quality?: QualityLevel
   /** 월드빌드 배치 크기. 작을수록 호출이 늘고 응답이 짧아진다. 레벨보다 우선한다 */
   chunkSize?: number
-  /**
-   * 판정 응답의 성공·실패 서술을 굴림 결과 통보에 재사용한다. 기본 true.
-   *
-   * 끄면 결과 통보마다 GM을 다시 부른다 — 굴림 눈금(간발의 차 등)을 반영한 서술을
-   * 얻지만 **턴당 왕복이 2회로 늘어난다**(실측 +7~29초). 기본값은 속도 쪽이다.
-   */
-  useOutcomes?: boolean
   onProgress?: (stage: string, detail: string) => void
 }
 
-/** 엔진 리치 응답 — 계약(GMResponse)보다 필드가 많다. 필요한 것만 추려 넘긴다 */
+/**
+ * 엔진 리치 응답 — 계약(GMResponse)보다 필드가 많다. 필요한 것만 추려 넘긴다.
+ * outcomes 갈래는 구형(문자열 서술)·신형({narration, effects} 번들) 모두 수용한다
+ * (decisions/0013 — 엔진 스키마 전환과 무관하게 어댑터가 흡수)
+ */
 interface RichAdjudication {
   verdict?: unknown
   narration?: unknown
   diceRoll?: { required?: unknown; stat?: unknown; dc?: unknown }
   outcomes?: { success?: unknown; failure?: unknown }
+  /** 재판단(rejudge) 응답의 교정 정산 — 계약으로 넘겨야 session이 적용한다 (셀프리뷰 P1) */
+  effects?: unknown
   stateChanges?: Record<string, unknown>
 }
 
 export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
   const { engine, ruleset, scenario } = options
   const sessionId = options.sessionId ?? 'game'
-  const useOutcomes = options.useOutcomes !== false
   let session: PromptSession | null = null
 
   /** 시작 생성이 해석한 이번 판의 세계 — 판정 턴의 안정 구간에 얹는다 */
@@ -106,18 +104,6 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
       sessionId: `${sessionId}-turn`,
       stable: [scenarioSection, ...(worldBrief ? scenarioSections(worldBrief) : [])],
     }))
-
-  /**
-   * 판정 턴에서 미리 받아둔 성공·실패 서술.
-   *
-   * d20 GM은 굴리기 **전에** "성공하면 A, 실패하면 B"를 정한다. 우리 판정 응답도 그렇게
-   * 받으므로, 굴림 결과 통보는 그중 하나를 고르는 일일 뿐 새 판단이 아니다.
-   * 여기서 answering하면 **턴당 LLM 왕복이 2회 → 1회**가 된다 (실측 7~29초 절감).
-   */
-  const pendingOutcomes = new Map<string, { success: string; failure: string }>()
-
-  /** session.ts가 결과 통보에 `${turnId}:dice`를 쓴다 — 판정 턴 키로 되돌린다 */
-  const baseTurnId = (turnId: string) => turnId.replace(/:dice$/, '')
 
   return {
     async generateWorld(request: GenerateWorldRequest): Promise<GenerateWorldResponse> {
@@ -161,39 +147,27 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
     },
 
     async turn(request: GMTurnRequest): Promise<GMTurnResponse> {
-      // 굴림 결과 통보는 판정 턴이 아니다 — 주사위는 이미 굴렸고 GM은 서술만 한다.
-      // 판정 스키마·검증기를 그대로 보내면 정상 응답이 매번 반려되어 폴백으로 떨어진다.
-      const isResult = request.turnType === 'dice-result'
-
-      // 미리 받아둔 서술이 있으면 **호출하지 않는다.** 턴당 왕복 2→1회.
-      if (isResult && useOutcomes) {
-        const key = baseTurnId(request.turnId)
-        const ready = pendingOutcomes.get(key)
-        if (ready) {
-          pendingOutcomes.delete(key)
-          const narration = request.diceResult.success ? ready.success : ready.failure
-          options.onProgress?.('turn-cached', `${key}: 결과 서술을 판정 응답에서 재사용 (호출 0회)`)
-          return { turnId: request.turnId, verdict: 'approve', narration }
-        }
-      }
+      // 굴림 결과 통보 턴은 없다 (decisions/0013) — 판정 응답의 outcomes 양 갈래
+      // (서술+정산)를 core가 보관했다가 굴림 후 스스로 고른다. 여기 오는 턴은
+      // 판정(free-action·negotiation·combat-persuasion)과 재판단(rejudge)뿐이다.
       const r = await turnSession().ask<RichAdjudication>({
         kind: routeKind(request),
-        prompt: turnPrompt(request, ruleset.narration.maxSentences, ruleset.narration.maxSentencesEvent),
+        prompt: turnPrompt(request, ruleset.narration.maxSentences),
         context: request.history.length > 0 ? contextFrom(request.history) : undefined,
         aux: turnAux(request),
-        schema: isResult ? diceResultSchema(ruleset) : adjudicationSchema(ruleset),
-        validators: isResult ? d20ResultValidators(ruleset) : d20RichValidators(ruleset),
+        schema: adjudicationSchema(ruleset),
+        validators: d20RichValidators(ruleset),
         // 길이 초과는 **반려가 아니라 잘라낸다.**
         //
-        // 판정 턴에서 재요청은 약 8초를 더 쓴다 — session.ts의 GM_TIMEOUT_MS(10초)를
-        // 넘겨 폴백이 나가고, 플레이어는 GM 서술 대신 준비된 문구를 본다. 길이 하나로
-        // 그 대가를 치를 이유가 없다. 서술은 뒤 문장을 덜어내도 앞이 성립한다.
+        // 판정 턴에서 재요청은 약 8초를 더 쓴다 — 타임아웃 예산을 넘겨 폴백이 나가고,
+        // 플레이어는 GM 서술 대신 준비된 문구를 본다. 길이 하나로 그 대가를 치를 이유가
+        // 없다. 서술은 뒤 문장을 덜어내도 앞이 성립한다.
         //
         // 자르기로 규칙 위반이 덮이지는 않는다 — 성패를 확정했거나 없는 개념을 쓴
         // 문장은 짧아져도 그대로 남고, 검증기가 자른 뒤에도 돈다.
         transform: (v) => {
           const value = normalizeAdjudication(v) as RichAdjudication
-          const limit = isResult ? ruleset.narration.maxSentencesEvent : ruleset.narration.maxSentences
+          const limit = ruleset.narration.maxSentences
           if (typeof value.narration === 'string') {
             const cut = trimSentences(value.narration, limit)
             if (cut !== value.narration) {
@@ -201,11 +175,16 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
               value.narration = cut
             }
           }
-          // 성공·실패 서술도 그대로 화면에 나간다 (굴림 결과 통보에 재사용된다)
+          // 갈래 서술도 그대로 화면에 나간다 — 구형(문자열)·신형(narration 객체) 모두
           const out = value.outcomes
           if (out) {
             for (const key of ['success', 'failure'] as const) {
-              if (typeof out[key] === 'string') out[key] = trimSentences(out[key], limit)
+              const branch = out[key]
+              if (typeof branch === 'string') out[key] = trimSentences(branch, limit)
+              else if (typeof branch === 'object' && branch !== null) {
+                const b = branch as { narration?: unknown }
+                if (typeof b.narration === 'string') b.narration = trimSentences(b.narration, limit)
+              }
             }
           }
           return value
@@ -221,28 +200,26 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
         options.onProgress?.('turn-fail', `${request.turnType}: ${why || r.error?.message || '알 수 없음'}`)
         throw new Error(`GM 응답 실패: ${why || r.error?.message}`)
       }
-
-      // 결과 통보 응답에는 verdict가 없다. approve로 채워야 session.ts가 서술을 채택한다.
-      if (isResult) {
-        return {
-          turnId: request.turnId,
-          verdict: 'approve',
-          narration: typeof r.value.narration === 'string' ? r.value.narration : '',
-          ...(r.value.stateChanges && Object.keys(r.value.stateChanges).length > 0
-            ? { stateChanges: r.value.stateChanges as GMResponse['stateChanges'] }
-            : {}),
-        }
-      }
-      // 승인이면 성공·실패 서술을 쟁여둔다 — 굴림 결과 통보에서 호출 없이 쓴다
-      const out = r.value.outcomes
-      if (useOutcomes && typeof out?.success === 'string' && typeof out?.failure === 'string') {
-        pendingOutcomes.set(request.turnId, { success: out.success, failure: out.failure })
-        // 안 굴리고 이탈하는 턴이 쌓이면 메모리가 는다. 한 판에 수십 턴이므로 상한으로 충분
-        if (pendingOutcomes.size > 64) {
-          pendingOutcomes.delete(pendingOutcomes.keys().next().value as string)
-        }
-      }
       return { turnId: request.turnId, ...toGmResponse(r.value) }
+    },
+
+    /** 대화 맥락 스냅샷 — 세이브에 실려 새로고침 복원 시 GM 기억을 되살린다 (0013 후속) */
+    snapshotConversation(): unknown {
+      // worldBrief도 함께 싣는다 — 복원 판은 generateWorld 없이 턴부터 시작하므로,
+      // 안 실으면 GM이 세계 해석 없이 판정한다 (turnSession 안정 구간 주석 참고)
+      return { brief: worldBrief, conversation: session ? session.snapshot() : null }
+    },
+
+    restoreConversation(snapshot: unknown): void {
+      if (typeof snapshot !== 'object' || snapshot === null) return
+      const snap = snapshot as { brief?: ScenarioBrief | null; conversation?: unknown }
+      // brief는 세션 생성 **전에** 되살린다 — turnSession의 안정 구간이 저장 당시와 같은
+      // 바이트로 구성되어야 스냅샷 지문이 일치한다 (conversation.restore 경고 방지)
+      if (snap.brief && !worldBrief) worldBrief = snap.brief
+      if (typeof snap.conversation === 'object' && snap.conversation !== null) {
+        const warning = turnSession().restore(snap.conversation as Parameters<PromptSession['restore']>[0])
+        if (warning) options.onProgress?.('restore-warn', warning)
+      }
     },
 
     async epilogue(request: EpilogueRequest): Promise<EpilogueResponse> {
@@ -354,7 +331,7 @@ function toEncounterDetail(intro: string, fallback: Record<string, unknown>): En
 }
 
 /**
- * 리치 응답 → 계약 형태. 계약에 없는 필드(outcomes·difficulty·leverage 등)는 버린다.
+ * 리치 응답 → 계약 형태. 계약에 없는 필드(difficulty·leverage 등)는 버린다.
  * DC가 룰셋 범위를 벗어나면 diceRoll을 통째로 버린다 — session.ts가 폴백 DC로 보정한다.
  */
 function toGmResponse(value: RichAdjudication): GMResponse {
@@ -366,10 +343,35 @@ function toGmResponse(value: RichAdjudication): GMResponse {
   if (d && typeof d.stat === 'string' && typeof d.dc === 'number' && d.dc >= DC_MIN && d.dc <= DC_MAX) {
     out.diceRoll = { required: d.required !== false, stat: d.stat as keyof Stats, dc: Math.round(d.dc) }
   }
+  // 양 갈래 결과 번들 (decisions/0013) — 두 갈래가 모두 유효할 때만 계약으로 넘긴다.
+  // 불완전하면 통째로 버린다 — session.ts가 폴백 번들로 보정한다 (normalizeOutcomes)
+  const success = toOutcome(value.outcomes?.success)
+  const failure = toOutcome(value.outcomes?.failure)
+  if (success && failure) out.outcomes = { success, failure }
+  // 최상위 effects — rejudge 응답의 교정 정산 통로 (decisions/0013). 안 넘기면 GM의
+  // 교정이 항상 "철회"로 처리되어 죽은 채널이 된다 (셀프리뷰 P1). 형태 검증은 core 몫
+  if (Array.isArray(value.effects) && value.effects.length > 0) {
+    out.effects = value.effects as GMEffect[]
+  }
   if (value.stateChanges && Object.keys(value.stateChanges).length > 0) {
     out.stateChanges = value.stateChanges as GMResponse['stateChanges']
   }
   return out
+}
+
+/** 리치 갈래 → 계약 GMOutcome. 구형(문자열 서술)·신형({narration, effects}) 모두 수용 */
+function toOutcome(branch: unknown): GMOutcome | undefined {
+  if (typeof branch === 'string' && branch.trim().length > 0) return { narration: branch }
+  if (typeof branch === 'object' && branch !== null) {
+    const b = branch as { narration?: unknown; effects?: unknown }
+    if (typeof b.narration === 'string' && b.narration.trim().length > 0) {
+      // effects는 형태 검증 없이 통과 — 위반은 core 검증 → rejudge가 잡는다 (경계 방어는 core 몫)
+      return Array.isArray(b.effects) && b.effects.length > 0
+        ? { narration: b.narration, effects: b.effects as GMEffect[] }
+        : { narration: b.narration }
+    }
+  }
+  return undefined
 }
 
 // ── 프롬프트 ────────────────────────────────────────────────────────────────
@@ -386,25 +388,14 @@ function routeKind(request: GMTurnRequest): string {
   }
 }
 
-function turnPrompt(request: GMTurnRequest, maxSentences: number, maxResultSentences: number): string {
+function turnPrompt(request: GMTurnRequest, maxSentences: number): string {
   switch (request.turnType) {
     case 'free-action':
     case 'negotiation':
     case 'combat-persuasion':
       // 상한은 안정 구간에도 적혀 있지만 그것만으로는 17%가 넘겼다(전 구간 품질 체크).
-      // 굴림 결과 턴은 매번 다시 말해주고 100%를 지킨다 — 같은 한 줄을 여기에도 붙인다.
-      // 괄호 메모가 아니라 **명령형**으로 쓴다 — 굴림 결과 턴이 그 형태로 100%를 지킨다
+      // 괄호 메모가 아니라 **명령형**으로 쓴다 — 그 형태가 준수율 100%를 지켰다
       return [request.userInput, '', `narration은 ${maxSentences}문장 이내로 쓴다.`].join('\n')
-    case 'dice-result': {
-      const { diceResult: r } = request
-      return [
-        `주사위 결과를 알린다: d20 ${r.roll} + 수정치 ${r.modifier} = ${r.total} (DC ${r.dc}).`,
-        r.success ? '성공이다. 성공 서술을 써라.' : '실패다. 실패 서술을 써라.',
-        '이번 턴은 결과를 확정해 서술한다. 새 판정을 요구하지 마라.',
-        // 상한을 말해주지 않으면 넘겨 쓰고, 검증기가 반려해 재요청 한 번을 더 쓴다.
-        `서술은 ${maxResultSentences}문장 이내로 쓴다.`,
-      ].join('\n')
-    }
     case 'rejudge':
       return [
         '직전 응답이 아래 이유로 승인되지 않았다. 그 부분만 고쳐 다시 판단하라.',
@@ -422,12 +413,10 @@ function contextFrom(history: string[]): string {
 function turnAux(request: GMTurnRequest): Record<string, unknown> {
   const aux: Record<string, unknown> = {
     turnType: request.turnType,
-    // 서술 상한 완화 판단에 쓰인다 (narrationDiscipline)
-    phase: request.turnType === 'dice-result' ? 'narrate' : 'judge',
-    // LORE.md 7절 — "새로운 장소, 이벤트, 전투 결과는 최대 5문장". 판정 결과 통보가
-    // 바로 그 자리다. 표시하지 않으면 평상시 상한(3문장)으로 재서, 정상 응답을
-    // TONE_TOO_LONG으로 반려하고 폴백으로 떨어진다(실호출로 확인).
-    event: request.turnType === 'dice-result',
+    // 서술 상한 완화 판단에 쓰인다 (narrationDiscipline) — 결과 통보 턴이 사라져
+    // 모든 턴이 판정 국면(judge·비이벤트)이다 (decisions/0013)
+    phase: 'judge',
+    event: false,
     node: request.node,
     player: { stats: request.player.stats, hp: request.player.hp },
     inventory: request.player.inventory.filter(Boolean).map((i) => i?.name),
@@ -436,6 +425,14 @@ function turnAux(request: GMTurnRequest): Record<string, unknown> {
     aux.monster = { id: request.monster.id, stats: request.monster.stats, persona: request.monster.persona }
   }
   if (request.boss) aux.boss = { cracks: request.boss.cracks, notes: request.boss.notes }
+  // GM이 flags·note effect로 새긴 기록 — 되돌려 보여줘야 다음 판단에 쓰인다 (0013 후속)
+  if (request.flags) aux.flags = request.flags
+  if (request.notes) aux.notes = request.notes
+  // 이 컨텍스트의 대화 이력 (khai-0804a) — 역제안 후 재시도가 흐름을 잇는 근거
+  if (request.dialogue && request.dialogue.length > 0) aux.dialogue = request.dialogue
   if (request.freeAction) aux.freeAction = request.freeAction
+  // effects 대상 후보 (RULES.md 10절) — GM은 이 안에서만 ID를 고른다. 안 실으면
+  // 프롬프트가 effects를 내도 ID가 환각이라 core 검증에서 전부 반려된다
+  if (request.candidates) aux.candidates = request.candidates
   return aux
 }

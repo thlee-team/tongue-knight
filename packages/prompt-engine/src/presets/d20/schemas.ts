@@ -60,6 +60,43 @@ export function stateChangesSchema(ruleset: D20Ruleset): JsonSchema {
   }
 }
 
+// ── GM 행위 (effects) ───────────────────────────────────────────────────────
+
+/** GM 행위 유형 (RULES 10절 한도표, decisions/0010·0013) — 스키마가 곧 권한 */
+export const EFFECT_TYPES = [
+  'stats',
+  'items',
+  'flags',
+  'note',
+  'adjust-monster-hp',
+  'stun-monster',
+  'resolve-encounter',
+  'reveal-nodes',
+  'spawn-encounter',
+  'teleport',
+  'ending',
+] as const
+
+/**
+ * effects 전송 표현 — **JSON 문자열 배열** (decisions/0013).
+ *
+ * effect를 객체 스키마로 펼치면 — 판별 유니온은 물론, 평평한 초집합 + `$defs` 공유로도 —
+ * 구조화 출력의 문법 컴파일이 `400 "Schema is too complex."`로 거부된다(실호출 확인,
+ * 244초 컴파일 후 400 — live-schema.test.ts). 문법 비용이 사실상 0인 문자열 배열로 싣고,
+ * 각 항목은 effect JSON 객체 하나를 그대로 문자열로 담는다.
+ *
+ * 형태 강제는 3중이다: ① normalizeAdjudication이 파싱(실패 항목은 원문 유지) →
+ * ② effectsWithinRuleset 검증기가 형태·한도 검사(위반 시 재요청) → ③ core가 상태 기준
+ * 최종 검증(위반 시 rejudge). 어차피 "모델을 믿지 않는" 원칙이라 강제 지점만 옮긴 것이다.
+ */
+function effectsAsStrings(purpose: string): JsonSchema {
+  return {
+    type: 'array',
+    items: { type: 'string' },
+    description: `${purpose}. 각 항목은 effect JSON 객체 하나를 그대로 문자열로 담는다 ("GM 행위" 절의 형태). 변화가 없으면 생략`,
+  }
+}
+
 /**
  * 판정 응답 스키마.
  *
@@ -68,14 +105,21 @@ export function stateChangesSchema(ruleset: D20Ruleset): JsonSchema {
  * 돌려줬다(실호출로 확인 — Haiku 4.5). 판정 턴이 실제 Claude로 한 번도 성공하지 못하고
  * 매번 폴백으로 떨어지고 있었다.
  *
- * 그래서 **판정 시점에 실제로 쓰이는 것만** 남긴다:
- * - `stateChanges`는 여기서 뺀다. core는 굴림 결과 통보 턴에서만 적용한다
- *   (session.ts applyChangesWithRejudge는 resultResponse에 대해 돈다) → diceResultSchema
+ * 그래서:
  * - `leverage`는 중첩 객체 대신 평평한 두 필드로 (`leverageImpact`·`dcAdjustment`)
+ * - effects는 객체 스키마가 아니라 **JSON 문자열 배열**로 (effectsAsStrings — `$defs`
+ *   공유로도 400이 났다, 실호출 확인)
+ * - outcomes 갈래는 서술+effects 번들 — 정산도 굴리기 전에 양 갈래로 확정된다
+ *   (decisions/0013 — 굴림 결과 통보 턴 폐지의 전제)
  *
  * 필드를 더할 때는 실호출로 다시 재라. 통과 여부는 오프라인 테스트로 알 수 없다.
  */
 export function adjudicationSchema(ruleset: D20Ruleset): JsonSchema {
+  const outcome = (label: string) =>
+    obj(['narration'], {
+      narration: str(`${label} 결과 서술`),
+      effects: effectsAsStrings(`${label} 확정 시 적용될 정산·행위`),
+    })
   return obj(['verdict', 'narration'], {
     verdict: {
       type: 'string',
@@ -101,10 +145,11 @@ export function adjudicationSchema(ruleset: D20Ruleset): JsonSchema {
     },
     dcAdjustment: { type: 'integer', description: '활용으로 조정한 난이도 폭. 유리하면 음수' },
     outcomes: obj(['success', 'failure'], {
-      success: str('주사위가 성공했을 때의 서술. 여기서는 결과를 확정해도 된다'),
-      failure: str('실패했을 때의 서술. 막다른 길이 아니라 상황이 달라지게 쓸 것'),
+      success: outcome('주사위가 성공했을 때의'),
+      failure: outcome('실패했을 때의 — 막다른 길이 아니라 상황이 달라지게'),
     }),
     attitudeDelta: { type: 'integer', description: '상대의 태도 변화. -3~+3 정도' },
+    effects: effectsAsStrings('재판단(rejudge) 응답 전용 — 교정된 정산. 판정 턴에서는 outcomes 갈래에 넣는다'),
   })
 }
 
@@ -112,40 +157,71 @@ export function narrationOnlySchema(): JsonSchema {
   return obj(['narration'], { narration: str('서술') })
 }
 
+/** [{key,value}] 배열 → Record (스키마의 additionalProperties: false 제약 우회 되돌리기) */
+function pairsToRecord(pairs: unknown[]): Record<string, boolean> {
+  const record: Record<string, boolean> = {}
+  for (const entry of pairs) {
+    if (typeof entry === 'object' && entry !== null) {
+      const e = entry as { key?: unknown; value?: unknown }
+      if (typeof e.key === 'string' && typeof e.value === 'boolean') record[e.key] = e.value
+    }
+  }
+  return record
+}
+
 /**
- * 굴림 결과 통보 응답 (RULES 10절 dice-result).
- *
- * 이 턴은 **이미 나온 결과를 서술하는 자리**다. 판정 스키마를 그대로 보내면 모델이
- * verdict·diceRoll을 또 채우고, 검증기가 "승인했으면 굴림이 필요하다"로 반려해
- * 매번 재요청 → 폴백으로 떨어진다(실호출로 확인). 필요한 것만 받는다.
+ * effects 배열 정규화 — JSON 문자열 항목을 객체로 파싱하고(effectsAsStrings 전송 표현),
+ * flags(set: [{key,value}])는 게임 형태(Record)로 되돌린다.
+ * 파싱 실패 항목은 원문 그대로 남긴다 — 검증기(effectsWithinRuleset)가 반려한다
  */
-export function diceResultSchema(ruleset: D20Ruleset): JsonSchema {
-  return obj(['narration'], {
-    narration: str('주사위 결과에 이어지는 서술. 결과를 확정해서 써도 된다'),
-    stateChanges: stateChangesSchema(ruleset),
+function normalizeEffects(effects: unknown): unknown {
+  if (!Array.isArray(effects)) return effects
+  return effects.map((effect) => {
+    let parsed: unknown = effect
+    if (typeof effect === 'string') {
+      try {
+        parsed = JSON.parse(effect)
+      } catch {
+        return effect
+      }
+    }
+    if (typeof parsed !== 'object' || parsed === null) return parsed
+    const e = parsed as Record<string, unknown>
+    if (e.type === 'flags' && Array.isArray(e.set)) return { ...e, set: pairsToRecord(e.set) }
+    return e
   })
 }
 
 /**
  * 모델 응답을 게임 쪽 형태로 되돌린다.
- * `flags`는 스키마 제약 때문에 `[{key,value}]`로 받지만 게임은 Record를 기대한다.
+ * `flags`는 스키마 제약 때문에 `[{key,value}]`로 받지만 게임은 Record를 기대한다 —
+ * 구 stateChanges.flags와 effects(최상위·outcomes 갈래)의 flags.set 모두 해당한다.
  */
 export function normalizeAdjudication(raw: unknown): unknown {
   if (typeof raw !== 'object' || raw === null) return raw
-  const value = raw as Record<string, unknown>
+  let value = raw as Record<string, unknown>
+
+  // effects — 최상위(rejudge 응답) + outcomes 갈래 (decisions/0013)
+  if (Array.isArray(value.effects)) value = { ...value, effects: normalizeEffects(value.effects) }
+  const outcomes = value.outcomes
+  if (typeof outcomes === 'object' && outcomes !== null && !Array.isArray(outcomes)) {
+    const branches = outcomes as Record<string, unknown>
+    const next: Record<string, unknown> = { ...branches }
+    for (const key of ['success', 'failure']) {
+      const branch = next[key]
+      if (typeof branch === 'object' && branch !== null && Array.isArray((branch as Record<string, unknown>).effects)) {
+        next[key] = { ...(branch as object), effects: normalizeEffects((branch as Record<string, unknown>).effects) }
+      }
+    }
+    value = { ...value, outcomes: next }
+  }
+
+  // 구 stateChanges 채널 (전환기 호환)
   const sc = value.stateChanges
   if (typeof sc !== 'object' || sc === null) return value
   const changes = sc as Record<string, unknown>
   if (!Array.isArray(changes.flags)) return value
-
-  const flags: Record<string, boolean> = {}
-  for (const entry of changes.flags) {
-    if (typeof entry === 'object' && entry !== null) {
-      const e = entry as { key?: unknown; value?: unknown }
-      if (typeof e.key === 'string' && typeof e.value === 'boolean') flags[e.key] = e.value
-    }
-  }
-  return { ...value, stateChanges: { ...changes, flags } }
+  return { ...value, stateChanges: { ...changes, flags: pairsToRecord(changes.flags) } }
 }
 
 // ── 시나리오 해석 (월드빌드 1단계) ──────────────────────────────────────────

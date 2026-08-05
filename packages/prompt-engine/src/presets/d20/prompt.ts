@@ -100,6 +100,37 @@ export function outputContractSection(): PromptSection {
   }
 }
 
+/**
+ * GM 행위(effects) 규약 — RULES 10절 한도표 (decisions/0013).
+ * 정산·장면 조작·흐름 제어는 전부 effects로 표현한다. 안정 구간에 상주해 캐시를 탄다.
+ */
+export function effectsChannelSection(r: D20Ruleset): PromptSection {
+  const clamp = r.stateChange.clamp
+  return {
+    id: 'effects-channel',
+    title: 'GM 행위 (effects)',
+    body: [
+      '상태를 바꾸는 모든 판단은 effects로 적는다. 서술만 쓰고 effects를 빼먹으면 아무 일도 일어나지 않는다 — 서술에 쓴 변화는 반드시 effects로도 적는다.',
+      '판정 응답에서는 outcomes의 각 갈래(success/failure) 안에 effects를 넣는다 — 굴리기 전에 양 갈래의 결과를 정산까지 확정하는 것이다. 응답 최상위 effects는 재판단(rejudge) 응답에서만 쓴다.',
+      'effects의 각 항목은 아래 형태 중 하나의 JSON 객체를 **그대로 문자열로** 담는다:',
+      `- {"type":"stats","changes":{"hp":-2}} — 플레이어 수치 정산. 키: ${r.stateChange.numericKeys.join('/')}, 각각·합산 ±${clamp} 이내`,
+      '- {"type":"items","add":["이름"],"remove":["이름"]} — 아이템 지급/회수. 회복 아이템은 "이름(회복량)" 표기',
+      '- {"type":"flags","set":{"키":true}} — 사실 기록 (이후 턴이 참고)',
+      '- {"type":"note","text":"문구"} — 플레이어 노트에 한 줄',
+      `- {"type":"adjust-monster-hp","monsterId":"...","delta":-3} — 몬스터 HP ±${clamp}. 처치 불가(하한 1)`,
+      '- {"type":"stun-monster","monsterId":"...","turns":2} — 기절 1~3턴',
+      '- {"type":"resolve-encounter"} — 현재 조우를 해소 (보스는 불가)',
+      '- {"type":"reveal-nodes","nodeIds":["..."]} — 지도 노드 공개',
+      '- {"type":"spawn-encounter","persona":{"name":"...","role":"...","personality":"...","want":"...","weakness":"...","habit":"...","flaw":"..."},"intro":"돌입 서술"} — 몬스터 소환. 페르소나 7필드 전부 필수, 스탯은 규칙이 정한다',
+      '- {"type":"teleport","nodeId":"..."} — 강제 이동',
+      '- {"type":"ending","ending":{"type":"clear|gameover","cause":"사유"}} — 게임 강제 종료',
+      'monsterId·nodeId·nodeIds는 요청에 동봉된 candidates 목록 안에서만 고른다 — 목록에 없는 ID는 반려된다.',
+      'spawn-encounter·teleport·ending(흐름 제어형)은 한 갈래에 최대 1개. 전투 중에는 spawn-encounter·teleport를 쓸 수 없다.',
+      '변화가 없는 갈래는 effects를 생략한다. 사소한 시도까지 정산을 붙일 필요는 없다.',
+    ].join('\n'),
+  }
+}
+
 /** 서술 규약 */
 export function narrationSection(r: D20Ruleset): PromptSection {
   return {
@@ -127,6 +158,7 @@ export function d20StableSections(r: D20Ruleset): PromptSection[] {
     adjudicationProcedureSection(),
     rulesetSection(r),
     difficultyBandSection(r),
+    effectsChannelSection(r),
     narrationSection(r),
   ]
 }
