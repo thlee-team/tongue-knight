@@ -22,7 +22,7 @@ export default function FxDemoBar({ fx, onPreview }: FxDemoBarProps) {
     ['압축 굴림', () => fx.playNow({ type: 'dice-roll', label: '공격', roll: 11, modifier: 1, dc: 9, success: true, variant: 'quick' })],
     ['주도권 굴림', () => fx.playNow({ type: 'initiative-roll', playerRoll: 14, monsterRoll: 9, first: 'player', monsterName: '고블린' })],
     ['몬스터 피격', () => fx.playNow({ type: 'monster-hit', amount: 7 })],
-    ['몬스터 처치', () => fx.playNow({ type: 'monster-defeat', monsterName: '고블린', amount: 12 })],
+    ['몬스터 처치', () => fx.playNow({ type: 'monster-defeat', monsterId: 'demo-goblin', monsterName: '고블린', amount: 12 })],
     ['전투 팝인', () => fx.playNow({ type: 'encounter-start', kind: 'combat', monsterName: '고블린' })],
     ['함정 떨림', () => fx.playNow({ type: 'encounter-start', kind: 'trap' })],
     ['승인', () => fx.playNow({ type: 'verdict', verdict: 'approve' })],

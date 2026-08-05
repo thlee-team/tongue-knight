@@ -19,6 +19,7 @@ import type {
   MoveDirection,
   MoveTargetVM,
   SceneActionVM,
+  SceneBackgroundKind,
 } from './viewModel'
 
 export interface DeriveGameScreenInput {
@@ -91,9 +92,10 @@ export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
     map,
     scene: {
       locationLabel: `${floor}층 ${FLOOR_NAMES[floor]}`,
+      background: { floor, kind: sceneBackgroundKindOf(node, floorMap.nodes) },
       description: deriveSceneDescription(input, node, encounterNodeId),
       backgroundHint: backgroundHintOf(floor),
-      monster: deriveMonsterSprite(monster, input.monsterHpAdjust),
+      monster: deriveMonsterSprite(monster, isBossFight, input.monsterHpAdjust),
       // 굴림 가능 판정은 셀렉터(canRollDice) 소유 — 여기서는 표시 데이터만 조립한다
       dicePrompt: canRollDice && input.pendingRollDc !== null ? { dc: input.pendingRollDc } : null,
       centerActions: deriveCenterActions(game, phase, node, canMove, canAdvanceFloor),
@@ -130,6 +132,34 @@ export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
   }
 }
 
+/**
+ * 씬 배경 종류 — 노드의 보이는 출구 집합에서 유도한다 (ali 결정: 씬-이동 버튼 정합).
+ * 방위는 격자 절대 기준(전진=row+1)으로 이동 버튼(deriveMoveTargets)과 동일 좌표계다.
+ * end 노드는 출구와 무관하게 계단, 보이는 출구(전진·좌·우)가 없으면 막힌 갱도.
+ * 인카운터·국면과 무관하게 노드에 고정 — 같은 노드는 항상 같은 배경이다
+ */
+export function sceneBackgroundKindOf(node: MapNode, nodes: readonly MapNode[]): SceneBackgroundKind {
+  // 보스방(3층 끝 — initializeGame이 end를 boss 콘텐츠로 교체)은 거대 공동 전용 배경.
+  // 출구 기준으로 두면 'dead'(막힌 갱도)로 오인된다
+  if (node.content.type === 'boss') return 'boss'
+  if (node.content.type === 'end') return 'stairs'
+  const byId = new Map(nodes.map((n) => [n.id, n]))
+  let f = false
+  let l = false
+  let r = false
+  for (const id of node.adjacent) {
+    const adj = byId.get(id)
+    if (!adj) continue
+    const dc = adj.grid.col - node.grid.col
+    const dr = adj.grid.row - node.grid.row
+    if (dr > 0) f = true
+    else if (dr === 0 && dc < 0) l = true
+    else if (dr === 0 && dc > 0) r = true
+  }
+  const code = `${f ? 'f' : ''}${l ? 'l' : ''}${r ? 'r' : ''}`
+  return code === '' ? 'dead' : (code as SceneBackgroundKind)
+}
+
 /** 인카운터 돌입 서술은 GM 시작 생성물(intro)을 쓰고, 없으면 유형별 폴백 (RULES.md 10절 폴백 계층) */
 function deriveSceneDescription(
   input: DeriveGameScreenInput,
@@ -158,12 +188,16 @@ function deriveSceneDescription(
   return FLOOR_AMBIENT[game.currentFloor]
 }
 
-function deriveMonsterSprite(monster: Monster | null, hpAdjust: number): MonsterSpriteVM | null {
+function deriveMonsterSprite(
+  monster: Monster | null,
+  isBoss: boolean,
+  hpAdjust: number,
+): MonsterSpriteVM | null {
   if (!monster) return null
   return {
     monsterId: monster.id,
     name: monster.persona?.name ?? '정체불명의 몬스터',
-    spriteHint: '몬스터 스프라이트 128×128',
+    isBoss,
     hp: clampHp(monster.hp + hpAdjust, monster.stats.vitality),
     maxHp: monster.stats.vitality,
   }

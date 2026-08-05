@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Dices, Ghost } from 'lucide-react'
+import { sceneBackgroundOf } from './gameAssets'
+import MonsterSprite from './MonsterSprite'
 import type { GameActionId, MoveDirection, MoveTargetVM, SceneVM } from './viewModel'
 
 interface ScenePanelProps {
@@ -55,10 +57,11 @@ function encounterPanelKindOf(actionIds: GameActionId[]): EncounterPanelKind {
   return 'negotiation'
 }
 
-// 중앙 씬 패널 — 헤더(장소) / 640×360 정수배 스테이지 / GM 묘사 텍스트.
+// 중앙 씬 패널 — 헤더(장소) / 640×360 풀블리드 스테이지 / GM 묘사 텍스트.
 // 씬이 곧 행동 무대다: 이동은 방위에 맞는 가장자리, 층 이동·조사·획득은 중앙 스택,
 // 인카운터 행동은 우하단 패널 (행동 선택 패널 제거 — UI 폴리싱 결정).
-// 비주얼은 공간에 들어가는 최대 정수배로만 확대하고 남는 공간은 레터박스로 남긴다
+// 비주얼은 영역 가로를 항상 가득 채우는 연속 스케일 (좌우 레터박스 금지 — ali 결정,
+// 정수배 규칙 번복). 상한 2× — 그 이상 해상도에서만 여백 허용
 export default function ScenePanel({
   scene,
   overlay,
@@ -72,17 +75,17 @@ export default function ScenePanel({
   onExamineMonster,
 }: ScenePanelProps) {
   const stageAreaRef = useRef<HTMLDivElement>(null)
-  const [scale, setScale] = useState(1)
+  const [fit, setFit] = useState({ scale: 1, cropVertical: false })
 
   useEffect(() => {
     const el = stageAreaRef.current
     if (!el) return
     const update = () => {
       const rect = el.getBoundingClientRect()
-      // 정수배만 허용 (ART.md). 가로 90%·세로 75% 이상 덮이면 2×를 골라 가장자리를
-      // 크롭한다 — 세로 크롭은 바닥 기준 정렬이라 천장 쪽만 잘리고(아래 transform-origin),
-      // 씬의 몬스터·바닥·소실점은 보존된다. 상한 2× (비주얼은 거들 뿐)
-      setScale(rect.width / 1280 >= 0.9 && rect.height / 720 >= 0.75 ? 2 : 1)
+      // 가로 가득(연속 스케일, 상한 2×) — 세로가 넘치면 바닥 기준 크롭: 천장 쪽만 잘리고
+      // 씬의 몬스터·바닥·소실점은 보존된다 (아래 transform-origin)
+      const scale = Math.min(rect.width / 640, 2)
+      setFit({ scale, cropVertical: 360 * scale > rect.height })
     }
     update()
     const observer = new ResizeObserver(update)
@@ -93,27 +96,43 @@ export default function ScenePanel({
   const movesByDirection = (direction: MoveDirection): MoveTargetVM[] =>
     scene.moveTargets.filter((t) => t.direction === direction)
 
+  const background = sceneBackgroundOf(scene.background.floor, scene.background.kind)
+
   return (
     <section className={fxShake ? 'scene-panel fx-shake-scene' : 'scene-panel'} aria-label="던전 씬">
       <h2 className="scene-header">현재 장소 — {scene.locationLabel}</h2>
 
       <div ref={stageAreaRef} className="scene-stage-area">
-        {/* 배경 힌트는 크롭·스케일과 무관하게 보이도록 스테이지 밖(영역 좌표)에 둔다 */}
-        <p className="font-pixel absolute inset-x-0 top-2 z-10 text-center text-[11px] text-[--ink-dim]">
-          {scene.backgroundHint}
-        </p>
+        {/* 배경 에셋이 없는 층·종류만 플레이스홀더 힌트 표기 (파일럿 — 1층만 실제 배경) */}
+        {background === null && (
+          <p className="font-pixel absolute inset-x-0 top-2 z-10 text-center text-[11px] text-[--ink-dim]">
+            {scene.backgroundHint}
+          </p>
+        )}
         <div
           className="scene-stage"
           style={
             {
-              '--scene-scale': scale,
-              // 2×는 항상 세로 크롭 상황 — 바닥을 영역 하단에 붙이고 위로 확대한다
-              alignSelf: scale > 1 ? 'flex-end' : 'center',
-              transformOrigin: scale > 1 ? 'center bottom' : 'center',
+              '--scene-scale': fit.scale,
+              // 세로가 넘치는 크롭 상황 — 바닥을 영역 하단에 붙이고 위로 확대한다
+              alignSelf: fit.cropVertical ? 'flex-end' : 'center',
+              transformOrigin: fit.cropVertical ? 'center bottom' : 'center',
             } as React.CSSProperties
           }
           aria-hidden
         >
+          {/* 배경 레이어 — 반전은 배경에만 적용한다 (스테이지 자체를 뒤집으면 몬스터·연출까지
+              뒤집힌다). fr·r 씬은 fl·l 에셋의 좌우 반전 (gameAssets MIRROR_SOURCE) */}
+          {background !== null && (
+            <div
+              className="absolute inset-0"
+              style={{
+                backgroundImage: `url(${background.url})`,
+                backgroundSize: '100% 100%',
+                transform: background.flip ? 'scaleX(-1)' : undefined,
+              }}
+            />
+          )}
           {scene.monster && (
             <div className="absolute inset-x-0 bottom-10 flex flex-col items-center gap-1.5">
               {/* 몬스터 체력바 — 생명력은 공개 정보 (RULES.md 3절), 바 + 현재/최대 표기 */}
@@ -131,8 +150,8 @@ export default function ScenePanel({
                     style={{ width: `${(scene.monster.hp / scene.monster.maxHp) * 100}%` }}
                   />
                 </div>
-                <span className="font-pixel text-[10px] text-[--ink-dim]">
-                  {scene.monster.hp}/{scene.monster.maxHp}
+                <span className="font-pixel text-[10px] text-[--ink-pale] [text-shadow:0_1px_0_var(--line-hard)]">
+                  {scene.monster.name} {scene.monster.hp}/{scene.monster.maxHp}
                 </span>
               </div>
               {/* 피격 재생: 래퍼 리마운트로 플래시+떨림 애니메이션 재시작 (연속 피격 대응).
@@ -145,7 +164,7 @@ export default function ScenePanel({
                 <motion.button
                   type="button"
                   key={monsterPopInSeq !== null ? `pop-in-${monsterPopInSeq}` : 'idle'}
-                  className="flex h-32 w-32 cursor-pointer flex-col items-center justify-center gap-1 bg-[oklch(0.24_0.03_300)] shadow-[inset_0_0_0_2px_var(--line-hard)] hover:shadow-[inset_0_0_0_2px_var(--lantern)]"
+                  className="monster-sprite-button"
                   initial={monsterPopInSeq !== null ? { y: -200, opacity: 0 } : false}
                   animate={{ y: 0, opacity: 1 }}
                   transition={{ type: 'spring', stiffness: 300, damping: 13 }}
@@ -153,10 +172,17 @@ export default function ScenePanel({
                   aria-label={`${scene.monster.name} 살펴보기`}
                   title="클릭해서 살펴본다"
                 >
-                  <Ghost size={40} className="text-[oklch(0.7_0.06_300)]" aria-hidden />
-                  <span className="font-pixel text-[11px] text-[oklch(0.7_0.06_300)]">
-                    {scene.monster.name} — {scene.monster.spriteHint}
-                  </span>
+                  {scene.monster.isBoss ? (
+                    // 보스는 전용 컬러 일러스트 예정 (틴트 미적용 — ART.md) — 에셋 전 플레이스홀더
+                    <span className="flex h-32 w-32 flex-col items-center justify-center gap-1 bg-[oklch(0.24_0.03_300)] shadow-[inset_0_0_0_2px_var(--line-hard)]">
+                      <Ghost size={40} className="text-[oklch(0.7_0.06_300)]" aria-hidden />
+                      <span className="font-pixel text-[11px] text-[oklch(0.7_0.06_300)]">
+                        {scene.monster.name} — 보스 일러스트
+                      </span>
+                    </span>
+                  ) : (
+                    <MonsterSprite monsterId={scene.monster.monsterId} />
+                  )}
                 </motion.button>
               </div>
             </div>

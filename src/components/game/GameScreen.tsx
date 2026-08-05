@@ -40,7 +40,7 @@ interface GameScreenProps {
 }
 
 // 게임 화면 — 상단(지도/씬/로그)은 남는 공간, 하단(상태/자유행동/행동 선택)은 고정 높이로
-// 행동 UI의 위상을 보장한다. 씬 비주얼은 정수배 확대만 (ScenePanel). 최하단 메뉴바.
+// 행동 UI의 위상을 보장한다. 씬 비주얼은 가로 풀블리드 연속 스케일 (ScenePanel). 최하단 메뉴바.
 // FX는 로그 스트림·상태 diff에서 구동된다 (ali-0804c 합의 — 매핑은 fx/logFx).
 // DEV 데모 트리거(FxDemoBar)는 연출 단독 검증용으로 유지한다
 export default function GameScreen({ vm, fx, actions, onBack }: GameScreenProps) {
