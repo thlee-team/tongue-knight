@@ -4,9 +4,12 @@
 
 ## 지금 하는 일
 두 트랙 병행 (2026-08-05 세션, main 최신화 후 각각 분기):
-① **monster-sprites 브랜치** — 종별 컬러 프롬프트 6종 ASSETS.md 확정 커밋(c0e101c).
-   **이미지 생성 대기(ali)** → 수령 후 후처리·와이어링(monsterVisual 종 배정 해시,
-   gameAssets 종별 맵, MonsterSprite 교체)·ASSETS.md 대장 기재
+① **monster-sprites 브랜치** — 브랜치 범위를 **이미지 에셋 전체 18장**으로 확장
+   (ali 결정 2026-08-05): 몬스터 6종(c0e101c) + 초상화 3종·보스 256×256·엔딩 2종·
+   아이템 카테고리 아이콘 6종(bcf262c, ART.md 표 갱신 8e82b85 — 아이콘은 이름
+   키워드 → 카테고리 매칭 방침). **이미지 생성 대기(ali)** → 수령 후 후처리·와이어링
+   (몬스터 종 배정 해시·보스 분기, StatusPanel 초상화 3종, EndingScreen 삽화,
+   InventoryPanel 카테고리 매칭+아이콘)·ASSETS.md 대장 기재
 ② **llm-mock-capture 브랜치** — 실호출 캡처(claude-sonnet-5)를 목업 픽스처로 재생
    (fixtureGm, decisions/0013): 세계 생성물·에필로그·판정 DC만 재생, 턴 서술은 mock
    유지(캡처 서술은 입력 충돌 결함). DEV GM 지시 도우미를 캡처 세계 기반으로 전환
