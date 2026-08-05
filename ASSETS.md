@@ -21,7 +21,6 @@
 | 파일 경로 | 생성 도구(버전) | 프롬프트 | 생성일 | 비고 |
 |---|---|---|---|---|
 | `src/assets/title.png` | ChatGPT (GPT 이미지 생성) | 아래 "타이틀 삽화 프롬프트" 전문 | 2026-08-03 | 원본 1672×941 → 1664×936 중앙 크롭(16:9) → 최근접 이웃 640×360 축소 |
-| `src/assets/monster/goblin.png` | ChatGPT (GPT 이미지 생성) | 아래 "몬스터 베이스 프롬프트 — 고블린" 전문 | 2026-08-04 | 회색조 베이스 (틴트 시스템용 — ART.md). 원본 1024×1024(투명 배경) → 알파 bbox 실측 후 (126,88) 768×768 크롭(6:1 정수비) → 최근접 이웃 128×128 축소 |
 | `src/assets/scene/1f_scene_f.png` | ChatGPT (GPT 이미지 생성) | 아래 "씬 배경 프롬프트 — 1층 입구 갱도" 전문 | 2026-08-04 | 원본 1672×941 → 1664×936 중앙 크롭(16:9) → 최근접 이웃 640×360 축소. 씬 파일명 규칙: `{층}f_scene_{출구코드}` — f=전진, l=좌, r=우 (f→l→r 순), dead=막힘, stairs=계단. **fr·r은 파일 없음** — 코드가 fl·l을 좌우 반전해 파생 |
 | `src/assets/scene/1f_scene_flr.png` | ChatGPT (GPT 이미지 생성) | 아래 "씬 배경 변형 프롬프트" 베이스 + 삼거리 구조 지시 | 2026-08-04 | 후처리는 1f_scene_f와 동일 (이하 같음) |
 | `src/assets/scene/1f_scene_lr.png` | ChatGPT (GPT 이미지 생성) | 상동 + 좌우 통로(정면 벽) 구조 지시 | 2026-08-04 | |
@@ -46,7 +45,11 @@ a tiny chibi knight with a confident smug grin standing at the mine entrance
 in the lower third of the frame, seen from behind, hand on hip
 ```
 
-### 몬스터 베이스 프롬프트 — 고블린
+### 몬스터 베이스 프롬프트 — 고블린 (재작업 참고용)
+
+> 회색조 파일럿(goblin.png)은 삭제됨 — 틴트 폐기로 **종별 컬러 6종**으로 재작업 예정
+> (ART.md 표: 고블린 광부는 이 베이스 형태를 컬러로 재생성, 헬멧 랜턴 유지).
+> 컬러 재생성 시 아래에서 grayscale 지시 2줄을 빼고 종별 색·디테일 지시를 더한다
 
 ```
 cute chibi pixel art, 128x128 sprite, dark fantasy abandoned mine setting,

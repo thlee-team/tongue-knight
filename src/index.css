@@ -555,27 +555,17 @@
       radial-gradient(60% 50% at 50% 42%, oklch(0.22 0.025 125), transparent 75%),
       var(--mine-deep);
   }
-  /* 몬스터 스프라이트 — 회색조 베이스 + multiply 틴트 (ART.md 틴트 시스템).
-     isolation으로 블렌드 범위를 스택 내부(베이스 img)로 한정하고, 틴트는 스프라이트
-     알파에 마스크된다 — 검정 외곽선은 multiply 특성상 유지 */
+  /* 몬스터 스프라이트 스택 — 종별 컬러 스프라이트 (틴트 시스템 폐기 — ART.md) */
   .monster-sprite-stack {
     position: relative;
     display: block;
     width: 128px;
     height: 128px;
-    isolation: isolate;
   }
   .monster-sprite-stack > img {
     display: block;
     width: 100%;
     height: 100%;
-  }
-  .monster-tint {
-    position: absolute;
-    inset: 0;
-    mix-blend-mode: multiply;
-    mask-size: 100% 100%;
-    -webkit-mask-size: 100% 100%;
   }
   .monster-sprite-button {
     display: block;

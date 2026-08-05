@@ -3,7 +3,6 @@
 // (f=전진, l=좌, r=우; fr·r은 전용 파일 없이 fl·l의 좌우 반전 — ali 결정).
 // 에셋이 없는 층·종류는 null — ScenePanel이 플레이스홀더(그라디언트 + 힌트 문구)로 폴백
 
-import goblinSprite from '@/assets/monster/goblin.png'
 import scene1fDead from '@/assets/scene/1f_scene_dead.png'
 import scene1fF from '@/assets/scene/1f_scene_f.png'
 import scene1fFl from '@/assets/scene/1f_scene_fl.png'
@@ -13,9 +12,9 @@ import scene1fLr from '@/assets/scene/1f_scene_lr.png'
 import scene1fStairs from '@/assets/scene/1f_scene_stairs.png'
 import type { SceneBackgroundKind } from './viewModel'
 
-/** 몬스터 베이스 (128×128) — [기획 변경 진행 중] 틴트 다변화 폐기, 종별 컬러 스프라이트로
-    전환 예정 (ali 결정). 컬러 세트가 들어올 때까지 회색조 고블린 + 틴트를 임시 유지 */
-export const MONSTER_BASE_SPRITE = goblinSprite
+/** 몬스터 스프라이트 (128×128) — 종별 컬러 6종으로 재작업 중 (ART.md 표, 회색조 파일럿
+    삭제). null 동안 MonsterSprite가 플레이스홀더로 폴백. 세트가 들어오면 종별 맵으로 교체 */
+export const MONSTER_BASE_SPRITE: string | null = null
 
 /** 유니크 배경 에셋 (640×360) — 반전 파생(fr·r)은 파일이 없다는 것 자체가 규칙 */
 const SCENE_1F: Partial<Record<SceneBackgroundKind, string>> = {
