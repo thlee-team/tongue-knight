@@ -10,7 +10,8 @@ export default defineConfig(({ mode, command }) => {
   // 자격증명은 dev 서버 프로세스(.env, gitignore)에만 있고 번들·브라우저에 노출되지
   // 않는다. 브라우저 쪽 Anthropic SDK는 자리표시 자격증명으로 이 경로를 부르고,
   // 여기서 실제 값을 주입해 Anthropic으로 전달한다 (docs/GM-ENGINE-INTEGRATION.md).
-  // ⚠️ `--host`와 병용 금지 — dev 서버가 LAN에 열리면 이 중계가 무인증으로 키를 태운다.
+  // LAN 노출 방어: 중계는 loopback 발 요청만 받는다 (아래 proxyReq 가드) — `--host`로
+  // dev 서버가 LAN에 열려도 같은 네트워크의 타 기기가 이 키를 태울 수 없다 (Codex 리뷰 P1).
   const env = loadEnv(mode, process.cwd(), '')
   const credential = (env.ANTHROPIC_API_KEY ?? '').trim()
   // OAuth 토큰(sk-ant-oat/ort)은 API 키와 전송 방식이 다르다 — Bearer + beta 헤더
@@ -42,7 +43,18 @@ export default defineConfig(({ mode, command }) => {
               changeOrigin: true,
               rewrite: (p) => p.replace(/^\/gm-relay/, ''),
               configure(proxy) {
-                proxy.on('proxyReq', (proxyReq) => {
+                proxy.on('proxyReq', (proxyReq, req, res) => {
+                  // loopback 전용 — `--host`로 LAN에 열려도 타 기기는 이 중계를 못 쓴다.
+                  // 자격증명 주입 전에 자르므로 거부된 요청은 키 근처에도 못 간다 (Codex 리뷰 P1)
+                  const remote = req.socket.remoteAddress ?? ''
+                  const isLoopback = remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1'
+                  if (!isLoopback) {
+                    proxyReq.destroy()
+                    res.statusCode = 403
+                    res.setHeader('content-type', 'application/json')
+                    res.end('{"error":"gm-relay는 loopback 전용입니다"}')
+                    return
+                  }
                   // 브라우저가 보낸 자리표시 자격증명을 지우고 실제 값을 주입한다
                   proxyReq.removeHeader('x-api-key')
                   proxyReq.removeHeader('authorization')
