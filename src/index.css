@@ -1197,6 +1197,12 @@
     background: oklch(0.05 0.005 130);
   }
 
+  /* 노드 이동 걸음 줌 — 암전(SceneFxLayer)이 걷히는 동안 살짝 다가서는 한 걸음
+     (UI 폴리싱 ③). 스테이지 영역 전체에 걸어 배경·스프라이트·오버레이가 함께 움직인다 */
+  .fx-move-scene {
+    animation: fx-move-step 0.6s ease-out;
+  }
+
   /* 씬 떨림 (함정 돌입) · 화면 짧은 셰이크 (reject) — GameScreen이 클래스 토글 */
   .fx-shake-scene {
     animation: fx-shake 0.4s steps(2, end);
@@ -1236,6 +1242,10 @@
   60% { transform: translate(-4px, -2px); }
   80% { transform: translate(3px, 2px); }
 }
+@keyframes fx-move-step {
+  0% { transform: scale(1.045); }
+  100% { transform: scale(1); }
+}
 @keyframes fx-monster-hit {
   0% { transform: translate(0, 0); filter: brightness(1); }
   12% { transform: translate(-5px, 1px); filter: brightness(2.8) saturate(0.3); }
@@ -1266,7 +1276,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .fx-shake-scene, .fx-shake-screen, .fx-heal-glow, .fx-input-pulse,
-  .fx-portrait-approve, .fx-portrait-reject, .fx-monster-hit { animation: none; }
+  .fx-portrait-approve, .fx-portrait-reject, .fx-monster-hit, .fx-move-scene { animation: none; }
   .gm-pending-bar-runner, .gm-pending-message::after { animation: none; }
 }
 

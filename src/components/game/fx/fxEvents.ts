@@ -47,6 +47,9 @@ export type FxEvent =
   | { type: 'damage'; amount: number }
   /** 회복 — HP 바 녹색 글로우 */
   | { type: 'heal'; amount: number }
+  /** 노드 이동 — 씬 짧은 암전 스텝 + 걸음 줌 (즉시 전환 체감 보완 — ali UI 폴리싱 ③).
+      층 전환(floor-transition)의 경량판: 같은 층 내 이동에만 붙는다 */
+  | { type: 'move-transition' }
   /** 층 전환 — 암전 → 층 타이틀 카드 → 페이드인 */
   | { type: 'floor-transition'; floor: 1 | 2 | 3; floorName: string }
   /** 보스 등장 — 화면 진동 + 일러스트 줌인 + 보스 대사 단독 출력 */
@@ -119,6 +122,9 @@ export function fxDuration(event: FxEvent, reducedMotion: boolean): number {
       return reducedMotion ? 300 : 600
     case 'heal':
       return reducedMotion ? 300 : 900
+    case 'move-transition':
+      // 암전 유지 → 걸음 줌과 함께 새 장소 공개 (탐사 페이스를 해치지 않는 길이)
+      return reducedMotion ? 250 : 700
     case 'floor-transition':
       return reducedMotion ? 900 : 2000
     case 'boss-intro':

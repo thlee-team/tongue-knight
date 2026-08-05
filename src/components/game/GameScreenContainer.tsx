@@ -134,6 +134,7 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
     fxCutoffId,
     floor: game?.currentFloor ?? null,
     floorName: vm?.map.floorName ?? '',
+    nodeId: game?.currentNodeId ?? null,
     encounterKey: encounterKind !== null ? `${encounterKind}:${monsterVM!.monsterId}` : null,
     encounterKind,
     monsterId: encounterKind !== null ? monsterVM!.monsterId : null,

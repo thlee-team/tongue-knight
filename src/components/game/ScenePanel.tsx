@@ -13,6 +13,8 @@ interface ScenePanelProps {
   overlay?: React.ReactNode
   /** 함정 돌입 씬 떨림 (ART.md — 함정은 몬스터 팝인 대신 중앙 화면 떨림) */
   fxShake?: boolean
+  /** 노드 이동 걸음 줌 재생 시퀀스 (암전 오버레이는 SceneFxLayer — UI 폴리싱 ③) */
+  moveSeq?: number | null
   /** 전투·보스 돌입 팝인 — 재생 시퀀스 (null=평상시). 값이 바뀔 때마다 낙하 재생 */
   monsterPopInSeq?: number | null
   /** 몬스터 피격 — 스프라이트 플래시+떨림 재생 시퀀스 (피해 숫자는 SceneFxLayer) */
@@ -62,6 +64,7 @@ export default function ScenePanel({
   scene,
   overlay,
   fxShake,
+  moveSeq = null,
   monsterPopInSeq = null,
   monsterHitSeq = null,
   onMove,
@@ -105,7 +108,9 @@ export default function ScenePanel({
 
       <div
         ref={stageAreaRef}
-        className="scene-stage-area"
+        // key 리마운트 금지 — ResizeObserver가 이 요소에 붙어 있다 (mount 1회 effect).
+        // 이동 연출 사이에는 이벤트 간극으로 클래스가 떼졌다 붙어 애니메이션이 재시작된다
+        className={moveSeq !== null ? 'scene-stage-area fx-move-scene' : 'scene-stage-area'}
         // 스테이지 좌표계를 오버레이(FX 대역)에 전파 — 자식 어디서든 var로 참조 가능
         style={
           {

@@ -82,6 +82,8 @@ export default function GameScreen({ vm, fx, awaitingVerdict = false, actions, o
     fxEvent?.type === 'encounter-start' && fxEvent.kind !== 'trap' ? fxSeq : null
   // 몬스터 피격 = 스프라이트 플래시+떨림 (피해 숫자는 SceneFxLayer가 같은 이벤트로 재생)
   const monsterHitSeq = fxEvent?.type === 'monster-hit' ? fxSeq : null
+  // 노드 이동 = 씬 암전 스텝(SceneFxLayer) + 걸음 줌(스테이지 영역 클래스 — UI 폴리싱 ③)
+  const moveSeq = fxEvent?.type === 'move-transition' ? fxSeq : null
 
   // DEV — FX 데모 패널이 열려 있으면 씬에 데모 몬스터를 세워 실물 스프라이트 경로
   // (ScenePanel 팝인·피격, HP 증감 겹침)로 연출을 검증한다. 처치 재생 중에는 실게임처럼
@@ -138,6 +140,7 @@ export default function GameScreen({ vm, fx, awaitingVerdict = false, actions, o
       <ScenePanel
         scene={scene}
         fxShake={sceneShake}
+        moveSeq={moveSeq}
         monsterPopInSeq={monsterPopInSeq}
         monsterHitSeq={monsterHitSeq}
         onMove={actions.onMove}

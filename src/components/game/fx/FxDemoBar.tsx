@@ -42,6 +42,7 @@ export default function FxDemoBar({ fx, onPreview, onOpenChange, onToggleVerdict
     ['판정 대기 토글', () => onToggleVerdictPending?.()],
     ['피해', () => fx.playNow({ type: 'damage', amount: 5 })],
     ['회복', () => fx.playNow({ type: 'heal', amount: 8 })],
+    ['이동 전환', () => fx.playNow({ type: 'move-transition' })],
     ['층 전환', () => fx.playNow({ type: 'floor-transition', floor: 2, floorName: '중앙 갱도' })],
     ['보스', () => fx.playNow({ type: 'boss-intro', monsterName: '두목', line: '두목이 어둠에서 걸어 나온다. "겁도 없이 여기까지 기어들어 왔군."' })],
     // '설득 시퀀스' 데모 제거 — 승인과 주사위는 한 세트가 아니다: 승인 후 굴림 여부는
