@@ -14,6 +14,27 @@ interface SceneFxLayerProps {
   sceneHasMonster?: boolean
 }
 
+// 거절 낙담 줄기 — 스탬프를 중심으로 승인 스파클과 같은 넓은 산개(X ±260px)에서
+// 세로 직선들이 흘러내린다. Y 시작점도 제각각이라 커튼처럼 일렬로 늘어서지 않는다
+// (만화적 낙담 연출 차용 — ali 레퍼런스). 부정 FX 공용 문법 — 이후 부정 연출은
+// 이 효과를 차용한다 (ali 기획). 결정적 고정값
+const TEARS = [
+  { x: -250, y: -90, len: 34, delay: 0.04 },
+  { x: -210, y: 40, len: 20, delay: 0.16 },
+  { x: -170, y: -30, len: 46, delay: 0 },
+  { x: -130, y: 80, len: 26, delay: 0.12 },
+  { x: -90, y: -110, len: 38, delay: 0.2 },
+  { x: -50, y: 10, len: 22, delay: 0.07 },
+  { x: -10, y: -60, len: 50, delay: 0.14 },
+  { x: 30, y: 60, len: 28, delay: 0.02 },
+  { x: 70, y: -100, len: 40, delay: 0.18 },
+  { x: 110, y: -10, len: 24, delay: 0.09 },
+  { x: 150, y: 50, len: 44, delay: 0.05 },
+  { x: 190, y: -70, len: 30, delay: 0.22 },
+  { x: 230, y: 20, len: 36, delay: 0.11 },
+  { x: 260, y: -40, len: 18, delay: 0.15 },
+]
+
 // 승인·회복 스파클 산개 위치 — 결정적 고정값 (연출에 Math.random 금지 — docs/CODING-GUIDE.md).
 // 씬 폭을 넓게 쓰도록 산개 반경을 크게, 크기 2종 혼합 (시인성 피드백 반영)
 const SPARKS = [
@@ -218,6 +239,27 @@ export default function SceneFxLayer({ event, seq, sceneHasMonster = false }: Sc
                   initial={{ opacity: 0, scale: 0 }}
                   animate={{ opacity: [0, 1, 0], scale: [0, 1.2, 0.6], y: spark.y < 0 ? -34 : -18 }}
                   transition={{ delay: spark.delay, duration: 0.75, ease: 'easeOut' }}
+                  aria-hidden
+                />
+              ))}
+            </>
+          )}
+          {event.verdict === 'reject' && (
+            // 거절 — 화면 떨림(ScreenFx)에 더해 스탬프 주변 넓은 산개에서 낙담 줄기가
+            // 흘러내린다. 낙하는 easeIn(중력감) + 말미 페이드 (재생 창 1100ms 안에 소산)
+            <>
+              {TEARS.map((tear) => (
+                <motion.span
+                  key={`${tear.x},${tear.y}`}
+                  className="fx-tear"
+                  style={{
+                    left: `calc(50% + ${tear.x}px)`,
+                    top: `calc(50% + ${tear.y}px)`,
+                    height: tear.len,
+                  }}
+                  initial={{ opacity: 0, y: 0 }}
+                  animate={{ opacity: [0, 0.85, 0.85, 0], y: 68 }}
+                  transition={{ delay: tear.delay, duration: 0.8, ease: 'easeIn' }}
                   aria-hidden
                 />
               ))}

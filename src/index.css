@@ -984,19 +984,21 @@
     letter-spacing: 0.1em;
     transform: rotate(-6deg);
   }
-  /* 판정 스탬프 — 반투명 바탕으로 씬 위 시인성 보강 (성공/실패 구분이 흐리다는 실플레이 피드백) */
+  /* 판정 스탬프 — 불투명 틴트 플레이트: 씬 중앙 버튼 등 오브젝트와 겹쳐도 비쳐 보이지
+     않는다 (반투명 바탕은 중앙 액션과 겹치면 가독성이 무너진다는 실플레이 피드백) */
   .fx-stamp--success {
     color: oklch(0.8 0.16 130);
-    background: oklch(0.8 0.16 130 / 0.14);
+    background: oklch(0.23 0.05 130);
     box-shadow: inset 0 0 0 3px oklch(0.8 0.16 130 / 0.8);
   }
   .fx-stamp--fail {
     color: var(--tongue-light);
-    background: oklch(0.66 0.2 12 / 0.16);
+    background: oklch(0.24 0.06 12);
     box-shadow: inset 0 0 0 3px oklch(0.66 0.2 12 / 0.8);
   }
   .fx-stamp--approve {
     color: var(--lantern);
+    background: oklch(0.24 0.04 85);
     box-shadow: inset 0 0 0 3px oklch(0.82 0.13 85 / 0.8);
   }
 
@@ -1026,6 +1028,21 @@
   }
   .fx-spark--lantern { background: var(--lantern); }
   .fx-spark--heal { background: oklch(0.78 0.15 140); }
+
+  /* 낙담 줄기 — 거절 등 부정 FX 공용: 길이가 제각각인 세로 직선들이 넓은 산개에서
+     흘러내린다 (만화적 낙담 연출 차용 — ali 레퍼런스). 색은 실패 스탬프보다 채도를
+     낮춘 붉은 계열로 통일, 위끝이 투명하게 새어들어 낙하 잔상을 만든다 */
+  .fx-tear {
+    position: absolute;
+    width: 3px;
+    pointer-events: none;
+    background: linear-gradient(
+      to bottom,
+      oklch(0.62 0.11 12 / 0),
+      oklch(0.62 0.11 12 / 0.85) 45%,
+      oklch(0.62 0.11 12)
+    );
+  }
 
   /* 피해·회복 비네트 — 화면 가장자리 플래시 (구조 동일, 색만 다름) */
   .fx-vignette {
