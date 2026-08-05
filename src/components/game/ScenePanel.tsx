@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Dices, Ghost } from 'lucide-react'
-import { sceneBackgroundOf } from './gameAssets'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Dices } from 'lucide-react'
+import { BOSS_SPRITE, sceneBackgroundOf } from './gameAssets'
 import MonsterSprite from './MonsterSprite'
 import type { GameActionId, MoveDirection, MoveTargetVM, SceneVM } from './viewModel'
 
@@ -173,12 +173,10 @@ export default function ScenePanel({
                   title="클릭해서 살펴본다"
                 >
                   {scene.monster.isBoss ? (
-                    // 보스는 전용 컬러 일러스트 예정 (틴트 미적용 — ART.md) — 에셋 전 플레이스홀더
-                    <span className="flex h-32 w-32 flex-col items-center justify-center gap-1 bg-[oklch(0.24_0.03_300)] shadow-[inset_0_0_0_2px_var(--line-hard)]">
-                      <Ghost size={40} className="text-[oklch(0.7_0.06_300)]" aria-hidden />
-                      <span className="font-pixel text-[11px] text-[oklch(0.7_0.06_300)]">
-                        {scene.monster.name} — 보스 일러스트
-                      </span>
+                    // 보스 전용 일러스트 — 일반 몬스터의 2배(256), 종 배정·반전 없이 고정 (ART.md).
+                    // 기본 스택은 128 고정이라 보스 모디파이어로 크기를 분리한다 (Codex 리뷰 P1)
+                    <span className="monster-sprite-stack monster-sprite-stack--boss" aria-hidden>
+                      <img src={BOSS_SPRITE} alt="" width={256} height={256} draggable={false} />
                     </span>
                   ) : (
                     <MonsterSprite monsterId={scene.monster.monsterId} />

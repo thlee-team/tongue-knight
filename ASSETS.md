@@ -44,6 +44,24 @@ OpenAI의 권리·이익이 사용자(생성자)에게 양도된다 — 본 프�
 | `src/assets/scene/2f_scene_stairs.png` | ChatGPT (GPT 이미지 생성) | 상동 + 하강 계단 구조 지시 | 2026-08-05 | end 노드 전용 |
 | `src/assets/scene/3f_scene_f.png` | ChatGPT (GPT 이미지 생성) | 아래 "3f_scene_f (심층 통로)" 전문 | 2026-08-05 | |
 | `src/assets/scene/3f_scene_boss.png` | ChatGPT (GPT 이미지 생성) | 아래 "3f_scene_boss (보스방 — 거대 공동)" 전문 | 2026-08-05 | 프롬프트에 없던 왕좌·깃발이 생성됐으나 채택 — "광산 주인 자처·인정욕구"(LORE 5절)와 부합한다고 판단 (ali 확인) |
+| `src/assets/monster/goblin.png` | ChatGPT (GPT 이미지 생성) | 아래 "몬스터 종별 컬러 프롬프트" 베이스 + goblin 지시 | 2026-08-05 | 원본 1024 → 최근접 이웃 128×128, 투명 배경 유지 (몬스터 6종 공통 — 이하 같음) |
+| `src/assets/monster/kobold.png` | ChatGPT (GPT 이미지 생성) | 상동 + kobold 지시 | 2026-08-05 | 보스와 종·배색 연결 (러스트 레드 + 모래색 배) |
+| `src/assets/monster/slime.png` | ChatGPT (GPT 이미지 생성) | 상동 + slime 지시 | 2026-08-05 | |
+| `src/assets/monster/bat.png` | ChatGPT (GPT 이미지 생성) | 상동 + bat 지시 | 2026-08-05 | |
+| `src/assets/monster/mushroom.png` | ChatGPT (GPT 이미지 생성) | 상동 + mushroom 지시 | 2026-08-05 | |
+| `src/assets/monster/golem.png` | ChatGPT (GPT 이미지 생성) | 상동 + golem 지시 | 2026-08-05 | |
+| `src/assets/monster/boss.png` | ChatGPT (GPT 이미지 생성) | 아래 "보스 일러스트 프롬프트" 전문 (kobold 완성본 레퍼런스 첨부) | 2026-08-05 | 원본 1024 → 최근접 이웃 256×256, 투명 배경 유지 |
+| `src/assets/portrait/hero_neutral.png` | ChatGPT (GPT 이미지 생성) | 아래 "주인공 초상화 프롬프트" 기본 전문 | 2026-08-05 | 원본 1254 → 최근접 이웃 96×96 (배경 포함 — 초상화 3종 공통) |
+| `src/assets/portrait/hero_pleased.png` | ChatGPT (GPT 이미지 생성) | 상동 변형 베이스(neutral 레퍼런스 첨부) + pleased 지시 | 2026-08-05 | GM 승인 리액션 표정 |
+| `src/assets/portrait/hero_flustered.png` | ChatGPT (GPT 이미지 생성) | 상동 + flustered 지시 | 2026-08-05 | GM 거절 리액션 표정 |
+| `src/assets/item/potion.png` | ChatGPT (GPT 이미지 생성) | 아래 "아이템 카테고리 아이콘 프롬프트" 베이스 + potion 지시 | 2026-08-05 | 원본 1024 → 최근접 이웃 64×64, 투명 배경 유지 (아이콘 6종 공통 — 이하 같음) |
+| `src/assets/item/ore.png` | ChatGPT (GPT 이미지 생성) | 상동 + ore 지시 | 2026-08-05 | |
+| `src/assets/item/key.png` | ChatGPT (GPT 이미지 생성) | 상동 + key 지시 | 2026-08-05 | |
+| `src/assets/item/lantern.png` | ChatGPT (GPT 이미지 생성) | 상동 + lantern 지시 | 2026-08-05 | |
+| `src/assets/item/gold.png` | ChatGPT (GPT 이미지 생성) | 상동 + gold 지시 (개정 — 주머니·바닥선 배제) | 2026-08-05 | 1차 생성물의 전폭 반투명 가로줄(바닥선 잔재)로 재생성 |
+| `src/assets/item/misc.png` | ChatGPT (GPT 이미지 생성) | 상동 + misc 지시 | 2026-08-05 | |
+| `src/assets/ending_clear.png` | ChatGPT (GPT 이미지 생성) | 아래 "엔딩 삽화 프롬프트" ending_clear 전문 (사유 중립 개정판) | 2026-08-05 | 원본 1672×941 → 1664×936 중앙 크롭 → 최근접 이웃 640×360 (엔딩 2종 공통) |
+| `src/assets/ending_gameover.png` | ChatGPT (GPT 이미지 생성) | 상동 ending_gameover 전문 | 2026-08-05 | |
 
 ### 타이틀 삽화 프롬프트
 
@@ -61,25 +79,178 @@ a tiny chibi knight with a confident smug grin standing at the mine entrance
 in the lower third of the frame, seen from behind, hand on hip
 ```
 
-### 몬스터 베이스 프롬프트 — 고블린 (재작업 참고용)
+### 몬스터 종별 컬러 프롬프트 (6종 — 생성 예정)
 
-> 회색조 파일럿(goblin.png)은 삭제됨 — 틴트 폐기로 **종별 컬러 6종**으로 재작업 예정
-> (ART.md 표: 고블린 광부는 이 베이스 형태를 컬러로 재생성, 헬멧 랜턴 유지).
-> 컬러 재생성 시 아래에서 grayscale 지시 2줄을 빼고 종별 색·디테일 지시를 더한다
+ART.md "몬스터 종별 스프라이트" 절의 확정 6종. 회색조 파일럿(goblin.png)은 삭제됨 —
+틴트 폐기로 종별 컬러 재작업 (고블린 광부는 회색조 베이스 형태를 컬러로 재생성,
+**헬멧 랜턴 유지**). 아래 공통 베이스에 종별 지시를 끼워 1종씩 생성한다
+(씬 배경 변형 프롬프트와 같은 문법). 파일명 규칙: `src/assets/monster/{종코드}.png`
+(goblin / kobold / slime / bat / mushroom / golem), 후처리: 투명 배경 유지,
+128×128 최근접 이웃 리사이즈.
+
+공통 베이스:
 
 ```
 cute chibi pixel art, 128x128 sprite, dark fantasy abandoned mine setting,
 humorous and friendly expression, thick dark outline,
 limited palette, flat shading, transparent background,
-grayscale monochrome shading, no color,
-small round goblin-like mine creature standing upright, front view,
-big expressive eyes, slightly dopey grin, tiny arms,
-looks more negotiable than menacing,
-bright mid-gray base tones with simple 2-3 step shading,
+{종별 지시}
+big expressive eyes, looks more negotiable than menacing,
+saturated character accent colors over a dark-toned base,
+simple 2-3 step shading,
 avoid large pure black or pure white areas except the outline,
 full body visible, centered, feet near the bottom edge,
 no text, no watermark, no background elements
 ```
+
+종별 지시:
+
+- **goblin (고블린 광부)**: `small round goblin mine worker standing upright, front view, mossy green skin, wearing a tiny mining helmet with a glowing amber lantern lamp, worn leather vest, holding a small pickaxe, slightly dopey grin, tiny arms`
+- **kobold (코볼트 부하)**: `small kobold minion standing upright, front view, rust-red scales with a pale sandy belly, big pointed ears, tiny snout with a nervous toothy grin, tattered dark cloth scrap tied around the waist, tiny arms` — 보스(코볼트 대장)와 같은 종으로 보이는 배색 유지 (보스 일러스트 제작 시 이 배색을 레퍼런스로 사용)
+- **slime (동굴 슬라임)**: `translucent teal cave slime blob, front view, low round jelly silhouette, glowing ore shards (violet and amber) visible swallowed inside the body, glossy highlight on top, simple wide-eyed face` — "feet near the bottom edge"는 몸체 바닥으로 해석
+- **bat (동굴 박쥐)**: `small cave bat hovering low with spread wings, front view, dusty purple-gray fur, oversized ears, tiny fangs in a goofy smile, wings raised mid-flap, compact round body` — 실루엣 변화 담당 (소형·날개), 발 대신 몸체 하단 기준
+- **mushroom (버섯 몬스터)**: `chubby mushroom creature standing upright, front view, wide muted red-brown cap with pale spots, pale beige stem body, half-closed sleepy eyes with a drowsy yawning expression, faint glowing spores drifting around the cap, tiny arms`
+- **golem (바위 정령)**: `bulky rock golem spirit standing upright, front view, body of stacked dark stone chunks with veins of glowing teal ore crystal, large heavy silhouette filling the frame, small glowing eyes on a big round head, stubby stone arms, grumpy but harmless expression` — 대형 실루엣 담당
+
+### 주인공 초상화 프롬프트 (3종 — 생성 예정)
+
+ART.md 필요 에셋 6번 (초상 96×96, GM 판정 리액션용 표정 변형). 코드는 3종 표정을
+이미 기다린다 (`viewModel.ts` portrait: neutral/pleased/flustered — 승인=pleased,
+거절=flustered, StatusPanel 플레이스홀더). **기본(neutral)을 먼저 생성**하고, 표정
+변형 2종은 기본을 레퍼런스 이미지로 첨부해 표정 지시만 바꿔 생성한다 (씬 배경 변형과
+같은 방식 — 동일 인물 유지). 파일명 규칙: `src/assets/portrait/hero_{표정코드}.png`
+(neutral / pleased / flustered), 후처리: 96×96 최근접 이웃 리사이즈 (배경 포함 정방형
+버스트 — 스프라이트가 아니므로 투명 배경 아님, ART.md 형식 규칙).
+
+기본(neutral) 프롬프트 — 타이틀 삽화의 기사(자신만만한 능글 미소)와 같은 인물:
+
+```
+cute chibi pixel art, 96x96 character portrait, bust shot,
+the hero of a comedy dungeon crawler: a smooth-talking wandering knight
+who fights with words instead of swords,
+front view, head and shoulders centered and filling most of the frame,
+confident smug grin, relaxed eyebrows, bright expressive eyes,
+short tousled hair, simple worn traveler's armor with a scarf,
+thick dark outline, limited palette, flat shading,
+saturated character accent colors over a dark-toned base,
+simple dark mine rock background kept plain and out of focus,
+simple 2-3 step shading,
+avoid large pure black or pure white areas except the outline,
+no text, no watermark
+```
+
+표정 변형 프롬프트 (완성된 neutral을 레퍼런스 이미지로 첨부):
+
+```
+same character as the attached reference image:
+keep the exact same art style, palette, hair, armor, scarf and background,
+only change the facial expression as follows —
+{표정별 지시}
+cute chibi pixel art, 96x96 character portrait, bust shot, front view,
+thick dark outline, limited palette, flat shading,
+no text, no watermark
+```
+
+표정별 지시:
+
+- **pleased (만족 — GM 승인 리액션)**: `a bright pleased expression: wide satisfied grin, eyebrows raised, sparkling eyes — the face of someone whose words just worked perfectly`
+- **flustered (당황 — GM 거절 리액션)**: `a flustered panicked expression: wavering open mouth, wide unsettled eyes, a single sweat drop on the temple, eyebrows tilted up — the face of someone whose words just fell flat`
+
+### 보스 일러스트 프롬프트 — 코볼트 대장 (생성 예정)
+
+ART.md 필요 에셋 4번. **256×256 투명 스프라이트** (일반 몬스터 128의 2배 — 씬 배경
+위에 직접 올려 압도감, 2026-08-05 ali 결정). **코볼트 부하(kobold) 스프라이트를
+레퍼런스 이미지로 첨부**해 같은 종·배색으로 생성한다 (시각 연결 — ART.md).
+LORE 5절: 광산 주인 자처, 겉은 당당·속은 인정욕구. 파일명: `src/assets/monster/boss.png`,
+후처리: 투명 배경 유지, 256×256 최근접 이웃 리사이즈.
+
+```
+cute chibi pixel art, 256x256 sprite, dark fantasy abandoned mine setting,
+the boss of a comedy dungeon crawler: a kobold chief who claims to be
+the rightful owner of the mine,
+large kobold standing upright, front view,
+rust-red scales with a pale sandy belly, big pointed ears
+(same species and colors as the small kobold in the attached reference image),
+proud puffed chest but slightly anxious insecure eyes,
+wearing a tattered dark-red cape and a dented oversized foreman helmet,
+holding a worn ledger book under one arm and a pickaxe like a scepter,
+thick dark outline, limited palette, flat shading, transparent background,
+big expressive eyes, looks more pompous than terrifying,
+saturated character accent colors over a dark-toned base,
+simple 2-3 step shading,
+avoid large pure black or pure white areas except the outline,
+full body visible, centered, feet near the bottom edge,
+no text, no watermark, no background elements
+```
+
+### 엔딩 삽화 프롬프트 (2종 — 생성 예정)
+
+ART.md 필요 에셋 2번 (640×360). type만 삽화를 가른다 — cause(처치/설득/GM 자유 사유)
+불문으로 쓰이므로 **사유 중립** 구도 (decisions/0011). 파일명:
+`src/assets/ending_{clear|gameover}.png`, 후처리: 타이틀과 동일 (1672×941 →
+1664×936 중앙 크롭 → NN 640×360).
+
+`ending_clear` (클리어 — 광산을 나서는 아침. 몬스터 배웅 없음 — 설득 클리어에만
+어울리는 구도가 되므로 처치·설득 모두에 맞게 인물 외 크리처 배제, ali 2026-08-05):
+
+```
+640x360 pixel art, ending illustration for a comedy dungeon crawler,
+the tiny chibi knight walking out of an abandoned mine entrance
+into warm morning light, seen from behind, hand on hip,
+the dark tunnel mouth lying quiet behind,
+weathered wooden support beams framing the scene,
+minecart rails leading out toward rolling hills in soft dawn haze,
+warm amber and soft dawn tones over dark moss-green rocks,
+thick dark outlines, limited palette, flat shading,
+relieved lighthearted mood, no creatures, no text, no letters, no watermark
+```
+
+`ending_gameover` (사망 — 유머 유지, 고어 금지):
+
+```
+640x360 pixel art, ending illustration for a comedy dungeon crawler,
+game over scene: the tiny chibi knight slumped sitting against
+a dark mine tunnel wall, dizzy swirl eyes and tongue sticking out,
+helmet tilted over the face, a single lantern casting a dim amber pool of light,
+goofy monster silhouettes peeking from the darkness with awkward concern,
+cold blue-gray rock tones with sparse warm lantern accents,
+thick dark outlines, limited palette, flat shading,
+gloomy but humorous mood, not gory, no blood, no text, no watermark
+```
+
+### 아이템 카테고리 아이콘 프롬프트 (6종 — 생성 예정)
+
+아이템 이름은 GM이 자유 지급하는 오픈엔드라 아이템별 이미지는 불가 — **이름 키워드 →
+카테고리 매칭**(UI 순수 함수, 수령 후 와이어링) 방식의 카테고리 아이콘 6종
+(2026-08-05 ali 결정, ART.md 필요 에셋 8번 신설). 파일명:
+`src/assets/item/{카테고리}.png`, 후처리: 투명 배경 유지, 64×64 최근접 이웃 리사이즈.
+
+> 구성 개정 (2026-08-05 ali): **weapon 제외** — 장비 시스템이 없어 무기는 기계 효과
+> 없는 서사 소품, 무기류 이름은 misc로 흡수. 대신 **gold(재화)** 추가 — 시작 골드
+> 지급·교섭에서 골드 사용 기획 제안과 연동 (core 규칙 협의: STATE ali-0805a).
+> **tool → lantern 개명** — 카테고리명은 그려진 사물 기준 (다른 카테고리와 일관).
+> 최종 6종: potion / ore / key / lantern / gold / misc.
+
+공통 베이스:
+
+```
+cute chibi pixel art, 64x64 game item icon, dark fantasy abandoned mine theme,
+{카테고리 지시}
+single object centered, filling most of the frame, slight 3/4 view,
+thick dark outline, limited palette, flat shading, transparent background,
+saturated accent colors over a dark-toned base, simple 2-3 step shading,
+avoid large pure black or pure white areas except the outline,
+no text, no watermark, no background elements
+```
+
+카테고리 지시:
+
+- **potion (회복 물약)**: `a small round glass potion bottle with a cork stopper, glowing warm red-pink healing liquid, a tiny sparkle highlight on the glass`
+- **ore (광석·보석·귀중품)**: `a rough chunk of dark rock studded with glowing teal and violet ore crystals`
+- **key (열쇠·통행증)**: `an old brass key with a round bow and simple teeth, slightly rusty`
+- **lantern (등불 — 횃불·랜턴 등 빛 도구)**: `a small hand lantern with a warm amber flame inside a worn metal frame` — 카테고리명은 그려진 사물 기준 (tool은 추상 분류라 개명, 2026-08-05 ali). 밧줄·곡괭이 등 그 외 도구류는 misc로
+- **gold (골드 — 재화)**: `a short neat stack of shiny gold coins with two loose coins lying beside it, warm yellow glint, coins only, no pouch, no bag, no sack, no container` — 재화 표시 겸용 (교섭 재료 기획 제안 — ali-0805a). 주머니 배제 지시는 misc(주머니 아이콘)와의 시각 구분 목적 — 1차 생성에서 주머니가 함께 나와 개정 (2026-08-05)
+- **misc (잡동사니 — 기본값)**: `a small tied burlap pouch with a rope knot and patched fabric` — 무기류·일반 도구류 이름도 여기로 흡수
 
 ### 씬 배경 프롬프트 — 1층 입구 갱도
 

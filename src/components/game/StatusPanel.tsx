@@ -1,4 +1,4 @@
-import { Frown, Smile, User } from 'lucide-react'
+import { HERO_PORTRAITS } from './gameAssets'
 import type { StatusVM } from './viewModel'
 
 interface StatusPanelProps {
@@ -20,10 +20,10 @@ export default function StatusPanel({ status, portraitOverride, healGlow, fxSeq 
       {/* 2행 구성 — 상단 초상화, 하단 이름·HP */}
       <div className="flex min-h-0 flex-1 flex-col items-center gap-2">
         <div className="flex min-h-0 w-full flex-1 items-center justify-center">
-          {/* 초상화 96×96 에셋 도입 전 플레이스홀더 — 표정 변형은 portrait 값으로 전환 예정 */}
+          {/* 초상화 96×96 — 표정 변형 3종 (승인=pleased / 거절=flustered, ART.md verdict 리액션) */}
           <div
             key={portraitOverride ? `verdict-${fxSeq}` : 'portrait'}
-            className={`flex aspect-square h-full max-h-24 items-center justify-center bg-[oklch(0.3_0.04_125)] shadow-[inset_0_0_0_2px_var(--line-hard)] ${
+            className={`flex aspect-square h-full max-h-24 items-center justify-center shadow-[inset_0_0_0_2px_var(--line-hard)] ${
               portraitOverride === 'pleased'
                 ? 'fx-portrait-approve'
                 : portraitOverride === 'flustered'
@@ -32,14 +32,14 @@ export default function StatusPanel({ status, portraitOverride, healGlow, fxSeq 
             }`}
             title={`초상화 (${portrait})`}
           >
-            {/* 표정 에셋 도입 전 가시화 — 승인=미소 / 거절=울상 (ART.md verdict 리액션) */}
-            {portrait === 'pleased' ? (
-              <Smile size={36} className="text-[--lantern]" aria-hidden />
-            ) : portrait === 'flustered' ? (
-              <Frown size={36} className="text-[--tongue-light]" aria-hidden />
-            ) : (
-              <User size={36} className="text-[--ink-pale]" aria-hidden />
-            )}
+            <img
+              src={HERO_PORTRAITS[portrait]}
+              alt=""
+              width={96}
+              height={96}
+              draggable={false}
+              className="h-full w-full [image-rendering:pixelated]"
+            />
           </div>
         </div>
         <span className="font-pixel shrink-0 text-sm text-[--ink-pale]">{status.name}</span>

@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion'
-import { Skull, Sparkles } from 'lucide-react'
 import type { EndingInfo } from '@/core/ending'
 import type { LoadPoint } from '@/core/snapshot'
+import { ENDING_ILLUSTRATIONS } from '../gameAssets'
 import { useTypewriter } from './useTypewriter'
 
 interface EndingScreenProps {
@@ -40,25 +40,19 @@ export default function EndingScreen({ ending, epilogue, summary, onTitle, onLoa
         if (typing) skip() // 화면 클릭 = 타이핑 강제 완료 (PrologueScreen과 동일 동선)
       }}
     >
-      {/* 엔딩 삽화 (ART.md 에셋 #2 — 640×360, 도입 전 플레이스홀더) */}
-      <motion.div
-        className={`flex h-48 w-80 flex-col items-center justify-center gap-2 shadow-[inset_0_0_0_3px_var(--line-hard)] ${
-          isClear ? 'bg-[oklch(0.24_0.04_95)]' : 'bg-[oklch(0.18_0.03_20)]'
-        }`}
+      {/* 엔딩 삽화 (ART.md 에셋 #2 — 640×360, type만 삽화를 가른다: decisions/0011) */}
+      <motion.img
+        src={ENDING_ILLUSTRATIONS[ending.type]}
+        alt=""
+        width={640}
+        height={360}
+        draggable={false}
+        className="w-[32rem] max-w-full shadow-[inset_0_0_0_3px_var(--line-hard),0_0_40px_oklch(0_0_0/0.5)] [image-rendering:pixelated]"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 1.1 }}
         aria-hidden
-      >
-        {isClear ? (
-          <Sparkles size={44} className="text-[--lantern]" />
-        ) : (
-          <Skull size={44} className="text-[--tongue-light]" />
-        )}
-        <span className="font-pixel text-xs text-[--ink-dim]">
-          {isClear ? '클리어' : '사망'} 엔딩 삽화 640×360
-        </span>
-      </motion.div>
+      />
 
       <h1 className={`title-main text-4xl ${isClear ? '' : 'title-accent'}`}>
         {isClear ? '광산에 평화가 돌아왔다' : '혓바닥이 굳었다'}

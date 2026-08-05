@@ -3,6 +3,24 @@
 // (f=전진, l=좌, r=우; fr·r은 전용 파일 없이 fl·l의 좌우 반전 — ali 결정).
 // 에셋이 없는 층·종류는 null — ScenePanel이 플레이스홀더(그라디언트 + 힌트 문구)로 폴백
 
+import endingClear from '@/assets/ending_clear.png'
+import endingGameover from '@/assets/ending_gameover.png'
+import itemGold from '@/assets/item/gold.png'
+import itemKey from '@/assets/item/key.png'
+import itemLantern from '@/assets/item/lantern.png'
+import itemMisc from '@/assets/item/misc.png'
+import itemOre from '@/assets/item/ore.png'
+import itemPotion from '@/assets/item/potion.png'
+import monsterBat from '@/assets/monster/bat.png'
+import monsterBoss from '@/assets/monster/boss.png'
+import monsterGoblin from '@/assets/monster/goblin.png'
+import monsterGolem from '@/assets/monster/golem.png'
+import monsterKobold from '@/assets/monster/kobold.png'
+import monsterMushroom from '@/assets/monster/mushroom.png'
+import monsterSlime from '@/assets/monster/slime.png'
+import portraitFlustered from '@/assets/portrait/hero_flustered.png'
+import portraitNeutral from '@/assets/portrait/hero_neutral.png'
+import portraitPleased from '@/assets/portrait/hero_pleased.png'
 import scene1fDead from '@/assets/scene/1f_scene_dead.png'
 import scene1fF from '@/assets/scene/1f_scene_f.png'
 import scene1fFl from '@/assets/scene/1f_scene_fl.png'
@@ -19,11 +37,46 @@ import scene2fLr from '@/assets/scene/2f_scene_lr.png'
 import scene2fStairs from '@/assets/scene/2f_scene_stairs.png'
 import scene3fBoss from '@/assets/scene/3f_scene_boss.png'
 import scene3fF from '@/assets/scene/3f_scene_f.png'
-import type { SceneBackgroundKind } from './viewModel'
+import type { EndingInfo } from '@/core/types'
+import type { ItemCategory } from './itemVisual'
+import type { MonsterSpecies } from './monsterVisual'
+import type { SceneBackgroundKind, StatusVM } from './viewModel'
 
-/** 몬스터 스프라이트 (128×128) — 종별 컬러 6종으로 재작업 중 (ART.md 표, 회색조 파일럿
-    삭제). null 동안 MonsterSprite가 플레이스홀더로 폴백. 세트가 들어오면 종별 맵으로 교체 */
-export const MONSTER_BASE_SPRITE: string | null = null
+/** 몬스터 종별 컬러 스프라이트 (128×128 투명) — 종 배정은 monsterVisualOf (id 해시) */
+export const MONSTER_SPRITES: Record<MonsterSpecies, string> = {
+  goblin: monsterGoblin,
+  kobold: monsterKobold,
+  slime: monsterSlime,
+  bat: monsterBat,
+  mushroom: monsterMushroom,
+  golem: monsterGolem,
+}
+
+/** 보스(코볼트 대장) 전용 일러스트 (256×256 투명) — 종 배정·반전 없이 고정 (ART.md) */
+export const BOSS_SPRITE: string = monsterBoss
+
+/** 주인공 초상화 (96×96) — verdict 리액션 표정 전환 (승인=pleased / 거절=flustered) */
+export const HERO_PORTRAITS: Record<StatusVM['portrait'], string> = {
+  neutral: portraitNeutral,
+  pleased: portraitPleased,
+  flustered: portraitFlustered,
+}
+
+/** 아이템 카테고리 아이콘 (64×64 투명) — 매칭은 itemCategoryOf (이름 키워드) */
+export const ITEM_CATEGORY_ICONS: Record<ItemCategory, string> = {
+  potion: itemPotion,
+  ore: itemOre,
+  key: itemKey,
+  lantern: itemLantern,
+  gold: itemGold,
+  misc: itemMisc,
+}
+
+/** 엔딩 삽화 (640×360) — type만 삽화를 가른다 (cause 불문 — decisions/0011) */
+export const ENDING_ILLUSTRATIONS: Record<EndingInfo['type'], string> = {
+  clear: endingClear,
+  gameover: endingGameover,
+}
 
 /** 유니크 배경 에셋 (640×360) — 반전 파생(fr·r)은 파일이 없다는 것 자체가 규칙 */
 const SCENE_1F: Partial<Record<SceneBackgroundKind, string>> = {

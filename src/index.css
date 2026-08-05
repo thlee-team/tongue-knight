@@ -563,6 +563,11 @@
     width: 128px;
     height: 128px;
   }
+  /* 보스 전용 — 일반 몬스터의 2배 (256px 일러스트, ART.md 위압감 규격) */
+  .monster-sprite-stack--boss {
+    width: 256px;
+    height: 256px;
+  }
   .monster-sprite-stack > img {
     display: block;
     width: 100%;
