@@ -4,7 +4,7 @@
 // 또는 VITE_GM_RELAY_URL(Lambda — ray 예정). 브라우저 번들에 키가 들어갈 경로는 없다.
 // 켜는 방법: .env에 VITE_GM_USE_MOCK=false (+ dev 서버 프로세스에 ANTHROPIC_API_KEY).
 
-import { IS_DEV } from '@/lib/dev'
+import { DEV_MOCK_GM_DELAY_MS, DEV_MOCK_GM_EPILOGUE_DELAY_MS, IS_DEV } from '@/lib/dev'
 import type { GmClient } from './types'
 import { createMockGm } from './mockGm'
 import { createFixtureGm } from './fixtureGm'
@@ -42,8 +42,27 @@ export function createGmClient(onProgress?: GmProgress): GmClient {
   // mock 모드는 실호출 캡처 콘텐츠 팩이 있으면 픽스처 재생으로 승격 — 판정 규칙은
   // mock 그대로, 문구만 실제 LLM 캡처를 재생한다 (팩이 없으면 하드코딩 mock).
   // 테스트는 항상 하드코딩 mock — 재캡처 때마다 문구 기대가 흔들리면 안 된다
-  if (import.meta.env.MODE !== 'test' && MOCK_CONTENT) return createFixtureGm(MOCK_CONTENT)
-  return createMockGm()
+  const isTest = import.meta.env.MODE === 'test'
+  const mockGm = !isTest && MOCK_CONTENT ? createFixtureGm(MOCK_CONTENT) : createMockGm()
+  // DEV 브라우저 런타임만 인위 지연 — mock 즉답으로는 비동기 대기 UI(로딩·판정 대기
+  // 카드·에필로그 대기)가 안 보인다. 테스트는 지연 없이 그대로 (759개 즉답 전제)
+  return IS_DEV && !isTest ? withDevLatency(mockGm, DEV_MOCK_GM_DELAY_MS) : mockGm
+}
+
+/**
+ * LLM 개입 3지점(세계 생성·턴 판정·에필로그)에 인위 지연을 끼운 데코레이터 —
+ * 실 LLM의 대기 체감을 mock에서 재현한다 (ali 요청 2026-08-06). 에필로그는 선발주
+ * (엔딩 확정 순간 요청)라 잔여 연출 활주로에 흡수되므로 더 길게 잡아야 "쓰는 중"
+ * 대기 상태가 화면에 잡힌다 (dev.ts 상수 참조). 대화 스냅샷 계약은 동기 그대로 위임
+ */
+function withDevLatency(gm: GmClient, ms: number): GmClient {
+  const delay = (delayMs: number) => new Promise<void>((resolve) => window.setTimeout(resolve, delayMs))
+  return {
+    ...gm,
+    generateWorld: (request) => delay(ms).then(() => gm.generateWorld(request)),
+    turn: (request) => delay(ms).then(() => gm.turn(request)),
+    epilogue: (request) => delay(DEV_MOCK_GM_EPILOGUE_DELAY_MS).then(() => gm.epilogue(request)),
+  }
 }
 
 /**

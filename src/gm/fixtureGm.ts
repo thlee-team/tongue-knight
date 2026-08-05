@@ -14,6 +14,7 @@
 
 import type { EncounterKind, Persona } from '@/core/types'
 import { sanitizeTraits } from '@/core/monsterAi'
+import { ALLOW_MOCK_GM_DIRECTIVES } from '@/lib/dev'
 import { createMockGm, MOCK_BOSS_DC } from './mockGm'
 import { parseMockDirective } from './mockDirective'
 import type { CapturedPersona, JudgeSample, MockContentPack } from './fixtureContent'
@@ -99,7 +100,8 @@ export function createFixtureGm(pack: MockContentPack): GmClient {
       // 재판단은 그대로 통과 (교정 effects 포함 — mock이 소유)
       if (request.turnType === 'rejudge') return base
       // 지시 입력(!승인/!거절)은 테스터가 DC까지 지정한다 — 건드리지 않는다
-      if (parseMockDirective(request.userInput)) return base
+      // (프로덕션에서는 mock이 지시를 해석하지 않으므로 여기도 같은 게이트 — PR #42 P1)
+      if (ALLOW_MOCK_GM_DIRECTIVES && parseMockDirective(request.userInput)) return base
 
       if (!base.diceRoll) return base
       const sample = pickJudgeDc(pack.judgeTurns, request.turnType, !request.monster, request.turnId)

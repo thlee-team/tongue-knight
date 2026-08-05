@@ -177,6 +177,21 @@ describe('mock GM — 지시 입력 (docs/MOCK-GM-GUIDE.md)', () => {
     expect(verdict.outcomes!.failure.effects).toEqual([{ type: 'stats', changes: { hp: -3 } }])
   })
 
+  it('엔딩 토큰: 갈래 effects에 ending 행위로 실린다 (엔딩 분기 테스트 장치)', async () => {
+    const gm = createMockGm()
+    const response = await gm.turn({
+      ...baseContext(),
+      turnType: 'free-action',
+      userInput: '광산장과 담판을 짓는다 !승인 1 / 성공: 엔딩(클리어) / 실패: 엔딩(게임오버:추방당했다)',
+    })
+    expect(response.outcomes!.success.effects).toEqual([
+      { type: 'ending', ending: { type: 'clear', cause: '지시 강제 클리어' } },
+    ])
+    expect(response.outcomes!.failure.effects).toEqual([
+      { type: 'ending', ending: { type: 'gameover', cause: '추방당했다' } },
+    ])
+  })
+
   it('실패 갈래: 지시의 실패 정산이 기본 핸디캡(hp-2)을 대체하고, 구획 생략 시 정산 없음', async () => {
     const gm = createMockGm()
     const custom = await gm.turn({ ...baseContext(), turnType: 'free-action', userInput: '!승인 / 실패: hp-4' })

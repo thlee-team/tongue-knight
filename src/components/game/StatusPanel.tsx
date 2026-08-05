@@ -11,51 +11,62 @@ interface StatusPanelProps {
   fxSeq?: number
 }
 
-// 하단 좌측 — 주인공 상태 (초상화·HP)
+// 하단 우측 — 주인공 상태. 시그니처는 **랜턴 초상 로켓**: 황동 리벳 픽셀 프레임 안의
+// 초상에 HP 비율 연동 비네트를 씌운다 (빛=생명 — 만HP는 은은한 앰버 림, 저HP는
+// 꺼져가는 붉은 잔불. --life 변수 하나로 CSS가 색·강도를 유도). 이름줄에는 게임
+// 정체성 스탯인 말빨 배지를 상시 표시한다 (RULES.md 2절 — 설득 판정 스탯)
 export default function StatusPanel({ status, portraitOverride, healGlow, fxSeq = 0 }: StatusPanelProps) {
   const portrait = portraitOverride ?? status.portrait
+  const life = status.maxHp > 0 ? status.hp / status.maxHp : 0
   return (
     <section className="panel-game" aria-label="주인공 상태">
       <h2 className="panel-game-title">상태</h2>
-      {/* 2행 구성 — 상단 초상화, 하단 이름·HP */}
-      <div className="flex min-h-0 flex-1 flex-col items-center gap-2">
-        <div className="flex min-h-0 w-full flex-1 items-center justify-center">
-          {/* 초상화 96×96 — 표정 변형 3종 (승인=pleased / 거절=flustered, ART.md verdict 리액션) */}
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2">
+        <div
+          key={portraitOverride ? `verdict-${fxSeq}` : 'portrait'}
+          className={`portrait-locket shrink-0 ${
+            portraitOverride === 'pleased'
+              ? 'fx-portrait-approve'
+              : portraitOverride === 'flustered'
+                ? 'fx-portrait-reject'
+                : ''
+          }`}
+          style={{ '--life': life } as React.CSSProperties}
+          title={`초상화 (${portrait})`}
+        >
+          <img
+            src={HERO_PORTRAITS[portrait]}
+            alt=""
+            width={96}
+            height={96}
+            draggable={false}
+            className="[image-rendering:pixelated]"
+          />
+        </div>
+
+        <div className="flex w-[108px] shrink-0 flex-col gap-1.5">
+          {/* 아이브로우 — LORE의 주인공 한 줄 (프롤로그 어감과 동일) */}
+          <span className="font-pixel text-[10px] leading-none text-[--ink-dim]">말로 먹고사는 떠돌이</span>
+          <span className="font-pixel text-sm leading-none text-[--ink-pale]">{status.name}</span>
           <div
-            key={portraitOverride ? `verdict-${fxSeq}` : 'portrait'}
-            className={`flex aspect-square h-full max-h-24 items-center justify-center shadow-[inset_0_0_0_2px_var(--line-hard)] ${
-              portraitOverride === 'pleased'
-                ? 'fx-portrait-approve'
-                : portraitOverride === 'flustered'
-                  ? 'fx-portrait-reject'
-                  : ''
-            }`}
-            title={`초상화 (${portrait})`}
+            className={healGlow ? 'hp-bar fx-heal-glow w-full shrink-0' : 'hp-bar w-full shrink-0'}
+            role="meter"
+            aria-label="생명력"
+            aria-valuenow={status.hp}
+            aria-valuemin={0}
+            aria-valuemax={status.maxHp}
           >
-            <img
-              src={HERO_PORTRAITS[portrait]}
-              alt=""
-              width={96}
-              height={96}
-              draggable={false}
-              className="h-full w-full [image-rendering:pixelated]"
-            />
+            <div className="hp-bar-fill" style={{ width: `${(status.hp / status.maxHp) * 100}%` }} />
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="font-pixel text-xs leading-none text-[--ink-dim]">
+              HP {status.hp}/{status.maxHp}
+            </span>
+            <span className="portrait-tongue-badge" title="말빨 — 설득 판정 스탯 (RULES 2절)">
+              말빨 {status.tongue}
+            </span>
           </div>
         </div>
-        <span className="font-pixel shrink-0 text-sm text-[--ink-pale]">{status.name}</span>
-        <div
-          className={healGlow ? 'hp-bar fx-heal-glow w-40 shrink-0' : 'hp-bar w-40 shrink-0'}
-          role="meter"
-          aria-label="생명력"
-          aria-valuenow={status.hp}
-          aria-valuemin={0}
-          aria-valuemax={status.maxHp}
-        >
-          <div className="hp-bar-fill" style={{ width: `${(status.hp / status.maxHp) * 100}%` }} />
-        </div>
-        <span className="font-pixel shrink-0 text-xs text-[--ink-dim]">
-          HP {status.hp}/{status.maxHp}
-        </span>
       </div>
     </section>
   )

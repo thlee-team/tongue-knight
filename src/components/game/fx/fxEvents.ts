@@ -22,20 +22,25 @@ export type FxEvent =
        * 압축 롤 — 모든 d20에 굴림 연출을 붙이되(ali 기획) 자동 진행 페이스를 지킨다
        */
       variant: 'full' | 'quick'
+      /** 굴리는 쪽 — 주사위 색 구분 (플레이어=랜턴 앰버 / 몬스터=보라, ali 2026-08-05) */
+      roller: 'player' | 'monster'
     }
   /** 주도권 대결 굴림 — 양쪽 d20 동시 롤 → 눈금 확정 → 주도권 스탬프 (RULES.md 4절 턴 순서.
       표기는 '주도권' — '선공'은 전투를 강제하는 어감이라 설득 컨셉과 안 맞음, ali 결정) */
   | { type: 'initiative-roll'; playerRoll: number; monsterRoll: number; first: 'player' | 'monster'; monsterName?: string }
-  /** 몬스터 피격 — 스프라이트 플래시+떨림, 피해 숫자 팝 (타격감 — ali 기획) */
-  | { type: 'monster-hit'; amount: number }
+  /** 몬스터 피격 — 스프라이트 플래시+떨림, 피해 숫자 팝 (타격감 — ali 기획).
+      monsterId는 씬에 실물 스프라이트가 없는 경로(FX 데모)의 피격 대역 외형 근거 */
+  | { type: 'monster-hit'; amount: number; monsterId?: string }
   /** 몬스터 처치 — 스프라이트 플래시 → 붕괴 + 파편 (막타의 monster-hit을 승격 — 전투 종결감).
       씬의 실제 스프라이트는 처치 즉시 사라지므로 연출 레이어가 대역 스프라이트로 재생한다.
       monsterId는 대기 중 잔류 표시(lingering)의 근거 — 큐가 곧 "누가 쓰러지는 중인가"의 소스.
       amount = 막타 원시 피해(팝 표시, 로그와 일치) / hpLoss = 실제 HP 감소(미터 역적용 —
       오버킬이면 amount보다 작다) */
   | { type: 'monster-defeat'; monsterId?: string; monsterName?: string; amount?: number; hpLoss?: number }
-  /** 인카운터 돌입 — 전투·보스는 몬스터 팝인, 함정은 씬 떨림 (ART.md — 교섭 인카운터 폐지) */
-  | { type: 'encounter-start'; kind: EncounterKind | 'boss'; monsterName?: string }
+  /** 인카운터 돌입 — 전투/교섭·보스는 몬스터 팝인, 함정은 씬 떨림 (ART.md).
+      팝인은 씬의 실제 스프라이트가 재생한다(ScenePanel) — 씬에 몬스터가 없는 경로(FX
+      데모)만 SceneFxLayer가 대역 스프라이트로 재생하며, monsterId는 그 대역의 외형 근거 */
+  | { type: 'encounter-start'; kind: EncounterKind | 'boss'; monsterId?: string; monsterName?: string }
   /** GM verdict 리액션 — approve: 초상화 만족 / reject: 셰이크 + 당황 + 입력창 포커스 복귀 */
   | { type: 'verdict'; verdict: Verdict }
   /** 플레이어 피해 — 붉은 비네트 플래시 */
@@ -93,10 +98,11 @@ export interface EndingSequenceProps {
 export function fxDuration(event: FxEvent, reducedMotion: boolean): number {
   switch (event.type) {
     case 'dice-roll':
-      // full: 굴림 900ms + 감속·스냅(~650ms) + 눈금 확정·합산·스탬프 표시 여유.
+      // full: 굴림 900ms + 감속·스냅(물리 가변, 폴백 상한 +900ms) + 합산·스탬프 표시 여유.
+      // 스탬프 표시 창을 항상 확보해야 성공/실패 구분이 잘리지 않는다 (실플레이 발견).
       // quick: 굴림 350ms로 압축 — 자동 전투 턴 페이스 보호 (감속·스냅은 물리라 동일)
-      if (event.variant === 'quick') return reducedMotion ? 700 : 1700
-      return reducedMotion ? 900 : 2800
+      if (event.variant === 'quick') return reducedMotion ? 700 : 2100
+      return reducedMotion ? 900 : 3200
     case 'initiative-roll':
       // 양쪽 동시 압축 롤 + 주도권 스탬프 여유
       return reducedMotion ? 1000 : 2200

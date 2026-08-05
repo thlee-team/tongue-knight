@@ -2,7 +2,7 @@
 // 화면(GameScreen 이하)은 뷰모델만 소비하고, 스토어 접점은 이 파일 하나로 모은다
 // (docs/UI-STORE-GUIDE.md: 화면은 셀렉터를 읽고 액션만 호출한다).
 
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { IS_DEV } from '@/lib/dev'
 import { useGameStore } from '@/store/gameStore'
 import {
@@ -45,6 +45,11 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
 
   // FX 큐를 뷰모델보다 먼저 만든다 — 로그 공개 상한(revealedLogId)·미터 보정이 vm 유도 입력이다
   const fx = useFxQueue()
+
+  // GM verdict 응답 대기 — persuade 왕복 동안 판정 대기 카드(전체 차단)를 띄우는 근거.
+  // 스토어 busy는 rollDice·newGame과 공유라 UI 경계(제출 시점을 아는 곳)에서 추적한다.
+  // 입력은 busy로 이미 잠기므로 중복 제출로 플래그가 어긋날 경로는 없다
+  const [awaitingVerdict, setAwaitingVerdict] = useState(false)
 
   // 미터 표시 보정 — 아직 재생 안 된 연출의 HP 변화량을 역적용 (바가 연출 시점에 움직인다)
   const hpAdjust = useMemo(() => pendingHpAdjust(fx.pendingEvents), [fx.pendingEvents])
@@ -176,10 +181,14 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
     <GameScreen
       vm={vm}
       fx={fx}
+      awaitingVerdict={awaitingVerdict}
       actions={{
         onAction,
         onMove: move,
-        onFreeAction: (text) => void persuade(text),
+        onFreeAction: (text) => {
+          setAwaitingVerdict(true)
+          void persuade(text).finally(() => setAwaitingVerdict(false))
+        },
         onRollDice: () => void rollDice(),
         onUseItem: applyInventoryItem,
       }}

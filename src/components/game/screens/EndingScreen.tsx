@@ -2,6 +2,7 @@ import { motion } from 'framer-motion'
 import type { EndingInfo } from '@/core/ending'
 import type { LoadPoint } from '@/core/snapshot'
 import { ENDING_ILLUSTRATIONS } from '../gameAssets'
+import { formatNarration } from '../narrationFormat'
 import { useTypewriter } from './useTypewriter'
 
 interface EndingScreenProps {
@@ -24,9 +25,13 @@ const LOAD_CHOICES: { point: LoadPoint; label: string }[] = [
 
 // 엔딩 시퀀스 — 삽화 페이드인 → 에필로그 타이핑 → 플레이 요약 → 분기 CTA (ART.md)
 export default function EndingScreen({ ending, epilogue, summary, onTitle, onLoadFrom }: EndingScreenProps) {
-  const { shown, done, skip } = useTypewriter(epilogue ?? '', 24)
+  // 에필로그도 문장 단위 분절 — GM이 한 문단으로 뽑는 긴 서술의 가독성 (narrationFormat)
+  const { shown, done, skip } = useTypewriter(epilogue === null ? '' : formatNarration(epilogue), 24)
   // 분기는 삽화 구분(type)만 본다 — 종료 상태는 ending 단일 (decisions/0011)
   const isClear = ending.type === 'clear'
+  // gameover가 곧 사망은 아니다 (GM 자유 사유 종료 — 도망 승인 등). 사망 표현은
+  // cause가 player-death일 때만 쓰고, 그 외는 중립 문구로 (PR #30 Codex P1 이관 해소)
+  const isDeath = !isClear && ending.cause === 'player-death'
   // 에필로그 도착 전에는 타이핑 완료로 치지 않는다 — 버튼을 먼저 누르면 turnSeq가 바뀌어
   // 진행 중인 에필로그 응답이 폐기된다 (Codex 리뷰 P1)
   const ready = epilogue !== null && done
@@ -55,10 +60,12 @@ export default function EndingScreen({ ending, epilogue, summary, onTitle, onLoa
       />
 
       <h1 className={`title-main text-4xl ${isClear ? '' : 'title-accent'}`}>
-        {isClear ? '광산에 평화가 돌아왔다' : '혓바닥이 굳었다'}
+        {isClear ? '광산에 평화가 돌아왔다' : isDeath ? '혓바닥이 굳었다' : '모험이 끝났다'}
       </h1>
 
-      <p className="min-h-20 w-full max-w-2xl text-center text-[15px] leading-relaxed text-[--ink-pale]">
+      {/* 에필로그 도착 전 화면은 App이 EpilogueWritingScreen으로 분리 — 여기는 null이
+          오지 않는 게 정상이나, 커서 대기 폴백은 안전망으로 유지한다 */}
+      <p className="min-h-20 w-full max-w-2xl whitespace-pre-line text-center text-[15px] leading-relaxed text-[--ink-pale]">
         {shown}
         {!ready && <span className="animate-pulse">▌</span>}
       </p>
