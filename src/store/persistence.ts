@@ -14,6 +14,7 @@ import type { GameState } from '@/core/types'
 import type { CombatSession } from '@/core/combat'
 import type { TrapSession } from '@/core/trap'
 import type { FreeActionState } from '@/core/freeAction'
+import type { LogEntry } from '@/core/log'
 import type { PendingRoll, WorldNarrative } from '@/gm/session'
 
 /** 저장 구조(GameState·WorldNarrative·세션 상태)가 바뀌면 올린다 — 이전 버전 세이브는 폐기된다 */
@@ -33,6 +34,10 @@ export interface PersistedRun {
   trapSession: TrapSession | null
   freeAction: FreeActionState | null
   pendingRoll: PendingRoll | null
+  // 모험 로그 — 로그 패널의 진행 텍스트이자 다음 GM 턴의 대화 맥락(recentPlayerText)이다
+  // (Codex 리뷰 P1 PR #34 2차): 빼면 복원 판의 기록·GM 맥락이 빈다. 복원 측은 id 단조
+  // 증가 규약(React key·FX 포인터)을 위해 nextLogId를 최대 id 다음으로 되돌려야 한다
+  log: LogEntry[]
 }
 
 function defaultStorage(): SaveStorage | null {
@@ -65,10 +70,17 @@ export function loadPersistedSave(storage: SaveStorage | null = defaultStorage()
       parsed !== null &&
       (parsed as { version?: unknown }).version === SAVE_SCHEMA_VERSION
     ) {
-      const { game, narrative, combat = null, trapSession = null, freeAction = null, pendingRoll = null } =
-        parsed as PersistedRun
+      const {
+        game,
+        narrative,
+        combat = null,
+        trapSession = null,
+        freeAction = null,
+        pendingRoll = null,
+        log = [],
+      } = parsed as PersistedRun
       if (game?.player && game.saves?.lastNodeEntry && narrative?.encounterDetails) {
-        return { game, narrative, combat, trapSession, freeAction, pendingRoll }
+        return { game, narrative, combat, trapSession, freeAction, pendingRoll, log }
       }
     }
   } catch {

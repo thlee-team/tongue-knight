@@ -80,7 +80,8 @@ function GameScreen() {
 - `loadFrom('encounter-entry' | 'floor-start' | 'game-start')`: 사망 엔딩 화면의
   로드 선택 3종. 로드 직후 해당 노드 인카운터는 자동 재발동된다 (별도 처리 불필요).
 - **localStorage 세이브 영속화는 자동이다** (`src/store/persistence.ts`) — 상태가 확정될
-  때마다 스토어가 기록하고, 클리어 엔딩에서 지운다. UI가 쓸 것은 둘뿐: 타이틀 이어하기
+  때마다 스토어가 기록하고(진행 세션·모험 로그 포함), 클리어 엔딩에서 지운다. 복원된
+  로그는 전부 백로그(fxCutoffId 이전)라 FX가 재생되지 않고, id 단조 증가 규약도 유지된다. UI가 쓸 것은 둘뿐: 타이틀 이어하기
   버튼의 활성 조건 `hasSavedRun`, 클릭 시 `resumeGame(seed)` (시드는 UI 경계에서 생성 —
   `newGame`과 동일). 진행 중이던 세션(전투·함정 선택·승인 굴림 대기)은 그대로 복원되고,
   세션 없이 되감긴 경우(사망 상태로 저장된 판)만 인카운터가 자동 재발동된다(`loadFrom`과

@@ -42,6 +42,8 @@ describe('localStorage 세이브 영속화', () => {
 
   it('resumeGame — 스토어 초기화 후 저장된 판을 복원한다', () => {
     const before = useGameStore.getState().game!
+    const logBefore = useGameStore.getState().log
+    expect(logBefore.length).toBeGreaterThan(0)
     resetStoreMemory()
     expect(useGameStore.getState().game).toBeNull()
 
@@ -54,6 +56,13 @@ describe('localStorage 세이브 영속화', () => {
     expect(s.ending).toBeNull()
     // 복원 직후에도 "내 턴" — 재발동 규약이 세션 또는 자유행동을 복구한다
     expect(s.freeAction !== null || s.combat !== null || s.trapSession !== null).toBe(true)
+    // 모험 로그 복원 — 이전 기록 + 이어가기 라인 (Codex 리뷰 P1 PR #34 2차).
+    // 새 라인의 id는 복원 로그 최대 id보다 커야 한다 (React key·FX 포인터 단조 증가 규약)
+    expect(s.log.length).toBe(logBefore.length + 1)
+    const maxRestoredId = Math.max(...logBefore.map((entry) => entry.id))
+    expect(s.log[s.log.length - 1].id).toBeGreaterThan(maxRestoredId)
+    // 복원된 백로그는 FX 재생 대상이 아니다 — 경계가 복원 로그를 전부 덮는다
+    expect(s.fxCutoffId).toBeGreaterThanOrEqual(maxRestoredId)
   })
 
   it('승인 굴림 대기(awaiting-dice)가 세이브에 실려 복원된다', async () => {
@@ -87,6 +96,7 @@ describe('localStorage 세이브 영속화', () => {
         trapSession: null,
         freeAction: { phase: 'awaiting-dice', usesLeft: 1, retriesLeft: 1 },
         pendingRoll: { dc: 10, turnId: 't9', turnType: 'free-action', userInput: '유언' },
+        log: useGameStore.getState().log,
       },
       fakeStorage,
     )

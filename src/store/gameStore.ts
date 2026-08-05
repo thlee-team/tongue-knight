@@ -582,7 +582,14 @@ export const useGameStore = create<GameStore>((set, get) => {
       const trapSession = ended ? null : persisted.trapSession
       const freeAction = ended ? null : persisted.freeAction
       const pendingRoll = ended ? null : persisted.pendingRoll
-      // 경계는 재발동 로그 방출 **전에** 긋는다 — loadFrom과 동일한 FX 보존 규약
+      // 로그도 복원한다 — 로그 패널의 기록이자 다음 GM 턴의 대화 맥락(recentPlayerText)
+      // (Codex 리뷰 P1 PR #34 2차). 되감기여도 유지 — loadFrom이 로그를 남기는 것과 동형.
+      // id는 전역 단조 증가 규약(React key·FX 포인터)이라 발급 카운터를 최대 id 다음으로
+      // 되돌린다 (새로고침으로 0에서 다시 시작하면 복원 로그와 id가 겹친다)
+      const maxLogId = persisted.log.reduce((max, entry) => Math.max(max, entry.id), -1)
+      nextLogId = Math.max(nextLogId, maxLogId + 1)
+      // 경계는 재발동 로그 방출 **전에** 긋는다 — loadFrom과 동일한 FX 보존 규약.
+      // 복원된 로그 전체는 백로그(경계 이전)라 FX가 재생되지 않는다
       set({
         rng: createSeededRng(seed),
         game,
@@ -591,6 +598,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         trapSession,
         freeAction,
         pendingRoll,
+        log: persisted.log,
         ending: null,
         epilogue: null,
         busy: false,
@@ -626,7 +634,8 @@ useGameStore.subscribe((s, prev) => {
     s.combat !== prev.combat ||
     s.trapSession !== prev.trapSession ||
     s.freeAction !== prev.freeAction ||
-    s.pendingRoll !== prev.pendingRoll
+    s.pendingRoll !== prev.pendingRoll ||
+    s.log !== prev.log
   if (s.game && s.narrative && changed) {
     const ok = persistSave({
       game: s.game,
@@ -636,6 +645,7 @@ useGameStore.subscribe((s, prev) => {
       trapSession: s.trapSession,
       freeAction: s.freeAction,
       pendingRoll: s.pendingRoll,
+      log: s.log,
     })
     if (ok !== s.hasSavedRun) useGameStore.setState({ hasSavedRun: ok })
   }

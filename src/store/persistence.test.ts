@@ -36,9 +36,10 @@ async function makeRun(): Promise<PersistedRun> {
     narrative,
     combat: null,
     trapSession: null,
-    // 세션 상태도 저장 대상 — 대표로 자유행동 상태를 실어 왕복을 검증 (Codex 리뷰 P1 PR #34)
+    // 세션 상태·로그도 저장 대상 — 대표 값을 실어 왕복을 검증 (Codex 리뷰 P1 PR #34)
     freeAction: { phase: 'awaiting-dice', usesLeft: 2, retriesLeft: 1 },
     pendingRoll: { dc: 13, turnId: 't3', turnType: 'free-action', userInput: '바닥을 파본다' },
+    log: [{ id: 7, channel: 'player', kind: 'event', tokens: ['새로운 모험이 시작되었다.'] }],
   }
 }
 
@@ -62,11 +63,13 @@ describe('persistSave / loadPersistedSave', () => {
     delete raw.trapSession
     delete raw.freeAction
     delete raw.pendingRoll
+    delete raw.log
     storage.map.set(key, JSON.stringify(raw))
     const loaded = loadPersistedSave(storage)
     expect(loaded).not.toBeNull()
     expect(loaded!.freeAction).toBeNull()
     expect(loaded!.pendingRoll).toBeNull()
+    expect(loaded!.log).toEqual([])
   })
 
   it('스키마 버전 불일치는 조용히 폐기한다 (항목 삭제)', async () => {

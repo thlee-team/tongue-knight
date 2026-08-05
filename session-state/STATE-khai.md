@@ -7,7 +7,9 @@
 타이틀 "이어하기"가 마지막 상태를 복원한다.
 - `src/store/persistence.ts` 신설: `game`(saves 슬롯 포함)+`narrative`+**세션 상태 4종**
   (`combat`·`trapSession`·`freeAction`·`pendingRoll` — Codex P1 PR #34: 빼면 선공·지각
-  재굴림, 차감된 승인 굴림 유실) 직렬화, 스키마 버전 키 — 버전 불일치·손상은 **조용히 폐기**
+  재굴림, 차감된 승인 굴림 유실)+**모험 로그**(Codex P1 2차: 로그 패널 기록이자 GM 턴
+  대화 맥락 recentPlayerText — 복원 시 nextLogId를 최대 id 다음으로 되돌려 id 단조 증가
+  규약 유지, 백로그는 FX 미재생) 직렬화, 스키마 버전 키 — 버전 불일치·손상은 **조용히 폐기**
 - 저장: 스토어 subscriber가 상태 확정(참조 변경)마다 기록. **클리어 엔딩은 세이브 삭제**
   (판 종료), 사망 엔딩은 유지
 - 복원: `resumeGame(seed)` — 진행 중이던 세션은 그대로 복원(재굴림 없음). 저장 당시 엔딩
