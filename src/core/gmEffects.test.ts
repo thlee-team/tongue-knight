@@ -468,8 +468,50 @@ describe('applyEffects (RULES.md 10절)', () => {
       rng4(),
     )
     expect(next.notes).toContain('그르목은 장부를 못 읽는다')
-    expect(next.player.inventory.some((s) => s?.name === '회복 물약' && s.heal === 5)).toBe(true)
+    expect(next.player.inventory.some((s) => s?.name === '회복 물약' && s.effect === 5)).toBe(true)
     expect(next.flags.promisedPeace).toBe(true)
+  })
+
+  // RULES.md 7절 재화·중첩 — effects items 채널의 수량 객체 표기 (khai 결정 2026-08-05)
+  it('items 수량 객체 {name, count}가 effects 채널로 검증·적용된다 (골드 지급·회수)', () => {
+    const state = newGame()
+    const gold = () => state.player.inventory.find((s) => s?.name === '골드')
+
+    const paid = applyEffects(
+      state,
+      [{ type: 'items', add: [{ name: '골드', count: 5 }] }],
+      CTX,
+      rng4(),
+    )
+    const goldAfter = paid.state.player.inventory.find((s) => s?.name === '골드')
+    expect(goldAfter?.count).toBe((gold()?.count ?? 0) + 5)
+
+    const spent = applyEffects(
+      paid.state,
+      [{ type: 'items', remove: [{ name: '골드', count: 4 }] }],
+      CTX,
+      rng4(),
+    )
+    const goldSpent = spent.state.player.inventory.find((s) => s?.name === '골드')
+    expect(goldSpent?.count).toBe((goldAfter?.count ?? 0) - 4)
+  })
+
+  it('items 객체 표기의 형태 위반은 재판단으로 반려된다 (count 0·name 없음)', () => {
+    const state = newGame()
+    for (const bad of [[{ name: '골드', count: 0 }], [{ count: 3 }]]) {
+      const validation = validateEffects(state, [{ type: 'items', add: bad }] as never, CTX)
+      expect(validation.ok, JSON.stringify(bad)).toBe(false)
+    }
+  })
+
+  // RULES.md 7절 스택 상한 (khai 결정 2026-08-06) — effects 채널도 같은 한도를 강제
+  it('스택 상한을 넘는 지급은 effects 검증에서 반려된다 (골드 999·포션 10)', () => {
+    const state = newGame()
+    const over = validateEffects(state, [{ type: 'items', add: [{ name: '골드', count: 1000 }] }] as never, CTX)
+    expect(over.ok).toBe(false)
+    if (!over.ok) expect(over.rejudgeReason).toContain('스택 상한')
+    const fine = validateEffects(state, [{ type: 'items', add: [{ name: '골드', count: 999 }] }] as never, CTX)
+    expect(fine.ok).toBe(true)
   })
 
   it('시드 대량 주입: 어느 판이든 teleport 진입 시맨틱 불변식이 성립한다', () => {

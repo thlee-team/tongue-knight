@@ -33,6 +33,50 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
 
+/**
+ * items add/remove 항목 — 문자열("이름", 회복 아이템은 "이름(회복량)") 또는
+ * 구조화 객체 {name, count?, heal?} (수량·회복량 — RULES 7절 재화·중첩).
+ * core 검증(isValidItemSpec)과 기준 일치 — 어긋나면 엔진 통과 후 core 반려로 왕복만 낭비된다.
+ * count·heal 모두 1 이상 정수, 문자열의 "이름(0)" 표기도 거부 (core와 동일)
+ */
+function isItemSpec(v: unknown): boolean {
+  if (typeof v === 'string') {
+    if (v.trim().length === 0) return false
+    const heal = v.match(/^(.+?)\s*\((\d+)\)$/)
+    return heal === null || Number(heal[2]) >= 1
+  }
+  if (!isRecord(v)) return false
+  if (typeof v.name !== 'string' || v.name.trim().length === 0) return false
+  if (v.count !== undefined && !(Number.isInteger(v.count) && (v.count as number) >= 1)) return false
+  if (v.heal !== undefined && !(Number.isInteger(v.heal) && (v.heal as number) >= 1)) return false
+  return true
+}
+
+/**
+ * 미정의(카탈로그 밖) 아이템의 스택 상한 기본값 — core DEFAULT_STACK_LIMIT와 반드시 일치.
+ * 어긋나면 엔진 통과 후 core 반려로 rejudge 왕복이 낭비된다
+ */
+const DEFAULT_STACK_LIMIT = 10
+
+/**
+ * add 항목의 지급 수량 상한 검증 (RULES 7절 스택 상한 — 게임이 카탈로그로 정한다).
+ * 카탈로그 매칭은 core(resolveItemDef)와 같은 기준: 이름 일치 + (heal 지정 시 effect 일치).
+ * 위반 메시지 목록 반환 (없으면 빈 배열)
+ */
+function itemStackViolations(catalog: D20Ruleset['itemCatalog'], add: unknown[]): string[] {
+  const out: string[] = []
+  for (const spec of add) {
+    if (!isRecord(spec) || typeof spec.name !== 'string') continue // 문자열 항목은 수량 1
+    const count = (spec.count as number | undefined) ?? 1
+    const entry = catalog?.find(
+      (d) => d.name === spec.name && (spec.heal === undefined || (d.type === 'potion' && d.effect === spec.heal)),
+    )
+    const limit = entry?.maxCount ?? DEFAULT_STACK_LIMIT
+    if (count > limit) out.push(`${spec.name} 지급 ${count}개 (스택 상한 ${limit})`)
+  }
+  return out
+}
+
 /** 한국어·영문 혼용 서술의 문장 수. 종결부호 기준. */
 export function countSentences(text: string): number {
   const trimmed = text.trim()
@@ -231,16 +275,26 @@ export function stateChangesWithinRuleset(ruleset: D20Ruleset): Validator<Adjudi
             for (const side of ['add', 'remove'] as const) {
               const arr = (v as Record<string, unknown>)[side]
               if (arr === undefined) continue
-              if (!Array.isArray(arr) || !arr.every((x) => typeof x === 'string')) {
+              if (!Array.isArray(arr) || !arr.every(isItemSpec)) {
                 out.push({
                   code: 'RULE_ITEMS_SHAPE',
                   field: `stateChanges.items.${side}`,
-                  detail: `${side}는 문자열 배열이어야 함`,
-                  fix: `items.${side}는 아이템 이름 문자열 배열이어야 한다.`,
+                  detail: `${side} 항목은 문자열 또는 {name, count?, heal?} 객체여야 함`,
+                  fix: `items.${side} 항목은 아이템 이름 문자열이나 {name, count, heal} 객체다 (count·heal은 1 이상 정수).`,
                 })
               }
             }
             const add = (v as Record<string, unknown>).add
+            if (Array.isArray(add) && add.every(isItemSpec)) {
+              for (const message of itemStackViolations(ruleset.itemCatalog, add)) {
+                out.push({
+                  code: 'RULE_STACK_LIMIT',
+                  field: 'stateChanges.items.add',
+                  detail: message,
+                  fix: '지급 수량은 품목별 스택 상한 이내로 줄여라.',
+                })
+              }
+            }
             if (Array.isArray(add) && add.length > ruleset.inventory.slots) {
               out.push({
                 code: 'RULE_INVENTORY_OVERFLOW',
@@ -507,6 +561,7 @@ function checkEffectsArray(
   prefix: string,
   clamp: number,
   numericKeys: string[],
+  itemCatalog: D20Ruleset['itemCatalog'],
   candidates: { monsters?: unknown; nodes?: unknown } | null,
   inCombat: boolean,
 ): Violation[] {
@@ -559,8 +614,18 @@ function checkEffectsArray(
       case 'items': {
         for (const side of ['add', 'remove'] as const) {
           const list = raw[side]
-          if (list !== undefined && !(Array.isArray(list) && list.every((x) => typeof x === 'string'))) {
-            push(`${field}.${side}`, '문자열 배열이 아님', `items.${side}는 아이템 이름 문자열 배열이다.`)
+          if (list !== undefined && !(Array.isArray(list) && list.every(isItemSpec))) {
+            push(
+              `${field}.${side}`,
+              '항목이 문자열 또는 {name, count?, heal?} 객체가 아님',
+              `items.${side} 항목은 아이템 이름 문자열이나 {name, count, heal} 객체다 (count·heal은 1 이상 정수).`,
+            )
+          }
+        }
+        const add = raw.add
+        if (Array.isArray(add) && add.every(isItemSpec)) {
+          for (const message of itemStackViolations(itemCatalog, add)) {
+            push(`${field}.add`, message, '지급 수량은 품목별 스택 상한 이내로 줄여라.')
           }
         }
         break
@@ -678,13 +743,13 @@ export function effectsWithinRuleset(ruleset: D20Ruleset): Validator<RichAdjudic
           fix: '판정 턴에서 정산은 outcomes.success.effects / outcomes.failure.effects 안에 넣는다. 최상위 effects는 재판단(rejudge) 응답에서만 쓴다.',
         })
       }
-      out.push(...checkEffectsArray(value.effects, 'effects', clamp, numericKeys, candidates, inCombat))
+      out.push(...checkEffectsArray(value.effects, 'effects', clamp, numericKeys, ruleset.itemCatalog, candidates, inCombat))
       const o = value.outcomes
       if (isRecord(o)) {
         for (const key of ['success', 'failure'] as const) {
           const branch = o[key]
           if (isRecord(branch)) {
-            out.push(...checkEffectsArray(branch.effects, `outcomes.${key}.effects`, clamp, numericKeys, candidates, inCombat))
+            out.push(...checkEffectsArray(branch.effects, `outcomes.${key}.effects`, clamp, numericKeys, ruleset.itemCatalog, candidates, inCombat))
           }
         }
       }

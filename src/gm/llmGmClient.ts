@@ -411,7 +411,11 @@ function turnAux(request: GMTurnRequest): Record<string, unknown> {
     event: false,
     node: request.node,
     player: { stats: request.player.stats, hp: request.player.hp },
-    inventory: request.player.inventory.filter(Boolean).map((i) => i?.name),
+    // count 동봉 필수 — 골드 등 스택 잔량을 GM이 봐야 회수(remove) 수량을 낼 수 있다
+    // (셀프리뷰 P1: 이름만 보내면 GM이 시작 소지금 기준으로 잔액을 가정한다)
+    inventory: request.player.inventory
+      .filter((i) => i !== null)
+      .map((i) => ({ name: i!.name, count: i!.count ?? 1 })),
   }
   if (request.monster) {
     aux.monster = { id: request.monster.id, stats: request.monster.stats, persona: request.monster.persona }

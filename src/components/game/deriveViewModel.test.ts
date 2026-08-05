@@ -190,7 +190,7 @@ describe('deriveViewModel — 전투 국면 (RULES.md 4절)', () => {
 
   it('회복 아이템 보유 시 전투 행동에 사용 버튼이 추가된다 (인벤토리 동선 단축)', () => {
     const { input } = combatInput(1)
-    input.game.player.inventory[0] = { id: 'i-potion', name: '회복 물약', heal: 5 }
+    input.game.player.inventory[0] = { id: 'i-potion', name: '회복 물약', type: 'potion', stackable: true, effect: 5 }
     const vm = deriveGameScreenVM(input)
     expect(vm.scene.encounterActions.map((a) => a.id)).toEqual(['attack', 'defend', 'combat-wait', 'flee', 'use-heal-item'])
   })

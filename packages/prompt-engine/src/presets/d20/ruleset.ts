@@ -53,6 +53,18 @@ export interface D20Ruleset {
     objectKeys: string[]
   }
   inventory: { slots: number }
+  /**
+   * 재화 규정 (선택) — 있으면 프롬프트에 재화 이름·용도 지침이 실린다.
+   * name은 지급·회수에 쓸 유일한 아이템 이름 (다른 이름은 별개 아이템로 스택이 갈라진다)
+   */
+  currency?: { name: string; startingAmount: number; guidance: string[] }
+  /**
+   * 사전 정의 아이템 카탈로그 (선택) — 있으면 프롬프트에 품목 목록이 실린다.
+   * 게임 코어가 이름(+회복량) 일치로 사전 발급 ID에 매핑하므로, GM이 이 이름을
+   * 그대로 쓰면 같은 종류로 스택된다. 목록 밖 창작 아이템도 허용된다.
+   * maxCount는 품목별 스택 상한 — 지급 수량 검증(RULE_STACK_LIMIT)의 근거
+   */
+  itemCatalog?: { name: string; type: string; effect?: number; maxCount?: number }[]
   narration: { maxSentences: number; maxSentencesEvent: number }
   freeAction: { uses: number; retriesPerUse: number }
   features: RulesetFeatures

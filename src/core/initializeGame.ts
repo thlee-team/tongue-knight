@@ -18,6 +18,7 @@ import type {
 import { randomInt, type Rng } from './rng'
 import { generateFloorMap } from './mapGenerator'
 import { placeNodeContents } from './contentPlacement'
+import { instantiateItem } from './itemCatalog'
 
 export type InitLogger = (message: string) => void
 
@@ -36,6 +37,13 @@ const PLAYER_BASE_STATS: Stats = {
 }
 
 const INVENTORY_SIZE = 6
+
+/**
+ * 시작 지급 골드 (RULES.md 7절 재화 — khai 결정 2026-08-05, 기획: ali-0805a).
+ * 교섭에서 협상 재료로 소비하는 재화. 인벤 1칸을 스택으로 점유하고
+ * GM effects items 채널(remove)로 소비된다. 지급량은 밸런싱 과정에서 변경 가능
+ */
+export const STARTING_GOLD = 10
 
 /** 게임 시작 버튼 → 여기. 던전 한 판에 필요한 전체 상태를 생성한다. */
 export function initializeGame({ rng, log = console.log }: InitializeOptions): GameState {
@@ -94,15 +102,17 @@ export function initializeGame({ rng, log = console.log }: InitializeOptions): G
 }
 
 function createPlayer(log: InitLogger): PlayerState {
+  const inventory = Array<Item | null>(INVENTORY_SIZE).fill(null)
+  inventory[0] = instantiateItem('gold', STARTING_GOLD)
   const player: PlayerState = {
     stats: { ...PLAYER_BASE_STATS },
     hp: PLAYER_BASE_STATS.vitality,
-    inventory: Array<Item | null>(INVENTORY_SIZE).fill(null),
+    inventory,
   }
   log(
     `[init] 플레이어 생성 — 스탯(생명력 ${player.stats.vitality}/공격력 ${player.stats.attack}` +
       `/방어력 ${player.stats.defense}/말빨 ${player.stats.tongue}/운 ${player.stats.luck}), ` +
-      `HP ${player.hp}, 인벤토리 ${INVENTORY_SIZE}칸(빈 상태)`,
+      `HP ${player.hp}, 인벤토리 ${INVENTORY_SIZE}칸(골드 ${STARTING_GOLD} 지급)`,
   )
   return player
 }
@@ -144,7 +154,7 @@ function placeTreasure(rng: Rng, floors: FloorMap[], log: InitLogger): void {
     if (floor.floor === 3) continue
     const middle = floor.nodes.filter((n) => n.id !== floor.startNodeId && n.id !== floor.endNodeId)
     const node = middle[randomInt(rng, 0, middle.length - 1)]
-    node.treasure.push({ id: `item-potion-f${floor.floor}`, name: '회복 물약', heal: 10 })
+    node.treasure.push(instantiateItem('potion-10'))
     placed++
     log(`[init] ${floor.floor}층 보물 배치 — ${node.id}에 회복 물약(회복량 10)`)
   }

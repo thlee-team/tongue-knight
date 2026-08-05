@@ -20,9 +20,10 @@ const KEYWORD_RULES: { category: ItemCategory; keywords: string[] }[] = [
   { category: 'lantern', keywords: ['등불', '랜턴', '횃불', '램프', '기름등'] },
 ]
 
-/** 회복 아이템은 구조화 필드(heal)가 근거 — 이름과 무관하게 potion (RULES.md 7절) */
-export function itemCategoryOf(item: Pick<Item, 'name' | 'heal'>): ItemCategory {
-  if (item.heal !== undefined) return 'potion'
+/** 구조화 필드(type)가 우선 근거 — 이름 키워드는 normal 아이템의 보조 매칭 (RULES.md 7절) */
+export function itemCategoryOf(item: Pick<Item, 'name' | 'type'>): ItemCategory {
+  if (item.type === 'potion') return 'potion'
+  if (item.type === 'gold') return 'gold'
   for (const rule of KEYWORD_RULES) {
     if (rule.keywords.some((keyword) => item.name.includes(keyword))) return rule.category
   }

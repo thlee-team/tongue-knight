@@ -609,10 +609,19 @@ export const useGameStore = create<GameStore>((set, get) => {
     pickup() {
       const game = get().game
       if (!game || get().busy || get().ending) return
-      const { state, picked } = pickupTreasure(game)
+      const { state, picked, leftBehind } = pickupTreasure(game)
       if (picked.length > 0) {
         const tokens: LogToken[] = ['주웠다: ']
         picked.forEach((item, i) => {
+          if (i > 0) tokens.push(', ')
+          tokens.push(L.item(item))
+        })
+        pushLog('event', ...tokens)
+      }
+      if (leftBehind.length > 0) {
+        // 만석·스택 상한 잔류 — 무음이면 버튼이 안 먹은 것처럼 보인다 (다시 오면 남아 있음)
+        const tokens: LogToken[] = ['가방에 자리가 없어 남겨두었다: ']
+        leftBehind.forEach((item, i) => {
           if (i > 0) tokens.push(', ')
           tokens.push(L.item(item))
         })
@@ -631,7 +640,8 @@ export const useGameStore = create<GameStore>((set, get) => {
       const item = game.player.inventory[slot]
       const result = consumeItem(game, slot)
       if (result.ok) {
-        pushLog('event', item ? L.item(item) : '아이템', ' 사용 — ', L.heal(result.healed ?? 0), ' (', L.hp(result.state.player.hp), ')')
+        // 스택이라도 사용은 1개 — L.item에 잔량(×N)이 붙지 않게 count를 벗긴다 (셀프리뷰 P2)
+        pushLog('event', item ? L.item({ ...item, count: undefined }) : '아이템', ' 사용 — ', L.heal(result.healed ?? 0), ' (', L.hp(result.state.player.hp), ')')
         if (combat && combat.status === 'ongoing') {
           discardPendingRoll()
           set({ combat: passPlayerTurn(combat) })
