@@ -29,8 +29,8 @@ const SCENE_1F: Partial<Record<SceneBackgroundKind, string>> = {
 
 const SCENES_BY_FLOOR: Record<1 | 2 | 3, Partial<Record<SceneBackgroundKind, string>>> = {
   1: SCENE_1F,
-  2: {}, // 2·3층은 미제작 — 1층 검증 후 양산 (STATE-ali 에셋 트랙)
-  3: {},
+  2: {}, // 2층: 유니크 7종 생성 대기 (프롬프트 세트 — ASSETS.md)
+  3: {}, // 3층: f(심층 통로)·boss(거대 공동) 2종만 필요 — 노드 2칸 구조
 }
 
 /** 좌우 반전으로 파생하는 종류 → 원본 종류 */

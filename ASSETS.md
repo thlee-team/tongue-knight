@@ -105,6 +105,66 @@ no creatures, no text, no watermark
 - **dead (막힌 갱도)**: `a dead end: the tunnel is blocked ahead by collapsed rocks and broken wooden beams, no passages, a single abandoned lantern on the rubble`
 - **stairs (계단 하강)**: `a descending staircase: rough stone steps leading down into darkness at the center vanishing point, wooden support beams and a worn handrail, a hanging lantern casting warm amber light from above`
 
+### 씬 배경 프롬프트 — 2층 중앙 갱도 (생성 예정 — 2f_scene_f부터)
+
+LORE.md 3절: 미로 같은 분기·광차 선로·붕괴된 구간. 1층과 무드 차별: 더 어둡고 차가운
+청회색 암반 + 드문 랜턴. `2f_scene_f`를 이 프롬프트로 먼저 만들고, 나머지 6종
+(flr/lr/fl/l/dead/stairs)은 **1층과 같은 변형 방식** — 완성된 2f_scene_f를 레퍼런스로
+첨부해 위 "씬 배경 변형 프롬프트"의 구조 지시를 그대로 재사용한다 (`entrance level`
+문구만 `mid level`로 교체). 후처리·파일명 규칙 동일 (`2f_scene_{출구코드}`)
+
+```
+640x360 pixel art, first-person view inside an abandoned mine tunnel,
+wooden support beams, minecart rails, dark rock walls, lantern-lit,
+vanishing point perspective,
+mid level of the mine: maze-like branching tunnels, dense crossing minecart
+rails on the floor, partially collapsed sections with rubble and tilted
+support beams along the walls,
+cold blue-gray rock tones with sparse warm amber lantern accents,
+noticeably darker than an entrance level,
+center floor in the lower third kept clear and readable,
+top quarter of the image kept simple with plain rock ceiling,
+thick dark outlines, limited palette, flat shading,
+dark but slightly humorous mood, no creatures, no text, no watermark
+```
+
+### 씬 배경 프롬프트 — 3층 심층 갱도 (생성 예정 — 필요 세트는 2종뿐)
+
+3층은 시작→보스 2칸 구조 (RULES.md 8절): 시작 노드 = `3f_scene_f`(심층 통로),
+보스방 = `3f_scene_boss`(거대 공동 — SceneBackgroundKind 'boss' 전용, 출구 코드 아님).
+LORE.md 3절: 희귀 광석·거대한 공동·몬스터 거점, 보스 직전 긴장감
+
+`3f_scene_f` (심층 통로):
+
+```
+640x360 pixel art, first-person view inside a deep mine tunnel,
+wooden support beams, dark rock walls, vanishing point perspective,
+deepest level of the mine: walls studded with clusters of glowing rare ore
+crystals (teal and violet glow), faint cold crystal light mixed with a single
+warm lantern, larger and rougher cavern-like passage,
+tense quiet mood before a boss lair,
+center floor in the lower third kept clear and readable,
+top quarter of the image kept simple with plain rock ceiling,
+thick dark outlines, limited palette, flat shading,
+dark but slightly humorous mood, no creatures, no text, no watermark
+```
+
+`3f_scene_boss` (보스방 — 거대 공동):
+
+```
+640x360 pixel art, first-person view of a huge underground cavern,
+the boss lair at the deepest level of an abandoned mine,
+wide open chamber with a high ceiling fading into darkness,
+walls studded with glowing rare ore crystals (teal and violet),
+piles of hoarded mining loot and shiny trinkets at the edges,
+a cleared central floor like a makeshift throne room,
+faint crystal glow mixed with warm lantern light,
+center floor in the lower third kept clear and readable
+(the boss sprite overlays there),
+thick dark outlines, limited palette, flat shading,
+imposing but slightly humorous mood, no creatures, no text, no watermark
+```
+
 ## 폰트
 
 | 폰트 | 출처 | 라이선스 | 용도 |

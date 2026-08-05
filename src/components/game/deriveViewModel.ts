@@ -139,6 +139,9 @@ export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
  * 인카운터·국면과 무관하게 노드에 고정 — 같은 노드는 항상 같은 배경이다
  */
 export function sceneBackgroundKindOf(node: MapNode, nodes: readonly MapNode[]): SceneBackgroundKind {
+  // 보스방(3층 끝 — initializeGame이 end를 boss 콘텐츠로 교체)은 거대 공동 전용 배경.
+  // 출구 기준으로 두면 'dead'(막힌 갱도)로 오인된다
+  if (node.content.type === 'boss') return 'boss'
   if (node.content.type === 'end') return 'stairs'
   const byId = new Map(nodes.map((n) => [n.id, n]))
   let f = false

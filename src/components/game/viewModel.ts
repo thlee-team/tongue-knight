@@ -71,7 +71,9 @@ export interface MonsterSpriteVM {
  * 특수 씬 2종 (ali 결정: 씬은 실제 출구 구성과 정합해야 한다 — 이동 버튼 방위와 일치).
  * fr·r은 전용 에셋 없이 fl·l의 좌우 반전으로 커버한다 (gameAssets 소유)
  */
-export type SceneBackgroundKind = 'f' | 'l' | 'r' | 'fl' | 'fr' | 'lr' | 'flr' | 'dead' | 'stairs'
+export type SceneBackgroundKind =
+  | 'f' | 'l' | 'r' | 'fl' | 'fr' | 'lr' | 'flr' | 'dead' | 'stairs'
+  | 'boss' // 보스방 전용 (3층 끝 — 거대 공동, LORE 3절). 출구 집합보다 콘텐츠가 우선
 
 export interface SceneVM {
   /** 씬 패널 헤더의 현재 장소 표기 (예: "1층 — 입구 갱도") */

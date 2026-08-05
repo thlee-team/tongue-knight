@@ -94,6 +94,16 @@ describe('deriveViewModel — 탐사 국면', () => {
     }
   })
 
+  it.each(SEEDS)('시드 %i: 3층 보스방 배경은 boss (dead 오인 방지 — LORE 3절 거대 공동)', (seed) => {
+    const game = makeState(seed)
+    const floor3 = game.map[2]
+    const bossNode = floor3.nodes.find((n) => n.content.type === 'boss')!
+    expect(sceneBackgroundKindOf(bossNode, floor3.nodes)).toBe('boss')
+    // 3층 시작은 위로 보스방 하나 — 'f' (3층 필요 배경은 f·boss 2종뿐)
+    const startNode = floor3.nodes.find((n) => n.id === floor3.startNodeId)!
+    expect(sceneBackgroundKindOf(startNode, floor3.nodes)).toBe('f')
+  })
+
   it('씬 배경 종류 = 보이는 출구 집합 (막힘=출구 없음, end=계단 — 시드 fan-out)', () => {
     // 배경이 이동 버튼 방위와 정합해야 한다는 결정(ali)의 게이트 — 오라클은 이동 버튼 유도
     // (deriveMoveTargets)와의 대조: 배경 코드의 f/l/r는 이동 방위 up/left/right와 일치해야 한다
