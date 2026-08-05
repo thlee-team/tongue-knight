@@ -61,25 +61,38 @@ a tiny chibi knight with a confident smug grin standing at the mine entrance
 in the lower third of the frame, seen from behind, hand on hip
 ```
 
-### 몬스터 베이스 프롬프트 — 고블린 (재작업 참고용)
+### 몬스터 종별 컬러 프롬프트 (6종 — 생성 예정)
 
-> 회색조 파일럿(goblin.png)은 삭제됨 — 틴트 폐기로 **종별 컬러 6종**으로 재작업 예정
-> (ART.md 표: 고블린 광부는 이 베이스 형태를 컬러로 재생성, 헬멧 랜턴 유지).
-> 컬러 재생성 시 아래에서 grayscale 지시 2줄을 빼고 종별 색·디테일 지시를 더한다
+ART.md "몬스터 종별 스프라이트" 절의 확정 6종. 회색조 파일럿(goblin.png)은 삭제됨 —
+틴트 폐기로 종별 컬러 재작업 (고블린 광부는 회색조 베이스 형태를 컬러로 재생성,
+**헬멧 랜턴 유지**). 아래 공통 베이스에 종별 지시를 끼워 1종씩 생성한다
+(씬 배경 변형 프롬프트와 같은 문법). 파일명 규칙: `src/assets/monster/{종코드}.png`
+(goblin / kobold / slime / bat / mushroom / golem), 후처리: 투명 배경 유지,
+128×128 최근접 이웃 리사이즈.
+
+공통 베이스:
 
 ```
 cute chibi pixel art, 128x128 sprite, dark fantasy abandoned mine setting,
 humorous and friendly expression, thick dark outline,
 limited palette, flat shading, transparent background,
-grayscale monochrome shading, no color,
-small round goblin-like mine creature standing upright, front view,
-big expressive eyes, slightly dopey grin, tiny arms,
-looks more negotiable than menacing,
-bright mid-gray base tones with simple 2-3 step shading,
+{종별 지시}
+big expressive eyes, looks more negotiable than menacing,
+saturated character accent colors over a dark-toned base,
+simple 2-3 step shading,
 avoid large pure black or pure white areas except the outline,
 full body visible, centered, feet near the bottom edge,
 no text, no watermark, no background elements
 ```
+
+종별 지시:
+
+- **goblin (고블린 광부)**: `small round goblin mine worker standing upright, front view, mossy green skin, wearing a tiny mining helmet with a glowing amber lantern lamp, worn leather vest, holding a small pickaxe, slightly dopey grin, tiny arms`
+- **kobold (코볼트 부하)**: `small kobold minion standing upright, front view, rust-red scales with a pale sandy belly, big pointed ears, tiny snout with a nervous toothy grin, tattered dark cloth scrap tied around the waist, tiny arms` — 보스(코볼트 대장)와 같은 종으로 보이는 배색 유지 (보스 일러스트 제작 시 이 배색을 레퍼런스로 사용)
+- **slime (동굴 슬라임)**: `translucent teal cave slime blob, front view, low round jelly silhouette, glowing ore shards (violet and amber) visible swallowed inside the body, glossy highlight on top, simple wide-eyed face` — "feet near the bottom edge"는 몸체 바닥으로 해석
+- **bat (동굴 박쥐)**: `small cave bat hovering low with spread wings, front view, dusty purple-gray fur, oversized ears, tiny fangs in a goofy smile, wings raised mid-flap, compact round body` — 실루엣 변화 담당 (소형·날개), 발 대신 몸체 하단 기준
+- **mushroom (버섯 몬스터)**: `chubby mushroom creature standing upright, front view, wide muted red-brown cap with pale spots, pale beige stem body, half-closed sleepy eyes with a drowsy yawning expression, faint glowing spores drifting around the cap, tiny arms`
+- **golem (바위 정령)**: `bulky rock golem spirit standing upright, front view, body of stacked dark stone chunks with veins of glowing teal ore crystal, large heavy silhouette filling the frame, small glowing eyes on a big round head, stubby stone arms, grumpy but harmless expression` — 대형 실루엣 담당
 
 ### 씬 배경 프롬프트 — 1층 입구 갱도
 
