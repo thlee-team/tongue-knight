@@ -56,11 +56,40 @@ describe('localStorage 세이브 영속화', () => {
     expect(s.freeAction !== null || s.combat !== null || s.trapSession !== null).toBe(true)
   })
 
+  it('승인 굴림 대기(awaiting-dice)가 세이브에 실려 복원된다', async () => {
+    await useGameStore.getState().persuade('바닥의 돌판을 지렛대로 들어 올린다 !승인 15')
+    const before = useGameStore.getState()
+    expect(before.freeAction?.phase).toBe('awaiting-dice')
+    expect(before.pendingRoll).not.toBeNull()
+    const savedRoll = before.pendingRoll
+    resetStoreMemory()
+
+    useGameStore.getState().resumeGame(55)
+    const s = useGameStore.getState()
+    // 세션 상태가 그대로 — 사용횟수가 차감된 승인 굴림을 잃지 않는다 (Codex 리뷰 P1 PR #34)
+    expect(s.freeAction?.phase).toBe('awaiting-dice')
+    expect(s.pendingRoll).toEqual(savedRoll)
+    // 복원된 굴림을 그대로 확정할 수 있다
+    await useGameStore.getState().rollDice()
+    expect(useGameStore.getState().pendingRoll).toBeNull()
+  })
+
   it('사망 상태로 저장된 판은 마지막 노드 진입 지점으로 되감는다', () => {
     const alive = useGameStore.getState().game!
     const narrative = useGameStore.getState().narrative!
     const dead: GameState = { ...alive, player: { ...alive.player, hp: 0 } }
-    persistSave(dead, narrative, fakeStorage)
+    // 되감기 경로 검증 — 사망 시점 세션(굴림 대기)은 폐기되어야 한다
+    persistSave(
+      {
+        game: dead,
+        narrative,
+        combat: null,
+        trapSession: null,
+        freeAction: { phase: 'awaiting-dice', usesLeft: 1, retriesLeft: 1 },
+        pendingRoll: { dc: 10, turnId: 't9', turnType: 'free-action', userInput: '유언' },
+      },
+      fakeStorage,
+    )
     resetStoreMemory()
 
     useGameStore.getState().resumeGame(33)
@@ -68,6 +97,7 @@ describe('localStorage 세이브 영속화', () => {
     expect(s.ending).toBeNull()
     expect(s.game!.player.hp).toBe(dead.saves.lastNodeEntry.player.hp)
     expect(s.game!.player.hp).toBeGreaterThan(0)
+    expect(s.pendingRoll).toBeNull() // 사망 시점 세션은 폐기 — 재발동 규약이 재구성
   })
 
   it('클리어 엔딩은 세이브를 지운다 (사망 엔딩은 유지)', () => {

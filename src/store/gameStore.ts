@@ -574,17 +574,23 @@ export const useGameStore = create<GameStore>((set, get) => {
         return
       }
       // 저장 당시 이미 끝난 판(사망 직후 새로고침 등)이면 마지막 노드 진입 지점으로 되감는다
-      // — 엔딩 화면으로 복원해봐야 이어갈 것이 없다 (스냅샷의 gmEnding은 발동 전이라 null)
-      const game = checkEnding(persisted.game) ? loadSave(persisted.game, 'encounter-entry') : persisted.game
+      // — 엔딩 화면으로 복원해봐야 이어갈 것이 없다 (스냅샷의 gmEnding은 발동 전이라 null).
+      // 되감을 때는 저장된 세션 상태가 사망 시점 것이라 폐기하고 재발동 규약으로 재구성한다
+      const ended = checkEnding(persisted.game) !== null
+      const game = ended ? loadSave(persisted.game, 'encounter-entry') : persisted.game
+      const combat = !ended && persisted.combat?.status === 'ongoing' ? persisted.combat : null
+      const trapSession = ended ? null : persisted.trapSession
+      const freeAction = ended ? null : persisted.freeAction
+      const pendingRoll = ended ? null : persisted.pendingRoll
       // 경계는 재발동 로그 방출 **전에** 긋는다 — loadFrom과 동일한 FX 보존 규약
       set({
         rng: createSeededRng(seed),
         game,
         narrative: persisted.narrative,
-        combat: null,
-        trapSession: null,
-        freeAction: null,
-        pendingRoll: null,
+        combat,
+        trapSession,
+        freeAction,
+        pendingRoll,
         ending: null,
         epilogue: null,
         busy: false,
@@ -593,12 +599,18 @@ export const useGameStore = create<GameStore>((set, get) => {
         hasSavedRun: true,
       })
       pushLog('event', '저장된 모험을 이어간다.')
-      retriggerAfterRestore(game)
+      // 세션이 함께 복원됐으면 그대로 이어간다 — 선공·지각 재굴림 없음, 승인 굴림(awaiting-
+      // dice) 유지 (Codex 리뷰 P1 PR #34). 저장은 세션 변경도 감지하므로 플레이 중 세이브에는
+      // freeAction이 항상 실려 있다 — 전부 null이면 되감기 또는 세션 없는 구버전 세이브뿐이라
+      // 그때만 재발동 규약으로 재구성한다
+      if (!combat && !trapSession && !freeAction) retriggerAfterRestore(game)
     },
   }
 })
 
 // 로컬 세이브 영속화 — 상태가 확정될 때마다(참조 변경) 판 전체를 기록한다 (persistence.ts).
+// 세션 상태(전투·함정 선택·자유행동·승인 굴림)도 "마지막 상태"의 일부라 함께 기록·감지한다
+// (Codex 리뷰 P1 PR #34 — 특히 onTriggered의 전투 세션은 commit **이후에** 세팅된다).
 // 클리어 엔딩은 판 종료라 세이브를 지우고, 사망 엔딩은 유지한다 — 이어하기가 마지막 노드
 // 진입 지점으로 되감아 복원한다 (resumeGame). 액션마다 전체 직렬화지만 수십 KB 수준이라
 // Profiler 근거 없이 미리 최적화하지 않는다 (docs/CODING-GUIDE.md)
@@ -608,8 +620,23 @@ useGameStore.subscribe((s, prev) => {
     if (s.hasSavedRun) useGameStore.setState({ hasSavedRun: false })
     return
   }
-  if (s.game && s.narrative && (s.game !== prev.game || s.narrative !== prev.narrative)) {
-    const ok = persistSave(s.game, s.narrative)
+  const changed =
+    s.game !== prev.game ||
+    s.narrative !== prev.narrative ||
+    s.combat !== prev.combat ||
+    s.trapSession !== prev.trapSession ||
+    s.freeAction !== prev.freeAction ||
+    s.pendingRoll !== prev.pendingRoll
+  if (s.game && s.narrative && changed) {
+    const ok = persistSave({
+      game: s.game,
+      narrative: s.narrative,
+      // 종결된 전투 세션은 저장하지 않는다 — 복원 대상은 진행 중인 세션뿐
+      combat: s.combat?.status === 'ongoing' ? s.combat : null,
+      trapSession: s.trapSession,
+      freeAction: s.freeAction,
+      pendingRoll: s.pendingRoll,
+    })
     if (ok !== s.hasSavedRun) useGameStore.setState({ hasSavedRun: ok })
   }
 })

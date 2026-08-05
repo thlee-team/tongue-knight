@@ -5,14 +5,13 @@ import { describe, expect, it } from 'vitest'
 import { createSeededRng } from '@/core/rng'
 import { initializeGame } from '@/core/initializeGame'
 import { buildGenerateWorldRequest, createMockGm } from '@/gm/mockGm'
-import type { WorldNarrative } from '@/gm/session'
-import type { GameState } from '@/core/types'
 import {
   clearPersistedSave,
   hasPersistedSave,
   loadPersistedSave,
   persistSave,
   SAVE_SCHEMA_VERSION,
+  type PersistedRun,
   type SaveStorage,
 } from './persistence'
 
@@ -26,31 +25,54 @@ function createFakeStorage(): SaveStorage & { map: Map<string, string> } {
   }
 }
 
-async function makeRun(): Promise<{ game: GameState; narrative: WorldNarrative }> {
+async function makeRun(): Promise<PersistedRun> {
   const game = initializeGame({ rng: createSeededRng(7), log: () => {} })
   const world = await createMockGm().generateWorld(buildGenerateWorldRequest(game))
   // WorldNarrative = Omit<GenerateWorldResponse, 'personas'> — personas만 떼어낸다
   const { personas, ...narrative } = world
   void personas
-  return { game, narrative }
+  return {
+    game,
+    narrative,
+    combat: null,
+    trapSession: null,
+    // 세션 상태도 저장 대상 — 대표로 자유행동 상태를 실어 왕복을 검증 (Codex 리뷰 P1 PR #34)
+    freeAction: { phase: 'awaiting-dice', usesLeft: 2, retriesLeft: 1 },
+    pendingRoll: { dc: 13, turnId: 't3', turnType: 'free-action', userInput: '바닥을 파본다' },
+  }
 }
 
 describe('persistSave / loadPersistedSave', () => {
-  it('왕복 — 저장한 판을 그대로 복원한다', async () => {
+  it('왕복 — 저장한 판(세션 상태 포함)을 그대로 복원한다', async () => {
     const storage = createFakeStorage()
-    const { game, narrative } = await makeRun()
-    expect(persistSave(game, narrative, storage)).toBe(true)
+    const run = await makeRun()
+    expect(persistSave(run, storage)).toBe(true)
+    const loaded = loadPersistedSave(storage)
+    expect(loaded).toEqual(run)
+    expect(hasPersistedSave(storage)).toBe(true)
+  })
+
+  it('세션 필드가 없는 세이브도 복원된다 — null로 채워 재발동 규약에 맡긴다', async () => {
+    const storage = createFakeStorage()
+    const run = await makeRun()
+    persistSave(run, storage)
+    const key = [...storage.map.keys()][0]
+    const raw = JSON.parse(storage.map.get(key)!) as Record<string, unknown>
+    delete raw.combat
+    delete raw.trapSession
+    delete raw.freeAction
+    delete raw.pendingRoll
+    storage.map.set(key, JSON.stringify(raw))
     const loaded = loadPersistedSave(storage)
     expect(loaded).not.toBeNull()
-    expect(loaded!.game).toEqual(game)
-    expect(loaded!.narrative).toEqual(narrative)
-    expect(hasPersistedSave(storage)).toBe(true)
+    expect(loaded!.freeAction).toBeNull()
+    expect(loaded!.pendingRoll).toBeNull()
   })
 
   it('스키마 버전 불일치는 조용히 폐기한다 (항목 삭제)', async () => {
     const storage = createFakeStorage()
-    const { game, narrative } = await makeRun()
-    persistSave(game, narrative, storage)
+    const run = await makeRun()
+    persistSave(run, storage)
     const key = [...storage.map.keys()][0]
     const raw = JSON.parse(storage.map.get(key)!) as { version: number }
     storage.map.set(key, JSON.stringify({ ...JSON.parse(storage.map.get(key)!), version: raw.version - 1 }))
@@ -60,8 +82,7 @@ describe('persistSave / loadPersistedSave', () => {
 
   it('손상 JSON·형태 불량은 조용히 폐기한다', async () => {
     const storage = createFakeStorage()
-    const { game, narrative } = await makeRun()
-    persistSave(game, narrative, storage)
+    persistSave(await makeRun(), storage)
     const key = [...storage.map.keys()][0]
 
     storage.map.set(key, '{망가진 JSON')
@@ -75,8 +96,7 @@ describe('persistSave / loadPersistedSave', () => {
   })
 
   it('저장소가 없으면(node 환경) 전부 noop', async () => {
-    const { game, narrative } = await makeRun()
-    expect(persistSave(game, narrative, null)).toBe(false)
+    expect(persistSave(await makeRun(), null)).toBe(false)
     expect(loadPersistedSave(null)).toBeNull()
     expect(hasPersistedSave(null)).toBe(false)
     clearPersistedSave(null) // throw하지 않으면 통과
@@ -84,8 +104,7 @@ describe('persistSave / loadPersistedSave', () => {
 
   it('clearPersistedSave — 세이브 삭제', async () => {
     const storage = createFakeStorage()
-    const { game, narrative } = await makeRun()
-    persistSave(game, narrative, storage)
+    persistSave(await makeRun(), storage)
     clearPersistedSave(storage)
     expect(hasPersistedSave(storage)).toBe(false)
   })

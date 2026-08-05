@@ -11,9 +11,12 @@
 // 주입할 수 있게 인자로 받는다 (기본값: 브라우저 localStorage, node 환경이면 null → noop).
 
 import type { GameState } from '@/core/types'
-import type { WorldNarrative } from '@/gm/session'
+import type { CombatSession } from '@/core/combat'
+import type { TrapSession } from '@/core/trap'
+import type { FreeActionState } from '@/core/freeAction'
+import type { PendingRoll, WorldNarrative } from '@/gm/session'
 
-/** GameState·WorldNarrative 구조가 바뀌면 올린다 — 이전 버전 세이브는 폐기된다 */
+/** 저장 구조(GameState·WorldNarrative·세션 상태)가 바뀌면 올린다 — 이전 버전 세이브는 폐기된다 */
 export const SAVE_SCHEMA_VERSION = 1
 
 const STORAGE_KEY = 'tongue-knight:save'
@@ -23,6 +26,13 @@ export type SaveStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 export interface PersistedRun {
   game: GameState
   narrative: WorldNarrative
+  // 스토어 세션 상태 — GameState 밖 진행 상태도 "마지막 상태"의 일부다 (Codex 리뷰 P1
+  // PR #34): 빼면 새로고침이 선공·지각을 다시 굴리고, 사용횟수가 이미 차감된 승인 굴림
+  // (awaiting-dice)을 잃는다. null이면 복원 측이 재발동 규약으로 재구성한다
+  combat: CombatSession | null
+  trapSession: TrapSession | null
+  freeAction: FreeActionState | null
+  pendingRoll: PendingRoll | null
 }
 
 function defaultStorage(): SaveStorage | null {
@@ -30,14 +40,10 @@ function defaultStorage(): SaveStorage | null {
 }
 
 /** 저장 — 실패(쿼터 초과·프라이빗 모드 등)는 조용히 무시하고 false 반환 */
-export function persistSave(
-  game: GameState,
-  narrative: WorldNarrative,
-  storage: SaveStorage | null = defaultStorage(),
-): boolean {
+export function persistSave(run: PersistedRun, storage: SaveStorage | null = defaultStorage()): boolean {
   if (!storage) return false
   try {
-    storage.setItem(STORAGE_KEY, JSON.stringify({ version: SAVE_SCHEMA_VERSION, game, narrative }))
+    storage.setItem(STORAGE_KEY, JSON.stringify({ version: SAVE_SCHEMA_VERSION, ...run }))
     return true
   } catch {
     return false
@@ -59,9 +65,10 @@ export function loadPersistedSave(storage: SaveStorage | null = defaultStorage()
       parsed !== null &&
       (parsed as { version?: unknown }).version === SAVE_SCHEMA_VERSION
     ) {
-      const { game, narrative } = parsed as PersistedRun
+      const { game, narrative, combat = null, trapSession = null, freeAction = null, pendingRoll = null } =
+        parsed as PersistedRun
       if (game?.player && game.saves?.lastNodeEntry && narrative?.encounterDetails) {
-        return { game, narrative }
+        return { game, narrative, combat, trapSession, freeAction, pendingRoll }
       }
     }
   } catch {

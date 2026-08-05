@@ -5,13 +5,15 @@
 ## 지금 하는 일
 **localStorage 세이브 영속화 구현 완료** (2026-08-05) — 새로고침해도 판이 유지되고
 타이틀 "이어하기"가 마지막 상태를 복원한다.
-- `src/store/persistence.ts` 신설: `game`(saves 슬롯 포함)+`narrative` 직렬화, 스키마
-  버전 키(`SAVE_SCHEMA_VERSION`) — 버전 불일치·손상 데이터는 **조용히 폐기**
+- `src/store/persistence.ts` 신설: `game`(saves 슬롯 포함)+`narrative`+**세션 상태 4종**
+  (`combat`·`trapSession`·`freeAction`·`pendingRoll` — Codex P1 PR #34: 빼면 선공·지각
+  재굴림, 차감된 승인 굴림 유실) 직렬화, 스키마 버전 키 — 버전 불일치·손상은 **조용히 폐기**
 - 저장: 스토어 subscriber가 상태 확정(참조 변경)마다 기록. **클리어 엔딩은 세이브 삭제**
   (판 종료), 사망 엔딩은 유지
-- 복원: `resumeGame(seed)` — 저장 당시 엔딩 상태(사망 직후 새로고침)면 `lastNodeEntry`로
-  되감고, `loadFrom`과 동일 재발동 규약(fxCutoffId 경계 먼저 → 미해소 인카운터·pending
-  후속 재발동 — `retriggerAfterRestore` 공용 헬퍼로 추출)을 탄다
+- 복원: `resumeGame(seed)` — 진행 중이던 세션은 그대로 복원(재굴림 없음). 저장 당시 엔딩
+  상태(사망 직후 새로고침)면 `lastNodeEntry`로 되감고 세션은 폐기 — 그때만 `loadFrom`과
+  동일 재발동 규약(fxCutoffId 경계 먼저 → 미해소 인카운터·pending 후속 재발동 —
+  `retriggerAfterRestore` 공용 헬퍼로 추출)을 탄다
 - 게이트 테스트: persistence.test.ts(왕복·버전 폐기·손상 폐기)·resume.test.ts(복원·사망
   되감기·클리어 삭제). 브라우저 실검증: 새 게임 → 세이브 32KB 기록 → 새로고침 → 이어하기
   활성 → 복원(로그·자유행동·HP·narrative 정상), 이동 즉시 세이브 갱신 확인
