@@ -584,6 +584,8 @@
     flex-shrink: 0;
     height: clamp(92px, 11vh, 124px);
     overflow-y: auto;
+    /* GM 서술의 줄바꿈(\n) 보존 — LLM 문단 구분 유지 (LogPanel과 동일 규칙) */
+    white-space: pre-line;
     padding: 0.65rem 0.9rem;
     border-top: 2px solid oklch(0.26 0.02 120);
     font-size: 16px; /* 내러티브 가독성 — 13px가 작다는 실플레이 피드백으로 상향 */
