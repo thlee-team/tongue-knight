@@ -179,7 +179,14 @@ function deriveSceneDescription(
     if (phase === 'trap-choice') return '발밑이 수상하다. 잘못 디디면 큰일이 날 것 같다.'
     return FLOOR_AMBIENT[game.currentFloor]
   }
-  if (phase === 'description') return '눈길을 끄는 것이 있다. 더 살펴볼 수 있을 것 같다.'
+  if (node.content.type === 'description') {
+    // 살펴보기 결과는 로그만이 아니라 나레이션이 읽어준다 (ali UI 폴리싱 ⑤) —
+    // 마지막으로 공개된 스텝 서술을 표시하고, 체인 소진 후에도 노드에 있는 동안 유지한다
+    const progress = game.followUpProgress[node.id] ?? 0
+    const revealed = progress > 0 ? narrative?.descriptionDetails[node.id]?.[progress - 1] : undefined
+    if (revealed) return revealed
+    if (phase === 'description') return '눈길을 끄는 것이 있다. 더 살펴볼 수 있을 것 같다.'
+  }
   if (node.content.type === 'start' && game.currentFloor === 1)
     return '광산 입구다. 갱도가 어둠 속으로 이어진다.'
   if (node.content.type === 'end' && input.canAdvanceFloor)
@@ -235,7 +242,11 @@ function deriveCenterActions(
   if (!canMove) return []
   const actions: SceneActionVM[] = []
   if (canAdvanceFloor) actions.push({ id: 'next-floor', label: '아래층으로 내려간다', strong: true })
-  if (phase === 'description') actions.push({ id: 'advance-description', label: '살펴본다' })
+  if (phase === 'description') {
+    // 진행된 노드의 재살펴보기는 심층 탐색 어감으로 (ali UI 폴리싱 ⑥)
+    const progress = game.followUpProgress[node.id] ?? 0
+    actions.push({ id: 'advance-description', label: progress > 0 ? '더 살펴본다' : '살펴본다' })
+  }
   if (node.clueId && !game.clues.find((c) => c.id === node.clueId)?.collected) {
     actions.push({ id: 'collect-clue', label: '단서를 살핀다' })
   }

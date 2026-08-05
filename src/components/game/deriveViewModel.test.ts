@@ -281,6 +281,76 @@ describe('deriveViewModel — 함정·교섭 국면', () => {
   })
 })
 
+describe('deriveViewModel — 묘사 진행 (살펴보기 ⑤·⑥)', () => {
+  /** 묘사 노드에 서 있는 상태 픽스처 — 시드를 훑어 묘사 노드가 배치된 판을 찾는다 */
+  function descriptionFixture() {
+    for (const seed of SEEDS) {
+      const game = makeState(seed)
+      for (const floorMap of game.map) {
+        const node = floorMap.nodes.find((n) => n.content.type === 'description')
+        if (!node) continue
+        const at = structuredClone(game)
+        at.currentFloor = floorMap.floor
+        at.currentNodeId = node.id
+        at.discoveredNodeIds = [...at.discoveredNodeIds, node.id]
+        return { game: at, nodeId: node.id }
+      }
+    }
+    throw new Error('묘사 노드가 배치된 시드를 찾지 못했다')
+  }
+
+  function narrativeWith(descriptionDetails: Record<string, string[]>) {
+    return {
+      encounterDetails: {},
+      descriptionDetails,
+      clueTexts: {},
+      prologue: { title: '테스트', paragraphs: [], objective: '테스트 목표' },
+    }
+  }
+
+  it('살펴보기 전에는 유도 문구 + "살펴본다" 라벨', () => {
+    const { game, nodeId } = descriptionFixture()
+    const vm = deriveGameScreenVM({
+      ...baseInput(game),
+      phase: 'description',
+      narrative: narrativeWith({ [nodeId]: ['첫 장면 서술.'] }),
+    })
+    expect(vm.scene.description).toContain('눈길을 끄는 것')
+    expect(vm.scene.centerActions.find((a) => a.id === 'advance-description')?.label).toBe('살펴본다')
+  })
+
+  it('진행 후에는 마지막 공개 서술이 나레이션에 노출 + "더 살펴본다" 라벨 (심층 탐색)', () => {
+    const { game, nodeId } = descriptionFixture()
+    game.followUpProgress[nodeId] = 1
+    const vm = deriveGameScreenVM({
+      ...baseInput(game),
+      phase: 'description',
+      narrative: narrativeWith({ [nodeId]: ['첫 장면 서술.', '둘째 장면 서술.'] }),
+    })
+    expect(vm.scene.description).toBe('첫 장면 서술.')
+    expect(vm.scene.centerActions.find((a) => a.id === 'advance-description')?.label).toBe('더 살펴본다')
+  })
+
+  it('체인 소진 후(explore 복귀)에도 노드에 있는 동안 마지막 서술이 유지된다', () => {
+    const { game, nodeId } = descriptionFixture()
+    game.followUpProgress[nodeId] = 2
+    const vm = deriveGameScreenVM({
+      ...baseInput(game),
+      phase: 'explore',
+      narrative: narrativeWith({ [nodeId]: ['첫 장면 서술.', '마지막 장면 서술.'] }),
+    })
+    expect(vm.scene.description).toBe('마지막 장면 서술.')
+    expect(vm.scene.centerActions.some((a) => a.id === 'advance-description')).toBe(false)
+  })
+
+  it('서사 데이터가 없으면(폴백 세계) 유도 문구로 폴백한다', () => {
+    const { game, nodeId } = descriptionFixture()
+    game.followUpProgress[nodeId] = 1
+    const vm = deriveGameScreenVM({ ...baseInput(game), phase: 'description', narrative: null })
+    expect(vm.scene.description).toContain('눈길을 끄는 것')
+  })
+})
+
 describe('deriveViewModel — 로그·핫스팟', () => {
   it('로그 채널 게이트 — dev 채널은 showDevLog에서만 포함 (UI-STORE-GUIDE 4절)', () => {
     const game = makeState(1)
