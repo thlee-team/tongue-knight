@@ -1,0 +1,326 @@
+// fixtureGm 게이트 — 캡처 콘텐츠 오버레이가 mock의 판정 규칙·계약을 깨지 않는지.
+// 검증 축: ① 오버레이 반영 ② 빈 팩 = mock과 동일 ③ 판정 규칙(승인/거절·보스 DC) 보존
+// ④ 지시 입력 정산 보존 ⑤ 결정성
+
+import { describe, expect, it } from 'vitest'
+import { createFixtureGm } from './fixtureGm'
+import { buildGenerateWorldRequest, createMockGm, MOCK_APPROVE_MIN_LENGTH, MOCK_BOSS_DC } from './mockGm'
+import { MOCK_CONTENT } from './fixtures/mockContent'
+import type { MockContentPack } from './fixtureContent'
+import { derivePersuasionTurn, rollPersuasionDice, runEpilogue, startNewGame, submitPersuasion } from './session'
+import { createFreeActionStateFor } from '@/core/freeAction'
+import { moveToNode } from '@/core/exploration'
+import { initializeGame } from '@/core/initializeGame'
+import { isValidDc } from '@/core/dice'
+import { createSeededRng } from '@/core/rng'
+import type { GameState } from '@/core/types'
+
+function newGame(seed = 42): GameState {
+  return initializeGame({ rng: createSeededRng(seed), log: () => {} })
+}
+
+function baseContext() {
+  const state = newGame()
+  return {
+    turnId: 'turn-1',
+    player: { stats: state.player.stats, hp: state.player.hp, inventory: state.player.inventory },
+    node: { id: 'f1-n1', floor: 1, kind: 'negotiation' as const },
+    monster: { id: 'm1', stats: state.player.stats, persona: null },
+    history: [] as string[],
+  }
+}
+
+const persona = (name: string) => ({
+  name,
+  role: '역할',
+  personality: '성격',
+  want: '욕구',
+  weakness: '약점',
+  habit: '버릇',
+  flaw: '결함',
+})
+
+const PACK: MockContentPack = {
+  meta: { model: 'test-model', capturedAt: '2026-08-05', scenario: '시나리오' },
+  personas: [persona('캡처 페르소나 A'), persona('캡처 페르소나 B')],
+  bossPersona: persona('캡처 보스'),
+  encounterIntros: {
+    combat: ['캡처 전투 인트로'],
+    trap: ['캡처 함정 인트로'],
+    negotiation: ['캡처 교섭 인트로'],
+  },
+  encounterFallbacks: {
+    combat: [{ verdict: 'approve', narration: '캡처 전투 폴백', diceRoll: { required: true, stat: 'tongue', dc: 13 } }],
+  },
+  bossIntro: '캡처 보스 인트로',
+  bossFallback: { verdict: 'approve', narration: '캡처 보스 폴백', diceRoll: { required: true, stat: 'tongue', dc: 19 } },
+  descriptionChains: [['캡처 묘사 1'], ['캡처 묘사 1', '캡처 묘사 2'], ['캡처 묘사 1', '캡처 묘사 2', '캡처 묘사 3']],
+  clueTexts: ['캡처 단서 하나', '캡처 단서 둘'],
+  prologues: [{ title: '캡처 프롤로그', paragraphs: ['첫 문단'], objective: '캡처 목표' }],
+  judgeTurns: [
+    { turnType: 'free-action', solo: false, verdict: 'approve', narration: '캡처 승인 서술', dc: 14, userInput: 'a' },
+    { turnType: 'free-action', solo: false, verdict: 'reject', narration: '캡처 거절 서술', userInput: 'b' },
+  ],
+  diceResults: [
+    { solo: false, success: true, narration: '캡처 성공 서술' },
+    { solo: false, success: false, narration: '캡처 실패 서술', hpDelta: -3 },
+  ],
+  epilogues: [
+    { endingType: 'clear', cause: 'boss-persuaded', epilogue: '캡처 클리어 에필로그' },
+    { endingType: 'gameover', cause: 'player-death', epilogue: '캡처 사망 에필로그' },
+  ],
+}
+
+const EMPTY_PACK: MockContentPack = {
+  meta: { model: 'test-model', capturedAt: '2026-08-05', scenario: '시나리오' },
+  personas: [],
+  bossPersona: null,
+  encounterIntros: {},
+  encounterFallbacks: {},
+  bossIntro: null,
+  bossFallback: null,
+  descriptionChains: [],
+  clueTexts: [],
+  prologues: [],
+  judgeTurns: [],
+  diceResults: [],
+  epilogues: [],
+}
+
+describe('fixtureGm — 시작 생성 오버레이', () => {
+  it('시드 10개: 페르소나·인트로·묘사·단서·프롤로그가 캡처 풀에서 채워지고 계약을 지킨다', async () => {
+    const gm = createFixtureGm(PACK)
+    const poolNames = PACK.personas.map((p) => p.name)
+    for (let seed = 0; seed < 10; seed++) {
+      const ctx = `seed=${seed}`
+      const request = buildGenerateWorldRequest(newGame(seed))
+      const response = await gm.generateWorld(request)
+
+      for (const monster of request.monsters) {
+        expect(poolNames, `${ctx} ${monster.id}`).toContain(response.personas[monster.id].name)
+      }
+      expect(response.personas[request.boss.monsterId].name, ctx).toBe('캡처 보스')
+
+      for (const encounter of request.encounters) {
+        const detail = response.encounterDetails[encounter.nodeId]
+        expect(detail.intro, `${ctx} ${encounter.nodeId}`).toBe(`캡처 ${{ combat: '전투', trap: '함정', negotiation: '교섭' }[encounter.kind]} 인트로`)
+        // 폴백은 항상 주사위 경로 유지 (RULES.md 10절)
+        expect(detail.fallback.verdict, ctx).toBe('approve')
+        expect(detail.fallback.diceRoll?.required, ctx).toBe(true)
+        expect(isValidDc(detail.fallback.diceRoll!.dc), ctx).toBe(true)
+      }
+
+      const bossDetail = response.encounterDetails[request.boss.nodeId]
+      expect(bossDetail.intro, ctx).toBe('캡처 보스 인트로')
+      expect(bossDetail.fallback.narration, ctx).toBe('캡처 보스 폴백')
+
+      // 묘사 체인 길이 보존 (core 검증 대상)
+      for (const description of request.descriptions) {
+        expect(response.descriptionDetails[description.nodeId], `${ctx} ${description.nodeId}`).toHaveLength(
+          description.chain.length,
+        )
+      }
+
+      for (const clue of request.clues) {
+        expect(PACK.clueTexts, `${ctx} ${clue.id}`).toContain(response.clueTexts[clue.id])
+      }
+      expect(response.prologue.title, ctx).toBe('캡처 프롤로그')
+    }
+  })
+
+  it('빈 팩이면 mock GM 응답과 동일 (부분 캡처 안전망)', async () => {
+    const request = buildGenerateWorldRequest(newGame(7))
+    expect(await createFixtureGm(EMPTY_PACK).generateWorld(request)).toEqual(
+      await createMockGm().generateWorld(request),
+    )
+  })
+
+  it('같은 요청이면 같은 응답 (결정적)', async () => {
+    const gm = createFixtureGm(PACK)
+    const request = buildGenerateWorldRequest(newGame(7))
+    expect(await gm.generateWorld(request)).toEqual(await gm.generateWorld(request))
+  })
+})
+
+describe('fixtureGm — GM 턴', () => {
+  it('구체적 입력은 approve — 서술·DC는 캡처 샘플', async () => {
+    const gm = createFixtureGm(PACK)
+    const response = await gm.turn({
+      ...baseContext(),
+      turnType: 'free-action',
+      userInput: '횃불을 흔들며 큰 그림자를 만들어 위협한다',
+    })
+    expect(response.verdict).toBe('approve')
+    expect(response.narration).toBe('캡처 승인 서술')
+    expect(response.diceRoll).toMatchObject({ required: true, stat: 'tongue', dc: 14 })
+  })
+
+  it('빈약한 입력은 reject — mock 판정 규칙 보존', async () => {
+    const gm = createFixtureGm(PACK)
+    const short = 'ㅋㅋ'
+    expect(short.length).toBeLessThan(MOCK_APPROVE_MIN_LENGTH)
+    const response = await gm.turn({ ...baseContext(), turnType: 'free-action', userInput: short })
+    expect(response.verdict).toBe('reject')
+    expect(response.narration).toBe('캡처 거절 서술')
+    expect(response.diceRoll).toBeUndefined()
+  })
+
+  it('보스 노드에서는 캡처 DC가 보스 난이도 밑으로 내려가지 않는다 (RULES.md 9절)', async () => {
+    const gm = createFixtureGm(PACK)
+    const response = await gm.turn({
+      ...baseContext(),
+      node: { id: 'f3-boss', floor: 3, kind: 'boss' as const },
+      turnType: 'negotiation',
+      userInput: '광산 운영이 훌륭하다고 치켜세우며 협상을 청한다',
+    })
+    expect(response.verdict).toBe('approve')
+    expect(response.diceRoll!.dc).toBeGreaterThanOrEqual(MOCK_BOSS_DC)
+  })
+
+  it('dice-result: 성공/실패 서술이 캡처에서 오고, 실패 hp 정산이 실린다', async () => {
+    const gm = createFixtureGm(PACK)
+    const success = await gm.turn({
+      ...baseContext(),
+      turnType: 'dice-result',
+      diceResult: { kind: 'negotiation', checkKind: 'negotiation', roll: 15, modifier: 0, total: 15, dc: 12, success: true },
+    })
+    expect(success.narration).toBe('캡처 성공 서술')
+    expect(success.stateChanges).toBeUndefined()
+
+    const fail = await gm.turn({
+      ...baseContext(),
+      turnType: 'dice-result',
+      diceResult: { kind: 'negotiation', checkKind: 'negotiation', roll: 3, modifier: 0, total: 3, dc: 12, success: false },
+    })
+    expect(fail.narration).toBe('캡처 실패 서술')
+    expect(fail.stateChanges).toEqual({ hp: -3 })
+  })
+
+  it('지시 입력(!승인)의 정산은 오버레이 없이 보존된다 (테스트 장치 우선)', async () => {
+    const gm = createFixtureGm(PACK)
+    const verdict = await gm.turn({
+      ...baseContext(),
+      turnType: 'free-action',
+      userInput: '땅을 파본다 !승인 14 / 실패: hp-4 / 멘트: 흙이 반짝인다',
+    })
+    expect(verdict.narration).toBe('흙이 반짝인다') // 캡처 서술이 아니라 지시 멘트
+
+    const failed = await gm.turn({
+      ...baseContext(),
+      turnType: 'dice-result',
+      diceResult: { kind: 'negotiation', checkKind: 'negotiation', roll: 3, modifier: 0, total: 3, dc: 14, success: false },
+    })
+    expect(failed.stateChanges).toEqual({ hp: -4 }) // 지시 갈래 정산 — 캡처 hpDelta(-3)가 아니다
+  })
+
+  it('빈 팩이면 mock 턴 응답과 동일', async () => {
+    const request = {
+      ...baseContext(),
+      turnType: 'free-action' as const,
+      userInput: '횃불을 흔들며 큰 그림자를 만들어 위협한다',
+    }
+    expect(await createFixtureGm(EMPTY_PACK).turn(request)).toEqual(await createMockGm().turn(request))
+  })
+})
+
+describe('fixtureGm — 에필로그', () => {
+  const state = newGame()
+
+  it('type·cause 일치 샘플을 우선하고, 없으면 같은 type으로 폴백', async () => {
+    const gm = createFixtureGm(PACK)
+    const exact = await gm.epilogue({ ending: { type: 'clear', cause: 'boss-persuaded' }, history: state.playHistory })
+    expect(exact.epilogue).toBe('캡처 클리어 에필로그')
+
+    // boss-defeated 샘플은 없다 — 같은 type(clear)에서 폴백
+    const sameType = await gm.epilogue({ ending: { type: 'clear', cause: 'boss-defeated' }, history: state.playHistory })
+    expect(sameType.epilogue).toBe('캡처 클리어 에필로그')
+
+    const death = await gm.epilogue({
+      ending: { type: 'gameover', cause: 'player-death' },
+      history: state.playHistory,
+      deathContext: { floor: 1, nodeId: 'f1-n1', cause: '함정' },
+    })
+    expect(death.epilogue).toBe('캡처 사망 에필로그')
+  })
+
+  it('빈 팩이면 mock 에필로그와 동일', async () => {
+    const request = { ending: { type: 'clear' as const, cause: 'boss-persuaded' }, history: state.playHistory }
+    expect(await createFixtureGm(EMPTY_PACK).epilogue(request)).toEqual(await createMockGm().epilogue(request))
+  })
+})
+
+// ── 실제 캡처 팩으로 오프라인 완주 — 재캡처에도 안정적인 구조 검증만 ─────────
+// (문구 기대 금지 — 캡처를 다시 뜨면 텍스트가 바뀐다. 계약·비어있지 않음만 본다)
+
+describe.runIf(MOCK_CONTENT !== null)('fixtureGm — 실제 캡처 팩 오프라인 완주', () => {
+  it('시드 5개: 시작 생성 → 자유행동 → 굴림 → 에필로그가 캡처 팩만으로 끝까지 돈다', async () => {
+    for (const seed of [1, 42, 777, 2026, 31337]) {
+      const ctx = `seed=${seed}`
+      const gm = createFixtureGm(MOCK_CONTENT!)
+      const rng = createSeededRng(seed)
+      const { state: initial, narrative } = await startNewGame(gm, rng)
+
+      // 모든 몬스터에 페르소나가 붙는다 (팩 풀 + 보스)
+      expect(Object.values(initial.monsters).every((m) => m.persona !== null), ctx).toBe(true)
+      // 인카운터 폴백은 전부 주사위 경로 (RULES.md 10절)
+      for (const detail of Object.values(narrative.encounterDetails)) {
+        expect(detail.fallback.diceRoll?.required, ctx).toBe(true)
+        expect(isValidDc(detail.fallback.diceRoll!.dc), ctx).toBe(true)
+      }
+
+      let state = initial
+      let processed = 0
+      for (let i = 0; i < 4; i++) {
+        const fa = createFreeActionStateFor(state)
+        if (fa.usesLeft <= 0) break
+        const { turnType, monsterId } = derivePersuasionTurn(state, null)
+        const submitted = await submitPersuasion({
+          gm,
+          rng,
+          state,
+          narrative,
+          freeAction: fa,
+          turnType,
+          monsterId,
+          userInput: '근무표를 가리키며 지금은 휴식 시간 아니냐고 따진다',
+          turnId: `fixture-t${i}`,
+          history: [],
+        })
+        state = submitted.state
+        processed++
+        expect(submitted.narrations.every((n) => n.trim().length > 0), ctx).toBe(true)
+        if (submitted.verdict !== 'approve' || !submitted.pendingRoll) continue
+
+        const rolled = await rollPersuasionDice({
+          gm,
+          rng,
+          state,
+          narrative,
+          freeAction: submitted.freeAction,
+          pendingRoll: submitted.pendingRoll,
+          turnId: `fixture-t${i}`,
+          history: [],
+        })
+        state = rolled.state
+        expect(rolled.narrations.every((n) => n.trim().length > 0), ctx).toBe(true)
+        expect(rolled.check.total, ctx).toBe(rolled.check.roll + rolled.check.modifier)
+
+        // 한 칸 전진 — 다양한 노드 유형을 밟는다
+        const node = state.map[state.currentFloor - 1].nodes.find((n) => n.id === state.currentNodeId)
+        for (const next of node?.adjacent ?? []) {
+          const moved = moveToNode(state, next)
+          if (moved.ok) {
+            state = moved.state
+            break
+          }
+        }
+      }
+      expect(processed, ctx).toBeGreaterThan(0)
+
+      const epilogue = await runEpilogue(gm, state, { type: 'clear', cause: 'boss-persuaded' })
+      expect(epilogue.trim().length, ctx).toBeGreaterThan(0)
+      const death = await runEpilogue(gm, state, { type: 'gameover', cause: 'player-death' }, { floor: 1, nodeId: 'n', cause: '함정' })
+      expect(death.trim().length, ctx).toBeGreaterThan(0)
+    }
+  })
+})

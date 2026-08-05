@@ -7,6 +7,8 @@
 import { IS_DEV } from '@/lib/dev'
 import type { GmClient } from './types'
 import { createMockGm } from './mockGm'
+import { createFixtureGm } from './fixtureGm'
+import { MOCK_CONTENT } from './fixtures/mockContent'
 
 export type GmProgress = (stage: string, detail: string) => void
 
@@ -37,6 +39,10 @@ export function createGmClient(onProgress?: GmProgress): GmClient {
   if (mode === 'llm') {
     return lazyGm(() => import('./llmGmSetup').then((m) => m.createRelayLlmGm(onProgress)))
   }
+  // mock 모드는 실호출 캡처 콘텐츠 팩이 있으면 픽스처 재생으로 승격 — 판정 규칙은
+  // mock 그대로, 문구만 실제 LLM 캡처를 재생한다 (팩이 없으면 하드코딩 mock).
+  // 테스트는 항상 하드코딩 mock — 재캡처 때마다 문구 기대가 흔들리면 안 된다
+  if (import.meta.env.MODE !== 'test' && MOCK_CONTENT) return createFixtureGm(MOCK_CONTENT)
   return createMockGm()
 }
 

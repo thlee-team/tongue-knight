@@ -1,0 +1,1563 @@
+{
+  "meta": {
+    "model": "claude-sonnet-5",
+    "capturedAt": "2026-08-05T08:45:59.281Z",
+    "scenario": "버려진 소금 광산. 반년 전부터 몬스터들이 자리를 잡고 나름의 질서로 광산을 \"운영\"한다.\n근무표도 있고 휴식 시간도 있지만 하는 짓은 대체로 엉성하다.\n이들을 이끄는 건 자칭 '광산장'이다. 부하들에게 일자리를 줬다고 진심으로 믿는다.\n주인공은 말로 먹고사는 떠돌이다. 검술은 형편없지만 혀는 잘 돌아간다. 마법은 이 세계에 없다.",
+    "seed": 2026
+  },
+  "generateWorld": [
+    {
+      "request": {
+        "monsters": [
+          {
+            "id": "m-f1-n5",
+            "stats": {
+              "vitality": 15,
+              "attack": 8,
+              "defense": 2,
+              "tongue": 13,
+              "luck": 8
+            },
+            "floor": 1
+          },
+          {
+            "id": "m-f1-n8",
+            "stats": {
+              "vitality": 15,
+              "attack": 11,
+              "defense": 2,
+              "tongue": 12,
+              "luck": 11
+            },
+            "floor": 1
+          },
+          {
+            "id": "m-f1-n9",
+            "stats": {
+              "vitality": 10,
+              "attack": 8,
+              "defense": 0,
+              "tongue": 6,
+              "luck": 14
+            },
+            "floor": 1
+          },
+          {
+            "id": "m-f2-n1",
+            "stats": {
+              "vitality": 14,
+              "attack": 8,
+              "defense": 1,
+              "tongue": 14,
+              "luck": 6
+            },
+            "floor": 2
+          },
+          {
+            "id": "m-f2-n3",
+            "stats": {
+              "vitality": 13,
+              "attack": 11,
+              "defense": 0,
+              "tongue": 8,
+              "luck": 8
+            },
+            "floor": 2
+          },
+          {
+            "id": "m-f2-n4",
+            "stats": {
+              "vitality": 10,
+              "attack": 8,
+              "defense": 1,
+              "tongue": 9,
+              "luck": 14
+            },
+            "floor": 2
+          }
+        ],
+        "boss": {
+          "monsterId": "boss",
+          "stats": {
+            "vitality": 40,
+            "attack": 14,
+            "defense": 3,
+            "tongue": 16,
+            "luck": 10
+          },
+          "cracks": [
+            {
+              "id": "crack-0"
+            },
+            {
+              "id": "crack-1"
+            }
+          ],
+          "nodeId": "f3-n1"
+        },
+        "clues": [
+          {
+            "id": "clue-crack-0",
+            "crackId": "crack-0",
+            "floor": 1
+          },
+          {
+            "id": "clue-crack-1",
+            "crackId": "crack-1",
+            "floor": 1
+          }
+        ],
+        "encounters": [
+          {
+            "nodeId": "f1-n2",
+            "floor": 1,
+            "kind": "trap"
+          },
+          {
+            "nodeId": "f1-n5",
+            "floor": 1,
+            "kind": "combat"
+          },
+          {
+            "nodeId": "f1-n8",
+            "floor": 1,
+            "kind": "combat"
+          },
+          {
+            "nodeId": "f1-n9",
+            "floor": 1,
+            "kind": "negotiation"
+          },
+          {
+            "nodeId": "f1-n10",
+            "floor": 1,
+            "kind": "trap"
+          },
+          {
+            "nodeId": "f2-n1",
+            "floor": 2,
+            "kind": "negotiation"
+          },
+          {
+            "nodeId": "f2-n3",
+            "floor": 2,
+            "kind": "combat"
+          },
+          {
+            "nodeId": "f2-n4",
+            "floor": 2,
+            "kind": "negotiation"
+          }
+        ],
+        "descriptions": [
+          {
+            "nodeId": "f1-n1",
+            "floor": 1,
+            "chain": [
+              "none"
+            ]
+          },
+          {
+            "nodeId": "f1-n2",
+            "floor": 1,
+            "chain": [
+              "encounter"
+            ]
+          },
+          {
+            "nodeId": "f1-n4",
+            "floor": 1,
+            "chain": [
+              "description",
+              "description",
+              "event"
+            ]
+          },
+          {
+            "nodeId": "f1-n7",
+            "floor": 1,
+            "chain": [
+              "none"
+            ]
+          },
+          {
+            "nodeId": "f1-n11",
+            "floor": 1,
+            "chain": [
+              "event"
+            ]
+          },
+          {
+            "nodeId": "f2-n2",
+            "floor": 2,
+            "chain": [
+              "none"
+            ]
+          },
+          {
+            "nodeId": "f2-n5",
+            "floor": 2,
+            "chain": [
+              "description",
+              "event"
+            ]
+          },
+          {
+            "nodeId": "f2-n7",
+            "floor": 2,
+            "chain": [
+              "none"
+            ]
+          },
+          {
+            "nodeId": "f2-n8",
+            "floor": 2,
+            "chain": [
+              "description",
+              "event"
+            ]
+          }
+        ]
+      },
+      "response": {
+        "personas": {
+          "m-f1-n5": {
+            "name": "곱슬이 몬조",
+            "role": "소금 창고 짐꾼",
+            "personality": "투덜대지만 은근히 정 많고 게으름을 자랑스러워함",
+            "want": "오늘 할당량을 채운 척하고 낮잠 잘 구실을 찾는 것",
+            "weakness": "광산장에게 인정받고 싶어하면서도 매번 실수를 들킬까 봐 전전긍긍한다",
+            "habit": "말할 때마다 소금 자루를 툭툭 두드리며 숫자를 세는 척한다",
+            "flaw": "셈을 못해서 자루 개수를 늘 틀리게 센다"
+          },
+          "m-f1-n8": {
+            "name": "코들락",
+            "role": "광산 1층 소금 창고지기",
+            "personality": "의심 많고 규칙에 집착하지만 은근히 외로움을 탄다",
+            "want": "장부에 적힌 재고 숫자를 맞춰서 광산장에게 칭찬받고 싶어한다",
+            "weakness": "숫자가 안 맞으면 패닉에 빠져서 누구든 도와준다고 하면 일단 믿어버린다",
+            "habit": "모든 문장 끝에 '기록해두겠다'를 붙인다",
+            "flaw": "셈이 형편없어서 장부가 항상 엉망이다"
+          },
+          "m-f1-n9": {
+            "name": "곰팡이 수염 겐토",
+            "role": "소금 창고지기",
+            "personality": "의심 많고 투덜대지만 규칙을 끔찍이 사랑하는 소심한 완벽주의자",
+            "want": "재고 장부의 숫자를 오늘 안에 딱 맞춰서 광산장에게 칭찬받는 것",
+            "weakness": "장부에 적힌 숫자만 맞으면 실제 내용물은 확인하지 않는다",
+            "habit": "말끝마다 '기록상으로는' 이라는 표현을 붙인다",
+            "flaw": "계산에 몰두하면 눈앞의 위험도 못 알아챈다"
+          },
+          "m-f2-n1": {
+            "name": "곰보 턱수염 그록",
+            "role": "2층 소금 운반조 조장",
+            "personality": "허세가 심하지만 속으로는 소심하고, 인정받고 싶은 마음이 큼",
+            "want": "광산장에게 이번 달 우수 근무자로 뽑혀 소금 배급을 더 받는 것",
+            "weakness": "글을 못 읽어서 근무표를 늘 틀리게 외우고, 그걸 들키는 걸 극도로 부끄러워함",
+            "habit": "문장 끝마다 '그렇지 않나?'를 붙이며 동의를 구함",
+            "flaw": "칭찬 한마디에 경계심을 완전히 풀어버림"
+          },
+          "m-f2-n3": {
+            "name": "소금쟁이 그루트",
+            "role": "2층 곡괭이 창고지기",
+            "personality": "허세 부리지만 속으로는 겁이 많고, 인정받고 싶어 안달함",
+            "want": "광산장에게 '이번 달 우수 근무자'로 뽑혀 특별 소금 배급을 받는 것",
+            "weakness": "장부 기록에 집착해서 숫자만 맞으면 규정을 대충 넘어가 줌",
+            "habit": "말할 때마다 곡괭이로 바닥을 톡톡 두드리며 박자를 맞춤",
+            "flaw": "자기가 쓴 장부 글씨를 스스로도 못 알아봐서 종종 헛다리를 짚음"
+          },
+          "m-f2-n4": {
+            "name": "소금쟁이 그루트",
+            "role": "2층 소금 운반조 조장",
+            "personality": "허세 가득하지만 속으로는 겁 많고 인정받고 싶어함",
+            "want": "자기가 캐낸 소금 결정을 광산장에게 자랑해서 승진 비슷한 걸 받고 싶어함",
+            "weakness": "자기 작업물을 무시당하면 이성을 잃고 아무 말이나 믿어버림",
+            "habit": "문장 끝마다 소금 알갱이 씹는 소리를 낸다",
+            "flaw": "계산을 잘 못해서 늘 자기 몫을 손해보는데 그걸 자랑으로 착각한다"
+          },
+          "boss": {
+            "name": "굴착왕 도른카트",
+            "role": "광산장(자칭)",
+            "personality": "근엄한 척하지만 인정에 약하고, 부하들 앞에서는 허세로 가득 찬 지도자 행세를 한다",
+            "want": "자신이 만든 이 어설픈 '광산 공동체'가 진짜 조직으로 인정받는 것, 그리고 부하들에게 계속 존경받는 것",
+            "weakness": "사실 예전에 진짜 광산에서 무능하다고 쫓겨난 전적이 있고, 그 사실이 드러나는 걸 극도로 두려워한다 — 이곳은 그가 처음이자 마지막으로 '리더'가 된 자리다",
+            "habit": "중요한 말을 할 때마다 헛기침을 세 번 하고 없는 수염을 쓰다듬는 시늉을 한다",
+            "flaw": "근무표며 규칙이며 온갖 서류를 만들어놓고 정작 본인이 제일 안 지킨다"
+          }
+        },
+        "encounterDetails": {
+          "f1-n2": {
+            "intro": "근무표 게시판 옆 바닥이 미묘하게 부풀어 있다. 자세히 보니 소금 결정으로 위장한 판자 밑에 뭔가 팽팽하게 당겨진 줄이 지나간다. 아마도 순찰 몬스터들이 서로를 놀리려고 설치한 함정 같은데, 근무표에는 '함정 점검: 담당자 없음'이라 낙서되어 있다. 밟으면 위쪽에 쌓인 소금 덩어리들이 와르르 쏟아질 것 같다. 조심스럽게 다가가 상황을 살필 시간은 아직 있다.",
+            "fallback": {
+              "verdict": "approve",
+              "narration": "발밑의 줄을 알아챈 순간에도 몸은 이미 그 위에 있다. 소금 덩어리들이 삐걱대는 소리를 내며 당장이라도 무너질 태세다.",
+              "diceRoll": {
+                "required": true,
+                "stat": "luck",
+                "dc": 15
+              }
+            }
+          },
+          "f1-n5": {
+            "intro": "교대 근무표가 붙은 게시판 옆, 곡괭이를 든 소금투성이 몬스터가 순찰을 돌다 당신과 눈이 마주친다. 근무복 명찰에는 삐뚤빼뚤한 글씨로 '경비 3번'이라 적혀 있다. 녀석은 곧바로 곡괭이를 고쳐 쥐며 위협적으로 다가온다. 발밑에는 빈 광차 한 대가 방치되어 있고, 벽에는 삭은 갱도 지지목이 비스듬히 서 있다. 놈이 소리친다 — \"허가받지 않은 자는 근무 방해로 처리한다!",
+            "fallback": {
+              "verdict": "approve",
+              "narration": "경비 몬스터가 곡괭이를 크게 휘두르며 달려든다. 피할지 맞설지, 몸이 먼저 반응해야 하는 순간이다.",
+              "diceRoll": {
+                "required": true,
+                "stat": "attack",
+                "dc": 12
+              }
+            }
+          },
+          "f1-n8": {
+            "intro": "교대 근무표가 붙은 게시판 옆, 곡괭이를 든 소금투성이 몬스터 하나가 등불 아래서 졸다가 인기척에 벌떡 일어난다. 놈은 다짜고짜 곡괭이를 치켜들며 '무단 침입자는 즉시 배제하라'는 지침을 외운 듯 읊는다. 바닥에는 빈 광차 하나가 옆으로 쓰러져 있고, 갱도 지지목 하나가 반쯤 썩어 삐걱댄다. 근무표에는 이 몬스터의 이름이 붉은 글씨로 '지각 3회'라 적혀 있다. 놈의 눈은 졸음과 경계 사이에서 흔들린다.",
+            "fallback": {
+              "verdict": "approve",
+              "narration": "몬스터가 곡괭이를 휘두르며 달려든다. 등불 불빛이 소금 벽에 어지럽게 흔들리고, 발밑에서 소금 결정이 부서지는 소리가 난다.",
+              "diceRoll": {
+                "required": true,
+                "stat": "attack",
+                "dc": 12
+              }
+            }
+          },
+          "f1-n9": {
+            "intro": "근무표 게시판 아래, 작은 소금쥐 몬스터 하나가 곡괭이를 붙든 채 졸고 있다가 인기척에 화들짝 깨어난다. 명찰에는 '임시직 8호'라고 삐뚤빼뚤 적혀 있고, 눈밑이 퀭하다. 그는 당신을 감독관으로 착각했는지 허둥지둥 자세를 바로잡으며 변명을 늘어놓는다. 옆에는 곰팡이 핀 계약서 뭉치가 아무렇게나 쌓여 있고, 그중 한 장이 바닥에 떨어져 있다. 이 녀석을 구슬리면 광산의 내부 사정을 캐낼 수 있을 것 같다.",
+            "fallback": {
+              "verdict": "approve",
+              "narration": "소금쥐는 경계하면서도 말할 기회를 노리는 눈치다. 당신이 몇 마디 던지자 귀가 쫑긋 선다. 이제 그의 입을 여는 데 성공할지는 다음 한마디에 달렸다.",
+              "diceRoll": {
+                "required": true,
+                "stat": "tongue",
+                "dc": 12
+              }
+            }
+          },
+          "f1-n10": {
+            "intro": "근무표 게시판 옆으로 좁은 통로가 이어지고, 바닥에는 소금 결정이 유독 고르게 깔려 있다. 자세히 보니 널판 이음새 사이로 가느다란 실이 팽팽하게 걸려 있다. 실 끝은 천장에 매달린 낡은 곡괭이 더미와 이어진 듯하다. 통로 한쪽 벽에는 '무단 침입자 처리 규정 3항'이라 적힌 곰팡이 핀 계약서가 붙어 있다. 지나가려면 이 실을 어떻게든 처리해야 할 것 같다.",
+            "fallback": {
+              "verdict": "approve",
+              "narration": "실의 각도와 곡괭이 더미의 무게를 가늠하며 몸을 움직인다. 발끝이 널판 이음새에 닿는 순간, 팽팽했던 실이 미세하게 떨린다.",
+              "diceRoll": {
+                "required": true,
+                "stat": "luck",
+                "dc": 15
+              }
+            }
+          },
+          "f2-n1": {
+            "intro": "소금 결정이 촘촘히 박힌 벽 사이로, 덩치 큰 감독관 몬스터가 근무표를 손에 든 채 채굴 할당량을 두드린다. 등 뒤에 쌓인 소금 자루들은 절반도 채워지지 않았고, 감독관의 발톱은 초조하게 바닥을 긁고 있다. 벽에는 낡은 근무표 게시판이 걸려 있고, 옆에는 곰팡이 핀 계약서 뭉치가 아무렇게나 던져져 있다. 감독관은 당신을 보자 곡괭이를 고쳐 쥐며 으르렁대지만, 눈빛에는 피로가 짙게 배어 있다. 대화로 이 상황을 풀어낼 틈이 아직 남아 있다.",
+            "fallback": {
+              "verdict": "approve",
+              "narration": "감독관이 콧김을 내뿜으며 당신의 말을 듣는 둥 마는 둥 하다가, 결국 팔짱을 끼고 멈춰 선다. 근무표와 자루를 번갈아 보는 눈치가 흔들리고 있다.",
+              "diceRoll": {
+                "required": true,
+                "stat": "tongue",
+                "dc": 15
+              }
+            }
+          },
+          "f2-n3": {
+            "intro": "소금 결정으로 뒤덮인 통로 끝에서 덩치 큰 감독관급 몬스터가 채굴량 장부를 내던지며 몸을 돌린다. 등 뒤에는 곤봉으로 쓰는 부러진 갱도 지지목이 걸려 있고, 발치에는 방금 부순 광차 바퀴 조각이 흩어져 있다. 벽에는 반쯤 녹슨 곡괭이가 걸려 있어 손을 뻗으면 닿을 거리다. 감독관은 근무 태만을 문책하듯 콧김을 뿜으며 성큼 다가선다. 싸움을 피할 틈은 이제 거의 없어 보인다.",
+            "fallback": {
+              "verdict": "approve",
+              "narration": "감독관이 지지목을 크게 휘두르며 달려든다. 피할지 맞설지 몸이 먼저 반응해야 하는 순간이다.",
+              "diceRoll": {
+                "required": true,
+                "stat": "attack",
+                "dc": 15
+              }
+            }
+          },
+          "f2-n4": {
+            "intro": "소금 결정이 벽마다 두껍게 자라난 통로 끝에서, 덩치 큰 감독관 몬스터가 곰팡이 핀 계약서 뭉치를 손에 들고 서 있다. 근무표 게시판을 노려보며 씩씩거리는 걸 보니 누군가 순번을 어겼다며 화가 난 모양이다. 발밑엔 빈 광차가 아무렇게나 방치되어 있고, 벽에는 '급여 지급일: 미정'이라는 낙서가 지워지다 만 채 남아 있다. 감독관은 지나가려는 당신을 곧장 가로막으며 신분을 대라고 으르렁댄다. 말 한마디에 통로를 지날 수 있을지, 곡괭이가 날아올지가 갈릴 듯하다.",
+            "fallback": {
+              "verdict": "approve",
+              "narration": "감독관이 계약서를 흔들며 당신의 말을 듣는 척 귀를 세운다. 하지만 눈빛은 여전히 의심으로 가득해 한마디만 삐끗해도 곡괭이를 들 기세다.",
+              "diceRoll": {
+                "required": true,
+                "stat": "tongue",
+                "dc": 15
+              }
+            }
+          },
+          "f3-n1": {
+            "intro": "폐광 깊숙한 곳, 소금 벽을 깎아 만든 '사무실'에 도르핀이 앉아 있다. 낡은 책상 위엔 근무표와 곰팡이 핀 계약서 뭉치가 산더미처럼 쌓여 있고, 그는 만족스러운 얼굴로 도장을 찍고 있다. 벽에 걸린 게시판에는 몬스터들의 이름과 근무 시간만 빼곡할 뿐 급여 항목은 어디에도 없다. 그는 당신을 보고도 놀라지 않고 되레 '신입 면접이냐'며 반긴다. 그의 뒤편 서랍이 살짝 열려 있고, 낡은 편지 봉투 하나가 삐죽 나와 있다.",
+            "fallback": {
+              "verdict": "approve",
+              "narration": "도르핀은 팔짱을 끼고 당신의 말을 가만히 듣는다. 그의 표정이 미묘하게 흔들리지만 여전히 확신에 찬 태도를 버리지 않는다.",
+              "diceRoll": {
+                "required": true,
+                "stat": "tongue",
+                "dc": 18
+              }
+            }
+          }
+        },
+        "descriptionDetails": {
+          "f1-n1": [
+            "갱도 입구에 들어서자 축축한 소금 냄새가 코를 찌르고, 벽에는 나무판자에 서툰 글씨로 적힌 '오늘의 근무자 명단'이 못박혀 있다. 명단 옆에는 누군가 그려놓은 삐뚤빼뚤한 화살표가 안쪽 어둠을 가리키고 있다."
+          ],
+          "f1-n2": [
+            "소금 결정이 벽을 타고 흘러내려 굳은 통로, 천장에는 곡괭이 자국과 함께 누군가 급하게 못으로 새긴 '근무 교대 30분 엄수' 낙서가 남아 있다. 바닥에는 반쯤 녹은 소금 덩어리 사이로 찌그러진 양철 도시락통이 버려져 있고, 안에서는 아직도 짭짤한 냄새가 풍긴다."
+          ],
+          "f1-n4": [
+            "갱도 벽에 못으로 고정된 나무판에는 삐뚤빼뚤한 글씨로 '근무 교대표'가 적혀 있다. 고블린 3호는 화요일 휴무, 슬라임 조는 오전 담당이라는 식으로 놀랍도록 꼼꼼하게 정리되어 있다.",
+            "표 아래 구석에는 작게 '땡땡이 금지, 광산장님이 다 보신다'라는 경고문이 덧붙여져 있고, 그 옆엔 누군가 손톱으로 긁어놓은 듯한 낙서가 남아 있다.",
+            "조금 더 들여다보면 이번 주 담당자 칸에 붉은 잉크로 크게 동그라미가 쳐진 이름 하나가 유독 눈에 띈다."
+          ],
+          "f1-n7": [
+            "곰팡이 낀 나무 팻말에 삐뚤빼뚤한 글씨로 '오늘도 안전제일! -광산장-' 이라 적혀 있고, 그 밑에는 누군가 손톱으로 긁어놓은 듯한 낙서가 겹쳐 있다."
+          ],
+          "f1-n11": [
+            "갱도 벽면에 소금 결정이 두껍게 앉아 촛불 빛을 여러 갈래로 흩뜨린다. 한쪽 구석에는 누군가 나무판에 삐뚤빼뚤 적어놓은 '휴게시간 엄수'라는 팻말이 기울어져 걸려 있고, 그 아래 낡은 곡괭이 몇 자루가 가지런히 세워져 있다."
+          ],
+          "f2-n2": [
+            "갱도 벽에 소금 결정이 굵게 맺혀 램프 불빛을 하얗게 되쏘고, 누군가 나무 팻말에 삐뚤빼뚤 '휴게실 →'이라 적어 놓았다. 팻말 옆에는 낡은 곡괭이 한 자루가 벽에 기대어 있고, 바닥에는 소금기에 절어 딱딱해진 장갑 한 짝이 버려져 있다."
+          ],
+          "f2-n5": [
+            "갱도 벽에 소금 결정이 두껍게 엉겨 붙어 마치 얼음 동굴처럼 빛을 반사한다. 바닥에는 누군가 급하게 끌고 간 듯한 자국과 함께 낡은 곡괭이 하나가 버려져 있다.",
+            "자세히 보니 곡괭이 자루에 서툰 글씨로 이름표가 붙어 있고, 그 옆 소금 더미 속에 반쯤 파묻힌 낡은 근무표 조각이 삐죽 나와 있다."
+          ],
+          "f2-n7": [
+            "갱도 벽에 소금 결정이 두툼하게 엉겨 붙어 횃불 빛을 받아 희미하게 반짝인다. 한쪽 구석에는 몬스터들이 쓴 것으로 보이는 나무 근무표가 못에 걸려 있고, 삐뚤빼뚤한 글씨로 '휴식—점심 이후 종 두 번'이라 적혀 있다."
+          ],
+          "f2-n8": [
+            "갱도가 넓어지며 천장에 매달린 녹슨 램프들이 줄지어 흔들린다. 벽에는 소금 결정이 하얗게 얼어붙어 있고, 그 위에 누군가 목탄으로 그린 근무표가 삐뚤빼뚤하게 적혀 있다 — '고블린 3조, 오후 순찰, 참호 청소'.",
+            "바닥에는 반쯤 먹다 버린 육포와 나무 컵이 나뒹굴고, 한쪽 구석엔 방금까지 누가 앉아 있던 듯 온기가 남은 짚더미가 있다. 저 안쪽 갈림길에서 낮은 코 고는 소리와 함께 규칙적인 발소리가 희미하게 들려온다."
+          ]
+        },
+        "clueTexts": {
+          "clue-crack-0": "근무표 구석에 손톱으로 긁은 낙서가 있다. '월급날이 대체 언제야'",
+          "clue-crack-1": "곰팡이 핀 계약서 뭉치 사이에 낡은 해고 통지서 한 장이 끼어 있다. 서명란의 이름은 지워졌지만 도장 자국만은 선명하다"
+        },
+        "prologue": {
+          "title": "소금 광산의 근무표",
+          "paragraphs": [
+            "소금기 밴 바람이 폐갱 입구에서 새어 나온다. 반년 전만 해도 버려진 채 잊혔던 이곳은 이제 몬스터들이 나름의 질서로 굴리는 일터가 되었다. 근무표가 벽에 붙어 있고, 교대 시간을 알리는 종소리까지 울린다는 소문이 돌았다.",
+            "당신은 혀 하나로 세상을 건너온 떠돌이다. 검을 쥐면 손이 떨리지만, 말을 얹으면 상대의 표정이 바뀐다. 이 우스꽝스러운 광산 운영 놀음에도 분명 파고들 틈이 있을 것이다.",
+            "입구의 곡괭이를 든 고블린 둘이 졸린 얼굴로 순번을 다투고 있다. 저 안쪽 어딘가에 '광산장'이라 불리는 존재가 이 모든 소동의 중심에 앉아 있다고 한다. 소금 냄새를 헤치고, 이제 당신의 발걸음이 갱도 안으로 향한다."
+          ],
+          "objective": "광산장을 구워삶아 몬스터 광산을 무사히 빠져나가라"
+        }
+      }
+    }
+  ],
+  "turns": [
+    {
+      "request": {
+        "player": {
+          "stats": {
+            "vitality": 30,
+            "attack": 10,
+            "defense": 1,
+            "tongue": 10,
+            "luck": 10
+          },
+          "hp": 30,
+          "inventory": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        "node": {
+          "id": "f1-n0",
+          "floor": 1,
+          "kind": "start"
+        },
+        "freeAction": {
+          "usesLeft": 3,
+          "retriesLeft": null
+        },
+        "candidates": {
+          "monsters": [
+            "m-f1-n5",
+            "m-f1-n8",
+            "m-f1-n9",
+            "m-f2-n1",
+            "m-f2-n3",
+            "m-f2-n4",
+            "boss"
+          ],
+          "nodes": [
+            "f1-n0",
+            "f1-n1",
+            "f1-n2",
+            "f1-n3",
+            "f1-n4",
+            "f1-n5",
+            "f1-n6",
+            "f1-n7",
+            "f1-n8",
+            "f1-n9",
+            "f1-n10",
+            "f1-n11",
+            "f2-n0",
+            "f2-n1",
+            "f2-n2",
+            "f2-n3",
+            "f2-n4",
+            "f2-n5",
+            "f2-n6",
+            "f2-n7",
+            "f2-n8",
+            "f2-n9",
+            "f2-n10",
+            "f3-n0",
+            "f3-n1"
+          ]
+        },
+        "history": [],
+        "turnId": "capture-t0",
+        "turnType": "free-action",
+        "userInput": "근무표를 가리키며 지금은 휴식 시간 아니냐고 따진다"
+      },
+      "response": {
+        "turnId": "capture-t0",
+        "verdict": "approve",
+        "narration": "게시판에 붙은 근무표를 손가락으로 툭 짚으며 지금 시간대는 명백히 휴식이라고 말을 건다. 곡괭이를 든 소형 몬스터들이 서로 눈치를 보며 웅성거린다.",
+        "diceRoll": {
+          "required": true,
+          "stat": "tongue",
+          "dc": 8
+        }
+      }
+    },
+    {
+      "request": {
+        "player": {
+          "stats": {
+            "vitality": 30,
+            "attack": 10,
+            "defense": 1,
+            "tongue": 10,
+            "luck": 10
+          },
+          "hp": 30,
+          "inventory": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        "node": {
+          "id": "f1-n0",
+          "floor": 1,
+          "kind": "start"
+        },
+        "freeAction": {
+          "usesLeft": 2,
+          "retriesLeft": 2
+        },
+        "candidates": {
+          "monsters": [
+            "m-f1-n5",
+            "m-f1-n8",
+            "m-f1-n9",
+            "m-f2-n1",
+            "m-f2-n3",
+            "m-f2-n4",
+            "boss"
+          ],
+          "nodes": [
+            "f1-n0",
+            "f1-n1",
+            "f1-n2",
+            "f1-n3",
+            "f1-n4",
+            "f1-n5",
+            "f1-n6",
+            "f1-n7",
+            "f1-n8",
+            "f1-n9",
+            "f1-n10",
+            "f1-n11",
+            "f2-n0",
+            "f2-n1",
+            "f2-n2",
+            "f2-n3",
+            "f2-n4",
+            "f2-n5",
+            "f2-n6",
+            "f2-n7",
+            "f2-n8",
+            "f2-n9",
+            "f2-n10",
+            "f3-n0",
+            "f3-n1"
+          ]
+        },
+        "history": [
+          "근무표를 가리키며 지금은 휴식 시간 아니냐고 따진다 → approve"
+        ],
+        "turnId": "capture-t0:dice",
+        "turnType": "dice-result",
+        "diceResult": {
+          "kind": "negotiation",
+          "roll": 5,
+          "modifier": 0,
+          "total": 5,
+          "dc": 8,
+          "success": false,
+          "checkKind": "negotiation"
+        }
+      },
+      "response": {
+        "turnId": "capture-t0:dice",
+        "verdict": "approve",
+        "narration": "몬스터 하나가 근무표를 다시 뒤집어 보이며 오늘은 예외라고 우긴다. 다른 몬스터들도 덩달아 다시 곡괭이를 집어 든다."
+      }
+    },
+    {
+      "request": {
+        "player": {
+          "stats": {
+            "vitality": 30,
+            "attack": 10,
+            "defense": 1,
+            "tongue": 10,
+            "luck": 10
+          },
+          "hp": 30,
+          "inventory": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        "node": {
+          "id": "f1-n1",
+          "floor": 1,
+          "kind": "description"
+        },
+        "freeAction": {
+          "usesLeft": 3,
+          "retriesLeft": null
+        },
+        "candidates": {
+          "monsters": [
+            "m-f1-n5",
+            "m-f1-n8",
+            "m-f1-n9",
+            "m-f2-n1",
+            "m-f2-n3",
+            "m-f2-n4",
+            "boss"
+          ],
+          "nodes": [
+            "f1-n0",
+            "f1-n1",
+            "f1-n2",
+            "f1-n3",
+            "f1-n4",
+            "f1-n5",
+            "f1-n6",
+            "f1-n7",
+            "f1-n8",
+            "f1-n9",
+            "f1-n10",
+            "f1-n11",
+            "f2-n0",
+            "f2-n1",
+            "f2-n2",
+            "f2-n3",
+            "f2-n4",
+            "f2-n5",
+            "f2-n6",
+            "f2-n7",
+            "f2-n8",
+            "f2-n9",
+            "f2-n10",
+            "f3-n0",
+            "f3-n1"
+          ]
+        },
+        "history": [
+          "근무표를 가리키며 지금은 휴식 시간 아니냐고 따진다 → approve",
+          "실패"
+        ],
+        "turnId": "capture-t1",
+        "turnType": "free-action",
+        "userInput": "소금통을 굴려 시선을 돌리고 그 틈에 말을 붙인다"
+      },
+      "response": {
+        "turnId": "capture-t1",
+        "verdict": "approve",
+        "narration": "근처에 있던 소금 결정 덩어리를 슬쩍 발로 굴려 옆으로 굴러가게 만든다. 몬스터들의 시선이 일제히 그쪽으로 쏠린 틈을 타 다시 말을 붙인다.",
+        "diceRoll": {
+          "required": true,
+          "stat": "tongue",
+          "dc": 10
+        }
+      }
+    },
+    {
+      "request": {
+        "player": {
+          "stats": {
+            "vitality": 30,
+            "attack": 10,
+            "defense": 1,
+            "tongue": 10,
+            "luck": 10
+          },
+          "hp": 30,
+          "inventory": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        "node": {
+          "id": "f1-n1",
+          "floor": 1,
+          "kind": "description"
+        },
+        "freeAction": {
+          "usesLeft": 2,
+          "retriesLeft": 2
+        },
+        "candidates": {
+          "monsters": [
+            "m-f1-n5",
+            "m-f1-n8",
+            "m-f1-n9",
+            "m-f2-n1",
+            "m-f2-n3",
+            "m-f2-n4",
+            "boss"
+          ],
+          "nodes": [
+            "f1-n0",
+            "f1-n1",
+            "f1-n2",
+            "f1-n3",
+            "f1-n4",
+            "f1-n5",
+            "f1-n6",
+            "f1-n7",
+            "f1-n8",
+            "f1-n9",
+            "f1-n10",
+            "f1-n11",
+            "f2-n0",
+            "f2-n1",
+            "f2-n2",
+            "f2-n3",
+            "f2-n4",
+            "f2-n5",
+            "f2-n6",
+            "f2-n7",
+            "f2-n8",
+            "f2-n9",
+            "f2-n10",
+            "f3-n0",
+            "f3-n1"
+          ]
+        },
+        "history": [
+          "근무표를 가리키며 지금은 휴식 시간 아니냐고 따진다 → approve",
+          "실패",
+          "소금통을 굴려 시선을 돌리고 그 틈에 말을 붙인다 → approve"
+        ],
+        "turnId": "capture-t1:dice",
+        "turnType": "dice-result",
+        "diceResult": {
+          "kind": "negotiation",
+          "roll": 2,
+          "modifier": 0,
+          "total": 2,
+          "dc": 10,
+          "success": false,
+          "checkKind": "negotiation"
+        }
+      },
+      "response": {
+        "turnId": "capture-t1:dice",
+        "verdict": "approve",
+        "narration": "소금 덩어리는 굴러가지만 몬스터들은 금방 시선을 되돌리며 더 의심스러운 눈초리를 보낸다. 근무표를 꽉 움켜쥔 손이 오히려 더 단단해진다."
+      }
+    },
+    {
+      "request": {
+        "player": {
+          "stats": {
+            "vitality": 30,
+            "attack": 10,
+            "defense": 1,
+            "tongue": 10,
+            "luck": 10
+          },
+          "hp": 30,
+          "inventory": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        "node": {
+          "id": "f1-n0",
+          "floor": 1,
+          "kind": "start"
+        },
+        "freeAction": {
+          "usesLeft": 2,
+          "retriesLeft": null
+        },
+        "candidates": {
+          "monsters": [
+            "m-f1-n5",
+            "m-f1-n8",
+            "m-f1-n9",
+            "m-f2-n1",
+            "m-f2-n3",
+            "m-f2-n4",
+            "boss"
+          ],
+          "nodes": [
+            "f1-n0",
+            "f1-n1",
+            "f1-n2",
+            "f1-n3",
+            "f1-n4",
+            "f1-n5",
+            "f1-n6",
+            "f1-n7",
+            "f1-n8",
+            "f1-n9",
+            "f1-n10",
+            "f1-n11",
+            "f2-n0",
+            "f2-n1",
+            "f2-n2",
+            "f2-n3",
+            "f2-n4",
+            "f2-n5",
+            "f2-n6",
+            "f2-n7",
+            "f2-n8",
+            "f2-n9",
+            "f2-n10",
+            "f3-n0",
+            "f3-n1"
+          ]
+        },
+        "history": [
+          "근무표를 가리키며 지금은 휴식 시간 아니냐고 따진다 → approve",
+          "실패",
+          "소금통을 굴려 시선을 돌리고 그 틈에 말을 붙인다 → approve",
+          "실패"
+        ],
+        "turnId": "capture-t2",
+        "turnType": "free-action",
+        "userInput": "안녕"
+      },
+      "response": {
+        "turnId": "capture-t2",
+        "verdict": "approve",
+        "narration": "손을 들어 가볍게 인사를 건네며 적대감 없는 태도를 보인다. 몬스터들이 곡괭이를 쥔 채로 흘끗흘끗 눈치를 살핀다.",
+        "diceRoll": {
+          "required": true,
+          "stat": "tongue",
+          "dc": 5
+        }
+      }
+    },
+    {
+      "request": {
+        "player": {
+          "stats": {
+            "vitality": 30,
+            "attack": 10,
+            "defense": 1,
+            "tongue": 10,
+            "luck": 10
+          },
+          "hp": 30,
+          "inventory": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        "node": {
+          "id": "f1-n0",
+          "floor": 1,
+          "kind": "start"
+        },
+        "freeAction": {
+          "usesLeft": 1,
+          "retriesLeft": 2
+        },
+        "candidates": {
+          "monsters": [
+            "m-f1-n5",
+            "m-f1-n8",
+            "m-f1-n9",
+            "m-f2-n1",
+            "m-f2-n3",
+            "m-f2-n4",
+            "boss"
+          ],
+          "nodes": [
+            "f1-n0",
+            "f1-n1",
+            "f1-n2",
+            "f1-n3",
+            "f1-n4",
+            "f1-n5",
+            "f1-n6",
+            "f1-n7",
+            "f1-n8",
+            "f1-n9",
+            "f1-n10",
+            "f1-n11",
+            "f2-n0",
+            "f2-n1",
+            "f2-n2",
+            "f2-n3",
+            "f2-n4",
+            "f2-n5",
+            "f2-n6",
+            "f2-n7",
+            "f2-n8",
+            "f2-n9",
+            "f2-n10",
+            "f3-n0",
+            "f3-n1"
+          ]
+        },
+        "history": [
+          "실패",
+          "소금통을 굴려 시선을 돌리고 그 틈에 말을 붙인다 → approve",
+          "실패",
+          "안녕 → approve"
+        ],
+        "turnId": "capture-t2:dice",
+        "turnType": "dice-result",
+        "diceResult": {
+          "kind": "negotiation",
+          "roll": 3,
+          "modifier": 0,
+          "total": 3,
+          "dc": 5,
+          "success": false,
+          "checkKind": "negotiation"
+        }
+      },
+      "response": {
+        "turnId": "capture-t2:dice",
+        "verdict": "approve",
+        "narration": "몬스터들이 낯선 인사에 오히려 더 몸을 움츠리며 곡괭이를 고쳐 쥔다. 침묵이 어색하게 이어진다."
+      }
+    },
+    {
+      "request": {
+        "player": {
+          "stats": {
+            "vitality": 30,
+            "attack": 10,
+            "defense": 1,
+            "tongue": 10,
+            "luck": 10
+          },
+          "hp": 30,
+          "inventory": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        "node": {
+          "id": "f1-n1",
+          "floor": 1,
+          "kind": "description"
+        },
+        "freeAction": {
+          "usesLeft": 2,
+          "retriesLeft": null
+        },
+        "candidates": {
+          "monsters": [
+            "m-f1-n5",
+            "m-f1-n8",
+            "m-f1-n9",
+            "m-f2-n1",
+            "m-f2-n3",
+            "m-f2-n4",
+            "boss"
+          ],
+          "nodes": [
+            "f1-n0",
+            "f1-n1",
+            "f1-n2",
+            "f1-n3",
+            "f1-n4",
+            "f1-n5",
+            "f1-n6",
+            "f1-n7",
+            "f1-n8",
+            "f1-n9",
+            "f1-n10",
+            "f1-n11",
+            "f2-n0",
+            "f2-n1",
+            "f2-n2",
+            "f2-n3",
+            "f2-n4",
+            "f2-n5",
+            "f2-n6",
+            "f2-n7",
+            "f2-n8",
+            "f2-n9",
+            "f2-n10",
+            "f3-n0",
+            "f3-n1"
+          ]
+        },
+        "history": [
+          "소금통을 굴려 시선을 돌리고 그 틈에 말을 붙인다 → approve",
+          "실패",
+          "안녕 → approve",
+          "실패"
+        ],
+        "turnId": "capture-t3",
+        "turnType": "free-action",
+        "userInput": "광산장에게 보고할 게 있다며 통행을 요구한다"
+      },
+      "response": {
+        "turnId": "capture-t3",
+        "verdict": "approve",
+        "narration": "등을 곧게 펴고 급한 용무가 있다는 투로, 광산장에게 직접 보고할 게 있으니 길을 비켜달라고 요구한다. 몬스터들이 서로를 쳐다보며 곡괭이를 든 손을 주춤거린다.",
+        "diceRoll": {
+          "required": true,
+          "stat": "tongue",
+          "dc": 15
+        }
+      }
+    },
+    {
+      "request": {
+        "player": {
+          "stats": {
+            "vitality": 30,
+            "attack": 10,
+            "defense": 1,
+            "tongue": 10,
+            "luck": 10
+          },
+          "hp": 30,
+          "inventory": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        "node": {
+          "id": "f1-n1",
+          "floor": 1,
+          "kind": "description"
+        },
+        "freeAction": {
+          "usesLeft": 1,
+          "retriesLeft": 2
+        },
+        "candidates": {
+          "monsters": [
+            "m-f1-n5",
+            "m-f1-n8",
+            "m-f1-n9",
+            "m-f2-n1",
+            "m-f2-n3",
+            "m-f2-n4",
+            "boss"
+          ],
+          "nodes": [
+            "f1-n0",
+            "f1-n1",
+            "f1-n2",
+            "f1-n3",
+            "f1-n4",
+            "f1-n5",
+            "f1-n6",
+            "f1-n7",
+            "f1-n8",
+            "f1-n9",
+            "f1-n10",
+            "f1-n11",
+            "f2-n0",
+            "f2-n1",
+            "f2-n2",
+            "f2-n3",
+            "f2-n4",
+            "f2-n5",
+            "f2-n6",
+            "f2-n7",
+            "f2-n8",
+            "f2-n9",
+            "f2-n10",
+            "f3-n0",
+            "f3-n1"
+          ]
+        },
+        "history": [
+          "실패",
+          "안녕 → approve",
+          "실패",
+          "광산장에게 보고할 게 있다며 통행을 요구한다 → approve"
+        ],
+        "turnId": "capture-t3:dice",
+        "turnType": "dice-result",
+        "diceResult": {
+          "kind": "negotiation",
+          "roll": 20,
+          "modifier": 0,
+          "total": 20,
+          "dc": 15,
+          "success": true,
+          "checkKind": "negotiation"
+        }
+      },
+      "response": {
+        "turnId": "capture-t3:dice",
+        "verdict": "approve",
+        "narration": "몬스터들이 서로 눈치를 보다 못해 길을 터준다. 하나가 앞장서서 광산장의 사무실 쪽을 가리킨다."
+      }
+    },
+    {
+      "request": {
+        "player": {
+          "stats": {
+            "vitality": 30,
+            "attack": 10,
+            "defense": 1,
+            "tongue": 10,
+            "luck": 10
+          },
+          "hp": 30,
+          "inventory": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        "node": {
+          "id": "f1-n0",
+          "floor": 1,
+          "kind": "start"
+        },
+        "freeAction": {
+          "usesLeft": 1,
+          "retriesLeft": null
+        },
+        "candidates": {
+          "monsters": [
+            "m-f1-n5",
+            "m-f1-n8",
+            "m-f1-n9",
+            "m-f2-n1",
+            "m-f2-n3",
+            "m-f2-n4",
+            "boss"
+          ],
+          "nodes": [
+            "f1-n0",
+            "f1-n1",
+            "f1-n2",
+            "f1-n3",
+            "f1-n4",
+            "f1-n5",
+            "f1-n6",
+            "f1-n7",
+            "f1-n8",
+            "f1-n9",
+            "f1-n10",
+            "f1-n11",
+            "f2-n0",
+            "f2-n1",
+            "f2-n2",
+            "f2-n3",
+            "f2-n4",
+            "f2-n5",
+            "f2-n6",
+            "f2-n7",
+            "f2-n8",
+            "f2-n9",
+            "f2-n10",
+            "f3-n0",
+            "f3-n1"
+          ]
+        },
+        "history": [
+          "안녕 → approve",
+          "실패",
+          "광산장에게 보고할 게 있다며 통행을 요구한다 → approve",
+          "성공"
+        ],
+        "turnId": "capture-t4",
+        "turnType": "free-action",
+        "userInput": "기름등을 들어 얼굴을 비추며 아는 사이인 척한다"
+      },
+      "response": {
+        "turnId": "capture-t4",
+        "verdict": "approve",
+        "narration": "근처에 놓인 깨진 등불을 집어 들어 얼굴 가까이 비추며, 마치 예전부터 알던 사이인 양 친근한 웃음을 짓는다. 몬스터들이 흐릿한 불빛 아래서 눈을 가늘게 뜨고 얼굴을 뜯어본다.",
+        "diceRoll": {
+          "required": true,
+          "stat": "tongue",
+          "dc": 13
+        }
+      }
+    },
+    {
+      "request": {
+        "player": {
+          "stats": {
+            "vitality": 30,
+            "attack": 10,
+            "defense": 1,
+            "tongue": 10,
+            "luck": 10
+          },
+          "hp": 30,
+          "inventory": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        "node": {
+          "id": "f1-n0",
+          "floor": 1,
+          "kind": "start"
+        },
+        "freeAction": {
+          "usesLeft": 0,
+          "retriesLeft": 2
+        },
+        "candidates": {
+          "monsters": [
+            "m-f1-n5",
+            "m-f1-n8",
+            "m-f1-n9",
+            "m-f2-n1",
+            "m-f2-n3",
+            "m-f2-n4",
+            "boss"
+          ],
+          "nodes": [
+            "f1-n0",
+            "f1-n1",
+            "f1-n2",
+            "f1-n3",
+            "f1-n4",
+            "f1-n5",
+            "f1-n6",
+            "f1-n7",
+            "f1-n8",
+            "f1-n9",
+            "f1-n10",
+            "f1-n11",
+            "f2-n0",
+            "f2-n1",
+            "f2-n2",
+            "f2-n3",
+            "f2-n4",
+            "f2-n5",
+            "f2-n6",
+            "f2-n7",
+            "f2-n8",
+            "f2-n9",
+            "f2-n10",
+            "f3-n0",
+            "f3-n1"
+          ]
+        },
+        "history": [
+          "실패",
+          "광산장에게 보고할 게 있다며 통행을 요구한다 → approve",
+          "성공",
+          "기름등을 들어 얼굴을 비추며 아는 사이인 척한다 → approve"
+        ],
+        "turnId": "capture-t4:dice",
+        "turnType": "dice-result",
+        "diceResult": {
+          "kind": "negotiation",
+          "roll": 3,
+          "modifier": 0,
+          "total": 3,
+          "dc": 13,
+          "success": false,
+          "checkKind": "negotiation"
+        }
+      },
+      "response": {
+        "turnId": "capture-t4:dice",
+        "verdict": "approve",
+        "narration": "몬스터들이 등불 아래 얼굴을 더 자세히 들여다보더니 처음 보는 얼굴이라며 소리친다. 주변이 순식간에 긴장으로 얼어붙는다."
+      }
+    },
+    {
+      "request": {
+        "player": {
+          "stats": {
+            "vitality": 30,
+            "attack": 10,
+            "defense": 1,
+            "tongue": 10,
+            "luck": 10
+          },
+          "hp": 30,
+          "inventory": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        "node": {
+          "id": "f1-n1",
+          "floor": 1,
+          "kind": "description"
+        },
+        "freeAction": {
+          "usesLeft": 1,
+          "retriesLeft": null
+        },
+        "candidates": {
+          "monsters": [
+            "m-f1-n5",
+            "m-f1-n8",
+            "m-f1-n9",
+            "m-f2-n1",
+            "m-f2-n3",
+            "m-f2-n4",
+            "boss"
+          ],
+          "nodes": [
+            "f1-n0",
+            "f1-n1",
+            "f1-n2",
+            "f1-n3",
+            "f1-n4",
+            "f1-n5",
+            "f1-n6",
+            "f1-n7",
+            "f1-n8",
+            "f1-n9",
+            "f1-n10",
+            "f1-n11",
+            "f2-n0",
+            "f2-n1",
+            "f2-n2",
+            "f2-n3",
+            "f2-n4",
+            "f2-n5",
+            "f2-n6",
+            "f2-n7",
+            "f2-n8",
+            "f2-n9",
+            "f2-n10",
+            "f3-n0",
+            "f3-n1"
+          ]
+        },
+        "history": [
+          "광산장에게 보고할 게 있다며 통행을 요구한다 → approve",
+          "성공",
+          "기름등을 들어 얼굴을 비추며 아는 사이인 척한다 → approve",
+          "실패"
+        ],
+        "turnId": "capture-t5",
+        "turnType": "free-action",
+        "userInput": "음"
+      },
+      "response": {
+        "turnId": "capture-t5",
+        "verdict": "approve",
+        "narration": "딱히 할 말이 떠오르지 않아 낮게 신음만 흘리며 어색하게 서 있는다. 몬스터들이 그 침묵을 이상하게 여기며 슬금슬금 거리를 좁혀온다.",
+        "diceRoll": {
+          "required": true,
+          "stat": "tongue",
+          "dc": 12
+        }
+      }
+    },
+    {
+      "request": {
+        "player": {
+          "stats": {
+            "vitality": 30,
+            "attack": 10,
+            "defense": 1,
+            "tongue": 10,
+            "luck": 10
+          },
+          "hp": 30,
+          "inventory": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        "node": {
+          "id": "f1-n1",
+          "floor": 1,
+          "kind": "description"
+        },
+        "freeAction": {
+          "usesLeft": 0,
+          "retriesLeft": 2
+        },
+        "candidates": {
+          "monsters": [
+            "m-f1-n5",
+            "m-f1-n8",
+            "m-f1-n9",
+            "m-f2-n1",
+            "m-f2-n3",
+            "m-f2-n4",
+            "boss"
+          ],
+          "nodes": [
+            "f1-n0",
+            "f1-n1",
+            "f1-n2",
+            "f1-n3",
+            "f1-n4",
+            "f1-n5",
+            "f1-n6",
+            "f1-n7",
+            "f1-n8",
+            "f1-n9",
+            "f1-n10",
+            "f1-n11",
+            "f2-n0",
+            "f2-n1",
+            "f2-n2",
+            "f2-n3",
+            "f2-n4",
+            "f2-n5",
+            "f2-n6",
+            "f2-n7",
+            "f2-n8",
+            "f2-n9",
+            "f2-n10",
+            "f3-n0",
+            "f3-n1"
+          ]
+        },
+        "history": [
+          "성공",
+          "기름등을 들어 얼굴을 비추며 아는 사이인 척한다 → approve",
+          "실패",
+          "음 → approve"
+        ],
+        "turnId": "capture-t5:dice",
+        "turnType": "dice-result",
+        "diceResult": {
+          "kind": "negotiation",
+          "roll": 17,
+          "modifier": 0,
+          "total": 17,
+          "dc": 12,
+          "success": true,
+          "checkKind": "negotiation"
+        }
+      },
+      "response": {
+        "turnId": "capture-t5:dice",
+        "verdict": "approve",
+        "narration": "어색한 침묵이 오히려 몬스터들을 당황하게 만들어, 뭐라 판단하지 못한 채 슬쩍 물러선다. 그 틈에 상황을 다시 추스를 여유가 생긴다."
+      }
+    }
+  ],
+  "epilogues": [
+    {
+      "request": {
+        "ending": {
+          "type": "clear",
+          "cause": "boss-persuaded"
+        },
+        "history": {
+          "persuasionSuccess": 2,
+          "persuasionFail": 4,
+          "approvedActions": [
+            "광산장에게 보고할 게 있다며 통행을 요구한다",
+            "음"
+          ],
+          "reachedFloor": 1,
+          "defeatedMonsterIds": [],
+          "persuadedMonsterIds": []
+        }
+      },
+      "response": {
+        "epilogue": "떠돌이는 결국 도르핀의 근무표 앞에서 임금 한 푼 없는 '고용'의 실체를 짚어냈고, 몇 번의 헛발질 끝에 광산장의 굳은 얼굴이 흔들리는 걸 봤다. 도르핀은 곰팡이 핀 계약서 뭉치를 만지작거리며 한참 말이 없더니, 결국 통행을 막지 않기로 했다. 소금 광산의 눅눅한 사무 구역을 지나 밖으로 나오며, 떠돌이는 혀 하나로 또 한 번 목숨을 건졌다."
+      }
+    },
+    {
+      "request": {
+        "ending": {
+          "type": "gameover",
+          "cause": "player-death"
+        },
+        "history": {
+          "persuasionSuccess": 2,
+          "persuasionFail": 4,
+          "approvedActions": [
+            "광산장에게 보고할 게 있다며 통행을 요구한다",
+            "음"
+          ],
+          "reachedFloor": 1,
+          "defeatedMonsterIds": [],
+          "persuadedMonsterIds": []
+        },
+        "deathContext": {
+          "floor": 1,
+          "nodeId": "f1-n0",
+          "cause": "코볼트의 곡괭이"
+        }
+      },
+      "response": {
+        "epilogue": "떠돌이는 근무표를 흔들며 통행을 요구했지만, 교대 중이던 코볼트는 서류 검토보다 곡괭이 휘두르기에 익숙했다. 1층 사무 구역 바닥에 소금기 섞인 먼지만 폴폴 날렸다. 광산장 도르핀은 결국 그 얼굴도 보지 못한 채, 혀만 믿고 들어온 또 한 명의 방문자로 근무 일지에 짧게 기록됐다."
+      }
+    }
+  ]
+}
