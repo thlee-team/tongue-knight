@@ -28,6 +28,15 @@
 | `src/assets/scene/1f_scene_l.png` | ChatGPT (GPT 이미지 생성) | 상동 + 좌 통로(정면 벽) 구조 지시 | 2026-08-04 | 좌우 반전으로 r 겸용 |
 | `src/assets/scene/1f_scene_dead.png` | ChatGPT (GPT 이미지 생성) | 상동 + 붕괴 막다른 길 구조 지시 | 2026-08-04 | |
 | `src/assets/scene/1f_scene_stairs.png` | ChatGPT (GPT 이미지 생성) | 상동 + 하강 계단 구조 지시 | 2026-08-04 | end 노드 전용 |
+| `src/assets/scene/2f_scene_flr.png` | ChatGPT (GPT 이미지 생성) | 아래 "씬 배경 프롬프트 — 2층 중앙 갱도" 원래 기본 프롬프트 전문 | 2026-08-05 | 기본(f) 의도로 생성했으나 삼거리 구조가 나와 flr로 선채택 (해당 절 생성 경위 참조). 후처리는 1f_scene_f와 동일 (이하 같음) |
+| `src/assets/scene/2f_scene_f.png` | ChatGPT (GPT 이미지 생성) | 아래 "2f_scene_f 전용 프롬프트" (flr 레퍼런스 첨부) | 2026-08-05 | |
+| `src/assets/scene/2f_scene_lr.png` | ChatGPT (GPT 이미지 생성) | "씬 배경 변형 프롬프트" 베이스(mid level) + 좌우 통로 구조 지시 | 2026-08-05 | |
+| `src/assets/scene/2f_scene_fl.png` | ChatGPT (GPT 이미지 생성) | 상동 + 좌+직진 구조 지시 | 2026-08-05 | 좌우 반전으로 fr 겸용 |
+| `src/assets/scene/2f_scene_l.png` | ChatGPT (GPT 이미지 생성) | 상동 + 좌 통로(정면 벽) 구조 지시 | 2026-08-05 | 좌우 반전으로 r 겸용 |
+| `src/assets/scene/2f_scene_dead.png` | ChatGPT (GPT 이미지 생성) | 상동 + 붕괴 막다른 길 구조 지시 | 2026-08-05 | |
+| `src/assets/scene/2f_scene_stairs.png` | ChatGPT (GPT 이미지 생성) | 상동 + 하강 계단 구조 지시 | 2026-08-05 | end 노드 전용 |
+| `src/assets/scene/3f_scene_f.png` | ChatGPT (GPT 이미지 생성) | 아래 "3f_scene_f (심층 통로)" 전문 | 2026-08-05 | |
+| `src/assets/scene/3f_scene_boss.png` | ChatGPT (GPT 이미지 생성) | 아래 "3f_scene_boss (보스방 — 거대 공동)" 전문 | 2026-08-05 | 프롬프트에 없던 왕좌·깃발이 생성됐으나 채택 — "광산 주인 자처·인정욕구"(LORE 5절)와 부합한다고 판단 (ali 확인) |
 
 ### 타이틀 삽화 프롬프트
 
@@ -105,13 +114,21 @@ no creatures, no text, no watermark
 - **dead (막힌 갱도)**: `a dead end: the tunnel is blocked ahead by collapsed rocks and broken wooden beams, no passages, a single abandoned lantern on the rubble`
 - **stairs (계단 하강)**: `a descending staircase: rough stone steps leading down into darkness at the center vanishing point, wooden support beams and a worn handrail, a hanging lantern casting warm amber light from above`
 
-### 씬 배경 프롬프트 — 2층 중앙 갱도 (생성 예정 — 2f_scene_f부터)
+### 씬 배경 프롬프트 — 2층 중앙 갱도 (생성 예정 — flr 선채택, 이후 f부터)
 
 LORE.md 3절: 미로 같은 분기·광차 선로·붕괴된 구간. 1층과 무드 차별: 더 어둡고 차가운
-청회색 암반 + 드문 랜턴. `2f_scene_f`를 이 프롬프트로 먼저 만들고, 나머지 6종
-(flr/lr/fl/l/dead/stairs)은 **1층과 같은 변형 방식** — 완성된 2f_scene_f를 레퍼런스로
-첨부해 위 "씬 배경 변형 프롬프트"의 구조 지시를 그대로 재사용한다 (`entrance level`
-문구만 `mid level`로 교체). 후처리·파일명 규칙 동일 (`2f_scene_{출구코드}`)
+청회색 암반 + 드문 랜턴.
+
+**생성 경위**: 아래 원래 기본 프롬프트의 `maze-like branching tunnels` 무드 묘사를
+생성 모델이 화면 구조로 그려 좌·중·우 삼거리 이미지가 나왔다 → 그 결과물을
+`2f_scene_flr`로 **선채택** (flr 구조 지시와 사실상 일치). 이후 `2f_scene_f`는
+flr 이미지를 레퍼런스로 첨부하고 아래 f 전용 프롬프트(구조 지시 명시)로 재생성한다.
+나머지 5종(lr/fl/l/dead/stairs)은 **1층과 같은 변형 방식** — flr(또는 완성된 f)를
+레퍼런스로 첨부해 위 "씬 배경 변형 프롬프트"의 구조 지시를 그대로 재사용한다
+(`entrance level` 문구만 `mid level`로 교체). 후처리·파일명 규칙 동일
+(`2f_scene_{출구코드}`)
+
+원래 기본 프롬프트 (→ 결과물 `2f_scene_flr`로 채택):
 
 ```
 640x360 pixel art, first-person view inside an abandoned mine tunnel,
@@ -126,6 +143,22 @@ center floor in the lower third kept clear and readable,
 top quarter of the image kept simple with plain rock ceiling,
 thick dark outlines, limited palette, flat shading,
 dark but slightly humorous mood, no creatures, no text, no watermark
+```
+
+`2f_scene_f` 전용 프롬프트 (flr 이미지를 레퍼런스로 첨부, 구조 지시 명시):
+
+```
+same abandoned mine tunnel as the attached reference image:
+keep the exact same art style, palette, lighting, wall texture,
+wooden support beam design and lantern design,
+only change the tunnel structure as follows —
+the tunnel continues straight ahead into darkness,
+both side walls solid rock, no side passages, no junctions,
+a single minecart rail track running straight to the vanishing point,
+640x360 pixel art, first-person view, mid level of the mine,
+center floor in the lower third kept clear and readable,
+top quarter kept simple with plain rock ceiling,
+no creatures, no text, no watermark
 ```
 
 ### 씬 배경 프롬프트 — 3층 심층 갱도 (생성 예정 — 필요 세트는 2종뿐)

@@ -10,6 +10,15 @@ import scene1fFlr from '@/assets/scene/1f_scene_flr.png'
 import scene1fL from '@/assets/scene/1f_scene_l.png'
 import scene1fLr from '@/assets/scene/1f_scene_lr.png'
 import scene1fStairs from '@/assets/scene/1f_scene_stairs.png'
+import scene2fDead from '@/assets/scene/2f_scene_dead.png'
+import scene2fF from '@/assets/scene/2f_scene_f.png'
+import scene2fFl from '@/assets/scene/2f_scene_fl.png'
+import scene2fFlr from '@/assets/scene/2f_scene_flr.png'
+import scene2fL from '@/assets/scene/2f_scene_l.png'
+import scene2fLr from '@/assets/scene/2f_scene_lr.png'
+import scene2fStairs from '@/assets/scene/2f_scene_stairs.png'
+import scene3fBoss from '@/assets/scene/3f_scene_boss.png'
+import scene3fF from '@/assets/scene/3f_scene_f.png'
 import type { SceneBackgroundKind } from './viewModel'
 
 /** 몬스터 스프라이트 (128×128) — 종별 컬러 6종으로 재작업 중 (ART.md 표, 회색조 파일럿
@@ -27,10 +36,26 @@ const SCENE_1F: Partial<Record<SceneBackgroundKind, string>> = {
   stairs: scene1fStairs,
 }
 
+const SCENE_2F: Partial<Record<SceneBackgroundKind, string>> = {
+  f: scene2fF,
+  fl: scene2fFl,
+  flr: scene2fFlr,
+  l: scene2fL,
+  lr: scene2fLr,
+  dead: scene2fDead,
+  stairs: scene2fStairs,
+}
+
+/** 3층은 시작→보스 2칸 구조 — f(심층 통로)·boss(거대 공동)만 필요 */
+const SCENE_3F: Partial<Record<SceneBackgroundKind, string>> = {
+  f: scene3fF,
+  boss: scene3fBoss,
+}
+
 const SCENES_BY_FLOOR: Record<1 | 2 | 3, Partial<Record<SceneBackgroundKind, string>>> = {
   1: SCENE_1F,
-  2: {}, // 2층: 유니크 7종 생성 대기 (프롬프트 세트 — ASSETS.md)
-  3: {}, // 3층: f(심층 통로)·boss(거대 공동) 2종만 필요 — 노드 2칸 구조
+  2: SCENE_2F,
+  3: SCENE_3F,
 }
 
 /** 좌우 반전으로 파생하는 종류 → 원본 종류 */
