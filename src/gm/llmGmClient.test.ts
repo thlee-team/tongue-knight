@@ -501,6 +501,38 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
     expect(rolled.narrations.at(-1)).toBe(rolled.success ? '상대가 길을 비킨다.' : '상대가 등을 돌린다.')
   })
 
+  it('대화 스냅샷 왕복 — 복원한 클라이언트가 이전 대화 맥락을 기억한다 (RULES 9절, 0013 후속)', async () => {
+    const first = makeClient()
+    await first.gm.turn({
+      turnId: 'm1',
+      turnType: 'negotiation',
+      userInput: '근무표를 들이민다',
+      player: { stats: { vitality: 10, attack: 10, defense: 10, tongue: 12, luck: 10 }, hp: 20, inventory: [] },
+      node: { id: 'n1', floor: 1, kind: 'negotiation' },
+      history: [],
+    })
+    const snap = first.gm.snapshotConversation!()
+    expect(snap).not.toBeNull()
+
+    // 새로고침 재현 — 새 드라이버·새 엔진·새 클라이언트
+    const second = makeClient()
+    second.gm.restoreConversation!(snap)
+    await second.gm.turn({
+      turnId: 'm2',
+      turnType: 'negotiation',
+      userInput: '아까 하던 근무표 이야기를 이어간다',
+      player: { stats: { vitality: 10, attack: 10, defense: 10, tongue: 12, luck: 10 }, hp: 20, inventory: [] },
+      node: { id: 'n1', floor: 1, kind: 'negotiation' },
+      history: [],
+    })
+    // 이전 판의 대화(유저 입력)가 새 클라이언트의 프롬프트에 이력으로 실린다
+    const body = second.driver.calls
+      .at(-1)!
+      .messages.map((m) => m.content)
+      .join('\n')
+    expect(body).toContain('근무표를 들이민다')
+  })
+
   it('엔진이 실패하면 던진다 — session.ts의 폴백 계층이 받아야 한다', async () => {
     const driver = createMockDriver({
       script: {

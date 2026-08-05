@@ -83,6 +83,29 @@ describe('localStorage 세이브 영속화', () => {
     expect(useGameStore.getState().pendingRoll).toBeNull()
   })
 
+  it('GM 대화 스냅샷이 세이브에 실리고 이어하기 때 복원된다 (decisions/0013 후속)', () => {
+    const original = useGameStore.getState().gm
+    const restored: unknown[] = []
+    try {
+      useGameStore.setState({
+        gm: {
+          ...original,
+          snapshotConversation: () => ({ marker: 'gm-conv' }),
+          restoreConversation: (snap) => void restored.push(snap),
+        },
+      })
+      // 상태 확정 1회 — subscriber가 대화 스냅샷을 세이브에 싣는다
+      useGameStore.setState({ log: [...useGameStore.getState().log] })
+      expect(loadPersistedSave(fakeStorage)!.gmConversation).toEqual({ marker: 'gm-conv' })
+
+      resetStoreMemory()
+      useGameStore.getState().resumeGame(66)
+      expect(restored).toEqual([{ marker: 'gm-conv' }]) // 복원 시점에 되돌려준다
+    } finally {
+      useGameStore.setState({ gm: original })
+    }
+  })
+
   it('사망 상태로 저장된 판은 마지막 노드 진입 지점으로 되감는다', () => {
     const alive = useGameStore.getState().game!
     const narrative = useGameStore.getState().narrative!
@@ -103,6 +126,7 @@ describe('localStorage 세이브 영속화', () => {
           outcomes: { success: { narration: 's' }, failure: { narration: 'f' } },
         },
         log: useGameStore.getState().log,
+        gmConversation: null,
       },
       fakeStorage,
     )

@@ -201,6 +201,25 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
       return { turnId: request.turnId, ...toGmResponse(r.value) }
     },
 
+    /** 대화 맥락 스냅샷 — 세이브에 실려 새로고침 복원 시 GM 기억을 되살린다 (0013 후속) */
+    snapshotConversation(): unknown {
+      // worldBrief도 함께 싣는다 — 복원 판은 generateWorld 없이 턴부터 시작하므로,
+      // 안 실으면 GM이 세계 해석 없이 판정한다 (turnSession 안정 구간 주석 참고)
+      return { brief: worldBrief, conversation: session ? session.snapshot() : null }
+    },
+
+    restoreConversation(snapshot: unknown): void {
+      if (typeof snapshot !== 'object' || snapshot === null) return
+      const snap = snapshot as { brief?: ScenarioBrief | null; conversation?: unknown }
+      // brief는 세션 생성 **전에** 되살린다 — turnSession의 안정 구간이 저장 당시와 같은
+      // 바이트로 구성되어야 스냅샷 지문이 일치한다 (conversation.restore 경고 방지)
+      if (snap.brief && !worldBrief) worldBrief = snap.brief
+      if (typeof snap.conversation === 'object' && snap.conversation !== null) {
+        const warning = turnSession().restore(snap.conversation as Parameters<PromptSession['restore']>[0])
+        if (warning) options.onProgress?.('restore-warn', warning)
+      }
+    },
+
     async epilogue(request: EpilogueRequest): Promise<EpilogueResponse> {
       // 시나리오를 안 넣으면 모델이 이 세계에 없는 인물·설정을 지어낸다(실호출로 확인 —
       // 소금 광산 이야기에 "돈 키호테"가 등장했다). 에필로그도 같은 세계여야 한다.

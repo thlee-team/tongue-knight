@@ -201,4 +201,12 @@ export interface GmClient {
   generateWorld(request: GenerateWorldRequest): Promise<GenerateWorldResponse>
   turn(request: GMTurnRequest): Promise<GMTurnResponse>
   epilogue(request: EpilogueRequest): Promise<EpilogueResponse>
+  /**
+   * LLM 대화 맥락 스냅샷 — 직렬화 가능한 불투명 값 (세이브에 그대로 실린다).
+   * 안 되돌리면 복원된 판에서 GM이 기억을 잃거나 "없던 일"을 기억한다 (RULES.md 9절).
+   * mock GM처럼 대화 상태가 없는 구현은 생략 — 호출자는 없으면 건너뛴다
+   */
+  snapshotConversation?(): unknown
+  /** 스냅샷 복원 — 대화가 아직 없으면(새로고침 직후) 세션 구성 전에 맥락을 심는다 */
+  restoreConversation?(snapshot: unknown): void
 }

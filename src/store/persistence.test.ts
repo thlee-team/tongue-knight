@@ -50,6 +50,8 @@ async function makeRun(): Promise<PersistedRun> {
       },
     },
     log: [{ id: 7, channel: 'player', kind: 'event', tokens: ['새로운 모험이 시작되었다.'] }],
+    // GM 대화 스냅샷은 불투명 값 — 왕복 보존만 검증한다 (decisions/0013 후속)
+    gmConversation: { brief: null, conversation: { turns: [{ role: 'user', content: '판정 요청' }] } },
   }
 }
 

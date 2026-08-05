@@ -607,6 +607,9 @@ export const useGameStore = create<GameStore>((set, get) => {
         hasSavedRun: true,
       })
       pushLog('event', '저장된 모험을 이어간다.')
+      // GM 대화 맥락도 복원 — 안 되돌리면 복원된 판에서 GM이 이 판의 대화를 잊는다
+      // (RULES.md 9절, decisions/0013 후속). mock GM은 대화 상태가 없어 메서드가 없다
+      if (persisted.gmConversation != null) get().gm.restoreConversation?.(persisted.gmConversation)
       // 세션이 함께 복원됐으면 그대로 이어간다 — 선공·지각 재굴림 없음, 승인 굴림(awaiting-
       // dice) 유지 (Codex 리뷰 P1 PR #34). 저장은 세션 변경도 감지하므로 플레이 중 세이브에는
       // freeAction이 항상 실려 있다 — 전부 null이면 되감기 또는 세션 없는 구버전 세이브뿐이라
@@ -649,6 +652,9 @@ useGameStore.subscribe((s, prev) => {
       freeAction: s.freeAction,
       pendingRoll: s.pendingRoll,
       log: s.log,
+      // GM 대화 맥락도 함께 — 상태가 확정된 시점의 대화가 곧 그 상태의 기억이다
+      // (decisions/0013 후속). mock GM은 메서드가 없어 null
+      gmConversation: s.gm.snapshotConversation?.() ?? null,
     })
     if (ok !== s.hasSavedRun) useGameStore.setState({ hasSavedRun: ok })
   }

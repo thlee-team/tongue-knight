@@ -8,8 +8,9 @@
 // 엔진 구성은 ray의 실호출 검증 구성을 따른다 (scripts/live-playthrough.test.ts,
 // 속도 실측 PR #31 — 턴 effort low, 시작 생성 effort medium).
 //
-// 알려진 한계: 세이브/로드가 LLM 대화 세션을 되돌리지 않는다
-// (session.snapshot()/restore() 미배선 — GM이 "없던 일"을 기억할 수 있음. 후속 작업)
+// 대화 세션은 세이브에 함께 실려 새로고침 이어하기 때 복원된다 (snapshotConversation —
+// decisions/0013 후속). 인게임 되감기(loadFrom)는 아직 대화를 안 되돌린다 — GM이 되감은
+// 구간을 기억할 수 있음 (남은 한계: 슬롯별 스냅샷)
 
 import Anthropic from '@anthropic-ai/sdk'
 import {
@@ -103,6 +104,9 @@ function withConsoleLogging(gm: GmClient): GmClient {
     turn: (request) =>
       wrap(`turn · ${TURN_PURPOSE[request.turnType]} (turnId ${request.turnId})`, request, () => gm.turn(request)),
     epilogue: (request) => wrap('epilogue · 에필로그', request, () => gm.epilogue(request)),
+    // 대화 스냅샷/복원은 로깅 없이 통과 — 저장 주기(액션마다)라 콘솔이 시끄러워진다
+    ...(gm.snapshotConversation ? { snapshotConversation: gm.snapshotConversation.bind(gm) } : {}),
+    ...(gm.restoreConversation ? { restoreConversation: gm.restoreConversation.bind(gm) } : {}),
   }
 }
 
@@ -127,5 +131,9 @@ export function createRelayLlmGm(onProgress?: GmProgress): GmClient {
     },
     turn: (request) => current.turn(request),
     epilogue: (request) => current.epilogue(request),
+    // 대화 스냅샷/복원은 현재 판의 클라이언트로 위임 — 복원은 generateWorld 없이 턴부터
+    // 시작하는 이어하기 경로라 초기 클라이언트(game-0)가 받는다 (decisions/0013 후속)
+    snapshotConversation: () => current.snapshotConversation?.() ?? null,
+    restoreConversation: (snapshot) => current.restoreConversation?.(snapshot),
   })
 }

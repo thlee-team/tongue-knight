@@ -41,6 +41,11 @@ export interface PersistedRun {
   // (Codex 리뷰 P1 PR #34 2차): 빼면 복원 판의 기록·GM 맥락이 빈다. 복원 측은 id 단조
   // 증가 규약(React key·FX 포인터)을 위해 nextLogId를 최대 id 다음으로 되돌려야 한다
   log: LogEntry[]
+  /**
+   * GM(LLM) 대화 맥락 스냅샷 — GmClient.snapshotConversation의 불투명 값 (decisions/0013
+   * 후속): 빼면 복원된 판에서 GM이 이 판의 대화를 잊는다. mock GM은 대화 상태가 없어 null
+   */
+  gmConversation: unknown
 }
 
 function defaultStorage(): SaveStorage | null {
@@ -81,6 +86,7 @@ export function loadPersistedSave(storage: SaveStorage | null = defaultStorage()
         freeAction = null,
         pendingRoll = null,
         log,
+        gmConversation = null,
       } = parsed as PersistedRun
       if (game?.player && game.saves?.lastNodeEntry && narrative?.encounterDetails) {
         // pendingRoll은 복원 후 굴림이 즉시 딛는 필드 — 갈래 번들 골격이 없으면(부분 손상)
@@ -101,6 +107,7 @@ export function loadPersistedSave(storage: SaveStorage | null = defaultStorage()
           freeAction: rollIntact ? freeAction : null,
           pendingRoll: rollIntact ? pendingRoll : null,
           log: Array.isArray(log) ? log : [],
+          gmConversation,
         }
       }
     }
