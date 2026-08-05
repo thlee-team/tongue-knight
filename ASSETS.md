@@ -94,6 +94,138 @@ no text, no watermark, no background elements
 - **mushroom (버섯 몬스터)**: `chubby mushroom creature standing upright, front view, wide muted red-brown cap with pale spots, pale beige stem body, half-closed sleepy eyes with a drowsy yawning expression, faint glowing spores drifting around the cap, tiny arms`
 - **golem (바위 정령)**: `bulky rock golem spirit standing upright, front view, body of stacked dark stone chunks with veins of glowing teal ore crystal, large heavy silhouette filling the frame, small glowing eyes on a big round head, stubby stone arms, grumpy but harmless expression` — 대형 실루엣 담당
 
+### 주인공 초상화 프롬프트 (3종 — 생성 예정)
+
+ART.md 필요 에셋 6번 (초상 96×96, GM 판정 리액션용 표정 변형). 코드는 3종 표정을
+이미 기다린다 (`viewModel.ts` portrait: neutral/pleased/flustered — 승인=pleased,
+거절=flustered, StatusPanel 플레이스홀더). **기본(neutral)을 먼저 생성**하고, 표정
+변형 2종은 기본을 레퍼런스 이미지로 첨부해 표정 지시만 바꿔 생성한다 (씬 배경 변형과
+같은 방식 — 동일 인물 유지). 파일명 규칙: `src/assets/portrait/hero_{표정코드}.png`
+(neutral / pleased / flustered), 후처리: 96×96 최근접 이웃 리사이즈 (배경 포함 정방형
+버스트 — 스프라이트가 아니므로 투명 배경 아님, ART.md 형식 규칙).
+
+기본(neutral) 프롬프트 — 타이틀 삽화의 기사(자신만만한 능글 미소)와 같은 인물:
+
+```
+cute chibi pixel art, 96x96 character portrait, bust shot,
+the hero of a comedy dungeon crawler: a smooth-talking wandering knight
+who fights with words instead of swords,
+front view, head and shoulders centered and filling most of the frame,
+confident smug grin, relaxed eyebrows, bright expressive eyes,
+short tousled hair, simple worn traveler's armor with a scarf,
+thick dark outline, limited palette, flat shading,
+saturated character accent colors over a dark-toned base,
+simple dark mine rock background kept plain and out of focus,
+simple 2-3 step shading,
+avoid large pure black or pure white areas except the outline,
+no text, no watermark
+```
+
+표정 변형 프롬프트 (완성된 neutral을 레퍼런스 이미지로 첨부):
+
+```
+same character as the attached reference image:
+keep the exact same art style, palette, hair, armor, scarf and background,
+only change the facial expression as follows —
+{표정별 지시}
+cute chibi pixel art, 96x96 character portrait, bust shot, front view,
+thick dark outline, limited palette, flat shading,
+no text, no watermark
+```
+
+표정별 지시:
+
+- **pleased (만족 — GM 승인 리액션)**: `a bright pleased expression: wide satisfied grin, eyebrows raised, sparkling eyes — the face of someone whose words just worked perfectly`
+- **flustered (당황 — GM 거절 리액션)**: `a flustered panicked expression: wavering open mouth, wide unsettled eyes, a single sweat drop on the temple, eyebrows tilted up — the face of someone whose words just fell flat`
+
+### 보스 일러스트 프롬프트 — 코볼트 대장 (생성 예정)
+
+ART.md 필요 에셋 4번. **256×256 투명 스프라이트** (일반 몬스터 128의 2배 — 씬 배경
+위에 직접 올려 압도감, 2026-08-05 ali 결정). **코볼트 부하(kobold) 스프라이트를
+레퍼런스 이미지로 첨부**해 같은 종·배색으로 생성한다 (시각 연결 — ART.md).
+LORE 5절: 광산 주인 자처, 겉은 당당·속은 인정욕구. 파일명: `src/assets/monster/boss.png`,
+후처리: 투명 배경 유지, 256×256 최근접 이웃 리사이즈.
+
+```
+cute chibi pixel art, 256x256 sprite, dark fantasy abandoned mine setting,
+the boss of a comedy dungeon crawler: a kobold chief who claims to be
+the rightful owner of the mine,
+large kobold standing upright, front view,
+rust-red scales with a pale sandy belly, big pointed ears
+(same species and colors as the small kobold in the attached reference image),
+proud puffed chest but slightly anxious insecure eyes,
+wearing a tattered dark-red cape and a dented oversized foreman helmet,
+holding a worn ledger book under one arm and a pickaxe like a scepter,
+thick dark outline, limited palette, flat shading, transparent background,
+big expressive eyes, looks more pompous than terrifying,
+saturated character accent colors over a dark-toned base,
+simple 2-3 step shading,
+avoid large pure black or pure white areas except the outline,
+full body visible, centered, feet near the bottom edge,
+no text, no watermark, no background elements
+```
+
+### 엔딩 삽화 프롬프트 (2종 — 생성 예정)
+
+ART.md 필요 에셋 2번 (640×360). type만 삽화를 가른다 — cause(처치/설득/GM 자유 사유)
+불문으로 쓰이므로 **사유 중립** 구도 (decisions/0011). 파일명:
+`src/assets/ending_{clear|gameover}.png`, 후처리: 타이틀과 동일 (1672×941 →
+1664×936 중앙 크롭 → NN 640×360).
+
+`ending_clear` (클리어 — 광산을 나서는 아침):
+
+```
+640x360 pixel art, ending illustration for a comedy dungeon crawler,
+the tiny chibi knight walking out of an abandoned mine entrance
+into warm morning light, seen from behind, hand raised in a casual farewell,
+goofy friendly monster silhouettes waving from the tunnel darkness behind,
+weathered wooden support beams framing the scene, minecart rails leading out,
+warm amber and soft dawn tones over dark moss-green rocks,
+thick dark outlines, limited palette, flat shading,
+relieved lighthearted mood, no text, no letters, no watermark
+```
+
+`ending_gameover` (사망 — 유머 유지, 고어 금지):
+
+```
+640x360 pixel art, ending illustration for a comedy dungeon crawler,
+game over scene: the tiny chibi knight slumped sitting against
+a dark mine tunnel wall, dizzy swirl eyes and tongue sticking out,
+helmet tilted over the face, a single lantern casting a dim amber pool of light,
+goofy monster silhouettes peeking from the darkness with awkward concern,
+cold blue-gray rock tones with sparse warm lantern accents,
+thick dark outlines, limited palette, flat shading,
+gloomy but humorous mood, not gory, no blood, no text, no watermark
+```
+
+### 아이템 카테고리 아이콘 프롬프트 (6종 — 생성 예정)
+
+아이템 이름은 GM이 자유 지급하는 오픈엔드라 아이템별 이미지는 불가 — **이름 키워드 →
+카테고리 매칭**(UI 순수 함수, 수령 후 와이어링) 방식의 카테고리 아이콘 6종
+(2026-08-05 ali 결정, ART.md 필요 에셋 8번 신설). 파일명:
+`src/assets/item/{카테고리}.png`, 후처리: 투명 배경 유지, 64×64 최근접 이웃 리사이즈.
+
+공통 베이스:
+
+```
+cute chibi pixel art, 64x64 game item icon, dark fantasy abandoned mine theme,
+{카테고리 지시}
+single object centered, filling most of the frame, slight 3/4 view,
+thick dark outline, limited palette, flat shading, transparent background,
+saturated accent colors over a dark-toned base, simple 2-3 step shading,
+avoid large pure black or pure white areas except the outline,
+no text, no watermark, no background elements
+```
+
+카테고리 지시:
+
+- **potion (회복 물약)**: `a small round glass potion bottle with a cork stopper, glowing warm red-pink healing liquid, a tiny sparkle highlight on the glass`
+- **ore (광석·보석·귀중품)**: `a rough chunk of dark rock studded with glowing teal and violet ore crystals`
+- **key (열쇠·통행증)**: `an old brass key with a round bow and simple teeth, slightly rusty`
+- **tool (도구 — 횃불·밧줄·등불 등)**: `a small hand lantern with a warm amber flame inside a worn metal frame`
+- **weapon (무기)**: `a short worn dagger with a nicked blade and a leather-wrapped handle`
+- **misc (잡동사니 — 기본값)**: `a small tied burlap pouch with a rope knot and patched fabric`
+
 ### 씬 배경 프롬프트 — 1층 입구 갱도
 
 ```
