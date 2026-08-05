@@ -245,6 +245,47 @@ describe('긴 서술은 잘라서 내보낸다', () => {
   })
 })
 
+// 셀프리뷰 P1 (2026-08-06): 이름만 보내면 GM이 시작 소지금 기준으로 잔액을 가정한다 —
+// 골드 회수(remove) 수량 판단의 근거는 요청에 실린 현재 잔량이다
+describe('턴 요청 aux — 인벤토리 수량 동봉', () => {
+  it('인벤토리가 {name, count}로 실린다 (골드 잔량을 GM이 본다)', async () => {
+    const driver = createMockDriver({
+      script: {
+        respond(req) {
+          if (askedFor(req) !== 'turn') return { nodes: [], clues: [] }
+          return {
+            verdict: 'approve',
+            narration: '짧다. 그뿐이다.',
+            diceRoll: { required: true, stat: 'tongue', dc: 13 },
+            outcomes: { success: { narration: '통했다.' }, failure: { narration: '상대가 등을 돌린다.' } },
+          }
+        },
+      },
+    })
+    const engine = createPromptEngine({ driver, stable: [], policy: { maxRetries: 1, now: () => 0 } })
+    const gm = createLlmGmClient({ engine, ruleset: TK, scenario: SCENARIO })
+    await gm.turn({
+      turnId: 't3',
+      turnType: 'free-action',
+      userInput: '뇌물을 제안한다',
+      player: {
+        stats: { vitality: 10, attack: 10, defense: 10, tongue: 12, luck: 10 },
+        hp: 20,
+        inventory: [
+          { id: 'gold', name: '골드', type: 'gold', stackable: true, effect: 1, maxCount: 999, count: 7 },
+          { id: 'potion-5', name: '회복 물약(소)', type: 'potion', stackable: true, effect: 5, maxCount: 10 },
+          null,
+        ],
+      },
+      node: { id: 'f1-n1', floor: 1, kind: 'none' },
+      history: [],
+    })
+    const sent = driver.calls.flatMap((c) => c.messages).map((m) => m.content).join('\n')
+    expect(sent).toMatch(/"name":\s*"골드"[\s\S]*?"count":\s*7/)
+    expect(sent).toMatch(/"name":\s*"회복 물약\(소\)"[\s\S]*?"count":\s*1/)
+  })
+})
+
 describe('시작 생성 (startNewGame 경유)', () => {
   it('core 뼈대의 모든 대상에 생성물이 붙는다', async () => {
     const { gm } = makeClient()

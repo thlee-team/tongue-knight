@@ -1,5 +1,5 @@
 {
-  "$comment": "사전 정의 아이템 카탈로그 (RULES.md 7절 — khai 결정 2026-08-05). ID를 미리 발급해 종류별로 고정한다. description의 {n}은 effect 값으로 치환되는 템플릿. 여기 없는 아이템은 GM이 창작하며 ID가 새로 발급된다 (itemCatalog.ts).",
+  "$comment": "사전 정의 아이템 카탈로그 (RULES.md 7절 — khai 결정 2026-08-05). ID를 미리 발급해 종류별로 고정한다. description의 {n}은 effect 값으로 치환되는 템플릿. maxCount는 종류별 스택 상한 (khai 결정 2026-08-06 — 포션 10, 골드 999). 여기 없는 아이템은 GM이 창작하며 ID가 새로 발급된다 (itemCatalog.ts).",
   "items": [
     {
       "id": "gold",
@@ -7,7 +7,8 @@
       "type": "gold",
       "stackable": true,
       "effect": 1,
-      "description": "재화. 교섭에서 협상 재료로 쓰인다"
+      "description": "재화. 교섭에서 협상 재료로 쓰인다",
+      "maxCount": 999
     },
     {
       "id": "potion-5",
@@ -15,7 +16,8 @@
       "type": "potion",
       "stackable": true,
       "effect": 5,
-      "description": "체력을 {n} 만큼 회복시킵니다"
+      "description": "체력을 {n} 만큼 회복시킵니다",
+      "maxCount": 10
     },
     {
       "id": "potion-10",
@@ -23,7 +25,8 @@
       "type": "potion",
       "stackable": true,
       "effect": 10,
-      "description": "체력을 {n} 만큼 회복시킵니다"
+      "description": "체력을 {n} 만큼 회복시킵니다",
+      "maxCount": 10
     },
     {
       "id": "potion-20",
@@ -31,7 +34,8 @@
       "type": "potion",
       "stackable": true,
       "effect": 20,
-      "description": "체력을 {n} 만큼 회복시킵니다"
+      "description": "체력을 {n} 만큼 회복시킵니다",
+      "maxCount": 10
     }
   ]
 }

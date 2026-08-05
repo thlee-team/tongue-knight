@@ -6,7 +6,7 @@
 
 import type { GameState, Item, Stats } from './types'
 import { itemCount, stacksWith } from './inventory'
-import { resolveItemDef } from './itemCatalog'
+import { resolveItemDef, stackLimit } from './itemCatalog'
 
 export const STATE_CHANGE_LIMIT = 5
 
@@ -31,7 +31,7 @@ const NUMERIC_KEYS: readonly string[] = ['vitality', 'attack', 'defense', 'tongu
 export interface ChangeViolation {
   key: string
   value: unknown
-  reason: 'out-of-range' | 'unknown-key' | 'not-a-number' | 'invalid-shape'
+  reason: 'out-of-range' | 'unknown-key' | 'not-a-number' | 'invalid-shape' | 'stack-limit'
 }
 
 export type ValidationResult =
@@ -43,15 +43,40 @@ export type ValidationResult =
       rejudgeReason: string
     }
 
-/** items 항목 검증 — 문자열 또는 { name, count?, heal? } 객체 (count는 1 이상 정수) */
+/** "이름(N)" 회복량 표기 — add·remove 해석과 검증이 같은 규칙을 쓴다 */
+const HEAL_NOTATION = /^(.+?)\s*\((\d+)\)$/
+
+/**
+ * items 항목 검증 — 문자열 또는 { name, count?, heal? } 객체.
+ * count·heal 모두 1 이상 정수 (heal 0·소수는 회복 규칙에 없다 — 셀프리뷰 P2).
+ * 문자열의 "이름(0)" 표기도 같은 이유로 거부한다
+ */
 export function isValidItemSpec(value: unknown): value is ItemSpec {
-  if (typeof value === 'string') return value.trim().length > 0
+  if (typeof value === 'string') {
+    if (value.trim().length === 0) return false
+    const heal = value.match(HEAL_NOTATION)
+    return heal === null || Number(heal[2]) >= 1
+  }
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
   const spec = value as { name?: unknown; count?: unknown; heal?: unknown }
   if (typeof spec.name !== 'string' || spec.name.trim().length === 0) return false
   if (spec.count !== undefined && !(Number.isInteger(spec.count) && (spec.count as number) >= 1)) return false
-  if (spec.heal !== undefined && !(typeof spec.heal === 'number' && Number.isFinite(spec.heal) && spec.heal > 0)) return false
+  if (spec.heal !== undefined && !(Number.isInteger(spec.heal) && (spec.heal as number) >= 1)) return false
   return true
+}
+
+/**
+ * 지급 수량의 스택 상한 검증 (RULES.md 7절 — khai 결정 2026-08-06: 포션 10·골드 999,
+ * 미정의 기본 10). 형태 검증을 통과한 add 항목에 적용 — 위반 메시지 목록 반환
+ */
+export function itemStackViolations(add: ItemSpec[]): string[] {
+  const out: string[] = []
+  for (const spec of add) {
+    const item = resolveItemSpec(spec)
+    const limit = stackLimit(item)
+    if (itemCount(item) > limit) out.push(`${item.name} 지급 ${itemCount(item)}개 (스택 상한 ${limit})`)
+  }
+  return out
 }
 
 function isSpecArray(value: unknown): value is ItemSpec[] {
@@ -72,7 +97,7 @@ function isValidItems(value: unknown): boolean {
  */
 export function resolveItemSpec(spec: ItemSpec): Item {
   if (typeof spec === 'string') {
-    const heal = spec.match(/^(.+?)\s*\((\d+)\)$/)
+    const heal = spec.match(HEAL_NOTATION)
     const def = heal ? resolveItemDef(heal[1].trim(), Number(heal[2])) : resolveItemDef(spec)
     return { ...def }
   }
@@ -96,7 +121,14 @@ export function validateStateChanges(changes: StateChanges | Record<string, unkn
         violations.push({ key, value, reason: 'out-of-range' })
       }
     } else if (key === 'items') {
-      if (!isValidItems(value)) violations.push({ key, value, reason: 'invalid-shape' })
+      if (!isValidItems(value)) {
+        violations.push({ key, value, reason: 'invalid-shape' })
+      } else {
+        // 형태가 유효할 때만 상한 검증 — 지급 수량은 종류별 스택 상한 이내 (khai 2026-08-06)
+        for (const message of itemStackViolations((value as { add?: ItemSpec[] }).add ?? [])) {
+          violations.push({ key: 'items', value: message, reason: 'stack-limit' })
+        }
+      }
     } else if (key === 'flags') {
       if (!isValidFlags(value)) violations.push({ key, value, reason: 'invalid-shape' })
     } else {
@@ -109,6 +141,7 @@ export function validateStateChanges(changes: StateChanges | Record<string, unkn
       if (v.reason === 'out-of-range') return `${v.key}=${v.value} (허용범위 ±${STATE_CHANGE_LIMIT})`
       if (v.reason === 'unknown-key') return `${v.key} (알 수 없는 키)`
       if (v.reason === 'not-a-number') return `${v.key}=${String(v.value)} (숫자 아님)`
+      if (v.reason === 'stack-limit') return `items: ${String(v.value)}`
       return `${v.key} (형태 불일치)`
     })
     .join(', ')
@@ -142,7 +175,8 @@ export function applyStateChanges(state: GameState, changes: StateChanges): Game
     const stackSlot = next.player.inventory.findIndex((s) => s !== null && stacksWith(s, item))
     if (stackSlot !== -1) {
       const existing = next.player.inventory[stackSlot]!
-      existing.count = itemCount(existing) + itemCount(item)
+      // 보유+지급 합산이 상한을 넘으면 상한에서 클램프 — 초과분 무시 (7절 스택 상한)
+      existing.count = Math.min(itemCount(existing) + itemCount(item), stackLimit(existing))
       continue
     }
     // 만석이어도 뒤 항목이 기존 스택에 병합될 수 있으므로 중단하지 않고 항목만 건너뛴다
@@ -150,11 +184,15 @@ export function applyStateChanges(state: GameState, changes: StateChanges): Game
     if (slot !== -1) next.player.inventory[slot] = item
   }
   for (const spec of changes.items?.remove ?? []) {
-    const target = typeof spec === 'string' ? { name: spec, count: 1 } : { name: spec.name, count: spec.count ?? 1 }
-    let remaining = target.count
+    // 문자열 remove도 add와 같은 "이름(N)" 해석을 탄다 (셀프리뷰 P2 — GM이 지급 때 쓴
+    // 표기 그대로 회수해도 매칭되도록). 매칭 후보: 원문·해석된 ID·해석된 이름
+    const resolved = resolveItemSpec(typeof spec === 'string' ? spec : { name: spec.name, heal: spec.heal })
+    const raw = typeof spec === 'string' ? spec : spec.name
+    const keys = new Set([raw, resolved.id, resolved.name])
+    let remaining = typeof spec === 'string' ? 1 : (spec.count ?? 1)
     for (let slot = 0; slot < next.player.inventory.length && remaining > 0; slot++) {
       const s = next.player.inventory[slot]
-      if (s === null || (s.id !== target.name && s.name !== target.name)) continue
+      if (s === null || (!keys.has(s.id) && !keys.has(s.name))) continue
       const removed = Math.min(itemCount(s), remaining)
       remaining -= removed
       const left = itemCount(s) - removed

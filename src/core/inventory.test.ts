@@ -66,6 +66,14 @@ describe('addItem', () => {
     expect(state.player.inventory.filter(Boolean)).toHaveLength(2)
   })
 
+  // RULES.md 7절 스택 상한 (khai 결정 2026-08-06) — 병합은 상한에서 클램프
+  it('병합이 스택 상한을 넘으면 상한에서 잘린다 (포션 10)', () => {
+    let state = newGame()
+    state = addItem(state, instantiateItem('potion-5', 9)).state
+    state = addItem(state, instantiateItem('potion-5', 4)).state
+    expect(state.player.inventory[0]).toMatchObject({ id: 'potion-5', count: 10 })
+  })
+
   it('인벤토리가 가득 차도 중첩 가능한 아이템은 병합으로 획득된다', () => {
     let state = newGame()
     state = addItem(state, instantiateItem('gold', 5)).state

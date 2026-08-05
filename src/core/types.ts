@@ -9,7 +9,6 @@ export interface Stats {
   luck: number
 }
 
-/** 아이템 (RULES.md 7절) — 회복 아이템만 구조화 필드(heal) 보유 */
 /** 아이템 종류 — 기계 효과의 분기 기준 (RULES.md 7절, khai 결정 2026-08-05) */
 export type ItemType = 'gold' | 'potion' | 'normal'
 
@@ -31,6 +30,11 @@ export interface Item {
   effect?: number
   /** 보유 수량 — 없으면 1. stackable=false면 항상 1 */
   count?: number
+  /**
+   * 스택 상한 — 아이템 정의별 (khai 결정 2026-08-06: 포션 10, 골드 999).
+   * 없으면 기본 상한(itemCatalog.DEFAULT_STACK_LIMIT). 지급 검증·병합 클램프의 근거
+   */
+  maxCount?: number
 }
 
 /**

@@ -12,6 +12,17 @@ export type ItemDef = Omit<Item, 'count'>
 
 export const ITEM_CATALOG: readonly ItemDef[] = catalog.items as ItemDef[]
 
+/**
+ * 정의에 maxCount가 없을 때의 스택 상한 (khai 결정 2026-08-06 — 미정의 GM 창작 아이템 포함).
+ * 엔진 검증기(prompt-engine validators)의 기본값과 반드시 일치해야 한다
+ */
+export const DEFAULT_STACK_LIMIT = 10
+
+/** 아이템 정의의 스택 상한 — maxCount 없으면 기본 상한 */
+export function stackLimit(def: Pick<Item, 'maxCount'>): number {
+  return def.maxCount ?? DEFAULT_STACK_LIMIT
+}
+
 /** ID로 카탈로그 정의 조회 */
 export function catalogItem(id: string): ItemDef | undefined {
   return ITEM_CATALOG.find((def) => def.id === id)

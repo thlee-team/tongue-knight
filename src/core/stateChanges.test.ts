@@ -177,6 +177,45 @@ describe('applyStateChanges', () => {
         expect(result.ok).toBe(false)
       }
     })
+
+    // 셀프리뷰 P2 (2026-08-06): heal 0·소수는 회복 규칙에 없다 — 문자열 "(0)" 표기 포함
+    it('heal 0·소수, "이름(0)" 문자열 표기는 검증에서 거부된다', () => {
+      for (const bad of [
+        { items: { add: [{ name: '물약', heal: 0 }] } },
+        { items: { add: [{ name: '물약', heal: 2.5 }] } },
+        { items: { add: ['물약(0)'] } },
+      ]) {
+        expect(validateStateChanges(bad as never).ok, JSON.stringify(bad)).toBe(false)
+      }
+    })
+
+    // RULES.md 7절 스택 상한 (khai 결정 2026-08-06 — 포션 10·골드 999·미정의 10)
+    it('지급 수량이 품목별 스택 상한을 넘으면 거부된다 (재판단 대상)', () => {
+      expect(validateStateChanges({ items: { add: [{ name: '골드', count: 999 }] } }).ok).toBe(true)
+      for (const bad of [
+        { items: { add: [{ name: '골드', count: 1000 }] } },
+        { items: { add: [{ name: '회복 물약', count: 11 }] } },
+        { items: { add: [{ name: '수상한 버섯', count: 11 }] } }, // 미정의 — 기본 상한 10
+      ]) {
+        const result = validateStateChanges(bad as never)
+        expect(result.ok, JSON.stringify(bad)).toBe(false)
+        if (!result.ok) expect(result.rejudgeReason).toContain('스택 상한')
+      }
+    })
+
+    it('보유+지급 합산이 상한을 넘으면 상한에서 클램프된다', () => {
+      let state = applyStateChanges(newGame(), { items: { add: [{ name: '골드', count: 995 }] } })
+      state = applyStateChanges(state, { items: { add: [{ name: '골드', count: 10 }] } })
+      expect(state.player.inventory[0]).toMatchObject({ id: 'gold', count: 999 })
+    })
+
+    // 셀프리뷰 P2 (2026-08-06): GM이 지급 때 쓴 "이름(N)" 표기 그대로 회수해도 매칭
+    it('문자열 remove도 "이름(N)" 표기를 해석한다 — 지급 표기와 대칭', () => {
+      const state = applyStateChanges(newGame(), { items: { add: ['회복 물약(5)', '회복 물약(5)'] } })
+      expect(state.player.inventory[0]).toMatchObject({ name: '회복 물약', effect: 5, count: 2 })
+      const removed = applyStateChanges(state, { items: { remove: ['회복 물약(5)'] } })
+      expect(removed.player.inventory[0]).toMatchObject({ name: '회복 물약', count: 1 })
+    })
   })
 
   it('flags는 상태에 병합된다', () => {

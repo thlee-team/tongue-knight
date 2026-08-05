@@ -368,6 +368,44 @@ describe('RULES.md 10절 — 스탯 변화 클램프 ±5', () => {
       stateChanges: { items: { add: [{ name: '골드', count: 10 }, { name: '물약', heal: 5, count: 2 }, '밧줄'], remove: [{ name: '골드', count: 3 }] } },
     })
     expect(c).not.toContain('RULE_ITEMS_SHAPE')
+    expect(c).not.toContain('RULE_STACK_LIMIT')
+  })
+
+  // 셀프리뷰 P2 (2026-08-06): heal 소수·"(0)" 표기 — core 검증과 기준 일치 (rejudge 왕복 방지)
+  it('heal 소수·0, "이름(0)" 문자열은 형태 위반이다', () => {
+    for (const bad of [{ add: [{ name: '물약', heal: 2.5 }] }, { add: [{ name: '물약', heal: 0 }] }, { add: ['물약(0)'] }]) {
+      const c = codes({
+        verdict: 'approve',
+        narration: SAFE_NARRATIONS[0],
+        diceRoll: { required: true, stat: 'tongue', dc: 12 },
+        stateChanges: { items: bad },
+      })
+      expect(c, JSON.stringify(bad)).toContain('RULE_ITEMS_SHAPE')
+    }
+  })
+
+  // RULES.md 7절 스택 상한 (khai 2026-08-06 — 카탈로그 maxCount: 골드 999·포션 10, 미정의 10)
+  it('지급 수량이 품목별 스택 상한을 넘으면 잡아낸다', () => {
+    for (const bad of [
+      { add: [{ name: '골드', count: 1000 }] },
+      { add: [{ name: '회복 물약', count: 11 }] },
+      { add: [{ name: '수상한 버섯', count: 11 }] }, // 카탈로그 밖 — 기본 상한 10
+    ]) {
+      const c = codes({
+        verdict: 'approve',
+        narration: SAFE_NARRATIONS[0],
+        diceRoll: { required: true, stat: 'tongue', dc: 12 },
+        stateChanges: { items: bad },
+      })
+      expect(c, JSON.stringify(bad)).toContain('RULE_STACK_LIMIT')
+    }
+    const fine = codes({
+      verdict: 'approve',
+      narration: SAFE_NARRATIONS[0],
+      diceRoll: { required: true, stat: 'tongue', dc: 12 },
+      stateChanges: { items: { add: [{ name: '골드', count: 999 }] } },
+    })
+    expect(fine).not.toContain('RULE_STACK_LIMIT')
   })
 
   it(`RULES.md 7절 — 인벤토리 ${R.inventory.slots}칸 초과 지급을 잡아낸다`, () => {

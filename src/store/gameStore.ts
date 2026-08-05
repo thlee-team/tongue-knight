@@ -631,7 +631,8 @@ export const useGameStore = create<GameStore>((set, get) => {
       const item = game.player.inventory[slot]
       const result = consumeItem(game, slot)
       if (result.ok) {
-        pushLog('event', item ? L.item(item) : '아이템', ' 사용 — ', L.heal(result.healed ?? 0), ' (', L.hp(result.state.player.hp), ')')
+        // 스택이라도 사용은 1개 — L.item에 잔량(×N)이 붙지 않게 count를 벗긴다 (셀프리뷰 P2)
+        pushLog('event', item ? L.item({ ...item, count: undefined }) : '아이템', ' 사용 — ', L.heal(result.healed ?? 0), ' (', L.hp(result.state.player.hp), ')')
         if (combat && combat.status === 'ongoing') {
           discardPendingRoll()
           set({ combat: passPlayerTurn(combat) })

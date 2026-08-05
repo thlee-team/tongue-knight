@@ -504,6 +504,16 @@ describe('applyEffects (RULES.md 10절)', () => {
     }
   })
 
+  // RULES.md 7절 스택 상한 (khai 결정 2026-08-06) — effects 채널도 같은 한도를 강제
+  it('스택 상한을 넘는 지급은 effects 검증에서 반려된다 (골드 999·포션 10)', () => {
+    const state = newGame()
+    const over = validateEffects(state, [{ type: 'items', add: [{ name: '골드', count: 1000 }] }] as never, CTX)
+    expect(over.ok).toBe(false)
+    if (!over.ok) expect(over.rejudgeReason).toContain('스택 상한')
+    const fine = validateEffects(state, [{ type: 'items', add: [{ name: '골드', count: 999 }] }] as never, CTX)
+    expect(fine.ok).toBe(true)
+  })
+
   it('시드 대량 주입: 어느 판이든 teleport 진입 시맨틱 불변식이 성립한다', () => {
     for (let seed = 1; seed <= 30; seed++) {
       const state = newGame(seed)

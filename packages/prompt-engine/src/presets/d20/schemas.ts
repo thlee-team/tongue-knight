@@ -13,6 +13,26 @@ import { abilityKeys } from './ruleset'
 
 const str = (description: string) => ({ type: 'string', description })
 const strArray = (description: string) => ({ type: 'array', items: { type: 'string' }, description })
+/** items 항목 — 이름 문자열 또는 {name, count, heal} 객체 (수량·회복량은 1 이상 정수) */
+const itemSpecArray = (description: string) => ({
+  type: 'array',
+  description: `${description}. 항목: 이름 문자열 또는 {name, count, heal} 객체 — 수량은 count로만 (이름 뒤 괄호 숫자는 회복량)`,
+  items: {
+    anyOf: [
+      { type: 'string' },
+      {
+        type: 'object',
+        additionalProperties: false,
+        required: ['name'],
+        properties: {
+          name: { type: 'string' },
+          count: { type: 'integer', minimum: 1 },
+          heal: { type: 'integer', minimum: 1 },
+        },
+      },
+    ],
+  },
+})
 
 function obj(required: string[], properties: Record<string, unknown>): JsonSchema {
   return { type: 'object', additionalProperties: false, required, properties }
@@ -46,9 +66,11 @@ export function stateChangesSchema(ruleset: D20Ruleset): JsonSchema {
     additionalProperties: false,
     properties: {
       ...numeric,
+      // 항목: 이름 문자열 또는 {name, count, heal} 객체 (RULES 7절 재화·중첩 —
+      // 검증기 RULE_ITEMS_SHAPE·RULE_STACK_LIMIT와 형태 계약 일치)
       items: obj([], {
-        add: strArray('지급할 아이템 이름'),
-        remove: strArray('회수할 아이템 이름'),
+        add: itemSpecArray('지급할 아이템'),
+        remove: itemSpecArray('회수할 아이템'),
       }),
       // 임의 키 맵을 표현할 수 없어 배열로 받는다. normalizeAdjudication()이 Record로 되돌린다.
       flags: {

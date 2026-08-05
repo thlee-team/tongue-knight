@@ -6,6 +6,7 @@
 // - Description은 core가 적용하지 않는다 — GM 판정 참고용 (효과 반영은 stateChanges 경유)
 
 import type { GameState, Item } from './types'
+import { stackLimit } from './itemCatalog'
 
 export type InventoryError = 'full' | 'empty-slot' | 'not-consumable'
 
@@ -32,7 +33,8 @@ export function addItem(state: GameState, item: Item): InventoryResult {
   if (stackSlot !== -1) {
     const next = structuredClone(state)
     const existing = next.player.inventory[stackSlot]!
-    existing.count = itemCount(existing) + itemCount(item)
+    // 상한 클램프 — 초과분 무시 (7절 스택 상한: 포션 10·골드 999·미정의 10)
+    existing.count = Math.min(itemCount(existing) + itemCount(item), stackLimit(existing))
     return { ok: true, state: next }
   }
   const slot = state.player.inventory.findIndex((s) => s === null)
@@ -77,7 +79,7 @@ export function pickupTreasure(state: GameState): { state: GameState; picked: It
     const stackSlot = next.player.inventory.findIndex((s) => s !== null && stacksWith(s, item))
     if (stackSlot !== -1) {
       const existing = next.player.inventory[stackSlot]!
-      existing.count = itemCount(existing) + itemCount(item)
+      existing.count = Math.min(itemCount(existing) + itemCount(item), stackLimit(existing))
       picked.push(item)
       continue
     }

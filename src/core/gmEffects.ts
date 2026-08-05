@@ -14,6 +14,7 @@ import {
   STATE_CHANGE_LIMIT,
   applyStateChanges,
   isValidItemSpec,
+  itemStackViolations,
   type ItemSpec,
   type StatChangeKey,
   type StateChanges,
@@ -107,7 +108,10 @@ export function validateEffects(
         const lists = [effect.add, effect.remove]
         if (lists.some((l) => l !== undefined && !(Array.isArray(l) && l.every(isValidItemSpec)))) {
           violations.push('items (형태 불일치 — 항목은 문자열 또는 {name, count?, heal?} 객체)')
+          break
         }
+        // 지급 수량은 종류별 스택 상한 이내 (khai 2026-08-06 — 포션 10·골드 999·미정의 10)
+        for (const message of itemStackViolations(effect.add ?? [])) violations.push(`items: ${message}`)
         break
       }
       case 'flags': {

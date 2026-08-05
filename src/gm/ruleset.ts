@@ -67,7 +67,7 @@ export const TONGUE_KNIGHT_RULESET: D20Ruleset = {
   },
 
   // RULES.md 7절 — 사전 정의 카탈로그 (출처: src/core/items.json — 여기서 파생, 복사 아님)
-  itemCatalog: ITEM_CATALOG.map((def) => ({ name: def.name, type: def.type, effect: def.effect })),
+  itemCatalog: ITEM_CATALOG.map((def) => ({ name: def.name, type: def.type, effect: def.effect, maxCount: def.maxCount })),
 
   // LORE.md 7절 — 평상시 2~3문장, 새 장소·사건·전투 결과는 최대 5문장
   narration: { maxSentences: 3, maxSentencesEvent: 5 },

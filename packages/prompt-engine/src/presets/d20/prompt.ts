@@ -76,8 +76,11 @@ export function rulesetSection(r: D20Ruleset): PromptSection {
         : []),
       ...(r.itemCatalog && r.itemCatalog.length > 0
         ? [
-            '사전 정의 아이템 (지급 시 이 이름을 그대로 쓰면 같은 종류로 쌓인다. 목록 밖 창작도 허용):',
-            ...r.itemCatalog.map((d) => `- ${d.name}${d.type === 'potion' ? ` — 회복량 ${d.effect}` : ''}`),
+            '사전 정의 아이템 (지급 시 이 이름을 그대로 쓰면 같은 종류로 쌓인다. 목록 밖 창작도 허용, 창작 스택 상한 10):',
+            ...r.itemCatalog.map(
+              (d) =>
+                `- ${d.name}${d.type === 'potion' ? ` — 회복량 ${d.effect}` : ''}${d.maxCount !== undefined ? ` (스택 상한 ${d.maxCount})` : ''}`,
+            ),
             '',
           ]
         : []),
