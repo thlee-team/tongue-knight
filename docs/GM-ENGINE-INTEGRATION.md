@@ -7,8 +7,14 @@
 > - 계약 적합성·풀 플로우 (오프라인, `pnpm test`): `src/gm/llmGmClient.test.ts`
 > - 실호출 한 판 (`LIVE=1`): `scripts/live-playthrough.test.ts`
 >
-> **남은 것은 스토어 배선과 Lambda 중계다.** 브라우저에 키를 둘 수 없으므로
-> `gameStore`는 아직 `createMockGm()`을 쓴다. Lambda 중계(ray)가 서면 그때 교체한다.
+> **스토어 배선 완료 (khai, 2026-08-05). 남은 것은 Lambda 중계다.**
+> `gameStore`는 `createGmClient()`(src/gm/gmClientFactory.ts)로 mock ↔ LLM을 고른다.
+> 브라우저에 키를 둘 수 없으므로 LLM은 **중계 경유로만** 돈다:
+> - dev — vite dev 서버의 로컬 중계 `/gm-relay` (vite.config.ts가 .env 키를 주입.
+>   `.env`에 `VITE_GM_USE_MOCK=false`로 켠다)
+> - 프로덕션 — **Lambda 중계 (ray, 남은 작업)**. `VITE_GM_RELAY_URL`이 서면 그 주소로
+>   바뀔 뿐 클라이언트 배선(src/gm/llmGmSetup.ts)은 그대로다
+>
 > `src/gm/` 소유권은 khai이므로 어댑터를 고치거나 스토어에 꽂는 것은 khai가 판단한다 —
 > 엔진 쪽 문제는 ray에게 넘긴다.
 >
@@ -20,13 +26,15 @@
 ## 0. 어디에 끼는가
 
 ```
-gameStore  →  src/gm/session.ts  →  GmClient
-                                      ├─ mockGm.ts        (LLM 없이 — 현재 스토어가 쓰는 것)
-                                      └─ llmGmClient.ts   (구현 완료 · 검증 완료)
+gameStore  →  src/gm/session.ts  →  GmClient  ← gmClientFactory.ts가 선택
+                                      ├─ mockGm.ts        (기본 — LLM 없이 전체 플로우)
+                                      └─ llmGmSetup.ts → llmGmClient.ts
                                             ↓
                                       packages/prompt-engine
                                             ↓
-                                      Lambda → Anthropic API   (← 남은 작업)
+                                      중계 → Anthropic API
+                                        ├─ dev: vite /gm-relay   (배선 완료)
+                                        └─ 프로덕션: Lambda      (← 남은 작업, ray)
 ```
 
 `session.ts`는 어느 쪽이 꽂혔는지 몰라야 한다. 폴백·재판단 정책은 계속 `session.ts`가

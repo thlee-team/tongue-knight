@@ -1,18 +1,72 @@
 import path from 'node:path'
+import { loadEnv } from 'vite'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
 // GitHub Pages는 https://<org>.github.io/tongue-knight/ 하위 경로로 서빙됨
-export default defineConfig(({ mode }) => ({
-  plugins: [react(), tailwindcss()],
-  base: mode === 'production' ? '/tongue-knight/' : '/',
-  resolve: {
-    alias: {
-      '@': path.resolve(import.meta.dirname, './src'),
+export default defineConfig(({ mode }) => {
+  // ── dev 로컬 GM 중계 (/gm-relay) — Lambda 중계(ray)가 서기 전까지의 대역 ──
+  // 자격증명은 dev 서버 프로세스(.env, gitignore)에만 있고 번들·브라우저에 노출되지
+  // 않는다. 브라우저 쪽 Anthropic SDK는 자리표시 자격증명으로 이 경로를 부르고,
+  // 여기서 실제 값을 주입해 Anthropic으로 전달한다 (docs/GM-ENGINE-INTEGRATION.md).
+  const env = loadEnv(mode, process.cwd(), '')
+  const credential = (env.ANTHROPIC_API_KEY ?? '').trim()
+  // OAuth 토큰(sk-ant-oat/ort)은 API 키와 전송 방식이 다르다 — Bearer + beta 헤더
+  // (packages/prompt-engine/src/provider/anthropic-auth.ts)
+  const isOauth = credential.startsWith('sk-ant-oat') || credential.startsWith('sk-ant-ort')
+
+  return {
+    plugins: [react(), tailwindcss()],
+    base: mode === 'production' ? '/tongue-knight/' : '/',
+    // 자격증명 "유형"만 클라이언트에 노출 — OAuth 모드는 드라이버가 전용 system 접두를
+    // 붙여야 상위 모델이 열린다 (anthropic-auth OAUTH_SYSTEM_PREFIX). 값 자체는 비밀 아님
+    define: {
+      'import.meta.env.VITE_GM_AUTH_MODE': JSON.stringify(credential ? (isOauth ? 'oauth' : 'api-key') : ''),
     },
-  },
-  test: {
-    passWithNoTests: true,
-  },
-}))
+    resolve: {
+      alias: {
+        '@': path.resolve(import.meta.dirname, './src'),
+      },
+    },
+    server: {
+      proxy: credential
+        ? {
+            '/gm-relay': {
+              target: 'https://api.anthropic.com',
+              changeOrigin: true,
+              rewrite: (p) => p.replace(/^\/gm-relay/, ''),
+              configure(proxy) {
+                proxy.on('proxyReq', (proxyReq) => {
+                  // 브라우저가 보낸 자리표시 자격증명을 지우고 실제 값을 주입한다
+                  proxyReq.removeHeader('x-api-key')
+                  proxyReq.removeHeader('authorization')
+                  // 브라우저 지문 제거 — Origin 등이 남으면 Anthropic이 CORS 요청으로
+                  // 판정해 조직 설정에 따라 401로 거부한다 (실호출로 확인).
+                  // 중계의 본분: 밖으로 나가는 요청은 서버발 요청이어야 한다
+                  proxyReq.removeHeader('origin')
+                  proxyReq.removeHeader('referer')
+                  proxyReq.removeHeader('anthropic-dangerous-direct-browser-access')
+                  for (const name of proxyReq.getHeaderNames()) {
+                    if (name.startsWith('sec-')) proxyReq.removeHeader(name)
+                  }
+                  if (isOauth) {
+                    proxyReq.setHeader('authorization', `Bearer ${credential}`)
+                    const prev = proxyReq.getHeader('anthropic-beta')
+                    const parts = ([] as (string | number)[]).concat(prev ?? []).map(String)
+                    if (!parts.some((p) => p.includes('oauth-2025-04-20'))) parts.push('oauth-2025-04-20')
+                    proxyReq.setHeader('anthropic-beta', parts.join(','))
+                  } else {
+                    proxyReq.setHeader('x-api-key', credential)
+                  }
+                })
+              },
+            },
+          }
+        : undefined,
+    },
+    test: {
+      passWithNoTests: true,
+    },
+  }
+})

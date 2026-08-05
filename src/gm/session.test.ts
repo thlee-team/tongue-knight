@@ -608,6 +608,46 @@ describe('submitPersuasion / rollPersuasionDice — 주사위 대기 분리 (RUL
     expect(remainingFreeActionUses(submitted.state)).toBe(3)
   })
 
+  it('결과 통보 turnId는 판정 턴 기준이다 — outcomes 재사용 키 (PendingRoll.turnId)', async () => {
+    // 스토어는 액션마다 새 turnSeq를 발급한다(늦은 응답 폐기). 결과 통보가 그 새 식별자를
+    // 쓰면 GM 계층(llmGmClient)이 판정 응답에서 쟁여둔 성공/실패 서술을 못 찾아
+    // 매 턴 LLM 왕복이 2회로 늘어난다 — 실플레이로 확인된 회귀 (ray-0804f 연동)
+    const { state, monsterId } = negotiationFixture()
+    const seenTurnIds: string[] = []
+    const recordingGm: GmClient = {
+      ...stubGm({ negotiation: APPROVE_DC1 }),
+      turn: (req) => {
+        seenTurnIds.push(req.turnId)
+        if (req.turnType === 'negotiation') return Promise.resolve(APPROVE_DC1(req))
+        return Promise.resolve({ turnId: req.turnId, verdict: 'approve' as const, narration: '결과다.' })
+      },
+    }
+    const submitted = await submitPersuasion({
+      gm: recordingGm,
+      rng: createSeededRng(1),
+      state,
+      narrative: null,
+      freeAction: createFreeActionState(),
+      turnType: 'negotiation',
+      userInput: '지나가게 해주면 좋은 소문을 내주겠다',
+      turnId: 't1',
+      monsterId,
+    })
+    expect(submitted.pendingRoll?.turnId).toBe('t1') // 판정 턴 식별자가 대기 정보에 실린다
+
+    await rollPersuasionDice({
+      gm: recordingGm,
+      rng: createSeededRng(1),
+      state: submitted.state,
+      narrative: null,
+      freeAction: submitted.freeAction,
+      pendingRoll: submitted.pendingRoll!,
+      turnId: 't2', // 스토어처럼 굴림 액션은 새 식별자를 발급한다
+    })
+    expect(seenTurnIds).toContain('t1:dice') // 결과 통보는 판정 턴(t1) 기준
+    expect(seenTurnIds.some((id) => id.startsWith('t2:dice'))).toBe(false)
+  })
+
   it('awaiting-dice 상태가 아니면 rollPersuasionDice는 던진다', async () => {
     const { state, monsterId } = negotiationFixture()
     await expect(
@@ -617,7 +657,7 @@ describe('submitPersuasion / rollPersuasionDice — 주사위 대기 분리 (RUL
         state,
         narrative: null,
         freeAction: createFreeActionState(), // idle
-        pendingRoll: { dc: 10, turnType: 'negotiation', monsterId, userInput: 'x' },
+        pendingRoll: { dc: 10, turnId: 't1', turnType: 'negotiation', monsterId, userInput: 'x' },
         turnId: 't1',
       }),
     ).rejects.toThrow()
@@ -888,7 +928,7 @@ describe('GM effects 채널 (RULES.md 10절, decisions/0010)', () => {
     const result = await rollPersuasionDice({
       gm, rng: createSeededRng(1), state: spawned, narrative: null,
       freeAction: { phase: 'awaiting-dice', usesLeft: 2, retriesLeft: null },
-      pendingRoll: { dc: 1, turnType: 'combat-persuasion', monsterId: summonId, userInput: '항복을 받아낸다' },
+      pendingRoll: { dc: 1, turnId: 't9', turnType: 'combat-persuasion', monsterId: summonId, userInput: '항복을 받아낸다' },
       turnId: 't9',
     })
     expect(result.success).toBe(true)
