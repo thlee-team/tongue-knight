@@ -3,13 +3,15 @@ import type { Item } from '@/core/types'
 import { ITEM_CATEGORY_ICONS } from './gameAssets'
 import { itemCategoryOf } from './itemVisual'
 
-// 슬롯 내부 공통 구성 — 아이콘 존(가변, 슬롯 높이에 맞춰 최대 64px)과 텍스트 존
-// (고정 2줄 예약: 이름 1줄 + HP 줄은 없어도 자리를 지킨다)을 분리해, HP 표기 유무와
-// 무관하게 모든 슬롯의 아이콘이 같은 높이에 정렬된다
+// 슬롯 내부 공통 구성 — 아이콘 존(고정 64px 기준, 좁은 창에서만 균등 축소)과 텍스트 존
+// (고정 예약: 이름 2행 + HP 줄은 없어도 자리를 지킨다)의 2행 구조. 두 존 모두 높이가
+// 내용과 무관하게 일정해 모든 슬롯의 아이콘이 같은 높이에 정렬되고, 긴 이름은 슬롯
+// 폭(w-full) 안에서 2행까지 줄바꿈 후 말줄임된다 — 폭 제약 없는 truncate가 콘텐츠
+// 폭만큼 늘어나 슬롯을 벗어나던 문제의 수정
 function SlotContent({ item }: { item: Item }) {
   return (
     <>
-      <span className="flex min-h-0 w-full flex-1 items-center justify-center">
+      <span className="flex min-h-0 w-full flex-[0_1_4rem] items-center justify-center">
         <img
           src={ITEM_CATEGORY_ICONS[itemCategoryOf(item)]}
           alt=""
@@ -19,8 +21,8 @@ function SlotContent({ item }: { item: Item }) {
           className="h-auto max-h-full w-auto max-w-16 [image-rendering:pixelated]"
         />
       </span>
-      <span className="flex shrink-0 flex-col items-center gap-0.5 pb-1.5">
-        <span className="font-pixel max-w-full truncate px-1 text-center text-[11px] leading-tight text-[--ink-pale]">
+      <span className="flex w-full shrink-0 flex-col items-center gap-0.5 pb-1.5">
+        <span className="font-pixel line-clamp-2 h-[2.5em] w-full px-1 text-center text-[11px] leading-tight text-[--ink-pale]">
           {item.name}
         </span>
         <span className="font-pixel text-[10px] leading-none text-[oklch(0.75_0.13_130)]">
