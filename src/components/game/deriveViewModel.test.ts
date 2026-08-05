@@ -68,6 +68,8 @@ describe('deriveViewModel — 탐사 국면', () => {
     expect(vm.scene.moveTargets.map((t) => t.nodeId).sort()).toEqual([...node.adjacent].sort())
     for (const target of vm.scene.moveTargets) {
       expect(['up', 'left', 'right']).toContain(target.direction)
+      // 방문 여부는 오토맵 visibility에서 유도 — 시작 시점 인접은 전부 미탐색(frontier)
+      expect(target.visited).toBe(false)
     }
 
     // 시작 시점 — 몬스터 없음, 자유행동 비활성

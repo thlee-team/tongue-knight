@@ -18,6 +18,11 @@ import monsterGolem from '@/assets/monster/golem.png'
 import monsterKobold from '@/assets/monster/kobold.png'
 import monsterMushroom from '@/assets/monster/mushroom.png'
 import monsterSlime from '@/assets/monster/slime.png'
+import gmApprove from '@/assets/portrait/gm_approve.png'
+import gmNeutral from '@/assets/portrait/gm_neutral.png'
+import gmReject from '@/assets/portrait/gm_reject.png'
+import gmThinking from '@/assets/portrait/gm_thinking.png'
+import gmWriting from '@/assets/portrait/gm_writing.png'
 import portraitFlustered from '@/assets/portrait/hero_flustered.png'
 import portraitNeutral from '@/assets/portrait/hero_neutral.png'
 import portraitPleased from '@/assets/portrait/hero_pleased.png'
@@ -54,6 +59,19 @@ export const MONSTER_SPRITES: Record<MonsterSpecies, string> = {
 
 /** 보스(코볼트 대장) 전용 일러스트 (256×256 투명) — 종 배정·반전 없이 고정 (ART.md) */
 export const BOSS_SPRITE: string = monsterBoss
+
+/** AI GM 초상 (128×128) — 나레이션 패널 화자 (ART.md 9번, 마법사 차림 AI 로봇).
+    표정 4종 세트 완성 — 현재 슬롯은 neutral 단일 노출, thinking(응답 대기)·
+    approve/reject(verdict) 표정 전환 연동은 별도 작업 */
+export const GM_PORTRAITS = {
+  neutral: gmNeutral,
+  thinking: gmThinking,
+  approve: gmApprove,
+  reject: gmReject,
+} as const
+
+/** GM 글쓰기 삽화 (256×256) — 로딩·에필로그 등 "GM이 글을 쓰는 중" 화면용 (ART.md 9번) */
+export const GM_WRITING_ILLUST: string = gmWriting
 
 /** 주인공 초상화 (96×96) — verdict 리액션 표정 전환 (승인=pleased / 거절=flustered) */
 export const HERO_PORTRAITS: Record<StatusVM['portrait'], string> = {

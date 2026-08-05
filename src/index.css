@@ -416,6 +416,34 @@
     color: var(--ink-pale);
   }
 
+  /* 씬 이동 버튼 — 배경 아트 위에 뜨므로 고스트보다 진한 불투명 바탕 + 밝은 본문으로
+     시인성을 확보한다. 미탐색(--new)은 랜턴 액센트 + ? 배지 — 오토맵 frontier(?)와
+     같은 어휘로 "안 가 본 곳"을 부른다 (방문한 통로는 중립 톤으로 차분하게) */
+  .btn-scene-move {
+    --px-border: oklch(0.4 0.032 110);
+    --px-fill: oklch(0.15 0.014 130 / 0.96);
+    --px-bevel: oklch(0 0 0 / 0.4);
+    color: var(--ink-pale);
+  }
+  .btn-scene-move:hover:not(:disabled) {
+    --px-border: oklch(0.52 0.04 110);
+  }
+  .btn-scene-move--new {
+    --px-border: oklch(0.58 0.09 85);
+    color: var(--lantern);
+  }
+  .btn-scene-move--new:hover:not(:disabled) {
+    --px-border: var(--lantern);
+  }
+  .btn-scene-move-badge {
+    font-family: 'Galmuri9';
+    font-size: 0.72em;
+    margin-left: 0.55em;
+    padding: 1px 5px 2px;
+    background: oklch(0.58 0.09 85 / 0.22);
+    box-shadow: inset 0 0 0 1px oklch(0.58 0.09 85 / 0.7);
+  }
+
   /* 단축키 힌트 — 키캡 박스 (픽셀 폰트에서 [I]가 세로줄처럼 읽히는 문제 방지) */
   .key-hint {
     font-family: 'Galmuri9';
@@ -580,15 +608,46 @@
   .monster-sprite-button:hover {
     filter: brightness(1.15) drop-shadow(0 0 5px var(--lantern));
   }
+  /* 나레이션 패널 — GM 초상(화자) + 서술 텍스트. 높이 상향(FHD 기준 3줄→5줄, 씬 크롭
+     12%→약 18% 트레이드오프 감수 — 2026-08-06 ali 결정. 상한 160px 초과는 씬 상단
+     소품이 잘려 비권장) */
   .scene-description {
     flex-shrink: 0;
-    height: clamp(92px, 11vh, 124px);
-    overflow-y: auto;
+    height: clamp(104px, 15vh, 160px);
+    /* 2열 구조 — 1열은 GM 초상이 패널 높이를 가득 채우고(정사각), 2열이 서술 텍스트 */
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.9rem;
     padding: 0.65rem 0.9rem;
     border-top: 2px solid oklch(0.26 0.02 120);
+  }
+  .scene-description-text {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    overflow-y: auto;
+    /* GM 서술의 줄바꿈(\n) 보존 — LLM 문단 구분 유지 (LogPanel과 동일 규칙) */
+    white-space: pre-line;
     font-size: 16px; /* 내러티브 가독성 — 13px가 작다는 실플레이 피드백으로 상향 */
     line-height: 1.65;
     color: var(--ink-pale);
+  }
+  /* GM 초상 슬롯 — 나레이션의 화자 (유머 톤 강화). 1열 전체를 채우는 정사각
+     (96px 고정이 답답하다는 피드백 — 패널 높이 연동), 초상(gm_neutral 128)이 가득 찬다 */
+  .gm-portrait-slot {
+    height: 100%;
+    aspect-ratio: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: oklch(0.19 0.018 130);
+    box-shadow: inset 0 0 0 2px oklch(0.34 0.03 110);
+    image-rendering: pixelated;
+  }
+  .gm-portrait-slot > img {
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
   }
 
   /* 패널 속 '파인 우물' — 지도·로그처럼 내용이 담기는 영역의 깊이감 (상·좌 그림자 + 하단 미광) */
@@ -648,6 +707,91 @@
   .tok-dice { color: var(--lantern); }
   .tok-node { color: var(--ink-pale); font-weight: 700; }
   .tok-clue { color: var(--lantern); font-weight: 700; } /* 노트(단서) 호박 계열 */
+
+  /* ── 랜턴 초상 로켓 (StatusPanel 시그니처) ────────────────────────────────
+     황동 리벳 픽셀 프레임 + HP 연동 비네트. --life(0~1) 하나로 색·강도를 유도:
+     만HP = 은은한 앰버 림(랜턴 빛), 저HP = 꺼져가는 붉은 잔불이 가장자리를 잠식.
+     초상 에셋이 불투명(배경 포함)이라 빛은 배경이 아니라 **위에 얹는 비네트**다 */
+  .portrait-locket {
+    --life: 1;
+    --locket-img: 96px; /* 초상 표시 크기 — 변형이 이 변수만 바꾸면 프레임·리벳이 따라온다 */
+    --locket-brass: oklch(0.68 0.09 85);
+    --locket-glow: color-mix(in oklch, oklch(0.82 0.13 85 / 0.4) calc(var(--life) * 100%), oklch(0.46 0.18 25 / 0.8));
+    --locket-shadow:
+      inset 0 0 0 2px var(--line-hard),
+      inset 0 0 0 4px oklch(0.5 0.07 85),
+      0 0 0 2px var(--line-hard);
+    position: relative;
+    width: calc(var(--locket-img) + 12px);
+    height: calc(var(--locket-img) + 12px);
+    padding: 6px;
+    background: var(--mine-deep);
+    box-shadow: var(--locket-shadow);
+  }
+  .portrait-locket > img {
+    display: block;
+    width: var(--locket-img);
+    height: var(--locket-img);
+  }
+  .portrait-locket::before {
+    /* HP 연동 비네트 — 계단식 링(픽셀 어감), reduced-motion 무관한 정적 상태 표현 */
+    content: '';
+    position: absolute;
+    inset: 6px;
+    z-index: 1;
+    pointer-events: none;
+    background: radial-gradient(
+      closest-side,
+      transparent 0 52%,
+      color-mix(in oklch, var(--locket-glow) 45%, transparent) 52% 74%,
+      var(--locket-glow) 74% 100%
+    );
+    opacity: calc(1 - var(--life) * 0.55);
+  }
+  .portrait-locket::after {
+    /* 황동 리벳 4점 — 프레임 모서리 고정쇠 (오프셋 = 초상 크기 + 4px, 크기 변수 연동) */
+    content: '';
+    position: absolute;
+    z-index: 2;
+    top: 2px;
+    left: 2px;
+    width: 4px;
+    height: 4px;
+    background: var(--locket-brass);
+    box-shadow:
+      calc(var(--locket-img) + 4px) 0 var(--locket-brass),
+      0 calc(var(--locket-img) + 4px) var(--locket-brass),
+      calc(var(--locket-img) + 4px) calc(var(--locket-img) + 4px) var(--locket-brass);
+  }
+  /* 글로우 제외 변형 — HP 연동 랜턴 비네트 없이 테두리·리벳 프레임만 (판정 대기 카드·
+     로딩 삽화 등 생명력 표현이 무의미한 자리 — ali 피드백) */
+  .portrait-locket--plain::before {
+    content: none;
+  }
+  /* 로딩 화면 글쓰기 삽화 프레임 — 176px 표시 (256 원본 축소, 픽셀 유지) */
+  .portrait-locket--writing {
+    --locket-img: 176px;
+  }
+  .portrait-locket--writing > img {
+    image-rendering: pixelated;
+  }
+  /* 판정 대기 카드용 대형 로켓 — 상태창과 동일한 프레임 문법, 128 초상 크기만 보정 */
+  .portrait-locket--lg {
+    --locket-img: 128px;
+  }
+  .portrait-locket--lg > img {
+    image-rendering: pixelated; /* 용사 초상(96 원본)의 확대 표시 대비 */
+  }
+
+  .portrait-tongue-badge {
+    font-family: 'Galmuri9';
+    font-size: 11px;
+    line-height: 1;
+    padding: 2px 5px 3px;
+    color: var(--tongue-light);
+    background: oklch(0.2 0.045 12);
+    box-shadow: inset 0 0 0 1px var(--tongue-dark);
+  }
 
   .hp-bar {
     height: 10px;
@@ -875,6 +1019,47 @@
     --frame-border: oklch(0.44 0.09 88);
     --frame-fill: oklch(0.16 0.016 110 / 0.96);
   }
+
+  /* GM 판정 대기 카드 — scene-dice-prompt 프레임 재사용 + 가로 배치 모디파이어.
+     생각하는 GM ↔ 용사 초상 사이에 판정 문구·진행 바 (비동기 verdict 대기 국면 UI) */
+  .gm-pending-card {
+    flex-direction: row;
+    gap: 1.3rem;
+    padding: 1.1rem 1.3rem;
+  }
+  /* 진행 점 — 문구 뒤에서 . .. ... 순환 (content 애니메이션은 크로미움 지원 — 데스크톱 우선) */
+  .gm-pending-message::after {
+    content: '';
+    animation: gm-pending-dots 1.2s steps(1) infinite;
+  }
+  .gm-pending-bar {
+    position: relative;
+    width: 100%;
+    height: 12px;
+    overflow: hidden;
+    background: oklch(0.12 0.01 130);
+    box-shadow: inset 0 0 0 1px oklch(0.3 0.025 110);
+  }
+  .gm-pending-bar-runner {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 26%;
+    background: var(--lantern);
+    animation: gm-pending-run 1.4s steps(12) infinite;
+  }
+}
+
+@keyframes gm-pending-dots {
+  0% { content: ''; }
+  25% { content: '.'; }
+  50% { content: '..'; }
+  75% { content: '...'; }
+}
+
+@keyframes gm-pending-run {
+  from { left: -26%; }
+  to { left: 100%; }
 }
 
 /* ─── 판정·연출 FX (ART.md 연출 절) ─── */
@@ -903,6 +1088,10 @@
       50% 0, 78% 12%, 100% 38%, 100% 62%, 78% 88%, 50% 100%, 22% 88%, 0 62%, 0 38%, 22% 12%);
     box-shadow: inset 0 0 0 3px oklch(0.42 0.04 105);
   }
+  /* 몬스터 굴림 주사위 — 보라 계열 (D20Canvas tone과 동일 규칙, 모션 감소 폴백용) */
+  .fx-die--monster {
+    box-shadow: inset 0 0 0 3px oklch(0.5 0.1 300);
+  }
   .fx-stamp {
     font-family: 'Galmuri11';
     font-size: 1.9rem;
@@ -910,16 +1099,21 @@
     letter-spacing: 0.1em;
     transform: rotate(-6deg);
   }
+  /* 판정 스탬프 — 불투명 틴트 플레이트: 씬 중앙 버튼 등 오브젝트와 겹쳐도 비쳐 보이지
+     않는다 (반투명 바탕은 중앙 액션과 겹치면 가독성이 무너진다는 실플레이 피드백) */
   .fx-stamp--success {
     color: oklch(0.8 0.16 130);
+    background: oklch(0.23 0.05 130);
     box-shadow: inset 0 0 0 3px oklch(0.8 0.16 130 / 0.8);
   }
   .fx-stamp--fail {
     color: var(--tongue-light);
+    background: oklch(0.24 0.06 12);
     box-shadow: inset 0 0 0 3px oklch(0.66 0.2 12 / 0.8);
   }
   .fx-stamp--approve {
     color: var(--lantern);
+    background: oklch(0.24 0.04 85);
     box-shadow: inset 0 0 0 3px oklch(0.82 0.13 85 / 0.8);
   }
 
@@ -949,6 +1143,34 @@
   }
   .fx-spark--lantern { background: var(--lantern); }
   .fx-spark--heal { background: oklch(0.78 0.15 140); }
+  /* 판정 성공 톤 — 성공 스탬프(녹색)와 같은 계열 (승인의 랜턴 톤과 구분) */
+  .fx-spark--success { background: oklch(0.8 0.16 130); }
+  .fx-light-burst--success {
+    background: radial-gradient(closest-side, oklch(0.8 0.16 130 / 0.5), transparent 70%);
+  }
+
+  /* HP 증감 숫자 칩 — 몬스터 스프라이트 등과 겹쳐도 읽히는 어두운 플레이트
+     (인카운터 중 피격·피해·회복 숫자 시인성 — ali 피드백) */
+  .fx-amount {
+    padding: 2px 10px;
+    background: oklch(0.13 0.012 125 / 0.88);
+    box-shadow: 0 0 0 2px oklch(0.3 0.025 110 / 0.9);
+  }
+
+  /* 낙담 줄기 — 거절 등 부정 FX 공용: 길이가 제각각인 세로 직선들이 넓은 산개에서
+     흘러내린다 (만화적 낙담 연출 차용 — ali 레퍼런스). 색은 실패 스탬프보다 채도를
+     낮춘 붉은 계열로 통일, 위끝이 투명하게 새어들어 낙하 잔상을 만든다 */
+  .fx-tear {
+    position: absolute;
+    width: 3px;
+    pointer-events: none;
+    background: linear-gradient(
+      to bottom,
+      oklch(0.62 0.11 12 / 0),
+      oklch(0.62 0.11 12 / 0.85) 45%,
+      oklch(0.62 0.11 12)
+    );
+  }
 
   /* 피해·회복 비네트 — 화면 가장자리 플래시 (구조 동일, 색만 다름) */
   .fx-vignette {
@@ -1031,18 +1253,21 @@
   0%, 100% { box-shadow: inset 0 0 0 2px oklch(0.34 0.03 110); }
   50% { box-shadow: inset 0 0 0 3px var(--lantern); }
 }
+/* 로켓 기본 프레임(--locket-shadow) 위에 글로우를 합성 — 0%/100%가 평상시와 동일해야
+   애니메이션 종료 시 프레임이 튀지 않는다 */
 @keyframes fx-portrait-approve {
-  0%, 100% { box-shadow: inset 0 0 0 2px var(--line-hard); }
-  35% { box-shadow: inset 0 0 0 2px var(--line-hard), 0 0 0 4px oklch(0.82 0.13 85 / 0.85); }
+  0%, 100% { box-shadow: var(--locket-shadow); }
+  35% { box-shadow: var(--locket-shadow), 0 0 0 5px oklch(0.82 0.13 85 / 0.85); }
 }
 @keyframes fx-portrait-reject {
-  0%, 100% { box-shadow: inset 0 0 0 2px var(--line-hard); }
-  35% { box-shadow: inset 0 0 0 2px var(--line-hard), 0 0 0 4px oklch(0.66 0.2 12 / 0.8); }
+  0%, 100% { box-shadow: var(--locket-shadow); }
+  35% { box-shadow: var(--locket-shadow), 0 0 0 5px oklch(0.66 0.2 12 / 0.8); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .fx-shake-scene, .fx-shake-screen, .fx-heal-glow, .fx-input-pulse,
   .fx-portrait-approve, .fx-portrait-reject, .fx-monster-hit { animation: none; }
+  .gm-pending-bar-runner, .gm-pending-message::after { animation: none; }
 }
 
 @keyframes lantern-breathe {

@@ -61,8 +61,19 @@ export function fxEventsFromEntry(entry: LogEntry, ctx: LogFxContext): FxEvent[]
       const fx = DICE_FX[token.check.kind]
       if (fx) {
         const { roll, modifier, dc, success } = token.check
-        const label = token.check.kind === 'attack' && hasMonsterToken ? '상대의 공격' : fx.label
-        events.push({ type: 'dice-roll', label, roll, modifier, dc, success, variant: fx.variant })
+        // 몬스터 굴림은 몬스터 토큰이 있는 공격 라인뿐 — 설득·해제·회피는 전부 플레이어 굴림
+        const isMonsterRoll = token.check.kind === 'attack' && hasMonsterToken
+        const label = isMonsterRoll ? '상대의 공격' : fx.label
+        events.push({
+          type: 'dice-roll',
+          label,
+          roll,
+          modifier,
+          dc,
+          success,
+          variant: fx.variant,
+          roller: isMonsterRoll ? 'monster' : 'player',
+        })
       }
     }
     if (token.tag === 'damage' && token.amount !== undefined) {

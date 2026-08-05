@@ -113,6 +113,7 @@ export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
       // 표시 HP는 연출 진행에 동기화 — 대기 연출의 변화량 역적용 (실제값은 game 소유)
       hp: clampHp(game.player.hp + input.playerHpAdjust, game.player.stats.vitality),
       maxHp: game.player.stats.vitality,
+      tongue: game.player.stats.tongue,
       portrait: 'neutral', // verdict 리액션 표정은 FX가 덮어쓴다 (StatusPanel portraitOverride)
       freeAction: {
         enabled: canPersuade,
@@ -294,7 +295,8 @@ export function deriveMoveTargets(node: MapNode, canMove: boolean, map: AutoMapV
     // 존재한다. 혹시 모를 좌표 부재는 전진으로 폴백 (버튼 미노출보다 안전)
     const adj = byId.get(nodeId)
     const direction = cur && adj ? directionOf(adj.col - cur.col, adj.row - cur.row) : 'up'
-    return { nodeId, direction, label: MOVE_LABELS[direction] }
+    // 인접 노드는 visited 아니면 frontier — 좌표 부재 폴백은 미탐색 취급 (과장보다 안전)
+    return { nodeId, direction, label: MOVE_LABELS[direction], visited: adj?.visibility === 'visited' }
   })
 }
 

@@ -47,6 +47,8 @@ export interface MoveTargetVM {
   nodeId: string
   label: string
   direction: MoveDirection
+  /** 목적지 방문 여부 — 미탐색(frontier)은 랜턴 액센트 + ?로 구분 (오토맵과 같은 어휘) */
+  visited: boolean
 }
 
 /** 씬 안의 행동 버튼 — strong은 행동 실행과 같은 위계의 강조 (층 이동) */
@@ -152,7 +154,9 @@ export interface StatusVM {
   name: string
   hp: number
   maxHp: number
-  /** 초상화 표정 — 에셋 도입 전까지 플레이스홀더 (ART.md 표정 변형 2~3종) */
+  /** 말빨 — 게임 정체성 스탯 (설득 판정, RULES.md 2절). 초상 배지에 상시 표시 */
+  tongue: number
+  /** 초상화 표정 — verdict 리액션 3종 (ART.md) */
   portrait: 'neutral' | 'pleased' | 'flustered'
   freeAction: FreeActionVM
 }

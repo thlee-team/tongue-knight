@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest'
 import { EMPTY_FX_QUEUE, advanceFx, clearFx, enqueueFx, replaceFx, type FxItem } from './fxQueue'
 import { fxDuration, pendingHpAdjust, type FxEvent } from './fxEvents'
 
-const dice: FxEvent = { type: 'dice-roll', label: '말빨', roll: 14, modifier: 0, dc: 12, success: true, variant: 'full' }
+// 좁은 타입으로 선언 — { ...dice, variant } 스프레드 변형이 유니온으로 흐려지지 않게
+const dice: Extract<FxEvent, { type: 'dice-roll' }> = { type: 'dice-roll', label: '말빨', roll: 14, modifier: 0, dc: 12, success: true, variant: 'full', roller: 'player' }
 const verdict: FxEvent = { type: 'verdict', verdict: 'approve' }
 const damage: FxEvent = { type: 'damage', amount: 5 }
 

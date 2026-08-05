@@ -4,17 +4,40 @@ import { itemDescription } from '@/core/itemCatalog'
 import { ITEM_CATEGORY_ICONS } from './gameAssets'
 import { itemCategoryOf } from './itemVisual'
 
-/** 카테고리 대표 아이콘 (64×64 원본 → 32 표시) — 매칭 근거는 itemVisual.ts */
-function ItemIcon({ item }: { item: Item }) {
+// 슬롯 내부 공통 구성 — 아이콘 존(고정 64px 기준, 좁은 창에서만 균등 축소)과 텍스트 존
+// (고정 예약: 이름 2행 + 보조 줄은 없어도 자리를 지킨다)의 2행 구조. 두 존 모두 높이가
+// 내용과 무관하게 일정해 모든 슬롯의 아이콘이 같은 높이에 정렬되고, 긴 이름은 슬롯
+// 폭(w-full) 안에서 2행까지 줄바꿈 후 말줄임된다 — 폭 제약 없는 truncate가 콘텐츠
+// 폭만큼 늘어나 슬롯을 벗어나던 문제의 수정.
+// 보조 줄 = 회복량(HP +N) · 스택 수량(×N — 골드·포션 중첩, RULES 7절 gold 트랙)
+function SlotContent({ item }: { item: Item }) {
+  const sub = [
+    item.type === 'potion' ? `HP +${item.effect}` : null,
+    (item.count ?? 1) > 1 ? `×${item.count}` : null,
+  ]
+    .filter(Boolean)
+    .join(' ')
   return (
-    <img
-      src={ITEM_CATEGORY_ICONS[itemCategoryOf(item)]}
-      alt=""
-      width={32}
-      height={32}
-      draggable={false}
-      className="[image-rendering:pixelated]"
-    />
+    <>
+      <span className="flex min-h-0 w-full flex-[0_1_4rem] items-center justify-center">
+        <img
+          src={ITEM_CATEGORY_ICONS[itemCategoryOf(item)]}
+          alt=""
+          width={64}
+          height={64}
+          draggable={false}
+          className="h-auto max-h-full w-auto max-w-16 [image-rendering:pixelated]"
+        />
+      </span>
+      <span className="flex w-full shrink-0 flex-col items-center gap-0.5 pb-1.5">
+        <span className="font-pixel line-clamp-2 h-[2.5em] w-full px-1 text-center text-[11px] leading-tight text-[--ink-pale]">
+          {item.name}
+        </span>
+        <span className="font-pixel text-[10px] leading-none text-[oklch(0.75_0.13_130)]">
+          {sub || ' '}
+        </span>
+      </span>
+    </>
   )
 }
 
@@ -46,26 +69,15 @@ export default function InventoryPanel({ inventory, onUse }: InventoryPanelProps
               title={`${itemDescription(item) ?? item.name} — 클릭해서 사용 (HP +${item.effect})`}
               onClick={() => onUse(i)}
             >
-              <ItemIcon item={item} />
-              <span className="font-pixel px-1 text-center text-[11px] leading-tight text-[--ink-pale]">
-                {item.name}
-              </span>
-              <span className="font-pixel text-[10px] text-[oklch(0.75_0.13_130)]">HP +{item.effect}</span>
+              <SlotContent item={item} />
             </button>
           ) : (
             <div
               key={item ? item.id : `empty-${i}`}
               className={item ? 'inv-slot !aspect-auto' : 'inv-slot inv-slot--empty !aspect-auto'}
-              title={item ? itemDescription(item) : undefined}
+              title={item ? (itemDescription(item) ?? item.name) : undefined}
             >
-              {item && (
-                <>
-                  <ItemIcon item={item} />
-                  <span className="font-pixel px-1 text-center text-[11px] leading-tight text-[--ink-pale]">
-                    {item.name}
-                  </span>
-                </>
-              )}
+              {item && <SlotContent item={item} />}
             </div>
           ),
         )}

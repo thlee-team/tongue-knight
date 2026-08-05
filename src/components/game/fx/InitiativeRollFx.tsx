@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import D20Canvas from './D20Canvas'
+import { StampGlowFx, StampTearsFx } from './stampDecorFx'
 import type { FxEvent } from './fxEvents'
 
 type InitiativeEvent = Extract<FxEvent, { type: 'initiative-roll' }>
@@ -23,8 +24,12 @@ export default function InitiativeRollFx({ event }: InitiativeRollFxProps) {
 
   useEffect(() => {
     if (reducedMotion) return
-    const timer = window.setTimeout(() => setSpinning(false), SPIN_MS)
-    return () => window.clearTimeout(timer)
+    const timers = [
+      window.setTimeout(() => setSpinning(false), SPIN_MS),
+      // 안착 폴백 — 물리 안착 지연·신호 유실 시에도 스탬프가 재생 시간 안에 들어가게 (DiceRollFx와 동일)
+      window.setTimeout(() => setSettledCount((n) => Math.max(n, 2)), SPIN_MS + 900),
+    ]
+    return () => timers.forEach((t) => window.clearTimeout(t))
   }, [reducedMotion])
 
   const onSettled = useCallback(() => setSettledCount((n) => n + 1), [])
@@ -35,9 +40,10 @@ export default function InitiativeRollFx({ event }: InitiativeRollFxProps) {
     return () => window.clearTimeout(timer)
   }, [settledCount, stamp])
 
+  // 양쪽 주사위 색 분리 — 플레이어=랜턴 앰버 / 몬스터=보라 (dice-roll과 동일 규칙)
   const sides = [
-    { key: 'player', label: '나', roll: event.playerRoll },
-    { key: 'monster', label: event.monsterName ?? '상대', roll: event.monsterRoll },
+    { key: 'player' as const, label: '나', roll: event.playerRoll },
+    { key: 'monster' as const, label: event.monsterName ?? '상대', roll: event.monsterRoll },
   ]
 
   return (
@@ -49,13 +55,17 @@ export default function InitiativeRollFx({ event }: InitiativeRollFxProps) {
             <div key={side.key} className="flex flex-col items-center gap-1">
               <span className="font-pixel max-w-32 truncate text-xs text-[--ink-pale]">{side.label}</span>
               {reducedMotion ? (
-                <div className="fx-die">{side.roll}</div>
+                <div className={side.key === 'monster' ? 'fx-die fx-die--monster' : 'fx-die'}>{side.roll}</div>
               ) : (
                 <div className="relative flex items-center justify-center">
-                  <D20Canvas spinning={spinning} onSettled={onSettled} />
+                  <D20Canvas spinning={spinning} onSettled={onSettled} tone={side.key} />
                   {settledCount >= 2 && (
                     <motion.span
-                      className="font-pixel-display absolute text-3xl text-[--ink-pale] [text-shadow:0_3px_0_var(--line-hard),0_0_12px_oklch(0.82_0.13_85/0.6)]"
+                      className={`font-pixel-display absolute text-3xl text-[--ink-pale] ${
+                        side.key === 'monster'
+                          ? '[text-shadow:0_3px_0_var(--line-hard),0_0_12px_oklch(0.66_0.13_300/0.6)]'
+                          : '[text-shadow:0_3px_0_var(--line-hard),0_0_12px_oklch(0.82_0.13_85/0.6)]'
+                      }`}
                       initial={{ opacity: 0, scale: 2 }}
                       animate={{ opacity: 1, scale: 1 }}
                       transition={{ type: 'spring', stiffness: 380, damping: 16 }}
@@ -68,7 +78,10 @@ export default function InitiativeRollFx({ event }: InitiativeRollFxProps) {
             </div>
           ))}
         </div>
-        <div className="flex h-12 items-center">
+        <div className="relative flex h-12 items-center">
+          {/* 스탬프 장식 — 주사위 판정과 동일: 획득=녹색 글로우+스파클 / 상실=낙담 줄기,
+              스탬프 위치 기준 산개 */}
+          {stamp && (event.first === 'player' ? <StampGlowFx tone="success" /> : <StampTearsFx />)}
           {stamp && (
             <motion.span
               className={event.first === 'player' ? 'fx-stamp fx-stamp--success' : 'fx-stamp fx-stamp--fail'}

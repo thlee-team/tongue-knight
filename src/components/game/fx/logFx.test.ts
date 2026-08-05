@@ -26,7 +26,7 @@ describe('fxEventsFromEntry — 판정 굴림 (모든 d20에 굴림 연출 — a
     const dice = L.dice({ kind: 'negotiation', roll: 12, modifier: 2, total: 14, dc: 10, success: true })
     const events = fxEventsFromEntry(entry({ kind: 'check-success', tokens: ['판정 — 말빨 (', dice, ')'] }), CTX)
     expect(events).toEqual([
-      { type: 'dice-roll', label: '말빨', roll: 12, modifier: 2, dc: 10, success: true, variant: 'full' },
+      { type: 'dice-roll', label: '말빨', roll: 12, modifier: 2, dc: 10, success: true, variant: 'full', roller: 'player' },
     ])
   })
 
@@ -34,7 +34,7 @@ describe('fxEventsFromEntry — 판정 굴림 (모든 d20에 굴림 연출 — a
     const dice = L.dice({ kind: 'trapDisarm', roll: 8, modifier: 1, total: 9, dc: 12, success: false })
     const events = fxEventsFromEntry(entry({ tokens: ['해제 실패 (', dice, ')'] }), CTX)
     expect(events).toEqual([
-      { type: 'dice-roll', label: '해제', roll: 8, modifier: 1, dc: 12, success: false, variant: 'full' },
+      { type: 'dice-roll', label: '해제', roll: 8, modifier: 1, dc: 12, success: false, variant: 'full', roller: 'player' },
     ])
   })
 
@@ -42,10 +42,10 @@ describe('fxEventsFromEntry — 판정 굴림 (모든 d20에 굴림 연출 — a
     const attack = L.attackRoll({ roll: 13, modifier: -1, total: 12, defense: 3, hit: true })
     const evade = L.dice({ kind: 'trapEvade', roll: 5, modifier: 0, total: 5, dc: 10, success: false })
     expect(fxEventsFromEntry(entry({ tokens: ['플레이어의 공격 (', attack, ')'] }), CTX)).toEqual([
-      { type: 'dice-roll', label: '공격', roll: 13, modifier: -1, dc: 4, success: true, variant: 'quick' },
+      { type: 'dice-roll', label: '공격', roll: 13, modifier: -1, dc: 4, success: true, variant: 'quick', roller: 'player' },
     ])
     expect(fxEventsFromEntry(entry({ tokens: ['회피 (', evade, ')'] }), CTX)).toEqual([
-      { type: 'dice-roll', label: '회피', roll: 5, modifier: 0, dc: 10, success: false, variant: 'quick' },
+      { type: 'dice-roll', label: '회피', roll: 5, modifier: 0, dc: 10, success: false, variant: 'quick', roller: 'player' },
     ])
   })
 
@@ -56,7 +56,7 @@ describe('fxEventsFromEntry — 판정 굴림 (모든 d20에 굴림 연출 — a
       CTX,
     )
     expect(events).toEqual([
-      { type: 'dice-roll', label: '상대의 공격', roll: 15, modifier: 1, dc: 3, success: true, variant: 'quick' },
+      { type: 'dice-roll', label: '상대의 공격', roll: 15, modifier: 1, dc: 3, success: true, variant: 'quick', roller: 'monster' },
       { type: 'damage', amount: 14 },
     ])
   })

@@ -1,38 +1,73 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Ghost, Skull } from 'lucide-react'
+import { Ghost } from 'lucide-react'
+import { BOSS_SPRITE } from '../gameAssets'
 import MonsterSprite from '../MonsterSprite'
 import DiceRollFx from './DiceRollFx'
 import InitiativeRollFx from './InitiativeRollFx'
+import { SPARKS } from './stampDecorFx'
 import type { FxEvent } from './fxEvents'
 
 interface SceneFxLayerProps {
   event: FxEvent | null
   /** 재생 시퀀스 — key에 반영해 같은 유형 연속 재생도 리마운트시킨다 */
   seq: number
+  /** 씬에 실제 몬스터 스프라이트가 있는가 — 있으면 팝인은 ScenePanel이 재생하고,
+      없는 경로(FX 데모 등)만 이 레이어가 대역 스프라이트 팝인으로 대신한다 */
+  sceneHasMonster?: boolean
 }
 
-// 승인·회복 스파클 산개 위치 — 결정적 고정값 (연출에 Math.random 금지 — docs/CODING-GUIDE.md).
-// 씬 폭을 넓게 쓰도록 산개 반경을 크게, 크기 2종 혼합 (시인성 피드백 반영)
-const SPARKS = [
-  { x: -210, y: -70, delay: 0, size: 6 },
-  { x: 180, y: -110, delay: 0.05, size: 4 },
-  { x: -120, y: 90, delay: 0.1, size: 6 },
-  { x: 230, y: 40, delay: 0.08, size: 4 },
-  { x: 20, y: -140, delay: 0.14, size: 6 },
-  { x: -260, y: 20, delay: 0.16, size: 4 },
-  { x: 120, y: 110, delay: 0.12, size: 6 },
-  { x: 270, y: -50, delay: 0.2, size: 6 },
-  { x: -60, y: -100, delay: 0.04, size: 4 },
-  { x: 60, y: 70, delay: 0.18, size: 4 },
-  { x: -170, y: -130, delay: 0.22, size: 4 },
-  { x: 150, y: -20, delay: 0.02, size: 6 },
-]
+// 스파클·낙담 줄기 산개와 스탬프 장식(글로우/낙담)은 stampDecorFx 공용 모듈 소유 —
+// verdict·주사위·주도권 스탬프가 같은 연출 어휘를 차용한다 (ali 기획)
 
 // 씬 영역 위에 재생되는 연출 — 주사위 롤 / 몬스터 팝인 / 보스 대사 카드.
 // 함정 떨림·비네트·층 전환은 ScreenFxLayer(화면 레벨)가 담당한다
-export default function SceneFxLayer({ event, seq }: SceneFxLayerProps) {
+export default function SceneFxLayer({ event, seq, sceneHasMonster = false }: SceneFxLayerProps) {
   return (
     <AnimatePresence>
+      {event?.type === 'encounter-start' && event.kind !== 'trap' && !sceneHasMonster && (
+        // 팝인 대역 — 씬에 실제 스프라이트가 없는 경로(FX 데모)만. 실게임 팝인은
+        // ScenePanel의 스프라이트 자체가 스프링 낙하한다 (monsterPopInSeq — 같은 물리값)
+        <motion.div
+          key={`pop-in-${seq}`}
+          className="pointer-events-none absolute inset-x-0 z-30 flex justify-center"
+          // 인게임 스프라이트와 같은 바닥선 — 스테이지 바닥 + bottom-10(40px)의 스케일 반영
+          style={{ bottom: 'calc(var(--stage-bottom, 0px) + 40px * var(--scene-scale, 1))' }}
+          initial={{ y: -200, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ type: 'spring', stiffness: 300, damping: 13 }}
+          aria-hidden
+        >
+          {/* 스테이지는 scale 변환 안에 있어 스프라이트가 함께 커진다 — 대역도 같은 배율 적용 */}
+          <span className="origin-bottom" style={{ transform: 'scale(var(--scene-scale, 1))' }}>
+            {event.monsterId ? (
+              <MonsterSprite monsterId={event.monsterId} />
+            ) : (
+              <span className="flex h-32 w-32 flex-col items-center justify-center gap-1 bg-[oklch(0.24_0.03_300)] shadow-[inset_0_0_0_2px_var(--line-hard)]">
+                <Ghost size={40} className="text-[oklch(0.7_0.06_300)]" aria-hidden />
+                {event.monsterName && (
+                  <span className="font-pixel text-[11px] text-[oklch(0.7_0.06_300)]">{event.monsterName}</span>
+                )}
+              </span>
+            )}
+          </span>
+        </motion.div>
+      )}
+
+      {event?.type === 'encounter-start' && event.kind === 'trap' && (
+        // 함정 돌입 — 씬 영역 백색 플래시 2~3회 번쩍 (씬 떨림은 ScenePanel fx-shake-scene).
+        // 위험 신호의 순간성 — 길게 덮지 않고 짧은 점멸로 끝낸다 (재생 창 800ms 안)
+        <motion.div
+          key={`trap-flash-${seq}`}
+          className="pointer-events-none absolute inset-0 z-20 bg-[oklch(0.97_0.01_95)]"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: [0, 0.5, 0, 0.35, 0, 0.22, 0] }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.55, times: [0, 0.1, 0.28, 0.4, 0.58, 0.72, 1] }}
+          aria-hidden
+        />
+      )}
+
       {event?.type === 'dice-roll' && (
         <motion.div
           key={`dice-${seq}`}
@@ -59,19 +94,46 @@ export default function SceneFxLayer({ event, seq }: SceneFxLayerProps) {
         </motion.div>
       )}
 
+      {event?.type === 'monster-hit' && !sceneHasMonster && (
+        // 피격 대역 — 씬에 실물 스프라이트가 없는 경로(FX 데모)만: 실게임에서 스프라이트
+        // 자체에 붙는 플래시+떨림(ScenePanel fx-monster-hit)을 같은 자리의 대역이 재생
+        <motion.div
+          key={`hit-standin-${seq}`}
+          className="pointer-events-none absolute inset-x-0 z-20 flex justify-center"
+          style={{ bottom: 'calc(var(--stage-bottom, 0px) + 40px * var(--scene-scale, 1))' }}
+          initial={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          aria-hidden
+        >
+          <span className="origin-bottom" style={{ transform: 'scale(var(--scene-scale, 1))' }}>
+            <span className="fx-monster-hit block">
+              {event.monsterId ? (
+                <MonsterSprite monsterId={event.monsterId} />
+              ) : (
+                <span className="flex h-32 w-32 items-center justify-center bg-[oklch(0.24_0.03_300)] shadow-[inset_0_0_0_2px_var(--line-hard)]">
+                  <Ghost size={40} className="text-[oklch(0.7_0.06_300)]" aria-hidden />
+                </span>
+              )}
+            </span>
+          </span>
+        </motion.div>
+      )}
+
       {event?.type === 'monster-hit' && (
-        // 몬스터 피격 — 피해 숫자가 스프라이트 위치(하단 중앙)에서 튀어오른다.
+        // 몬스터 피격 — 피해 숫자가 스프라이트 블록(체력바 포함) 위에서 튀어오른다.
+        // 스프라이트와 겹치지 않는 높이 + 칩 플레이트로 시인성 확보 (ali 피드백).
         // 플래시·떨림은 스프라이트 자체에 붙는다 (ScenePanel monsterHitSeq)
         <motion.div
           key={`monster-hit-${seq}`}
-          className="pointer-events-none absolute inset-x-0 bottom-36 z-30 flex justify-center"
+          className="pointer-events-none absolute inset-x-0 z-30 flex justify-center"
+          style={{ bottom: 'calc(var(--stage-bottom, 0px) + 208px * var(--scene-scale, 1))' }}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.08 }}
         >
           <motion.span
-            className="font-pixel-display text-3xl text-[oklch(0.72_0.19_25)] [text-shadow:0_3px_0_var(--line-hard)]"
+            className="fx-amount font-pixel-display text-3xl text-[oklch(0.72_0.19_25)] [text-shadow:0_3px_0_var(--line-hard)]"
             initial={{ opacity: 0, y: 10, scale: 0.7 }}
             animate={{ opacity: [0, 1, 1, 0], y: -30, scale: 1 }}
             transition={{ duration: 0.55, ease: 'easeOut' }}
@@ -87,38 +149,44 @@ export default function SceneFxLayer({ event, seq }: SceneFxLayerProps) {
         // 파편(스파클)이 종결감을 만든다 (전투 종료가 싱겁다는 피드백 — ali)
         <motion.div
           key={`defeat-${seq}`}
-          className="fx-monster-defeat pointer-events-none absolute inset-x-0 bottom-10 z-30 flex justify-center"
+          className="fx-monster-defeat pointer-events-none absolute inset-x-0 z-30 flex justify-center"
+          // 실물 스프라이트가 사라진 자리를 그대로 잇는다 — 같은 바닥선·같은 배율 (아래 span)
+          style={{ bottom: 'calc(var(--stage-bottom, 0px) + 40px * var(--scene-scale, 1))' }}
           initial={{ opacity: 1 }}
           exit={{ opacity: 0 }}
         >
-          <motion.div
-            className="flex origin-bottom flex-col items-center justify-center gap-1"
-            initial={{ scaleY: 1, opacity: 1, filter: 'brightness(2.8) saturate(0.2)' }}
-            animate={{
-              scaleY: [1, 1.06, 0.12],
-              scaleX: [1, 0.96, 1.18],
-              opacity: [1, 1, 0],
-              filter: ['brightness(2.8) saturate(0.2)', 'brightness(1.6)', 'brightness(0.6)'],
-            }}
-            transition={{ duration: 0.9, times: [0, 0.35, 1], ease: 'easeIn' }}
-            aria-hidden
-          >
-            {/* 살아있는 동안과 같은 틴트·반전으로 붕괴해야 대역임이 안 들킨다 (MonsterSprite 공유).
-                id가 없는 경로(데모 등)만 구 플레이스홀더 폴백 */}
-            {event.monsterId ? (
-              <MonsterSprite monsterId={event.monsterId} />
-            ) : (
-              <span className="flex h-32 w-32 flex-col items-center justify-center gap-1 bg-[oklch(0.24_0.03_300)] shadow-[inset_0_0_0_2px_var(--line-hard)]">
-                <Ghost size={40} className="text-[oklch(0.7_0.06_300)]" aria-hidden />
-                {event.monsterName && (
-                  <span className="font-pixel text-[11px] text-[oklch(0.7_0.06_300)]">{event.monsterName}</span>
-                )}
-              </span>
-            )}
-          </motion.div>
+          <span className="origin-bottom" style={{ transform: 'scale(var(--scene-scale, 1))' }}>
+            <motion.div
+              className="flex origin-bottom flex-col items-center justify-center gap-1"
+              initial={{ scaleY: 1, opacity: 1, filter: 'brightness(2.8) saturate(0.2)' }}
+              animate={{
+                scaleY: [1, 1.06, 0.12],
+                scaleX: [1, 0.96, 1.18],
+                opacity: [1, 1, 0],
+                filter: ['brightness(2.8) saturate(0.2)', 'brightness(1.6)', 'brightness(0.6)'],
+              }}
+              transition={{ duration: 0.9, times: [0, 0.35, 1], ease: 'easeIn' }}
+              aria-hidden
+            >
+              {/* 살아있는 동안과 같은 틴트·반전으로 붕괴해야 대역임이 안 들킨다 (MonsterSprite 공유).
+                  id가 없는 경로(데모 등)만 구 플레이스홀더 폴백 */}
+              {event.monsterId ? (
+                <MonsterSprite monsterId={event.monsterId} />
+              ) : (
+                <span className="flex h-32 w-32 flex-col items-center justify-center gap-1 bg-[oklch(0.24_0.03_300)] shadow-[inset_0_0_0_2px_var(--line-hard)]">
+                  <Ghost size={40} className="text-[oklch(0.7_0.06_300)]" aria-hidden />
+                  {event.monsterName && (
+                    <span className="font-pixel text-[11px] text-[oklch(0.7_0.06_300)]">{event.monsterName}</span>
+                  )}
+                </span>
+              )}
+            </motion.div>
+          </span>
           {event.amount !== undefined && (
             <motion.span
-              className="font-pixel-display absolute -top-10 text-3xl text-[oklch(0.72_0.19_25)] [text-shadow:0_3px_0_var(--line-hard)]"
+              className="fx-amount font-pixel-display absolute text-3xl text-[oklch(0.72_0.19_25)] [text-shadow:0_3px_0_var(--line-hard)]"
+              // 숫자·파편은 인게임 피격 숫자와 같은 화면 크기 유지 — 위치만 스케일된 스프라이트 상단 기준
+              style={{ bottom: 'calc(128px * var(--scene-scale, 1) + 12px)' }}
               initial={{ opacity: 0, y: 10, scale: 0.7 }}
               animate={{ opacity: [0, 1, 1, 0], y: -26, scale: 1 }}
               transition={{ duration: 0.6, ease: 'easeOut' }}
@@ -131,8 +199,8 @@ export default function SceneFxLayer({ event, seq }: SceneFxLayerProps) {
               key={`${spark.x},${spark.y}`}
               className="fx-spark"
               style={{
-                left: `calc(50% + ${spark.x * 0.5}px)`,
-                bottom: 40,
+                left: `calc(50% + ${spark.x * 0.5}px * var(--scene-scale, 1))`,
+                bottom: 'calc(40px * var(--scene-scale, 1))',
                 width: spark.size,
                 height: spark.size,
                 background: 'oklch(0.7 0.06 300)',
@@ -146,53 +214,27 @@ export default function SceneFxLayer({ event, seq }: SceneFxLayerProps) {
         </motion.div>
       )}
 
-      {event?.type === 'verdict' && (
-        // verdict 스탬프 — 씬 중앙 (초상화 리액션은 좌하단이라 시선에서 멀어 부가 요소로만).
-        // 승인은 랜턴 빛 버스트 + 픽셀 스파클로 보강 (피해/거절의 셰이크에 대응하는 피드백)
+      {/* verdict(승인/거절) 씬 중앙 스탬프는 제거 — 판정 대기 카드(GmPendingCard)가
+          결과 표현(스탬프 + 표정 교체 + 백드롭 장식)을 전담한다 (ali 결정). 화면 떨림·
+          초상 리액션·입력창 펄스는 여전히 verdict 이벤트에서 유도된다 (GameScreen) */}
+
+      {event?.type === 'damage' && (
+        // 피해 보강 — 회복과 대칭: 씬 중앙에서 피해량이 가라앉는다 (비네트·셰이크는 화면 레벨)
         <motion.div
-          key={`verdict-${seq}`}
-          className="absolute inset-0 z-30 flex items-center justify-center"
+          key={`damage-${seq}`}
+          className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.1 }}
         >
-          {event.verdict === 'approve' && (
-            <>
-              <motion.div
-                className="fx-light-burst"
-                initial={{ opacity: 0, scale: 0.5 }}
-                animate={{ opacity: [0, 0.8, 0], scale: [0.5, 1.35, 1.5] }}
-                transition={{ duration: 0.8, ease: 'easeOut' }}
-                aria-hidden
-              />
-              {SPARKS.map((spark) => (
-                <motion.span
-                  key={`${spark.x},${spark.y}`}
-                  className="fx-spark fx-spark--lantern"
-                  style={{
-                    left: `calc(50% + ${spark.x}px)`,
-                    top: `calc(50% + ${spark.y}px)`,
-                    width: spark.size,
-                    height: spark.size,
-                  }}
-                  initial={{ opacity: 0, scale: 0 }}
-                  animate={{ opacity: [0, 1, 0], scale: [0, 1.2, 0.6], y: spark.y < 0 ? -34 : -18 }}
-                  transition={{ delay: spark.delay, duration: 0.75, ease: 'easeOut' }}
-                  aria-hidden
-                />
-              ))}
-            </>
-          )}
           <motion.span
-            className={
-              event.verdict === 'approve' ? 'fx-stamp fx-stamp--approve' : 'fx-stamp fx-stamp--fail'
-            }
-            initial={{ opacity: 0, scale: 2.2 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.18, ease: 'easeIn' }}
+            className="fx-amount font-pixel-display text-3xl text-[oklch(0.72_0.19_25)] [text-shadow:0_3px_0_var(--line-hard)]"
+            initial={{ opacity: 0, y: -22, scale: 0.8 }}
+            animate={{ opacity: [0, 1, 1, 0], y: 26, scale: 1 }}
+            transition={{ duration: 0.55, ease: 'easeOut' }}
           >
-            {event.verdict === 'approve' ? '승인' : '거절'}
+            -{event.amount} HP
           </motion.span>
         </motion.div>
       )}
@@ -208,7 +250,7 @@ export default function SceneFxLayer({ event, seq }: SceneFxLayerProps) {
           transition={{ duration: 0.1 }}
         >
           <motion.span
-            className="font-pixel-display text-3xl text-[oklch(0.78_0.15_140)] [text-shadow:0_3px_0_var(--line-hard)]"
+            className="fx-amount font-pixel-display text-3xl text-[oklch(0.78_0.15_140)] [text-shadow:0_3px_0_var(--line-hard)]"
             initial={{ opacity: 0, y: 26, scale: 0.8 }}
             animate={{ opacity: [0, 1, 1, 0], y: -34, scale: 1 }}
             transition={{ duration: 0.85, ease: 'easeOut' }}
@@ -243,16 +285,20 @@ export default function SceneFxLayer({ event, seq }: SceneFxLayerProps) {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
         >
-          <motion.div
-            className="flex h-44 w-44 flex-col items-center justify-center gap-2 bg-[oklch(0.22_0.04_20)] shadow-[inset_0_0_0_3px_var(--line-hard)]"
+          {/* 보스 전용 일러스트(256) 줌인 — 씬 스프라이트와 같은 BOSS_SPRITE 단일 출처.
+              플레이스홀더 시절의 프레임 박스 없이 투명 일러스트가 어둠에서 확대 안착한다 */}
+          <motion.img
+            src={BOSS_SPRITE}
+            alt=""
+            width={256}
+            height={256}
+            draggable={false}
+            className="h-44 w-44 [image-rendering:pixelated] drop-shadow-[0_6px_0_oklch(0_0_0/0.45)]"
             initial={{ scale: 2.4, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={{ duration: 0.45, ease: 'easeOut' }}
             aria-hidden
-          >
-            <Skull size={52} className="text-[--tongue-light]" />
-            <span className="font-pixel text-xs text-[--tongue-light]">보스 일러스트 (전용 1장)</span>
-          </motion.div>
+          />
           <motion.p
             className="font-pixel-display max-w-md px-6 text-center text-lg leading-relaxed text-[--ink-pale]"
             initial={{ opacity: 0, y: 10 }}

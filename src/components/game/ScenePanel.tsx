@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Dices } from 'lucide-react'
-import { BOSS_SPRITE, sceneBackgroundOf } from './gameAssets'
+import { BOSS_SPRITE, GM_PORTRAITS, sceneBackgroundOf } from './gameAssets'
 import MonsterSprite from './MonsterSprite'
+import { formatNarration } from './narrationFormat'
 import type { GameActionId, MoveDirection, MoveTargetVM, SceneVM } from './viewModel'
 
 interface ScenePanelProps {
@@ -73,7 +74,7 @@ export default function ScenePanel({
   onExamineMonster,
 }: ScenePanelProps) {
   const stageAreaRef = useRef<HTMLDivElement>(null)
-  const [fit, setFit] = useState({ scale: 1, cropVertical: false })
+  const [fit, setFit] = useState({ scale: 1, cropVertical: false, stageBottom: 0 })
 
   useEffect(() => {
     const el = stageAreaRef.current
@@ -83,7 +84,14 @@ export default function ScenePanel({
       // 가로 가득(연속 스케일, 상한 2×) — 세로가 넘치면 바닥 기준 크롭: 천장 쪽만 잘리고
       // 씬의 몬스터·바닥·소실점은 보존된다 (아래 transform-origin)
       const scale = Math.min(rect.width / 640, 2)
-      setFit({ scale, cropVertical: 360 * scale > rect.height })
+      const cropVertical = 360 * scale > rect.height
+      setFit({
+        scale,
+        cropVertical,
+        // 스케일된 스테이지 바닥의 영역 하단 기준 오프셋 — 오버레이 FX(SceneFxLayer 대역
+        // 스프라이트)가 스테이지 좌표계와 같은 크기·바닥선을 재현하는 근거 (CSS 변수로 노출)
+        stageBottom: cropVertical ? 0 : (rect.height - 360 * scale) / 2,
+      })
     }
     update()
     const observer = new ResizeObserver(update)
@@ -100,7 +108,17 @@ export default function ScenePanel({
     <section className={fxShake ? 'scene-panel fx-shake-scene' : 'scene-panel'} aria-label="던전 씬">
       <h2 className="scene-header">현재 장소 — {scene.locationLabel}</h2>
 
-      <div ref={stageAreaRef} className="scene-stage-area">
+      <div
+        ref={stageAreaRef}
+        className="scene-stage-area"
+        // 스테이지 좌표계를 오버레이(FX 대역)에 전파 — 자식 어디서든 var로 참조 가능
+        style={
+          {
+            '--scene-scale': fit.scale,
+            '--stage-bottom': `${fit.stageBottom}px`,
+          } as React.CSSProperties
+        }
+      >
         {/* 배경 에셋이 없는 층·종류만 플레이스홀더 힌트 표기 (파일럿 — 1층만 실제 배경) */}
         {background === null && (
           <p className="font-pixel absolute inset-x-0 top-2 z-10 text-center text-[11px] text-[--ink-dim]">
@@ -192,14 +210,27 @@ export default function ScenePanel({
           return (
             <nav key={direction} className={MOVE_SLOT_CLASS[direction]} aria-label={`이동 (${direction})`}>
               {targets.map((target) => (
+                // 아트 위에 뜨는 버튼 — 고스트 대신 불투명 고대비 변형(btn-scene-move).
+                // 미탐색 목적지는 랜턴 액센트 + ? 배지로 구분 (오토맵 frontier와 같은 어휘)
                 <button
                   key={target.nodeId}
                   type="button"
-                  className="btn-pixel btn-pixel-sm btn-pixel-ghost"
+                  className={
+                    target.visited
+                      ? 'btn-pixel btn-pixel-sm btn-scene-move'
+                      : 'btn-pixel btn-pixel-sm btn-scene-move btn-scene-move--new'
+                  }
+                  title={target.visited ? '가 본 통로' : '미탐색 통로'}
+                  aria-label={`${target.label} — ${target.visited ? '가 본 통로' : '미탐색 통로'}`}
                   onClick={() => onMove(target.nodeId)}
                 >
                   {MOVE_ARROWS[target.direction]}
                   {target.label}
+                  {!target.visited && (
+                    <span className="btn-scene-move-badge" aria-hidden>
+                      ?
+                    </span>
+                  )}
                 </button>
               ))}
             </nav>
@@ -280,7 +311,14 @@ export default function ScenePanel({
         {overlay}
       </div>
 
-      <p className="scene-description">{scene.description}</p>
+      {/* 나레이션 패널 — GM 초상(화자) + 문장 단위 분절 서술 (narrationFormat, pre-line 렌더).
+          표정 전환(thinking·verdict 연동)은 GM_PORTRAITS 세트 완성 후 별도 작업 */}
+      <div className="scene-description">
+        <span className="gm-portrait-slot" aria-hidden>
+          <img src={GM_PORTRAITS.neutral} alt="" width={128} height={128} draggable={false} />
+        </span>
+        <p className="scene-description-text">{formatNarration(scene.description)}</p>
+      </div>
     </section>
   )
 }

@@ -37,14 +37,22 @@ function easeOutBack(p: number): number {
   return 1 + c3 * (p - 1) ** 3 + c1 * (p - 1) ** 2
 }
 
+/** 굴리는 쪽별 주사위 팔레트 — 플레이어=랜턴 앰버 / 몬스터=보라 (몬스터 체력바와 동일 계열) */
+const DIE_PALETTES = {
+  player: { edge: 'oklch(0.82 0.13 85)', inner: 'oklch(0.82 0.13 85 / 0.85)', face: 'oklch(0.82 0.13 85)' },
+  monster: { edge: 'oklch(0.66 0.13 300)', inner: 'oklch(0.66 0.13 300 / 0.85)', face: 'oklch(0.66 0.13 300)' },
+} as const
+
 interface D20CanvasProps {
   /** true면 회전, false면 자연 감속 정지 */
   spinning: boolean
   /** 스냅 안착이 실제로 끝난 순간 1회 호출 — 결과 표기는 이 신호 이후에만 (ART.md 순서) */
   onSettled?: () => void
+  /** 굴리는 쪽 — 주사위 색 (기본 플레이어) */
+  tone?: 'player' | 'monster'
 }
 
-export default function D20Canvas({ spinning, onSettled }: D20CanvasProps) {
+export default function D20Canvas({ spinning, onSettled, tone = 'player' }: D20CanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const spinningRef = useRef(spinning)
   const onSettledRef = useRef(onSettled)
@@ -122,7 +130,7 @@ export default function D20Canvas({ spinning, onSettled }: D20CanvasProps) {
       ctx.closePath()
       ctx.fillStyle = 'oklch(0.19 0.02 120)'
       ctx.fill()
-      ctx.strokeStyle = 'oklch(0.82 0.13 85)'
+      ctx.strokeStyle = DIE_PALETTES[tone].edge
       ctx.lineWidth = 1.6
       ctx.stroke()
 
@@ -147,11 +155,11 @@ export default function D20Canvas({ spinning, onSettled }: D20CanvasProps) {
         ctx.lineTo(px(c), py(c))
         ctx.closePath()
         if (stopped && faceIndex === frontIndex) {
-          ctx.fillStyle = 'oklch(0.82 0.13 85)'
+          ctx.fillStyle = DIE_PALETTES[tone].face
           ctx.fill()
         }
         ctx.globalAlpha = Math.min(1, (facing - 0.3) / 0.5)
-        ctx.strokeStyle = 'oklch(0.82 0.13 85 / 0.85)'
+        ctx.strokeStyle = DIE_PALETTES[tone].inner
         ctx.lineWidth = 1
         ctx.stroke()
         ctx.globalAlpha = 1
@@ -160,7 +168,7 @@ export default function D20Canvas({ spinning, onSettled }: D20CanvasProps) {
     }
     draw(last) // 첫 프레임은 동기로 — rAF 대기 없이 즉시 표시
     return () => cancelAnimationFrame(raf)
-  }, [])
+  }, [tone])
 
   return <canvas ref={canvasRef} width={SIZE} height={SIZE} className="fx-d20-canvas" aria-hidden />
 }
