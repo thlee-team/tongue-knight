@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { addItem, dropItem, pickupTreasure, consumeItem } from './inventory'
-import { instantiateItem } from './itemCatalog'
+import { instantiateItem, stackLimit } from './itemCatalog'
 import { initializeGame } from './initializeGame'
 import { createSeededRng } from './rng'
 import type { GameState, Item } from './types'
@@ -66,12 +66,18 @@ describe('addItem', () => {
     expect(state.player.inventory.filter(Boolean)).toHaveLength(2)
   })
 
-  // RULES.md 7절 스택 상한 (khai 결정 2026-08-06) — 병합은 상한에서 클램프
-  it('병합이 스택 상한을 넘으면 상한에서 잘린다 (포션 10)', () => {
+  // RULES.md 7절 스택 상한 (khai 결정 2026-08-06) — 전량 병합이 안 되면 실패 (조용한
+  // 클램프는 초과분을 소실시킨다 — Codex 리뷰 PR #41 P1 계열)
+  it('병합이 스택 상한을 넘으면 실패한다 (포션 10, 원본 유지)', () => {
     let state = newGame()
     state = addItem(state, instantiateItem('potion-5', 9)).state
-    state = addItem(state, instantiateItem('potion-5', 4)).state
-    expect(state.player.inventory[0]).toMatchObject({ id: 'potion-5', count: 10 })
+    const over = addItem(state, instantiateItem('potion-5', 4))
+    expect(over).toMatchObject({ ok: false, reason: 'full' })
+    expect(over.state.player.inventory[0]).toMatchObject({ id: 'potion-5', count: 9 })
+
+    const fit = addItem(state, instantiateItem('potion-5'))
+    expect(fit.ok).toBe(true)
+    expect(fit.state.player.inventory[0]).toMatchObject({ id: 'potion-5', count: 10 })
   })
 
   it('인벤토리가 가득 차도 중첩 가능한 아이템은 병합으로 획득된다', () => {
@@ -170,6 +176,34 @@ describe('pickupTreasure', () => {
     expect(leftBehind.length).toBeGreaterThan(0)
     const node = after.map[0].nodes.find((n) => n.id === after.currentNodeId)!
     expect(node.treasure).toEqual(leftBehind)
+  })
+
+  // Codex 리뷰 PR #41 P1 — 꽉 찬 스택으로의 병합은 보물을 지우면 안 된다
+  it('스택이 상한이면 같은 종류의 보물은 노드에 남는다 (소실 금지)', () => {
+    let state = stateAtTreasureNode()
+    const treasureNode = state.map[0].nodes.find((n) => n.id === state.currentNodeId)!
+    const sample = treasureNode.treasure[0]
+    state = addItem(state, { ...sample, count: stackLimit(sample) }).state // 상한까지 보유
+    const { state: after, picked, leftBehind } = pickupTreasure(state)
+    expect(picked.map((i) => i.id)).not.toContain(sample.id)
+    expect(leftBehind.map((i) => i.id)).toContain(sample.id)
+    const node = after.map[0].nodes.find((n) => n.id === after.currentNodeId)!
+    expect(node.treasure.map((i) => i.id)).toContain(sample.id)
+    const held = after.player.inventory.find((s) => s !== null && s.id === sample.id)!
+    expect(held.count).toBe(stackLimit(sample)) // 수량 불변
+  })
+
+  it('스택 용량이 부족하면 담은 만큼만 회수되고 나머지는 노드에 남는다', () => {
+    let state = stateAtTreasureNode()
+    const treasureNode = state.map[0].nodes.find((n) => n.id === state.currentNodeId)!
+    const sample = treasureNode.treasure[0]
+    treasureNode.treasure[0] = { ...sample, count: 3 } // 보물 3개
+    state = addItem(state, { ...sample, count: stackLimit(sample) - 1 }).state // 용량 1
+    const { state: after, picked, leftBehind } = pickupTreasure(state)
+    expect(picked.find((i) => i.id === sample.id)?.count).toBe(1)
+    expect(leftBehind.find((i) => i.id === sample.id)?.count).toBe(2)
+    const held = after.player.inventory.find((s) => s !== null && s.id === sample.id)!
+    expect(held.count).toBe(stackLimit(sample))
   })
 
   it('가득 찬 인벤토리라도 중첩 가능한 보물은 병합으로 회수된다', () => {

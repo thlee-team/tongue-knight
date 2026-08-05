@@ -31,10 +31,14 @@ export function stacksWith(a: Item, b: Item): boolean {
 export function addItem(state: GameState, item: Item): InventoryResult {
   const stackSlot = state.player.inventory.findIndex((s) => s !== null && stacksWith(s, item))
   if (stackSlot !== -1) {
+    // 스택 상한을 넘기면 실패 (원본 유지) — 조용한 클램프는 초과분을 소실시킨다
+    // (Codex 리뷰 PR #41 P1 계열). 같은 ID는 한 슬롯 원칙이라 새 칸도 못 연다
+    if (itemCount(state.player.inventory[stackSlot]!) + itemCount(item) > stackLimit(item)) {
+      return { ok: false, reason: 'full', state }
+    }
     const next = structuredClone(state)
     const existing = next.player.inventory[stackSlot]!
-    // 상한 클램프 — 초과분 무시 (7절 스택 상한: 포션 10·골드 999·미정의 10)
-    existing.count = Math.min(itemCount(existing) + itemCount(item), stackLimit(existing))
+    existing.count = itemCount(existing) + itemCount(item)
     return { ok: true, state: next }
   }
   const slot = state.player.inventory.findIndex((s) => s === null)
@@ -69,7 +73,11 @@ export function dropItem(state: GameState, slot: number): InventoryResult & { dr
   return { ok: true, state: next, dropped: item }
 }
 
-/** 현재 노드의 사전 배치 보물 회수 — 중첩 병합 우선, 빈 칸만큼 획득, 넘치는 것은 노드에 남는다 */
+/**
+ * 현재 노드의 사전 배치 보물 회수 — 중첩 병합 우선, 빈 칸만큼 획득, 넘치는 것은 노드에 남는다.
+ * 스택 상한을 넘는 수량은 회수되지 않고 노드에 남는다 — 클램프로 지우면 획득 로그와 달리
+ * 실수량이 늘지 않아 보물이 소실된다 (Codex 리뷰 PR #41 P1)
+ */
 export function pickupTreasure(state: GameState): { state: GameState; picked: Item[]; leftBehind: Item[] } {
   const next = structuredClone(state)
   const node = next.map[next.currentFloor - 1].nodes.find((n) => n.id === next.currentNodeId)!
@@ -79,8 +87,20 @@ export function pickupTreasure(state: GameState): { state: GameState; picked: It
     const stackSlot = next.player.inventory.findIndex((s) => s !== null && stacksWith(s, item))
     if (stackSlot !== -1) {
       const existing = next.player.inventory[stackSlot]!
-      existing.count = Math.min(itemCount(existing) + itemCount(item), stackLimit(existing))
-      picked.push(item)
+      const capacity = stackLimit(existing) - itemCount(existing)
+      if (capacity <= 0) {
+        leftBehind.push(item)
+        continue
+      }
+      const taken = Math.min(capacity, itemCount(item))
+      existing.count = itemCount(existing) + taken
+      if (taken >= itemCount(item)) {
+        picked.push(item)
+      } else {
+        // 부분 회수 — 담은 만큼만 획득으로, 나머지는 노드에 남긴다
+        picked.push({ ...item, count: taken })
+        leftBehind.push({ ...item, count: itemCount(item) - taken })
+      }
       continue
     }
     const slot = next.player.inventory.findIndex((s) => s === null)

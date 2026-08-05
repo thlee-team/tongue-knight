@@ -13,10 +13,15 @@ import { abilityKeys } from './ruleset'
 
 const str = (description: string) => ({ type: 'string', description })
 const strArray = (description: string) => ({ type: 'array', items: { type: 'string' }, description })
-/** items 항목 — 이름 문자열 또는 {name, count, heal} 객체 (수량·회복량은 1 이상 정수) */
+/**
+ * items 항목 — 이름 문자열 또는 {name, count, heal} 객체.
+ * "1 이상 정수" 제약은 description과 검증기(isItemSpec·RULE_ITEMS_SHAPE)로만 강제한다 —
+ * minimum 같은 수치 제약 키워드는 구조화 출력 스키마에서 실호출 400을 만든다
+ * (이 파일 상단 규약, Codex 리뷰 PR #41 P2)
+ */
 const itemSpecArray = (description: string) => ({
   type: 'array',
-  description: `${description}. 항목: 이름 문자열 또는 {name, count, heal} 객체 — 수량은 count로만 (이름 뒤 괄호 숫자는 회복량)`,
+  description: `${description}. 항목: 이름 문자열 또는 {name, count, heal} 객체 — 수량은 count로만 (이름 뒤 괄호 숫자는 회복량). count·heal은 1 이상 정수`,
   items: {
     anyOf: [
       { type: 'string' },
@@ -26,8 +31,8 @@ const itemSpecArray = (description: string) => ({
         required: ['name'],
         properties: {
           name: { type: 'string' },
-          count: { type: 'integer', minimum: 1 },
-          heal: { type: 'integer', minimum: 1 },
+          count: { type: 'integer', description: '수량 (1 이상)' },
+          heal: { type: 'integer', description: '회복량 (1 이상)' },
         },
       },
     ],
