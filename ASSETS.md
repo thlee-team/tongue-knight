@@ -44,6 +44,24 @@ OpenAI의 권리·이익이 사용자(생성자)에게 양도된다 — 본 프�
 | `src/assets/scene/2f_scene_stairs.png` | ChatGPT (GPT 이미지 생성) | 상동 + 하강 계단 구조 지시 | 2026-08-05 | end 노드 전용 |
 | `src/assets/scene/3f_scene_f.png` | ChatGPT (GPT 이미지 생성) | 아래 "3f_scene_f (심층 통로)" 전문 | 2026-08-05 | |
 | `src/assets/scene/3f_scene_boss.png` | ChatGPT (GPT 이미지 생성) | 아래 "3f_scene_boss (보스방 — 거대 공동)" 전문 | 2026-08-05 | 프롬프트에 없던 왕좌·깃발이 생성됐으나 채택 — "광산 주인 자처·인정욕구"(LORE 5절)와 부합한다고 판단 (ali 확인) |
+| `src/assets/monster/goblin.png` | ChatGPT (GPT 이미지 생성) | 아래 "몬스터 종별 컬러 프롬프트" 베이스 + goblin 지시 | 2026-08-05 | 원본 1024 → 최근접 이웃 128×128, 투명 배경 유지 (몬스터 6종 공통 — 이하 같음) |
+| `src/assets/monster/kobold.png` | ChatGPT (GPT 이미지 생성) | 상동 + kobold 지시 | 2026-08-05 | 보스와 종·배색 연결 (러스트 레드 + 모래색 배) |
+| `src/assets/monster/slime.png` | ChatGPT (GPT 이미지 생성) | 상동 + slime 지시 | 2026-08-05 | |
+| `src/assets/monster/bat.png` | ChatGPT (GPT 이미지 생성) | 상동 + bat 지시 | 2026-08-05 | |
+| `src/assets/monster/mushroom.png` | ChatGPT (GPT 이미지 생성) | 상동 + mushroom 지시 | 2026-08-05 | |
+| `src/assets/monster/golem.png` | ChatGPT (GPT 이미지 생성) | 상동 + golem 지시 | 2026-08-05 | |
+| `src/assets/monster/boss.png` | ChatGPT (GPT 이미지 생성) | 아래 "보스 일러스트 프롬프트" 전문 (kobold 완성본 레퍼런스 첨부) | 2026-08-05 | 원본 1024 → 최근접 이웃 256×256, 투명 배경 유지 |
+| `src/assets/portrait/hero_neutral.png` | ChatGPT (GPT 이미지 생성) | 아래 "주인공 초상화 프롬프트" 기본 전문 | 2026-08-05 | 원본 1254 → 최근접 이웃 96×96 (배경 포함 — 초상화 3종 공통) |
+| `src/assets/portrait/hero_pleased.png` | ChatGPT (GPT 이미지 생성) | 상동 변형 베이스(neutral 레퍼런스 첨부) + pleased 지시 | 2026-08-05 | GM 승인 리액션 표정 |
+| `src/assets/portrait/hero_flustered.png` | ChatGPT (GPT 이미지 생성) | 상동 + flustered 지시 | 2026-08-05 | GM 거절 리액션 표정 |
+| `src/assets/item/potion.png` | ChatGPT (GPT 이미지 생성) | 아래 "아이템 카테고리 아이콘 프롬프트" 베이스 + potion 지시 | 2026-08-05 | 원본 1024 → 최근접 이웃 64×64, 투명 배경 유지 (아이콘 6종 공통 — 이하 같음) |
+| `src/assets/item/ore.png` | ChatGPT (GPT 이미지 생성) | 상동 + ore 지시 | 2026-08-05 | |
+| `src/assets/item/key.png` | ChatGPT (GPT 이미지 생성) | 상동 + key 지시 | 2026-08-05 | |
+| `src/assets/item/lantern.png` | ChatGPT (GPT 이미지 생성) | 상동 + lantern 지시 | 2026-08-05 | |
+| `src/assets/item/gold.png` | ChatGPT (GPT 이미지 생성) | 상동 + gold 지시 (개정 — 주머니·바닥선 배제) | 2026-08-05 | 1차 생성물의 전폭 반투명 가로줄(바닥선 잔재)로 재생성 |
+| `src/assets/item/misc.png` | ChatGPT (GPT 이미지 생성) | 상동 + misc 지시 | 2026-08-05 | |
+| `src/assets/ending_clear.png` | ChatGPT (GPT 이미지 생성) | 아래 "엔딩 삽화 프롬프트" ending_clear 전문 (사유 중립 개정판) | 2026-08-05 | 원본 1672×941 → 1664×936 중앙 크롭 → 최근접 이웃 640×360 (엔딩 2종 공통) |
+| `src/assets/ending_gameover.png` | ChatGPT (GPT 이미지 생성) | 상동 ending_gameover 전문 | 2026-08-05 | |
 
 ### 타이틀 삽화 프롬프트
 
@@ -207,6 +225,12 @@ gloomy but humorous mood, not gory, no blood, no text, no watermark
 (2026-08-05 ali 결정, ART.md 필요 에셋 8번 신설). 파일명:
 `src/assets/item/{카테고리}.png`, 후처리: 투명 배경 유지, 64×64 최근접 이웃 리사이즈.
 
+> 구성 개정 (2026-08-05 ali): **weapon 제외** — 장비 시스템이 없어 무기는 기계 효과
+> 없는 서사 소품, 무기류 이름은 misc로 흡수. 대신 **gold(재화)** 추가 — 시작 골드
+> 지급·교섭에서 골드 사용 기획 제안과 연동 (core 규칙 협의: STATE ali-0805a).
+> **tool → lantern 개명** — 카테고리명은 그려진 사물 기준 (다른 카테고리와 일관).
+> 최종 6종: potion / ore / key / lantern / gold / misc.
+
 공통 베이스:
 
 ```
@@ -224,9 +248,9 @@ no text, no watermark, no background elements
 - **potion (회복 물약)**: `a small round glass potion bottle with a cork stopper, glowing warm red-pink healing liquid, a tiny sparkle highlight on the glass`
 - **ore (광석·보석·귀중품)**: `a rough chunk of dark rock studded with glowing teal and violet ore crystals`
 - **key (열쇠·통행증)**: `an old brass key with a round bow and simple teeth, slightly rusty`
-- **tool (도구 — 횃불·밧줄·등불 등)**: `a small hand lantern with a warm amber flame inside a worn metal frame`
-- **weapon (무기)**: `a short worn dagger with a nicked blade and a leather-wrapped handle`
-- **misc (잡동사니 — 기본값)**: `a small tied burlap pouch with a rope knot and patched fabric`
+- **lantern (등불 — 횃불·랜턴 등 빛 도구)**: `a small hand lantern with a warm amber flame inside a worn metal frame` — 카테고리명은 그려진 사물 기준 (tool은 추상 분류라 개명, 2026-08-05 ali). 밧줄·곡괭이 등 그 외 도구류는 misc로
+- **gold (골드 — 재화)**: `a short neat stack of shiny gold coins with two loose coins lying beside it, warm yellow glint, coins only, no pouch, no bag, no sack, no container` — 재화 표시 겸용 (교섭 재료 기획 제안 — ali-0805a). 주머니 배제 지시는 misc(주머니 아이콘)와의 시각 구분 목적 — 1차 생성에서 주머니가 함께 나와 개정 (2026-08-05)
+- **misc (잡동사니 — 기본값)**: `a small tied burlap pouch with a rope knot and patched fabric` — 무기류·일반 도구류 이름도 여기로 흡수
 
 ### 씬 배경 프롬프트 — 1층 입구 갱도
 
