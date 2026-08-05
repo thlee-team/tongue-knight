@@ -15,8 +15,14 @@ export function addNote(state: GameState, text: string): GameState {
 /**
  * 현재 노드에 배치된 단서를 획득 — 노트 기록 + 수집 표시.
  * 단서가 없거나 이미 획득했으면 원본 그대로 반환한다.
+ * clueTexts: 단서 id → GM 생성 서술 (스토어의 narrative.clueTexts). 노트에는 서술을
+ * 기록한다 — 식별자 원문(clue-crack-2 등)이 유저에게 노출되면 안 된다 (ali 피드백).
+ * 서술이 없으면(폴백 세계) 중립 문구로 대체
  */
-export function collectClueAtCurrentNode(state: GameState): { state: GameState; collected?: Clue } {
+export function collectClueAtCurrentNode(
+  state: GameState,
+  clueTexts?: Record<string, string>,
+): { state: GameState; collected?: Clue } {
   const node = state.map[state.currentFloor - 1].nodes.find((n) => n.id === state.currentNodeId)!
   if (!node.clueId) return { state }
   const clue = state.clues.find((c) => c.id === node.clueId)!
@@ -25,8 +31,7 @@ export function collectClueAtCurrentNode(state: GameState): { state: GameState; 
   const next = structuredClone(state)
   const nextClue = next.clues.find((c) => c.id === clue.id)!
   nextClue.collected = true
-  // 단서 서술 디테일은 GM 몫 — core는 식별자 기반 mock 문구로 기록
-  next.notes.push(`단서 획득: ${clue.id} (보스의 균열 ${clue.crackId} 관련)`)
+  next.notes.push(`단서: ${clueTexts?.[clue.id] ?? '보스의 균열에 대한 흔적을 발견했다.'}`)
   return { state: next, collected: nextClue }
 }
 

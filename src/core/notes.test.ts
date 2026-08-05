@@ -25,15 +25,25 @@ function stateAtClueNode(): GameState {
 }
 
 describe('collectClueAtCurrentNode', () => {
-  it('단서를 획득하면 노트에 기록되고 수집 표시된다', () => {
+  it('단서를 획득하면 노트에 서술이 기록되고 수집 표시된다 — 식별자 원문 노출 금지 (ali 피드백)', () => {
     const state = stateAtClueNode()
-    const { state: after, collected } = collectClueAtCurrentNode(state)
+    const clueId = state.clues.find((c) => state.map.some((f) => f.nodes.some((n) => n.id === state.currentNodeId && n.clueId === c.id)))!.id
+    const { state: after, collected } = collectClueAtCurrentNode(state, {
+      [clueId]: '벽에 "월급날이 대체 언제야"라는 낙서가 새겨져 있다.',
+    })
     expect(collected).toBeDefined()
     expect(collected!.collected).toBe(true)
     expect(after.notes).toHaveLength(1)
-    expect(after.notes[0]).toContain(collected!.id)
-    expect(after.notes[0]).toContain(collected!.crackId) // 균열과의 연결이 노트에 남는다
+    expect(after.notes[0]).toBe('단서: 벽에 "월급날이 대체 언제야"라는 낙서가 새겨져 있다.')
+    expect(after.notes[0]).not.toContain(collected!.id) // clue-crack-2 같은 id가 새면 안 된다
     expect(state.clues.every((c) => !c.collected)).toBe(true) // 원본 불변
+  })
+
+  it('서술이 없으면(폴백 세계) 중립 문구로 기록된다 — 여전히 id는 노출하지 않는다', () => {
+    const state = stateAtClueNode()
+    const { state: after, collected } = collectClueAtCurrentNode(state)
+    expect(after.notes[0]).toBe('단서: 보스의 균열에 대한 흔적을 발견했다.')
+    expect(after.notes[0]).not.toContain(collected!.id)
   })
 
   it('같은 단서를 두 번 획득할 수 없다', () => {

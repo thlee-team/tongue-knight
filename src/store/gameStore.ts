@@ -615,7 +615,8 @@ export const useGameStore = create<GameStore>((set, get) => {
     collectClue() {
       const game = get().game
       if (!game || get().busy || get().ending) return
-      const { state, collected } = collectClueAtCurrentNode(game)
+      // 노트에도 GM 서술이 기록되게 clueTexts를 전달한다 (식별자 노출 방지 — ali 피드백)
+      const { state, collected } = collectClueAtCurrentNode(game, get().narrative?.clueTexts)
       if (!collected) return
       const text = get().narrative?.clueTexts[collected.id]
       pushLog('event', '단서 획득 — ', L.clue(text ?? '보스의 균열에 대한 흔적', collected.id))
