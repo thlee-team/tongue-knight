@@ -51,6 +51,13 @@ function GameScreen() {
   공격 1회. **몬스터가 주도권을 잡은 턴·반격 턴도 UI가 `attack()`을 호출해야 진행된다** — 연출 페이스를
   UI가 소유하기 위한 설계다. 몬스터 턴을 자동 진행하려면 `combat.turn === 'monster'`일 때
   연출 후 이어서 호출하면 된다.
+- **전투 고정행동 3종 추가 (RULES.md 4절, khai 결정 2026-08-05)**: `defend()`(방어 —
+  다음 몬스터 공격 1회 방어력 +5, `combat.defendActive`로 태세 노출)·`waitTurn()`(대기 —
+  효과 없이 턴 넘김)·전투 중 `useInventoryItem()`(턴 소비). 셋 다 플레이어 턴 전용이고
+  호출 후 `combat.turn`이 `'monster'`가 되므로 몬스터 자동 진행 루프가 그대로 이어받는다.
+  뷰모델 액션 id는 `defend`·`combat-wait`(라벨 '방어한다'·'대기한다' — 노출·매핑 배선
+  완료). 전투 중 아이템 사용은 대기 굴림을 파기한다(턴 소비 행동 — 아래 파기 기준의
+  "무비용" 예외에서 전투 중만 제외).
 - **설득은 2단계다 (RULES.md 3절 주사위 대기 — ali 기획)**: `persuade(text)`는 GM verdict
   까지만 진행한다. approve면 `freeAction.phase === 'awaiting-dice'`로 멈추며, **주사위는
   `rollDice()`로 유저가 확정**해야 굴러간다 (판정 라인·결과 서술·정산이 이때 방출).

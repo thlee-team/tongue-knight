@@ -528,6 +528,40 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     throw new Error('전투 승리 시드를 찾지 못함')
   })
 
+  it('전투 고정행동 — 방어·대기·아이템 사용이 턴을 소비한다 (RULES.md 4절)', async () => {
+    await useGameStore.getState().newGame(9)
+    const game = structuredClone(useGameStore.getState().game!)
+    game.player.hp = Math.max(1, game.player.hp - 5) // 회복 여지 확보
+    game.player.inventory[0] = { id: 'potion-test', name: '시험용 물약', heal: 3 }
+    const monsterId = Object.keys(game.monsters)[0]
+    const combat = { nodeId: game.currentNodeId, monsterId, turn: 'player' as const, status: 'ongoing' as const }
+    useGameStore.setState({ game, combat, freeAction: null, trapSession: null, pendingRoll: null, ending: null })
+
+    // 방어 — 턴 소비 + 태세 표시
+    useGameStore.getState().defend()
+    expect(useGameStore.getState().combat).toMatchObject({ turn: 'monster', defendActive: true })
+
+    // 몬스터 턴에는 아이템 사용이 차단된다 (플레이어 턴 전용 고정행동)
+    useGameStore.getState().useInventoryItem(0)
+    expect(useGameStore.getState().game!.player.inventory[0]).not.toBeNull()
+
+    // 대기 — 효과 없이 턴만 넘긴다 (방어 태세는 세션 값 그대로)
+    useGameStore.setState({ combat: { ...useGameStore.getState().combat!, turn: 'player' } })
+    useGameStore.getState().waitTurn()
+    expect(useGameStore.getState().combat!.turn).toBe('monster')
+
+    // 전투 중 아이템 사용 — 소비 + 턴 소비 (전투 밖 무비용과 구분 — RULES.md 3·4절)
+    useGameStore.setState({ combat: { ...useGameStore.getState().combat!, turn: 'player' } })
+    const hpBefore = useGameStore.getState().game!.player.hp
+    useGameStore.getState().useInventoryItem(0)
+    const s = useGameStore.getState()
+    expect(s.game!.player.inventory[0]).toBeNull()
+    expect(s.game!.player.hp).toBe(hpBefore + 3)
+    expect(s.combat!.turn).toBe('monster')
+
+    useGameStore.setState({ combat: null, freeAction: null }) // 다음 테스트 오염 방지
+  })
+
   it('묘사 재진입 시 자유행동이 리필되지 않는다 (소비 이력 영속 — 파밍 차단, RULES.md 3절)', async () => {
     for (let seed = 0; seed < 50; seed++) {
       await useGameStore.getState().newGame(seed)

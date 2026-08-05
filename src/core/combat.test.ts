@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fleeCombat, performAttack, resolveAttack, rollInitiative, startCombat } from './combat'
+import { DEFEND_BONUS, fleeCombat, passPlayerTurn, performAttack, performDefend, resolveAttack, rollInitiative, startCombat, type CombatSession } from './combat'
 import { isEncounterResolved, moveToNode } from './exploration'
 import { initializeGame } from './initializeGame'
 import { modifier } from './dice'
@@ -155,5 +155,59 @@ describe('전투 진행 — 스펙 게이트 (시드 fan-out, RULES.md 4절)', (
     const fled = fleeCombat(state, combat)
     expect(() => performAttack(fled.state, fled.combat, rng)).toThrow()
     expect(() => fleeCombat(fled.state, fled.combat)).toThrow()
+  })
+})
+
+describe('플레이어 턴 소비형 고정행동 — 스펙 게이트 (RULES.md 4절: 방어·대기·아이템 사용)', () => {
+  /** 플레이어 턴의 진행 중 세션 */
+  function playerTurnCombat(): { state: GameState; combat: CombatSession } {
+    const { state, nodeId, monsterId } = combatFixture()
+    return { state, combat: { nodeId, monsterId, turn: 'player', status: 'ongoing' } }
+  }
+
+  it('passPlayerTurn — 상태 변화 없이 턴만 몬스터로 넘긴다 (대기·전투 중 아이템 사용)', () => {
+    const { combat } = playerTurnCombat()
+    const passed = passPlayerTurn(combat)
+    expect(passed).toEqual({ ...combat, turn: 'monster' })
+  })
+
+  it('플레이어 턴이 아니거나 종결된 전투에는 턴 소비를 시도할 수 없다', () => {
+    const { combat } = playerTurnCombat()
+    expect(() => passPlayerTurn({ ...combat, turn: 'monster' })).toThrow()
+    expect(() => passPlayerTurn({ ...combat, status: 'fled' })).toThrow()
+    expect(() => performDefend({ ...combat, turn: 'monster' })).toThrow()
+  })
+
+  it('시드 50개: 방어 태세는 다음 몬스터 공격 1회에 방어력 +5로 계산되고, 공격을 받으면 소모된다', () => {
+    for (let seed = 0; seed < 50; seed++) {
+      const { state, combat } = playerTurnCombat()
+      const ctx = `seed=${seed}`
+      const defended = performDefend(combat)
+      expect(defended.defendActive, ctx).toBe(true)
+      expect(defended.turn, ctx).toBe('monster')
+
+      // 같은 시드의 비교 굴림 — 방어 유무만 다르게 두 번 계산해 방어력 반영을 실측한다
+      const plain = performAttack(state, { ...defended, defendActive: undefined }, createSeededRng(seed))
+      const guarded = performAttack(state, defended, createSeededRng(seed))
+      expect(guarded.result!.defense, ctx).toBe(state.player.stats.defense + DEFEND_BONUS)
+      expect(plain.result!.defense, ctx).toBe(state.player.stats.defense)
+      expect(guarded.result!.damage, ctx).toBe(Math.max(0, plain.result!.attackValue - guarded.result!.defense))
+      // 실제 공격을 받았으니 태세는 소모 — 다음 공격에는 적용되지 않는다
+      expect(guarded.combat.defendActive, ctx).toBeUndefined()
+    }
+  })
+
+  it('기절 스킵 턴에는 방어 태세가 유지된다 — 실제 공격 1회를 받아야 소모 (RULES.md 10절 연계)', () => {
+    const { state, combat } = playerTurnCombat()
+    const stunned = structuredClone(state)
+    stunned.monsters[combat.monsterId].stunnedTurns = 1
+    const defended = performDefend(combat)
+    const step = performAttack(stunned, defended, createSeededRng(3))
+    expect(step.stunSkipped).toBeDefined()
+    expect(step.combat.defendActive).toBe(true) // 공격을 받지 않아 태세 유지
+    // 스킵 후 턴은 플레이어 — 대기로 넘겨받은 몬스터의 실제 공격에 소모된다
+    const next = performAttack(step.state, passPlayerTurn(step.combat), createSeededRng(4))
+    expect(next.result!.defense).toBe(state.player.stats.defense + DEFEND_BONUS)
+    expect(next.combat.defendActive).toBeUndefined()
   })
 })

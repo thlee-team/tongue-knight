@@ -13,7 +13,7 @@ import {
   currentFloorMap,
   moveToNode,
 } from '@/core/exploration'
-import { fleeCombat, performAttack, startCombat, type CombatSession } from '@/core/combat'
+import { DEFEND_BONUS, fleeCombat, passPlayerTurn, performAttack, performDefend, startCombat, type CombatSession } from '@/core/combat'
 import { beginTrap, continueTrap, type TrapOutcome, type TrapSession } from '@/core/trap'
 import { abandonPendingDice, canAttempt, createFreeActionStateFor, type FreeActionState } from '@/core/freeAction'
 import { advanceFollowUp } from '@/core/followUp'
@@ -87,6 +87,10 @@ export interface GameStore {
   move(nodeId: string): void
   goNextFloor(): void
   attack(): void
+  /** 방어 — 턴 소비, 다음 몬스터 공격 1회에 방어력 +5 (RULES.md 4절) */
+  defend(): void
+  /** 대기 — 효과 없이 턴만 넘긴다 (RULES.md 4절) */
+  waitTurn(): void
   flee(): void
   resolveTrapHere(attemptDisarm: boolean): void
   persuade(userInput: string): Promise<void>
@@ -378,12 +382,12 @@ export const useGameStore = create<GameStore>((set, get) => {
       }
       const isPlayerAttack = step.result.attacker === 'player'
       const attackerToken: LogToken = isPlayerAttack ? '플레이어' : L.monster(monster)
-      const defense = isPlayerAttack ? monster.stats.defense : game.player.stats.defense
       const attackRoll = L.attackRoll({
         roll: step.result.roll,
         modifier: step.result.attackValue - step.result.roll,
         total: step.result.attackValue,
-        defense,
+        // 실제 계산에 쓰인 방어력 — 방어 태세 보정 포함 (core가 결과에 동봉)
+        defense: step.result.defense,
         hit: !step.result.evaded,
       })
       const tokens: LogToken[] = [attackerToken, '의 공격 (', attackRoll, ')']
@@ -399,6 +403,23 @@ export const useGameStore = create<GameStore>((set, get) => {
         set({ combat: null, freeAction: createFreeActionStateFor(step.state), pendingRoll: null })
       }
       commit(step.state, '전투')
+    },
+
+    defend() {
+      const combat = get().combat
+      if (!get().game || !combat || combat.status !== 'ongoing' || combat.turn !== 'player' || get().busy || get().ending) return
+      // 턴 소비 행동 = 장면 진행 — 대기 굴림 파기 (RULES.md 3절, 공격과 동일)
+      discardPendingRoll()
+      set({ combat: performDefend(combat) })
+      pushLog('event', `방어 태세를 취한다 — 다음 공격에 방어력 +${DEFEND_BONUS}`)
+    },
+
+    waitTurn() {
+      const combat = get().combat
+      if (!get().game || !combat || combat.status !== 'ongoing' || combat.turn !== 'player' || get().busy || get().ending) return
+      discardPendingRoll()
+      set({ combat: passPlayerTurn(combat) })
+      pushLog('event', '섣불리 움직이지 않고 상대를 살핀다.')
     },
 
     flee() {
@@ -620,10 +641,18 @@ export const useGameStore = create<GameStore>((set, get) => {
     useInventoryItem(slot) {
       const game = get().game
       if (!game || get().busy || get().ending) return
+      // 전투 중 아이템 사용은 턴 소비 행동 (RULES.md 4절) — 플레이어 턴에만 허용.
+      // 전투 밖에서는 기존 무비용 부가 행동 그대로 (3절)
+      const combat = get().combat
+      if (combat && combat.status === 'ongoing' && combat.turn !== 'player') return
       const item = game.player.inventory[slot]
       const result = consumeItem(game, slot)
       if (result.ok) {
         pushLog('event', item ? L.item(item) : '아이템', ' 사용 — ', L.heal(result.healed ?? 0), ' (', L.hp(result.state.player.hp), ')')
+        if (combat && combat.status === 'ongoing') {
+          discardPendingRoll()
+          set({ combat: passPlayerTurn(combat) })
+        }
         commit(result.state)
       }
     },

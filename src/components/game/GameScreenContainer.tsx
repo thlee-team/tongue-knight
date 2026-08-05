@@ -60,6 +60,8 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
   const move = useGameStore((s) => s.move)
   const goNextFloor = useGameStore((s) => s.goNextFloor)
   const attack = useGameStore((s) => s.attack)
+  const defend = useGameStore((s) => s.defend)
+  const waitTurn = useGameStore((s) => s.waitTurn)
   const flee = useGameStore((s) => s.flee)
   const resolveTrapHere = useGameStore((s) => s.resolveTrapHere)
   const persuade = useGameStore((s) => s.persuade)
@@ -146,6 +148,10 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
     switch (id) {
       case 'attack':
         return attack()
+      case 'defend':
+        return defend()
+      case 'combat-wait':
+        return waitTurn()
       case 'flee':
         return flee()
       case 'trap-disarm':

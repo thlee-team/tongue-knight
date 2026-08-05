@@ -258,6 +258,8 @@ function deriveEncounterActions(
       if (combat?.turn !== 'player') return []
       const actions: SceneActionVM[] = [
         { id: 'attack', label: '공격한다' },
+        { id: 'defend', label: '방어한다' },
+        { id: 'combat-wait', label: '대기한다' },
         // 보스전 도망은 해소 없이 직전 노드로 후퇴 (RULES.md 9절 — 재진입 시 재발동)
         { id: 'flee', label: isBossFight ? '후퇴한다' : '도망친다' },
       ]

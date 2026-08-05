@@ -157,7 +157,7 @@ describe('deriveViewModel — 전투 국면 (RULES.md 4절)', () => {
   it.each(SEEDS)('시드 %i: 인카운터 행동은 공격/도망 2종, 이동 버튼 없음', (seed) => {
     const { input } = combatInput(seed)
     const vm = deriveGameScreenVM(input)
-    expect(vm.scene.encounterActions.map((a) => a.id)).toEqual(['attack', 'flee'])
+    expect(vm.scene.encounterActions.map((a) => a.id)).toEqual(['attack', 'defend', 'combat-wait', 'flee'])
     expect(vm.scene.moveTargets).toEqual([])
     expect(vm.scene.monster?.monsterId).toBe(input.combat!.monsterId)
     // 몬스터 생명력은 공개 정보 (RULES.md 3절) — 체력바 표기용 hp/maxHp 동봉
@@ -193,7 +193,7 @@ describe('deriveViewModel — 전투 국면 (RULES.md 4절)', () => {
     const { input } = combatInput(1)
     input.game.player.inventory[0] = { id: 'i-potion', name: '회복 물약', heal: 5 }
     const vm = deriveGameScreenVM(input)
-    expect(vm.scene.encounterActions.map((a) => a.id)).toEqual(['attack', 'flee', 'use-heal-item'])
+    expect(vm.scene.encounterActions.map((a) => a.id)).toEqual(['attack', 'defend', 'combat-wait', 'flee', 'use-heal-item'])
   })
 
   it('몬스터 턴에는 인카운터 행동이 비워진다 (자동 진행은 컨테이너 소유)', () => {
