@@ -1,16 +1,43 @@
 import { motion } from 'framer-motion'
 import { Terminal, X } from 'lucide-react'
+import { MOCK_CONTENT } from '@/gm/fixtures/mockContent'
 
 // DEV 전용 — mock GM 지시 입력 도우미 모달 (문법·정산 표기·레시피 치트시트).
 // 정본은 docs/MOCK-GM-GUIDE.md — 여기는 테스트 중 눈으로 보는 요약본이다.
 // 레시피 클릭 = 자유행동 입력창에 채움 (onUseRecipe). mock GM과 함께 LLM 연동 시 제거 예정.
-// 렌더는 호출부(GameScreen)가 IS_DEV로 게이트한다 — 프로덕션 번들 경로에 두지 않는다
+// 렌더는 호출부(GameScreen)가 IS_DEV로 게이트한다 — 프로덕션 번들 경로에 두지 않는다.
+//
+// 캡처 팩(MOCK_CONTENT)이 있으면 이 모달은 **캡처 세계 기준**으로 동작한다 — mock 모드가
+// 실호출 캡처 콘텐츠(fixtureGm)를 재생 중이므로, 테스터가 만나는 페르소나 목록과 캡처
+// 판의 실제 입력 레시피(캡처 DC 분포를 태우는 평문 경로)를 함께 보여준다 (decisions/0013)
 
 interface DevGmDirectiveOverlayProps {
   onClose: () => void
   /** 레시피 클릭 — 자유행동 입력창에 예시를 채우고 모달을 닫는다 */
   onUseRecipe: (text: string) => void
 }
+
+// ── 캡처 팩 파생 (모듈 상수 — 팩은 정적 생성 파일이라 렌더마다 계산할 필요 없다) ──
+
+/** 이번 캡처 세계의 페르소나 — 테스터가 이름·역할을 알고 말을 걸 수 있게 */
+const CAPTURE_PERSONAS: { name: string; role: string }[] = MOCK_CONTENT
+  ? [
+      ...MOCK_CONTENT.personas.map((p) => ({ name: p.name, role: p.role })),
+      ...(MOCK_CONTENT.bossPersona
+        ? [{ name: `${MOCK_CONTENT.bossPersona.name} (보스)`, role: MOCK_CONTENT.bossPersona.role }]
+        : []),
+    ]
+  : []
+
+/**
+ * 캡처 판의 실제 승인 입력을 평문 레시피로 — 지시(!) 없이 넣으면 mock 판정 규칙을
+ * 거쳐 캡처 DC 분포가 재생된다 (지시 입력은 이 경로를 우회하므로 별도 절로 구분)
+ */
+const CAPTURE_RECIPES: { label: string; text: string }[] = (MOCK_CONTENT?.judgeTurns ?? [])
+  .filter((t) => t.verdict === 'approve' && !t.userInput.includes('!'))
+  .filter((t, i, all) => all.findIndex((o) => o.userInput === t.userInput) === i)
+  .slice(0, 5)
+  .map((t, i) => ({ label: `캡처 입력 ${i + 1}${t.dc !== undefined ? ` — 캡처 DC ${t.dc}` : ''}`, text: t.userInput }))
 
 const VERDICTS: { directive: string; effect: string }[] = [
   { directive: '!승인 15', effect: '승인 + 주사위 요구 (DC 생략 시 12, 1~30 클램프)' },
@@ -28,7 +55,7 @@ const SETTLEMENTS: { token: string; effect: string }[] = [
 const RECIPES: { label: string; text: string }[] = [
   { label: '탐사 발굴 성공 보상', text: '땅을 파본다 !승인 10 / 성공: +은 조각' },
   { label: '실패 핸디캡', text: '절벽을 기어오른다 !승인 15 / 실패: hp-4' },
-  { label: '거절 → 재시도', text: '비켜달라고 한다 !거절 / 멘트: 캉이 고개를 젓는다' },
+  { label: '거절 → 재시도', text: '비켜달라고 한다 !거절 / 멘트: 경비 몬스터가 고개를 젓는다' },
   { label: '역제안 (아이템 거는 교섭 도입)', text: '!역제안 / 멘트: 말은 됐고, 칼이면 인정하지' },
   { label: '아이템 소모 교섭 (양 갈래 소모)', text: '물약을 던진다 !승인 12 / 성공: -회복 물약 / 실패: -회복 물약, hp-3' },
   { label: '확정 성공 (DC 1)', text: '싸울 이유가 없다고 설득한다 !승인 1 / 멘트: 상대가 수긍하며 물러난다' },
@@ -114,9 +141,45 @@ export default function DevGmDirectiveOverlay({ onClose, onUseRecipe }: DevGmDir
           </section>
         </div>
 
-        {/* 우측 — 레시피 (클릭 = 입력창에 채움) */}
+        {/* 우측 — 캡처 세계 요약 + 레시피 (클릭 = 입력창에 채움) */}
         <div className="flex w-72 shrink-0 flex-col gap-1.5">
-          <h3 className="font-pixel mb-0.5 text-[--modal-accent]">레시피 — 클릭하면 입력창에 채워진다</h3>
+          {CAPTURE_PERSONAS.length > 0 && (
+            <section className="mb-1.5">
+              <h3 className="font-pixel mb-1 text-[--modal-accent]">
+                이번 캡처 세계 ({MOCK_CONTENT!.meta.model})
+              </h3>
+              <ul className="flex flex-col gap-0.5 text-[11px] text-[--ink-dim]">
+                {CAPTURE_PERSONAS.map((p) => (
+                  <li key={p.name} className="truncate">
+                    <span className="text-[--ink-pale]">{p.name}</span> — {p.role}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1 text-[11px] text-[--ink-dim]">
+                mock 모드는 위 캡처 콘텐츠를 재생 중 — 페르소나·인트로·묘사·단서·에필로그가
+                실제 LLM 생성물이다. 턴 서술만 mock 문구 (decisions/0013).
+              </p>
+            </section>
+          )}
+
+          {CAPTURE_RECIPES.length > 0 && (
+            <>
+              <h3 className="font-pixel mb-0.5 text-[--modal-accent]">캡처 입력 재현 — 평문(캡처 DC 경로)</h3>
+              {CAPTURE_RECIPES.map((recipe) => (
+                <button
+                  key={recipe.label}
+                  type="button"
+                  className="btn-pixel btn-pixel-ghost px-2 py-1.5 text-left"
+                  onClick={() => onUseRecipe(recipe.text)}
+                >
+                  <span className="font-pixel block text-xs text-[--ink-pale]">{recipe.label}</span>
+                  <span className="mt-0.5 block truncate font-mono text-[11px] text-[--ink-dim]">{recipe.text}</span>
+                </button>
+              ))}
+            </>
+          )}
+
+          <h3 className="font-pixel mb-0.5 mt-1.5 text-[--modal-accent]">지시 레시피 — 클릭하면 입력창에 채워진다</h3>
           {RECIPES.map((recipe) => (
             <button
               key={recipe.label}
@@ -133,6 +196,7 @@ export default function DevGmDirectiveOverlay({ onClose, onUseRecipe }: DevGmDir
 
       <p className="font-pixel mt-2 shrink-0 text-xs text-[--ink-dim]">
         임시 테스트 도구 — LLM 연동 시 mock GM과 함께 제거 예정. 상세: docs/MOCK-GM-GUIDE.md
+        {MOCK_CONTENT !== null && ' · 캡처 재생: decisions/0013'}
       </p>
     </motion.div>
   )
