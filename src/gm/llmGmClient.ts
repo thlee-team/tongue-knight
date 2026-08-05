@@ -421,6 +421,8 @@ function turnAux(request: GMTurnRequest): Record<string, unknown> {
   // GM이 flags·note effect로 새긴 기록 — 되돌려 보여줘야 다음 판단에 쓰인다 (0013 후속)
   if (request.flags) aux.flags = request.flags
   if (request.notes) aux.notes = request.notes
+  // 이 컨텍스트의 대화 이력 (khai-0804a) — 역제안 후 재시도가 흐름을 잇는 근거
+  if (request.dialogue && request.dialogue.length > 0) aux.dialogue = request.dialogue
   if (request.freeAction) aux.freeAction = request.freeAction
   // effects 대상 후보 (RULES.md 10절) — GM은 이 안에서만 ID를 고른다. 안 실으면
   // 프롬프트가 effects를 내도 ID가 환각이라 core 검증에서 전부 반려된다

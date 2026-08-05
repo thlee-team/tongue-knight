@@ -35,7 +35,8 @@ import {
   type PendingRoll,
   type WorldNarrative,
 } from '@/gm/session'
-import type { GmClient } from '@/gm/types'
+import type { DialogueEntry, GmClient } from '@/gm/types'
+import { freeActionContextKey } from '@/core/freeAction'
 
 export interface GameStore {
   gm: GmClient
@@ -51,6 +52,11 @@ export interface GameStore {
   pendingRoll: PendingRoll | null
   /** 모험 기록 — player 채널만 플레이 화면에 노출, dev 채널은 DEV 게이트 (core/log.ts) */
   log: LogEntry[]
+  /**
+   * 현재 컨텍스트(인카운터·소환·노드)의 대화 이력 (khai-0804a) — GM 역제안을 다음 시도가
+   * 기억한다. key = freeActionContextKey — 키가 바뀌면(이동·해소·소환 전환) 자동 리셋
+   */
+  dialogue: { key: string; entries: DialogueEntry[] } | null
   /**
    * FX 소비 경계 — id ≤ 이 값인 로그는 백로그(재생 대상 아님). 새 게임·로드 시점에
    * 스토어가 갱신하므로, 로드가 재발동시킨 인카운터 로그는 경계 이후라 보존된다
@@ -105,6 +111,20 @@ export const useGameStore = create<GameStore>((set, get) => {
     set((s) => ({
       log: [...s.log, ...lines.map((line) => ({ id: nextLogId++, channel: 'dev' as const, kind: 'event' as const, tokens: [line] }))],
     }))
+
+  /** 대화 이력 상한 — 한 컨텍스트의 대화가 무한히 자라 토큰·세이브를 먹지 않게 (최근만 유지) */
+  const DIALOGUE_MAX = 20
+
+  /** 현재 컨텍스트의 대화 이력 — 키가 다르면(장면이 바뀌었으면) 빈 이력 (자동 리셋) */
+  const dialogueFor = (state: GameState): DialogueEntry[] => {
+    const d = get().dialogue
+    return d && d.key === freeActionContextKey(state) ? d.entries : []
+  }
+
+  const appendDialogue = (state: GameState, ...entries: DialogueEntry[]) => {
+    const key = freeActionContextKey(state)
+    set({ dialogue: { key, entries: [...dialogueFor(state), ...entries].slice(-DIALOGUE_MAX) } })
+  }
 
   /**
    * 대기 중 굴림 파기 — 장면을 진행/전환하는 행동이 선택됐을 때 (RULES.md 3절).
@@ -239,6 +259,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     trapSession: null,
     freeAction: null,
     pendingRoll: null,
+    dialogue: null,
     log: [],
     fxCutoffId: -1,
     busy: false,
@@ -252,7 +273,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const rng = createSeededRng(seed)
       const seq = get().turnSeq + 1
       // 이전 판 로그는 전부 백로그 — 이번 판 방출분부터 FX 대상
-      set({ busy: true, turnSeq: seq, rng, game: null, narrative: null, combat: null, trapSession: null, freeAction: null, pendingRoll: null, log: [], fxCutoffId: nextLogId - 1, ending: null, epilogue: null })
+      set({ busy: true, turnSeq: seq, rng, game: null, narrative: null, combat: null, trapSession: null, freeAction: null, pendingRoll: null, dialogue: null, log: [], fxCutoffId: nextLogId - 1, ending: null, epilogue: null })
       // 생성 상세는 dev 채널로 실시간 방출 — 로딩 화면 티커가 소비하고,
       // 플레이 화면(player 채널)에는 노출하지 않는다 (ali-0804a 스트리밍 + 채널 분리)
       // 시작 생성은 턴과 시간 자릿수가 다르다 (LLM 실측 40초대) — 전용 타임아웃 사용
@@ -387,6 +408,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         turnId: `t${seq}`,
         // dev 채널은 제외 — 내부 생성 정보가 GM 컨텍스트로 새면 안 된다
         history: recentPlayerText(get().log, 5),
+        dialogue: dialogueFor(game),
         monsterId,
       })
       if (get().turnSeq !== seq) return // 늦게 온 응답 — 지나간 턴을 덮어쓰지 않는다
@@ -395,6 +417,12 @@ export const useGameStore = create<GameStore>((set, get) => {
       pushLog('input', `> ${userInput}`)
       // 이 단계의 verdict가 곧 GM 최초 판정 — cue로 동봉 (재판단 뒤집힘은 rollDice 단계 소관)
       pushCued('narration', { type: 'verdict', verdict: result.verdict }, ...result.narrations)
+      // 컨텍스트 대화 이력에 축적 — 역제안·거절을 다음 시도가 기억한다 (khai-0804a)
+      appendDialogue(
+        game,
+        { role: 'player', text: userInput },
+        ...result.narrations.map((text) => ({ role: 'gm' as const, text, verdict: result.verdict })),
+      )
       commit(result.state) // 소비 이력(freeActionUsed) 반영 — 승인 시점 차감 (RULES.md 3절)
     },
 
@@ -416,9 +444,12 @@ export const useGameStore = create<GameStore>((set, get) => {
         pendingRoll,
         turnId: `t${seq}`,
         history: recentPlayerText(get().log, 5),
+        dialogue: dialogueFor(game),
       })
       if (get().turnSeq !== seq) return // 늦게 온 응답 — 지나간 턴을 덮어쓰지 않는다
       set({ busy: false, freeAction: result.freeAction, pendingRoll: null })
+      // 갈래 서술도 컨텍스트 대화에 축적 — 굴림 전 상태의 키로 기록 (해소되면 다음 장면은 새 키)
+      appendDialogue(game, ...result.narrations.map((text) => ({ role: 'gm' as const, text })))
       // 구조화 판정 라인 — 굴림 연출의 데이터원 (유저의 굴림 확정 시점에 방출)
       pushLog(result.check.success ? 'check-success' : 'check-fail', '판정 — 말빨 (', L.dice(result.check), ')')
       // 승인 후 재판단 최종 거절이면 마지막 서술이 거절 안내 — 거기에 reject cue (Codex 리뷰 PR #22)
@@ -561,7 +592,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const loaded = loadSave(game, point)
       // 경계는 재발동 로그 방출 **전에** 긋는다 — 로드 라인·재발동 인카운터 로그(보스 cue·
       // 함정 판정)는 경계 이후가 되어 FX가 보존된다 (Codex 리뷰 PR #22)
-      set({ game: loaded, ending: null, epilogue: null, combat: null, trapSession: null, freeAction: null, pendingRoll: null, turnSeq: get().turnSeq + 1, busy: false, fxCutoffId: nextLogId - 1 })
+      set({ game: loaded, ending: null, epilogue: null, combat: null, trapSession: null, freeAction: null, pendingRoll: null, dialogue: null, turnSeq: get().turnSeq + 1, busy: false, fxCutoffId: nextLogId - 1 })
       pushLog('event', `저장 지점에서 다시 시작한다 — ${LOAD_POINT_LABEL[point]}.`)
       retriggerAfterRestore(loaded)
     },
@@ -582,6 +613,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const trapSession = ended ? null : persisted.trapSession
       const freeAction = ended ? null : persisted.freeAction
       const pendingRoll = ended ? null : persisted.pendingRoll
+      const dialogue = ended ? null : persisted.dialogue
       // 로그도 복원한다 — 로그 패널의 기록이자 다음 GM 턴의 대화 맥락(recentPlayerText)
       // (Codex 리뷰 P1 PR #34 2차). 되감기여도 유지 — loadFrom이 로그를 남기는 것과 동형.
       // id는 전역 단조 증가 규약(React key·FX 포인터)이라 발급 카운터를 최대 id 다음으로
@@ -598,6 +630,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         trapSession,
         freeAction,
         pendingRoll,
+        dialogue,
         log: persisted.log,
         ending: null,
         epilogue: null,
@@ -641,6 +674,7 @@ useGameStore.subscribe((s, prev) => {
     s.trapSession !== prev.trapSession ||
     s.freeAction !== prev.freeAction ||
     s.pendingRoll !== prev.pendingRoll ||
+    s.dialogue !== prev.dialogue ||
     s.log !== prev.log
   if (s.game && s.narrative && changed) {
     const ok = persistSave({
@@ -655,6 +689,7 @@ useGameStore.subscribe((s, prev) => {
       // GM 대화 맥락도 함께 — 상태가 확정된 시점의 대화가 곧 그 상태의 기억이다
       // (decisions/0013 후속). mock GM은 메서드가 없어 null
       gmConversation: s.gm.snapshotConversation?.() ?? null,
+      dialogue: s.dialogue,
     })
     if (ok !== s.hasSavedRun) useGameStore.setState({ hasSavedRun: ok })
   }

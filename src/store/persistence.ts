@@ -16,6 +16,7 @@ import type { TrapSession } from '@/core/trap'
 import type { FreeActionState } from '@/core/freeAction'
 import type { LogEntry } from '@/core/log'
 import type { PendingRoll, WorldNarrative } from '@/gm/session'
+import type { DialogueEntry } from '@/gm/types'
 
 /**
  * 저장 구조(GameState·WorldNarrative·세션 상태)가 바뀌면 올린다 — 이전 버전 세이브는 폐기된다.
@@ -46,6 +47,8 @@ export interface PersistedRun {
    * 후속): 빼면 복원된 판에서 GM이 이 판의 대화를 잊는다. mock GM은 대화 상태가 없어 null
    */
   gmConversation: unknown
+  /** 현재 컨텍스트의 대화 이력 (khai-0804a) — 빼면 복원 직후 재시도가 역제안 흐름을 잊는다 */
+  dialogue: { key: string; entries: DialogueEntry[] } | null
 }
 
 function defaultStorage(): SaveStorage | null {
@@ -87,6 +90,7 @@ export function loadPersistedSave(storage: SaveStorage | null = defaultStorage()
         pendingRoll = null,
         log,
         gmConversation = null,
+        dialogue = null,
       } = parsed as PersistedRun
       if (game?.player && game.saves?.lastNodeEntry && narrative?.encounterDetails) {
         // pendingRoll은 복원 후 굴림이 즉시 딛는 필드 — 갈래 번들 골격이 없으면(부분 손상)
@@ -108,6 +112,8 @@ export function loadPersistedSave(storage: SaveStorage | null = defaultStorage()
           pendingRoll: rollIntact ? pendingRoll : null,
           log: Array.isArray(log) ? log : [],
           gmConversation,
+          // 대화 이력은 요청에 그대로 순회 동봉되는 필드 — 골격 불량이면 버린다 (판은 살림)
+          dialogue: dialogue && typeof dialogue.key === 'string' && Array.isArray(dialogue.entries) ? dialogue : null,
         }
       }
     }

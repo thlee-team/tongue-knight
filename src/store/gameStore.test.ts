@@ -932,3 +932,42 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     expect(useGameStore.getState().game).not.toBeNull()
   })
 })
+
+describe('컨텍스트 대화 이력 (khai-0804a, decisions/0013 후속)', () => {
+  it('역제안 대화가 다음 판정 요청에 동봉되고, 이동하면 컨텍스트가 리셋된다', async () => {
+    await useGameStore.getState().newGame(42)
+    const original = useGameStore.getState().gm
+    const seen: Parameters<typeof original.turn>[0][] = []
+    try {
+      useGameStore.setState({
+        gm: {
+          ...original,
+          turn: (req) => {
+            seen.push(req)
+            return original.turn(req)
+          },
+        },
+      })
+      // 첫 시도 — GM 역제안(reject) → 대화에 축적
+      await useGameStore.getState().persuade('!역제안 / 멘트: 말은 됐고, 칼이면 인정하지')
+      expect(seen.at(-1)!.dialogue).toBeUndefined() // 첫 요청 — 아직 대화 없음
+      // 재시도 — 직전 역제안이 대화 이력으로 실린다
+      await useGameStore.getState().persuade('낡은 단검을 꺼내 보이며 이 정도면 되겠냐고 묻는다')
+      const retry = seen.at(-1)!
+      expect(retry.dialogue!.some((d) => d.role === 'gm' && d.verdict === 'reject' && d.text.includes('칼이면 인정하지'))).toBe(true)
+      expect(retry.dialogue!.some((d) => d.role === 'player' && d.text.includes('역제안'))).toBe(true)
+
+      // 장면 전환(이동) — 컨텍스트 키가 바뀌어 대화가 새로 시작된다
+      const hop = nextHopTowardEnd(useGameStore.getState().game!)
+      if (hop) {
+        useGameStore.getState().move(hop)
+        if (useGameStore.getState().game!.currentNodeId === hop && selectCanPersuade(useGameStore.getState())) {
+          await useGameStore.getState().persuade('여기서는 처음 하는 이야기를 꺼낸다')
+          expect(seen.at(-1)!.dialogue).toBeUndefined() // 이전 노드의 역제안이 딸려오지 않는다
+        }
+      }
+    } finally {
+      useGameStore.setState({ gm: original })
+    }
+  })
+})

@@ -20,6 +20,14 @@ gm-outcome-bundle 브랜치) — khai-0804j(effects 프롬프트 전환, 원래 
   candidates를 aux로 동봉
 - 검증: 테스트 719건·빌드·린트 통과, LIVE 스키마 수용 확인, LIVE 풀 플레이스루 완주
   (갈래 서술 정상 채택). 브라우저 실플레이는 미실시 (스토어 게이트가 커버)
+- **GM 기억 3종 후속 완료** (같은 브랜치, 커밋 3개 분리):
+  ① flags·notes 턴 요청 동봉 — 기록의 읽기 통로 (비어 있으면 생략)
+  ② GM 대화 스냅샷(GmClient.snapshotConversation/restoreConversation 선택 계약)을
+  세이브에 포함 → 이어하기 때 복원 — "새로고침하면 GM이 잊는" 알려진 한계 해소.
+  래퍼 3곳(lazyGm·relay·콘솔로깅)이 메서드 전달, lazyGm은 로드 전 복원을 큐잉.
+  **인게임 되감기(loadFrom)는 아직 대화를 안 되돌림** (남은 한계: 슬롯별 스냅샷)
+  ③ 컨텍스트 대화 이력(GMTurnRequest.dialogue) — freeActionContextKey 단위로 스토어가
+  수집(키 바뀌면 자동 리셋·상한 20줄), 역제안을 재시도가 기억. 세이브 포함 (khai-0804a 해소)
 직전: localStorage 세이브 영속화 (PR #34) — 새로고침 유지·이어하기 복원.
 - `src/store/persistence.ts` 신설: `game`(saves 슬롯 포함)+`narrative`+**세션 상태 4종**
   (`combat`·`trapSession`·`freeAction`·`pendingRoll` — Codex P1 PR #34: 빼면 선공·지각
@@ -148,6 +156,9 @@ gm-outcome-bundle 브랜치) — khai-0804j(effects 프롬프트 전환, 원래 
   ④ 남은 것: 프롬프트의 effects 출력 품질(실제 방출률·파싱 실패율) 튜닝 — 측정 후
   프롬프트 개선은 ray 재량 영역. **stateChanges 제거 요청은 이제 불필요** — khai가
   트랙 2로 직접 제거 예정 (decisions/0010 전환 절차의 남은 단계 흡수)
+  ⑤ 턴 aux에 신규 필드 3종이 실린다: `flags`(GM이 새긴 사실)·`notes`(플레이어 노트)·
+  `dialogue`(컨텍스트 내 대화 — role/text/verdict). 프롬프트가 활용하도록 지침을 붙이면
+  좋은 자리 (없어도 aux JSON으로는 전달됨)
 - khai-0805b **ray-0805a 해소** — GM_TIMEOUT_MS를 20초로 상향해 머지 완료 (PR #33).
   재요청 붙은 판정 턴 최악 ~17.9초(9.9+8)도 폴백 없이 도달한다. 항목 지워도 됨
 - khai-0805a **LLM GM 실플레이 배선 완료 — Lambda 중계 설계 참고 2건**:

@@ -112,6 +112,17 @@ export type GMTurnType =
   | 'combat-persuasion' // 전투 중 설득 (페르소나에 따라 — RULES.md 4절)
   | 'rejudge' // effects 위반 재판단 요청 (RULES.md 10절 — 갈래 확정 후 정산 교정)
 
+/**
+ * 컨텍스트(인카운터·소환·노드) 내 대화 한 줄 (khai-0804a) — GM의 역제안·조건 제시를
+ * 다음 시도가 정확히 기억하게 한다. history(최근 로그)와 달리 이 컨텍스트의 대화만 담는다
+ */
+export interface DialogueEntry {
+  role: 'player' | 'gm'
+  text: string
+  /** GM 줄의 판정 — 역제안·거절(reject)과 승인(approve)을 구분한다 */
+  verdict?: Verdict
+}
+
 interface GMTurnRequestBase {
   /** 늦게 온 응답 폐기용 — 응답에 에코된다 (비동기 턴 검증, AGENTS.md 리뷰 규칙) */
   turnId: string
@@ -149,8 +160,10 @@ interface GMTurnRequestBase {
     /** teleport·reveal-nodes 대상 노드 (전 층 전체) */
     nodes: string[]
   }
-  /** 최근 대화·서술 이력 (연속성) */
+  /** 최근 대화·서술 이력 (연속성 — 장면 전체의 로그 줄) */
   history: string[]
+  /** 이 컨텍스트의 대화 이력 (khai-0804a) — 역제안 후 재시도가 흐름을 잇는 근거. 비어 있으면 생략 */
+  dialogue?: DialogueEntry[]
 }
 
 /** turnType을 판별자로 하는 유니온 — 턴별 필수 payload를 타입으로 강제한다 */

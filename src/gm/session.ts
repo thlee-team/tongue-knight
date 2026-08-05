@@ -33,6 +33,7 @@ import { activeTrap } from '@/core/trap'
 import { applyPersonas, buildGenerateWorldRequest, createMockGm } from './mockGm'
 import { FALLBACK_EXPLORE_NARRATION, FALLBACK_PROLOGUE, pickFallbackEpilogue } from './fallbackContent'
 import type {
+  DialogueEntry,
   EpilogueRequest,
   GenerateWorldResponse,
   GmClient,
@@ -161,6 +162,8 @@ export interface PersuasionArgs {
   turnId: string
   /** 최근 로그 (GM 연속성 참고용) */
   history?: string[]
+  /** 이 컨텍스트의 대화 이력 (khai-0804a) — 스토어가 컨텍스트 키 단위로 수집한다 */
+  dialogue?: DialogueEntry[]
   /** 대상 몬스터 (교섭·전투 설득·보스) */
   monsterId?: string
   /** GM 호출 제한 시간 (기본 GM_TIMEOUT_MS) */
@@ -270,6 +273,8 @@ export interface RollPersuasionArgs {
   pendingRoll: PendingRoll
   turnId: string
   history?: string[]
+  /** 이 컨텍스트의 대화 이력 — 재판단(rejudge) 요청에 실린다 */
+  dialogue?: DialogueEntry[]
   timeoutMs?: number
 }
 
@@ -296,7 +301,12 @@ export async function rollPersuasionDice(args: RollPersuasionArgs): Promise<Roll
   let fa = args.freeAction
   if (fa.phase !== 'awaiting-dice') throw new Error(`굴림 불가: phase=${fa.phase}`)
   const narrations: string[] = []
-  const base = buildTurnBase(state, { monsterId: pendingRoll.monsterId, freeAction: fa, history: args.history })
+  const base = buildTurnBase(state, {
+    monsterId: pendingRoll.monsterId,
+    freeAction: fa,
+    history: args.history,
+    dialogue: args.dialogue,
+  })
   // 전투 중 여부 — effects 검증 컨텍스트 (spawn/teleport 차단 — RULES.md 10절)
   const effectCtx: EffectContext = {
     engagedMonsterId: pendingRoll.turnType === 'combat-persuasion' ? (pendingRoll.monsterId ?? null) : null,
@@ -388,6 +398,7 @@ export async function runPersuasion(args: PersuasionArgs): Promise<PersuasionRes
     pendingRoll: submitted.pendingRoll,
     turnId: args.turnId,
     history: args.history,
+    dialogue: args.dialogue,
     timeoutMs: args.timeoutMs,
   })
   return {
@@ -426,7 +437,7 @@ export async function runEpilogue(
 
 // ── 내부 ────────────────────────────────────────────────────────────────────
 
-function buildTurnBase(state: GameState, args: Pick<PersuasionArgs, 'monsterId' | 'freeAction' | 'history'>) {
+function buildTurnBase(state: GameState, args: Pick<PersuasionArgs, 'monsterId' | 'freeAction' | 'history' | 'dialogue'>) {
   const floor = state.map[state.currentFloor - 1]
   const node = floor.nodes.find((n) => n.id === state.currentNodeId)!
   // GM에 전달하는 노드 유형도 pending 후속 인카운터를 우선한다 (derivePersuasionTurn과 동일 순위).
@@ -466,6 +477,9 @@ function buildTurnBase(state: GameState, args: Pick<PersuasionArgs, 'monsterId' 
       nodes: state.map.flatMap((f) => f.nodes.map((n) => n.id)),
     },
     history: args.history ?? [],
+    // 컨텍스트 내 대화 이력 (khai-0804a) — 역제안 후 재시도가 흐름을 잇는 근거.
+    // 재판단(rejudge) 요청에도 base로 함께 실린다
+    ...(args.dialogue && args.dialogue.length > 0 ? { dialogue: args.dialogue } : {}),
   }
 }
 

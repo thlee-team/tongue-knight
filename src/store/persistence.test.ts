@@ -52,6 +52,14 @@ async function makeRun(): Promise<PersistedRun> {
     log: [{ id: 7, channel: 'player', kind: 'event', tokens: ['새로운 모험이 시작되었다.'] }],
     // GM 대화 스냅샷은 불투명 값 — 왕복 보존만 검증한다 (decisions/0013 후속)
     gmConversation: { brief: null, conversation: { turns: [{ role: 'user', content: '판정 요청' }] } },
+    // 컨텍스트 대화 이력 (khai-0804a) — 역제안 흐름의 왕복 보존 검증
+    dialogue: {
+      key: 'f1-n1',
+      entries: [
+        { role: 'player', text: '비켜달라고 부탁한다' },
+        { role: 'gm', text: '칼이면 인정하지.', verdict: 'reject' },
+      ],
+    },
   }
 }
 
