@@ -15,6 +15,12 @@ export interface Item {
   name: string
   description?: string
   heal?: number
+  /**
+   * 중첩 수량 — 없으면 1 (RULES.md 7절 재화·중첩, khai 결정 2026-08-05).
+   * 동일 이름+동일 heal 아이템은 인벤토리 한 슬롯에 병합된다 (골드 등 재화 포함).
+   * optional이라 기존 세이브(v3)에 자연 동승 — 스키마 버전 불변
+   */
+  count?: number
 }
 
 /**

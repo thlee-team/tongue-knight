@@ -26,6 +26,40 @@ describe('addItem', () => {
     expect(full).toMatchObject({ ok: false, reason: 'full' })
     expect(full.state.player.inventory.map((s) => s?.id)).not.toContain('overflow')
   })
+
+  // RULES.md 7절 중첩 — 동일 이름+동일 heal은 한 슬롯 병합 (khai 결정 2026-08-05)
+  it('동일 이름+heal 아이템은 한 슬롯에 수량 병합된다 (id가 달라도)', () => {
+    let state = newGame()
+    state = addItem(state, { id: 'gold-1', name: '골드', count: 10 }).state
+    state = addItem(state, { id: 'gold-2', name: '골드', count: 3 }).state
+    const slots = state.player.inventory.filter(Boolean)
+    expect(slots).toHaveLength(1)
+    expect(slots[0]).toMatchObject({ name: '골드', count: 13 })
+  })
+
+  it('count 없는 아이템은 1개로 취급되어 병합된다', () => {
+    let state = newGame()
+    state = addItem(state, { id: 'p1', name: '물약', heal: 5 }).state
+    state = addItem(state, { id: 'p2', name: '물약', heal: 5 }).state
+    expect(state.player.inventory[0]).toMatchObject({ name: '물약', heal: 5, count: 2 })
+    expect(state.player.inventory[1]).toBeNull()
+  })
+
+  it('이름이 같아도 heal이 다르면 별도 슬롯이다 (효과가 다른 물건)', () => {
+    let state = newGame()
+    state = addItem(state, { id: 'p1', name: '물약', heal: 5 }).state
+    state = addItem(state, { id: 'p2', name: '물약', heal: 10 }).state
+    expect(state.player.inventory.filter(Boolean)).toHaveLength(2)
+  })
+
+  it('인벤토리가 가득 차도 중첩 가능한 아이템은 병합으로 획득된다', () => {
+    let state = newGame()
+    state = addItem(state, { id: 'gold', name: '골드', count: 5 }).state
+    for (let i = 0; i < 5; i++) state = addItem(state, item(`fill${i}`)).state
+    const result = addItem(state, { id: 'gold-more', name: '골드', count: 2 })
+    expect(result.ok).toBe(true)
+    expect(result.state.player.inventory[0]).toMatchObject({ name: '골드', count: 7 })
+  })
 })
 
 describe('consumeItem', () => {
@@ -56,6 +90,19 @@ describe('consumeItem', () => {
 
   it('빈 슬롯 사용은 실패한다', () => {
     expect(consumeItem(newGame(), 0)).toMatchObject({ ok: false, reason: 'empty-slot' })
+  })
+
+  // RULES.md 7절 중첩 — 스택 사용은 1개 차감
+  it('스택 회복 아이템은 1개만 차감되고 슬롯이 유지된다', () => {
+    let state = newGame()
+    state.player.hp = 10
+    state = addItem(state, { id: 'p', name: '물약', heal: 5, count: 3 }).state
+    const result = consumeItem(state, 0)
+    expect(result.healed).toBe(5)
+    expect(result.state.player.inventory[0]).toMatchObject({ name: '물약', count: 2 })
+
+    const last = consumeItem(consumeItem(result.state, 0).state, 0)
+    expect(last.state.player.inventory[0]).toBeNull()
   })
 })
 
@@ -96,5 +143,17 @@ describe('pickupTreasure', () => {
     expect(leftBehind.length).toBeGreaterThan(0)
     const node = after.map[0].nodes.find((n) => n.id === after.currentNodeId)!
     expect(node.treasure).toEqual(leftBehind)
+  })
+
+  it('가득 찬 인벤토리라도 중첩 가능한 보물은 병합으로 회수된다', () => {
+    let state = stateAtTreasureNode()
+    const treasureNode = state.map[0].nodes.find((n) => n.id === state.currentNodeId)!
+    const sample = treasureNode.treasure[0]
+    state = addItem(state, { ...sample, id: 'held-stack' }).state
+    for (let i = 0; i < 5; i++) state = addItem(state, item(`fill${i}`)).state
+    const { state: after, picked } = pickupTreasure(state)
+    expect(picked.map((i) => i.name)).toContain(sample.name)
+    const merged = after.player.inventory.find((s) => s !== null && s.name === sample.name)!
+    expect(merged.count).toBeGreaterThanOrEqual(2)
   })
 })
