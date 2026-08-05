@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Dices, Drama } from 'lucide-react'
-import { BOSS_SPRITE, sceneBackgroundOf } from './gameAssets'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Dices } from 'lucide-react'
+import { BOSS_SPRITE, GM_PORTRAITS, sceneBackgroundOf } from './gameAssets'
 import MonsterSprite from './MonsterSprite'
 import { formatNarration } from './narrationFormat'
 import type { GameActionId, MoveDirection, MoveTargetVM, SceneVM } from './viewModel'
@@ -314,11 +314,10 @@ export default function ScenePanel({
       </div>
 
       {/* 나레이션 패널 — GM 초상(화자) + 문장 단위 분절 서술 (narrationFormat, pre-line 렌더).
-          초상은 에셋 수령 전 플레이스홀더 (ART.md 필요 에셋 9번 — AI GM 초상화) */}
+          표정 전환(thinking·verdict 연동)은 GM_PORTRAITS 세트 완성 후 별도 작업 */}
       <div className="scene-description">
         <span className="gm-portrait-slot" aria-hidden>
-          <Drama size={44} />
-          <span>GM</span>
+          <img src={GM_PORTRAITS.neutral} alt="" width={128} height={128} draggable={false} />
         </span>
         <p className="scene-description-text">{formatNarration(scene.description)}</p>
       </div>

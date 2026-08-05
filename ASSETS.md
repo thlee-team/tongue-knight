@@ -60,6 +60,11 @@ OpenAI의 권리·이익이 사용자(생성자)에게 양도된다 — 본 프�
 | `src/assets/item/lantern.png` | ChatGPT (GPT 이미지 생성) | 상동 + lantern 지시 | 2026-08-05 | |
 | `src/assets/item/gold.png` | ChatGPT (GPT 이미지 생성) | 상동 + gold 지시 (개정 — 주머니·바닥선 배제) | 2026-08-05 | 1차 생성물의 전폭 반투명 가로줄(바닥선 잔재)로 재생성 |
 | `src/assets/item/misc.png` | ChatGPT (GPT 이미지 생성) | 상동 + misc 지시 | 2026-08-05 | |
+| `src/assets/portrait/gm_neutral.png` | ChatGPT (GPT 이미지 생성) | 아래 "AI GM 초상화 프롬프트" 기본 전문 | 2026-08-06 | 원본 1254 → 최근접 이웃 128×128 (배경 포함 — GM 초상 공통). 나레이션 패널 슬롯 노출 |
+| `src/assets/portrait/gm_thinking.png` | ChatGPT (GPT 이미지 생성) | 상동 변형 베이스(neutral 레퍼런스 첨부) + thinking 지시 | 2026-08-06 | GM 응답 대기 표정 — 전환 연동은 세트 완성 후 |
+| `src/assets/portrait/gm_approve.png` | ChatGPT (GPT 이미지 생성) | 상동 + approve 지시 | 2026-08-06 | GM 승인 리액션 표정 — 상동 |
+| `src/assets/portrait/gm_reject.png` | ChatGPT (GPT 이미지 생성) | 상동 + reject 지시 | 2026-08-06 | GM 거절 리액션 표정 — 상동 (표정 4종 세트 완성) |
+| `src/assets/portrait/gm_writing.png` | ChatGPT (GPT 이미지 생성) | 아래 "글쓰기 삽화 (gm_writing)" 전문 (neutral 레퍼런스 첨부) | 2026-08-06 | 원본 1254 → 최근접 이웃 256×256. 로딩·에필로그 화면용 (GM 초상 5종 세트 완성) |
 | `src/assets/ending_clear.png` | ChatGPT (GPT 이미지 생성) | 아래 "엔딩 삽화 프롬프트" ending_clear 전문 (사유 중립 개정판) | 2026-08-05 | 원본 1672×941 → 1664×936 중앙 크롭 → 최근접 이웃 640×360 (엔딩 2종 공통) |
 | `src/assets/ending_gameover.png` | ChatGPT (GPT 이미지 생성) | 상동 ending_gameover 전문 | 2026-08-05 | |
 

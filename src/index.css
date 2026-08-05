@@ -633,20 +633,20 @@
     color: var(--ink-pale);
   }
   /* GM 초상 슬롯 — 나레이션의 화자 (유머 톤 강화). 1열 전체를 채우는 정사각
-     (96px 고정이 답답하다는 피드백 — 패널 높이 연동). 에셋 수령 전 플레이스홀더 프레임 */
+     (96px 고정이 답답하다는 피드백 — 패널 높이 연동), 초상(gm_neutral 128)이 가득 찬다 */
   .gm-portrait-slot {
     height: 100%;
     aspect-ratio: 1;
     display: flex;
-    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 5px;
     background: oklch(0.19 0.018 130);
     box-shadow: inset 0 0 0 2px oklch(0.34 0.03 110);
-    color: var(--ink-dim);
-    font-family: 'Galmuri9';
-    font-size: 11px;
+    image-rendering: pixelated;
+  }
+  .gm-portrait-slot > img {
+    width: 100%;
+    height: 100%;
     image-rendering: pixelated;
   }
 
