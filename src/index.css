@@ -608,17 +608,46 @@
   .monster-sprite-button:hover {
     filter: brightness(1.15) drop-shadow(0 0 5px var(--lantern));
   }
+  /* 나레이션 패널 — GM 초상(화자) + 서술 텍스트. 높이 상향(FHD 기준 3줄→5줄, 씬 크롭
+     12%→약 18% 트레이드오프 감수 — 2026-08-06 ali 결정. 상한 160px 초과는 씬 상단
+     소품이 잘려 비권장) */
   .scene-description {
     flex-shrink: 0;
-    height: clamp(92px, 11vh, 124px);
+    height: clamp(104px, 15vh, 160px);
+    /* 2열 구조 — 1열은 GM 초상이 패널 높이를 가득 채우고(정사각), 2열이 서술 텍스트 */
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.9rem;
+    padding: 0.65rem 0.9rem;
+    border-top: 2px solid oklch(0.26 0.02 120);
+  }
+  .scene-description-text {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
     overflow-y: auto;
     /* GM 서술의 줄바꿈(\n) 보존 — LLM 문단 구분 유지 (LogPanel과 동일 규칙) */
     white-space: pre-line;
-    padding: 0.65rem 0.9rem;
-    border-top: 2px solid oklch(0.26 0.02 120);
     font-size: 16px; /* 내러티브 가독성 — 13px가 작다는 실플레이 피드백으로 상향 */
     line-height: 1.65;
     color: var(--ink-pale);
+  }
+  /* GM 초상 슬롯 — 나레이션의 화자 (유머 톤 강화). 1열 전체를 채우는 정사각
+     (96px 고정이 답답하다는 피드백 — 패널 높이 연동). 에셋 수령 전 플레이스홀더 프레임 */
+  .gm-portrait-slot {
+    height: 100%;
+    aspect-ratio: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    background: oklch(0.19 0.018 130);
+    box-shadow: inset 0 0 0 2px oklch(0.34 0.03 110);
+    color: var(--ink-dim);
+    font-family: 'Galmuri9';
+    font-size: 11px;
+    image-rendering: pixelated;
   }
 
   /* 패널 속 '파인 우물' — 지도·로그처럼 내용이 담기는 영역의 깊이감 (상·좌 그림자 + 하단 미광) */

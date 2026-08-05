@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Dices } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Dices, Drama } from 'lucide-react'
 import { BOSS_SPRITE, sceneBackgroundOf } from './gameAssets'
 import MonsterSprite from './MonsterSprite'
 import { formatNarration } from './narrationFormat'
@@ -313,8 +313,15 @@ export default function ScenePanel({
         {overlay}
       </div>
 
-      {/* 문장 단위 분절 — 긴 단일 문단 서술의 가독성 (narrationFormat, pre-line 렌더) */}
-      <p className="scene-description">{formatNarration(scene.description)}</p>
+      {/* 나레이션 패널 — GM 초상(화자) + 문장 단위 분절 서술 (narrationFormat, pre-line 렌더).
+          초상은 에셋 수령 전 플레이스홀더 (ART.md 필요 에셋 9번 — AI GM 초상화) */}
+      <div className="scene-description">
+        <span className="gm-portrait-slot" aria-hidden>
+          <Drama size={44} />
+          <span>GM</span>
+        </span>
+        <p className="scene-description-text">{formatNarration(scene.description)}</p>
+      </div>
     </section>
   )
 }

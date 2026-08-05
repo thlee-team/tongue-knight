@@ -156,6 +156,61 @@ no text, no watermark
 - **pleased (만족 — GM 승인 리액션)**: `a bright pleased expression: wide satisfied grin, eyebrows raised, sparkling eyes — the face of someone whose words just worked perfectly`
 - **flustered (당황 — GM 거절 리액션)**: `a flustered panicked expression: wavering open mouth, wide unsettled eyes, a single sweat drop on the temple, eyebrows tilted up — the face of someone whose words just fell flat`
 
+### AI GM 초상화 프롬프트 (4종 — 생성 예정)
+
+ART.md 필요 에셋 9번 (2026-08-06 ali 결정 — 나레이션 패널 좌측 화자, 유머 톤 강화).
+나레이션 패널의 GM 초상 슬롯(ScenePanel `gm-portrait-slot`)이 플레이스홀더로 기다린다.
+표정 4종: **neutral**(평소 나레이션) / **thinking**(GM 응답 생성 대기 표시용 — 연동은
+수령 후 별도 작업) / **approve**(승인 리액션) / **reject**(거절 리액션). 주인공 초상화와
+같은 방식 — **기본(neutral)을 먼저 생성**하고, 표정 변형 3종은 기본을 레퍼런스 이미지로
+첨부해 표정 지시만 바꿔 생성한다 (동일 인물 유지).
+
+파일명 규칙: `src/assets/portrait/gm_{표정코드}.png` (neutral / thinking / approve /
+reject), 후처리: **128×128** 최근접 이웃 리사이즈 (배경 포함 정방형 버스트 — 투명 배경
+아님). 96이 아닌 128인 이유: 표시 슬롯이 패널 높이 연동(FHD 기준 약 137px)이라 96 원본은
+확대 시 픽셀이 뭉개진다.
+
+기본(neutral) 프롬프트 — 던전을 읽어주고 주인공의 말빨을 심판하는 익살스러운 화자:
+
+```
+cute chibi pixel art, 128x128 character portrait, bust shot,
+the game master of a comedy dungeon crawler: a mysterious hooded storyteller
+who narrates the dungeon and judges the hero's silver tongue,
+front view, head and shoulders centered and filling most of the frame,
+dark hooded robe with warm amber trim, face clearly visible under the hood,
+calm all-knowing smile, half-lidded eyes, one eyebrow slightly raised,
+simple dark mine rock background kept plain and out of focus,
+thick dark outline, limited palette, flat shading,
+saturated character accent colors over a dark-toned base,
+simple 2-3 step shading,
+avoid large pure black or pure white areas except the outline,
+no text, no watermark
+```
+
+표정 변형 프롬프트 (완성된 neutral을 레퍼런스 이미지로 첨부):
+
+```
+same character as the attached reference image:
+keep the exact same art style, palette, hood, robe and background,
+only change the facial expression as follows —
+{표정별 지시}
+cute chibi pixel art, 128x128 character portrait, bust shot, front view,
+thick dark outline, limited palette, flat shading,
+no text, no watermark
+```
+
+표정별 지시:
+
+- **thinking (생각중 — GM 응답 대기)**: `a pondering expression: eyes narrowed and
+  looking up to one side, small pursed mouth, one hand stroking the chin —
+  the face of a game master weighing whether to allow a clever plea`
+- **approve (승인 리액션)**: `a delighted approving expression: wide entertained grin,
+  bright open eyes, eyebrows raised — the face of a game master genuinely amused
+  by a clever plea`
+- **reject (거절 리액션)**: `an unimpressed rejecting expression: flat half-lidded
+  eyes, deadpan frown, one eyebrow raised high — the face of a game master who
+  has just heard a terrible excuse`
+
 ### 보스 일러스트 프롬프트 — 코볼트 대장 (생성 예정)
 
 ART.md 필요 에셋 4번. **256×256 투명 스프라이트** (일반 몬스터 128의 2배 — 씬 배경
