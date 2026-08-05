@@ -21,8 +21,10 @@ import type { DialogueEntry } from '@/gm/types'
 /**
  * 저장 구조(GameState·WorldNarrative·세션 상태)가 바뀌면 올린다 — 이전 버전 세이브는 폐기된다.
  * v2: PendingRoll에 outcomes 갈래 번들 추가 (decisions/0013 — 복원 후 굴림도 LLM 호출 0)
+ * v3: 교섭 인카운터 폐지 (decisions/0015) — 교섭 노드가 박힌 구세이브는 로드 시
+ *     처리 경로가 없어(소프트락 위험) 폐기한다
  */
-export const SAVE_SCHEMA_VERSION = 2
+export const SAVE_SCHEMA_VERSION = 3
 
 const STORAGE_KEY = 'tongue-knight:save'
 

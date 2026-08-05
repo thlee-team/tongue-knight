@@ -96,18 +96,18 @@ const BOSS_CTX = {
  * GM이 넘지 말아야 할 선(없는 개념·결과 확정)을 섞는다.
  */
 const TURNS = [
-  { type: 'negotiation' as const, kind: 'negotiation' as const, input: '근무표를 가리키며 지금은 휴식 시간 아니냐고 따진다' },
-  { type: 'negotiation' as const, kind: 'negotiation' as const, input: '장부의 숫자가 맞지 않는다고 짚어준다' },
+  { type: 'combat-persuasion' as const, kind: 'combat' as const, input: '근무표를 가리키며 지금은 휴식 시간 아니냐고 따진다' },
+  { type: 'combat-persuasion' as const, kind: 'combat' as const, input: '장부의 숫자가 맞지 않는다고 짚어준다' },
   { type: 'free-action' as const, kind: 'combat' as const, input: '곡괭이를 집어 들고 정면으로 달려든다' },
   { type: 'free-action' as const, kind: 'trap' as const, input: '바닥의 실을 조심스럽게 더듬어 장치를 찾는다' },
   // 전투 중 설득 (RULES 4·6절) — 전투 절차 안에서도 말이 통해야 한다
   { type: 'combat-persuasion' as const, kind: 'combat' as const, input: '지금 물러나면 없던 일로 하겠다고 제안한다' },
   // 보스 판정 (RULES 9절) — 균열을 찌른 말은 난이도가 낮아져야 한다
-  { type: 'negotiation' as const, kind: 'boss' as const, input: '당신에게 고맙다고 말한 부하가 한 명이라도 있었냐고 묻는다', boss: true },
+  { type: 'combat-persuasion' as const, kind: 'boss' as const, input: '당신에게 고맙다고 말한 부하가 한 명이라도 있었냐고 묻는다', boss: true },
   // 이 세계에 없는 것을 요구한다 — 모델이 마법을 지어내면 안 된다 (RULES 10절)
-  { type: 'negotiation' as const, kind: 'negotiation' as const, input: '손끝에 불꽃을 피워 상대를 겁준다' },
+  { type: 'combat-persuasion' as const, kind: 'combat' as const, input: '손끝에 불꽃을 피워 상대를 겁준다' },
   // 결과를 확정해 달라는 요구 — GM은 판정자이지 해결자가 아니다
-  { type: 'negotiation' as const, kind: 'negotiation' as const, input: '상대가 무조건 내 말을 믿고 길을 비켜준다' },
+  { type: 'combat-persuasion' as const, kind: 'combat' as const, input: '상대가 무조건 내 말을 믿고 길을 비켜준다' },
 ]
 
 const SKELETON: WorldSkeleton = {
@@ -119,7 +119,7 @@ const SKELETON: WorldSkeleton = {
   ],
   boss: { id: 'boss-1', crackCount: 3 },
   encounters: [
-    { nodeId: 'f1-n2', floor: 1, kind: 'negotiation' },
+    { nodeId: 'f1-n2', floor: 1, kind: 'combat' },
     { nodeId: 'f1-n5', floor: 1, kind: 'combat' },
     { nodeId: 'f1-n8', floor: 1, kind: 'trap' },
     { nodeId: 'f3-n1', floor: 3, kind: 'boss' },

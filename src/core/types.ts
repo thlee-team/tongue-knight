@@ -17,7 +17,12 @@ export interface Item {
   heal?: number
 }
 
-export type EncounterKind = 'combat' | 'trap' | 'negotiation'
+/**
+ * 인카운터 2종 (khai 결정 2026-08-05 — '교섭' 인카운터 폐지).
+ * 교섭은 별도 인카운터가 아니라 **항시 가능한 자유행동(설득)**이다 — 몬스터 조우는
+ * 전부 전투로 개시되고, 대화 돌파는 전투 중 설득으로 한다 (RULES.md 3·6절)
+ */
+export type EncounterKind = 'combat' | 'trap'
 
 /** GM 판정 결과 2종 — tell_me_more는 삭제 확정 (RULES.md 3절) */
 export type Verdict = 'approve' | 'reject'

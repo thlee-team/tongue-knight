@@ -82,27 +82,12 @@ async function autoPlay(seed: number): Promise<boolean> {
     const game = s.game
     const node = currentFloorMap(game).nodes.find((n) => n.id === game.currentNodeId)!
 
-    // 2. 후속 교섭 대기 중 — 설득, 소진 시 물러서기 (함정 pending은 세션이 자동 처리)
-    if (game.pendingFollowUpEncounter) {
-      if (game.pendingFollowUpEncounter.kind === 'trap') return false // 세션 없이 잔존 — 비정상
-      if (!s.freeAction || (s.freeAction.usesLeft === 0 && s.freeAction.phase === 'idle')) {
-        s.leaveEncounter() // 자유행동 소진 — 결렬 종결로 진행
-      } else {
-        await s.persuade(PERSUADE_INPUT)
-      }
-      continue
-    }
+    // 2. 후속 인카운터 대기 중 — 전투/함정은 트리거 시 세션이 시작됐어야 한다 (1·1.5에서 처리)
+    if (game.pendingFollowUpEncounter) return false // 세션 없이 잔존 — 비정상
 
-    // 3. 현재 노드의 미해결 교섭 — 설득, 소진 시 물러서기
+    // 3. 현재 노드의 미해결 인카운터 — 전투/함정뿐 (교섭 인카운터 폐지)
     if (node.content.type === 'encounter' && !game.resolvedNodeIds.includes(node.id)) {
       if (node.content.kind === 'trap') return false // 트리거 시 자동 처리됐어야 함 — 비정상
-      if (node.content.kind === 'negotiation') {
-        if (!s.freeAction || (s.freeAction.usesLeft === 0 && s.freeAction.phase === 'idle')) {
-          s.leaveEncounter()
-        } else {
-          await s.persuade(PERSUADE_INPUT)
-        }
-      }
       // combat은 위 1번에서 처리 (트리거 시 세션이 이미 시작됨)
       continue
     }
@@ -408,60 +393,6 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     expect(loaded.freeAction).toEqual({ phase: 'idle', usesLeft: 3, retriesLeft: null })
   })
 
-  it('교섭에서 물러서면 결렬 종결(해소)되고 이동이 풀린다', async () => {
-    await useGameStore.getState().newGame(42)
-    const game = useGameStore.getState().game!
-    // 교섭 노드에 서 있고 자유행동을 소진한 상황을 구성
-    let staged: GameState | null = null
-    for (const floor of game.map) {
-      const node = floor.nodes.find((n) => n.content.type === 'encounter' && n.content.kind === 'negotiation')
-      if (node) {
-        staged = structuredClone(game)
-        staged.currentFloor = floor.floor
-        staged.currentNodeId = node.id
-        break
-      }
-    }
-    if (!staged) return // 이 시드에 교섭이 없으면 스킵 (스모크에서 커버)
-    useGameStore.setState({ game: staged, freeAction: { phase: 'idle', usesLeft: 0, retriesLeft: null }, combat: null, ending: null })
-
-    useGameStore.getState().leaveEncounter()
-    const s = useGameStore.getState()
-    expect(s.game!.resolvedNodeIds).toContain(staged.currentNodeId)
-    // 결렬 후에도 "내 턴" — 노드 컨텍스트의 잔여 횟수로 재초기화 (소비 이력 기준, RULES.md 3절)
-    expect(s.freeAction).toEqual({ phase: 'idle', usesLeft: 3, retriesLeft: null })
-    expect(plainText(s.log.at(-1)!)).toContain('교섭 결렬')
-
-    // 결렬 후 자유행동은 떠난 상대와의 교섭이 아니다 — free-action·상대 없음·장면 none
-    // (교섭 재분류 시 성공이 인카운터 해소 흐름을 다시 탄다 — Codex 리뷰 PR #25)
-    const original = useGameStore.getState().gm
-    try {
-      const captured: { turnType: string; kind: string; hasMonster: boolean }[] = []
-      useGameStore.setState({
-        gm: {
-          generateWorld: (r) => original.generateWorld(r),
-          epilogue: (r) => original.epilogue(r),
-          turn: (r) => {
-            captured.push({ turnType: r.turnType, kind: r.node.kind, hasMonster: r.monster !== undefined })
-            return original.turn(r)
-          },
-        },
-      })
-      await useGameStore.getState().persuade(PERSUADE_INPUT)
-      expect(captured[0]).toEqual({ turnType: 'free-action', kind: 'none', hasMonster: false })
-      const logStart = useGameStore.getState().log.length
-      if (useGameStore.getState().freeAction?.phase === 'awaiting-dice') {
-        await useGameStore.getState().rollDice()
-        const persuadedAfter = useGameStore.getState().game!.playHistory.persuadedMonsterIds
-        const newLines = useGameStore.getState().log.slice(logStart).map(plainText)
-        expect(newLines.some((l) => l.includes('인카운터 해소'))).toBe(false) // 재해소 흐름 금지
-        expect(persuadedAfter).toEqual([]) // 떠난 상대가 설득 기록에 추가되지 않는다
-      }
-    } finally {
-      useGameStore.setState({ gm: original })
-    }
-  })
-
   it('busy(설득 응답 대기) 중에는 전투·아이템 액션이 차단된다 (경합 방지)', async () => {
     await useGameStore.getState().newGame(42)
     const before = useGameStore.getState().game!
@@ -526,6 +457,74 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
       // 사망이면 다음 시드에서 재시도
     }
     throw new Error('전투 승리 시드를 찾지 못함')
+  })
+
+  it('전투 고정행동 — 방어·대기·아이템 사용이 턴을 소비한다 (RULES.md 4절)', async () => {
+    await useGameStore.getState().newGame(9)
+    const game = structuredClone(useGameStore.getState().game!)
+    game.player.hp = Math.max(1, game.player.hp - 5) // 회복 여지 확보
+    game.player.inventory[0] = { id: 'potion-test', name: '시험용 물약', heal: 3 }
+    const monsterId = Object.keys(game.monsters)[0]
+    const combat = { nodeId: game.currentNodeId, monsterId, turn: 'player' as const, status: 'ongoing' as const }
+    useGameStore.setState({ game, combat, freeAction: null, trapSession: null, pendingRoll: null, ending: null })
+
+    // 방어 — 턴 소비 + 태세 표시
+    useGameStore.getState().defend()
+    expect(useGameStore.getState().combat).toMatchObject({ turn: 'monster', defendActive: true })
+
+    // 몬스터 턴에는 아이템 사용이 차단된다 (플레이어 턴 전용 고정행동)
+    useGameStore.getState().useInventoryItem(0)
+    expect(useGameStore.getState().game!.player.inventory[0]).not.toBeNull()
+
+    // 대기 — 효과 없이 턴만 넘긴다 (방어 태세는 세션 값 그대로)
+    useGameStore.setState({ combat: { ...useGameStore.getState().combat!, turn: 'player' } })
+    useGameStore.getState().waitTurn()
+    expect(useGameStore.getState().combat!.turn).toBe('monster')
+
+    // 전투 중 아이템 사용 — 소비 + 턴 소비 (전투 밖 무비용과 구분 — RULES.md 3·4절)
+    useGameStore.setState({ combat: { ...useGameStore.getState().combat!, turn: 'player' } })
+    const hpBefore = useGameStore.getState().game!.player.hp
+    useGameStore.getState().useInventoryItem(0)
+    const s = useGameStore.getState()
+    expect(s.game!.player.inventory[0]).toBeNull()
+    expect(s.game!.player.hp).toBe(hpBefore + 3)
+    expect(s.combat!.turn).toBe('monster')
+
+    useGameStore.setState({ combat: null, freeAction: null }) // 다음 테스트 오염 방지
+  })
+
+  it('몬스터 턴 자동 공격은 승인된 대기 굴림을 파기하지 않는다 — 파기는 플레이어의 행동 선택만 (셀프리뷰 P2)', async () => {
+    await useGameStore.getState().newGame(9)
+    const game = useGameStore.getState().game!
+    const monsterId = Object.keys(game.monsters)[0]
+    const pendingRoll = {
+      dc: 10,
+      turnId: 't1',
+      turnType: 'combat-persuasion' as const,
+      monsterId,
+      userInput: '항복을 권한다',
+      outcomes: { success: { narration: 's' }, failure: { narration: 'f' } },
+    }
+    const staged = {
+      game,
+      pendingRoll,
+      freeAction: { phase: 'awaiting-dice' as const, usesLeft: 2, retriesLeft: null },
+      trapSession: null,
+      ending: null,
+    }
+
+    // 몬스터 턴(자동 진행 타이머의 attack 호출) — 승인 직후의 굴림이 유저 결정 없이 사라지면 안 된다
+    useGameStore.setState({ ...staged, combat: { nodeId: game.currentNodeId, monsterId, turn: 'monster', status: 'ongoing' } })
+    useGameStore.getState().attack()
+    expect(useGameStore.getState().pendingRoll).toEqual(pendingRoll)
+    expect(useGameStore.getState().freeAction?.phase).toBe('awaiting-dice')
+
+    // 플레이어 턴의 공격 = 다른 행동 선택 — 기존 규약대로 파기 (RULES.md 3절)
+    useGameStore.setState({ ...staged, combat: { nodeId: game.currentNodeId, monsterId, turn: 'player', status: 'ongoing' } })
+    useGameStore.getState().attack()
+    expect(useGameStore.getState().pendingRoll).toBeNull()
+
+    useGameStore.setState({ combat: null, freeAction: null, pendingRoll: null }) // 오염 방지
   })
 
   it('묘사 재진입 시 자유행동이 리필되지 않는다 (소비 이력 영속 — 파밍 차단, RULES.md 3절)', async () => {

@@ -25,11 +25,12 @@ const combat: Skill = {
 
 const trap: Skill = {
   id: 'trap',
-  description: '함정 판정 — 지각 → 해제 → 회피 순서',
+  description: '함정 판정 — 지각 → 해제(실패 시 즉시 피해) 또는 조심히 통과(회피)',
   order: 10,
   match: ({ prompt, aux }) => aux?.kind === 'trap' || /함정|덫|실|철사|장치|해제|살펴본다|더듬/.test(prompt),
   body: [
-    '함정은 순서가 정해져 있다. 지각으로 알아채고, 알아챘으면 해제를 시도할 수 있고, 실패하면 회피 판정으로 간다.',
+    '함정은 순서가 정해져 있다. 지각으로 알아채면 해제 시도와 조심히 통과(회피 판정) 중 하나를 고른다. 지각에 실패하면 회피 판정이다.',
+    '해제에 실패하면 함정을 건드린 것이다 — 회피 기회 없이 피해가 즉시 확정된다. 해제는 무피해 확정에 도전하는 고위험 선택으로 다룬다.',
     '지각과 해제는 말빨, 회피는 운으로 굴린다.',
     '플레이어가 함정의 존재를 이미 알고 손대는 상황이면 지각을 다시 굴리지 않는다.',
     '해제 난이도는 함정마다 정해져 있으니 임의로 낮추지 않는다. 다만 도구·환경을 활용하면 조정할 수 있다.',
@@ -40,8 +41,8 @@ const negotiation: Skill = {
   id: 'negotiation',
   description: '교섭 판정 — 상대의 욕구와 태도를 지렛대로',
   order: 10,
-  match: ({ prompt, aux }) =>
-    aux?.kind === 'negotiation' || /설득|협상|회유|거래|제안|속인다|꼬드|부탁|묻는다|말을 건다/.test(prompt),
+  match: ({ prompt }) =>
+    /설득|협상|회유|거래|제안|속인다|꼬드|부탁|묻는다|말을 건다/.test(prompt),
   body: [
     '교섭은 상대가 무엇을 원하는지에 걸린다. 페르소나의 want와 weakness를 찌른 말은 난이도를 낮춘다.',
     '상대의 현재 태도를 반영한다. 이미 호의적이면 쉬워지고, 방금 모욕당했다면 어려워진다.',
@@ -250,7 +251,7 @@ export function d20Routes(plan: D20ModelPlan = {}): RouteRule[] {
     // 판정 턴은 유저가 그대로 기다리는 자리다. 확장 사고를 끄고 effort를 낮추면
     // 실측 29초 → 10초가 된다(Sonnet 5). 게다가 재요청·실패도 함께 줄었다 —
     // 오래 생각한다고 규칙을 더 잘 지키는 게 아니다.
-    kindRule('d20-turn', ['turn', 'combat', 'trap', 'negotiation', 'boss'], {
+    kindRule('d20-turn', ['turn', 'combat', 'trap', 'boss'], {
       model: plan.turn,
       effort: plan.turnEffort ?? q.turn.effort,
       thinking: plan.turnThinking ?? q.turn.thinking,

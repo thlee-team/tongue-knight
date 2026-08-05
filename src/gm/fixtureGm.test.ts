@@ -25,7 +25,7 @@ function baseContext() {
   return {
     turnId: 'turn-1',
     player: { stats: state.player.stats, hp: state.player.hp, inventory: state.player.inventory },
-    node: { id: 'f1-n1', floor: 1, kind: 'negotiation' as const },
+    node: { id: 'f1-n1', floor: 1, kind: 'combat' as const },
     monster: { id: 'm1', stats: state.player.stats, persona: null },
     history: [] as string[],
   }
@@ -48,7 +48,6 @@ const PACK: MockContentPack = {
   encounterIntros: {
     combat: ['캡처 전투 인트로'],
     trap: ['캡처 함정 인트로'],
-    negotiation: ['캡처 교섭 인트로'],
   },
   encounterFallbacks: {
     combat: [{ verdict: 'approve', narration: '캡처 전투 폴백', diceRoll: { required: true, stat: 'tongue', dc: 13 } }],
@@ -99,7 +98,7 @@ describe('fixtureGm — 시작 생성 오버레이', () => {
 
       for (const encounter of request.encounters) {
         const detail = response.encounterDetails[encounter.nodeId]
-        expect(detail.intro, `${ctx} ${encounter.nodeId}`).toBe(`캡처 ${{ combat: '전투', trap: '함정', negotiation: '교섭' }[encounter.kind]} 인트로`)
+        expect(detail.intro, `${ctx} ${encounter.nodeId}`).toBe(`캡처 ${{ combat: '전투', trap: '함정' }[encounter.kind]} 인트로`)
         // 폴백은 항상 주사위 경로 유지 (RULES.md 10절)
         expect(detail.fallback.verdict, ctx).toBe('approve')
         expect(detail.fallback.diceRoll?.required, ctx).toBe(true)
@@ -165,7 +164,7 @@ describe('fixtureGm — GM 턴', () => {
     const response = await gm.turn({
       ...baseContext(),
       node: { id: 'f3-boss', floor: 3, kind: 'boss' as const },
-      turnType: 'negotiation',
+      turnType: 'combat-persuasion',
       userInput: '광산 운영이 훌륭하다고 치켜세우며 협상을 청한다',
     })
     expect(response.verdict).toBe('approve')

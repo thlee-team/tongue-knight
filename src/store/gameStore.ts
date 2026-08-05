@@ -6,14 +6,8 @@
 import { create } from 'zustand'
 import type { GameState, TriggeredEncounter } from '@/core/types'
 import { createSeededRng, type Rng } from '@/core/rng'
-import {
-  abandonNegotiation,
-  advanceFloor,
-  canAdvanceFloor,
-  currentFloorMap,
-  moveToNode,
-} from '@/core/exploration'
-import { fleeCombat, performAttack, startCombat, type CombatSession } from '@/core/combat'
+import { advanceFloor, canAdvanceFloor, currentFloorMap, moveToNode } from '@/core/exploration'
+import { DEFEND_BONUS, fleeCombat, passPlayerTurn, performAttack, performDefend, startCombat, type CombatSession } from '@/core/combat'
 import { beginTrap, continueTrap, type TrapOutcome, type TrapSession } from '@/core/trap'
 import { abandonPendingDice, canAttempt, createFreeActionStateFor, type FreeActionState } from '@/core/freeAction'
 import { advanceFollowUp } from '@/core/followUp'
@@ -87,13 +81,15 @@ export interface GameStore {
   move(nodeId: string): void
   goNextFloor(): void
   attack(): void
+  /** 방어 — 턴 소비, 다음 몬스터 공격 1회에 방어력 +5 (RULES.md 4절) */
+  defend(): void
+  /** 대기 — 효과 없이 턴만 넘긴다 (RULES.md 4절) */
+  waitTurn(): void
   flee(): void
   resolveTrapHere(attemptDisarm: boolean): void
   persuade(userInput: string): Promise<void>
   /** 승인된 설득의 주사위 굴림 확정 (RULES.md 3절 — 굴림은 유저의 결정) */
   rollDice(): Promise<void>
-  /** 교섭에서 물러선다 — 결렬 종결(해소, 재발동 없음). 전투 이탈은 flee */
-  leaveEncounter(): void
   advanceDescription(): void
   collectClue(): void
   pickup(): void
@@ -365,8 +361,10 @@ export const useGameStore = create<GameStore>((set, get) => {
       const combat = get().combat
       // busy 중(설득 응답 대기) 전투 액션 차단 — 늦은 응답이 전투 진행을 덮어쓰는 경합 방지
       if (!game || !combat || combat.status !== 'ongoing' || get().busy || get().ending) return
-      // 굴림 대기 중 공격 = 대기 굴림 파기 (사용은 이미 차감 — RULES.md 3절 다른 행동 선택)
-      discardPendingRoll()
+      // 굴림 대기 중 공격 = 대기 굴림 파기 (사용은 이미 차감 — RULES.md 3절 다른 행동 선택).
+      // 파기는 **플레이어의 행동 선택**일 때만 — 몬스터 턴 자동 진행(UI 타이머)이 승인 직후의
+      // 굴림을 유저 결정 없이 파기하면 안 된다 (셀프리뷰 P2)
+      if (combat.turn === 'player') discardPendingRoll()
       const step = performAttack(game, combat, get().rng)
       set({ combat: step.combat })
       const monster = game.monsters[combat.monsterId]
@@ -378,12 +376,12 @@ export const useGameStore = create<GameStore>((set, get) => {
       }
       const isPlayerAttack = step.result.attacker === 'player'
       const attackerToken: LogToken = isPlayerAttack ? '플레이어' : L.monster(monster)
-      const defense = isPlayerAttack ? monster.stats.defense : game.player.stats.defense
       const attackRoll = L.attackRoll({
         roll: step.result.roll,
         modifier: step.result.attackValue - step.result.roll,
         total: step.result.attackValue,
-        defense,
+        // 실제 계산에 쓰인 방어력 — 방어 태세 보정 포함 (core가 결과에 동봉)
+        defense: step.result.defense,
         hit: !step.result.evaded,
       })
       const tokens: LogToken[] = [attackerToken, '의 공격 (', attackRoll, ')']
@@ -399,6 +397,23 @@ export const useGameStore = create<GameStore>((set, get) => {
         set({ combat: null, freeAction: createFreeActionStateFor(step.state), pendingRoll: null })
       }
       commit(step.state, '전투')
+    },
+
+    defend() {
+      const combat = get().combat
+      if (!get().game || !combat || combat.status !== 'ongoing' || combat.turn !== 'player' || get().busy || get().ending) return
+      // 턴 소비 행동 = 장면 진행 — 대기 굴림 파기 (RULES.md 3절, 공격과 동일)
+      discardPendingRoll()
+      set({ combat: performDefend(combat) })
+      pushLog('event', `방어 태세를 취한다 — 다음 공격에 방어력 +${DEFEND_BONUS}`)
+    },
+
+    waitTurn() {
+      const combat = get().combat
+      if (!get().game || !combat || combat.status !== 'ongoing' || combat.turn !== 'player' || get().busy || get().ending) return
+      discardPendingRoll()
+      set({ combat: passPlayerTurn(combat) })
+      pushLog('event', '섣불리 움직이지 않고 상대를 살핀다.')
     },
 
     flee() {
@@ -560,17 +575,6 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (result.triggered && !get().ending) onTriggered(result.triggered)
     },
 
-    leaveEncounter() {
-      const game = get().game
-      if (!game || get().busy || get().ending || get().combat?.status === 'ongoing') return
-      const result = abandonNegotiation(game) // 이탈 가능 판정·해소는 core 소유
-      if (!result.ok) return
-      // 대기 굴림 파기 (사용은 이미 차감) — 결렬 후에도 "내 턴", 잔여 횟수로 재초기화
-      set({ freeAction: createFreeActionStateFor(result.state), pendingRoll: null })
-      pushLog('event', '말을 거두고 물러선다 — 교섭 결렬.')
-      commit(result.state)
-    },
-
     advanceDescription() {
       const game = get().game
       if (!game || get().busy || get().ending) return
@@ -620,10 +624,19 @@ export const useGameStore = create<GameStore>((set, get) => {
     useInventoryItem(slot) {
       const game = get().game
       if (!game || get().busy || get().ending) return
+      // 전투 중 아이템 사용은 턴 소비 행동 (RULES.md 4절) — 플레이어 턴에만 허용.
+      // 전투 밖에서는 기존 무비용 부가 행동 그대로 (3절)
+      const combat = get().combat
+      if (combat && combat.status === 'ongoing' && combat.turn !== 'player') return
       const item = game.player.inventory[slot]
       const result = consumeItem(game, slot)
       if (result.ok) {
         pushLog('event', item ? L.item(item) : '아이템', ' 사용 — ', L.heal(result.healed ?? 0), ' (', L.hp(result.state.player.hp), ')')
+        if (combat && combat.status === 'ongoing') {
+          discardPendingRoll()
+          set({ combat: passPlayerTurn(combat) })
+          pushLog('event', '아이템을 꺼내 쓰는 사이 틈이 생겼다 — 상대의 차례.')
+        }
         commit(result.state)
       }
     },

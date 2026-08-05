@@ -121,7 +121,7 @@ describe('자유행동 상태기계 (RULES.md 3절)', () => {
 
     // 같은 노드의 후속 인카운터 컨텍스트는 독립 3회
     const withPending = structuredClone(state)
-    withPending.pendingFollowUpEncounter = { kind: 'negotiation', nodeId: state.currentNodeId, monsterId: 'm-x' }
+    withPending.pendingFollowUpEncounter = { kind: 'combat', nodeId: state.currentNodeId, monsterId: 'm-x' }
     expect(remainingFreeActionUses(withPending)).toBe(FREE_ACTION_USES)
 
     // 묘사 노드: 묘사에서 3회를 다 써도 후속 인카운터는 3회로 시작한다
@@ -135,7 +135,7 @@ describe('자유행동 상태기계 (RULES.md 3절)', () => {
         expect(remainingFreeActionUses(atDescription)).toBe(0) // 묘사 소진
 
         const followUp = structuredClone(atDescription)
-        followUp.pendingFollowUpEncounter = { kind: 'negotiation', nodeId: node.id, monsterId: 'm-x' }
+        followUp.pendingFollowUpEncounter = { kind: 'combat', nodeId: node.id, monsterId: 'm-x' }
         expect(remainingFreeActionUses(followUp)).toBe(FREE_ACTION_USES) // 후속은 별도 3회
         expect(createFreeActionStateFor(followUp).usesLeft).toBe(FREE_ACTION_USES)
         return

@@ -128,8 +128,8 @@ function createDungeonMap(
       const s = placed.summary
       log(
         `[init] ${floor}층 콘텐츠 배치 — 묘사 ${s.description}, ` +
-          `인카운터 ${s.encounter.combat + s.encounter.trap + s.encounter.negotiation}` +
-          ` (전투 ${s.encounter.combat}/함정 ${s.encounter.trap}/교섭 ${s.encounter.negotiation}), 꽝 ${s.none}`,
+          `인카운터 ${s.encounter.combat + s.encounter.trap}` +
+          ` (전투 ${s.encounter.combat}/함정 ${s.encounter.trap}), 꽝 ${s.none}`,
       )
     }
     floors.push(map)

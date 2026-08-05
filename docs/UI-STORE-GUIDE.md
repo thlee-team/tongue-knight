@@ -19,10 +19,13 @@ const phase = useGameStore(selectPhase)
 | `loading` | 로딩 | GM 시작 생성 대기 | — |
 | `explore` | 탐사 | 맵·인접 노드 | `move(id)`, `goNextFloor()`, `pickup()`, `collectClue()`, `persuade(text)`, `rollDice()` |
 | `description` | 묘사 | 서술 로그·리액션 | `advanceDescription()` (+ explore 액션) |
-| `combat` | 전투 | 몬스터·HP | `attack()`, `flee()`, `persuade(text)`, `rollDice()` |
+| `combat` | 전투 (보스 포함) | 몬스터·HP | `attack()`, `defend()`, `waitTurn()`, `flee()`, `useInventoryItem(slot)`, `persuade(text)`, `rollDice()` |
 | `trap-choice` | 함정 (지각 성공) | 해제 시도 여부 선택지 2개 | `resolveTrapHere(true/false)`, `persuade(text)`, `rollDice()` |
-| `persuasion` | 교섭 | 대화 로그·입력창·물러서기 | `persuade(text)`, `rollDice()`, `leaveEncounter()` |
 | `ending` | 엔딩 | 에필로그(`epilogue`) | 사망 시 `loadFrom(point)` 3종 |
+
+> `persuasion` 국면과 `leaveEncounter()`는 **삭제**됐다 (khai 결정 2026-08-05 —
+> 교섭 인카운터 폐지, RULES.md 6절). 몬스터 조우는 전부 전투로 개시되고,
+> 교섭은 전투 중 설득(자유행동)으로 한다.
 
 - 국면 판별을 직접 하지 말 것: `combat !== null`·`node.content.type` 조합 해석은 스토어/셀렉터 몫.
 - 세부 데이터 셀렉터: `selectCurrentNode`, `selectAdjacentNodeIds`, `selectPlayer`,
@@ -51,6 +54,13 @@ function GameScreen() {
   공격 1회. **몬스터가 주도권을 잡은 턴·반격 턴도 UI가 `attack()`을 호출해야 진행된다** — 연출 페이스를
   UI가 소유하기 위한 설계다. 몬스터 턴을 자동 진행하려면 `combat.turn === 'monster'`일 때
   연출 후 이어서 호출하면 된다.
+- **전투 고정행동 3종 추가 (RULES.md 4절, khai 결정 2026-08-05)**: `defend()`(방어 —
+  다음 몬스터 공격 1회 방어력 +5, `combat.defendActive`로 태세 노출)·`waitTurn()`(대기 —
+  효과 없이 턴 넘김)·전투 중 `useInventoryItem()`(턴 소비). 셋 다 플레이어 턴 전용이고
+  호출 후 `combat.turn`이 `'monster'`가 되므로 몬스터 자동 진행 루프가 그대로 이어받는다.
+  뷰모델 액션 id는 `defend`·`combat-wait`(라벨 '방어한다'·'대기한다' — 노출·매핑 배선
+  완료). 전투 중 아이템 사용은 대기 굴림을 파기한다(턴 소비 행동 — 아래 파기 기준의
+  "무비용" 예외에서 전투 중만 제외).
 - **설득은 2단계다 (RULES.md 3절 주사위 대기 — ali 기획)**: `persuade(text)`는 GM verdict
   까지만 진행한다. approve면 `freeAction.phase === 'awaiting-dice'`로 멈추며, **주사위는
   `rollDice()`로 유저가 확정**해야 굴러간다 (판정 라인·결과 서술·정산이 이때 방출).
@@ -60,7 +70,7 @@ function GameScreen() {
   드문 경우만 재판단 호출로 수 초 걸릴 수 있다).
   굴림 버튼 활성 조건은 `selectCanRollDice`. **사용횟수는 승인 시점에 이미 차감**되어
   있고, 대기 중에도 남은 횟수가 있으면 `persuade`로 새 제안 제출 가능(기존 대기 굴림
-  파기). 장면을 진행·전환하는 행동(`leaveEncounter`·이동·공격·`advanceDescription`·
+  파기). 장면을 진행·전환하는 행동(이동·공격·방어·대기·`advanceDescription`·
   함정 해제)은 대기 굴림을 파기하고, 무비용 부가 행동(`pickup`·`collectClue`·
   `useInventoryItem`)은 유지한다 (RULES 3절 파기 기준).
 - **자유행동 입력창은 상시 노출 + 비활성화 제어** (STATE-ali 결정): 활성 조건은
@@ -76,11 +86,11 @@ function GameScreen() {
 - **함정은 2단계다 (RULES.md 5절)**: 진입 시 지각 판정이 자동으로 굴러가고, 지각 **실패면
   회피·피해까지 자동 적용**된다 (로그로만 표시 — 별도 화면 없음). 지각 **성공일 때만**
   `trap-choice` 국면이 되며 `resolveTrapHere(attemptDisarm)`를 "해제를 시도한다 /
-  조심히 지나간다" 두 버튼에 true/false로 연결한다. 자유행동(persuade)으로 우회 시도도
-  가능 — 성공하면 함정이 해소된다.
-- `leaveEncounter()`: 교섭에서 물러선다 — **결렬 종결**(해소, 재발동 없음, 전투 도망과 동형).
-  활성 조건은 `selectCanLeave`. 자유행동 3회를 소진해도 이 경로로 항상 빠져나갈 수 있다.
-  전투 이탈은 `flee()`, 보스 설득은 전투 세션 안의 `persuade`라 물러서기가 없다.
+  조심히 지나간다" 두 버튼에 true/false로 연결한다. **해제 실패는 회피 굴림 없이 즉시
+  피해다** (khai 결정 2026-08-05 — RULES.md 5절, 로그에 회피 굴림 라인이 없다).
+  자유행동(persuade)으로 우회 시도도 가능 — 성공하면 함정이 해소된다.
+- 인카운터 이탈은 `flee()` 하나다 — 교섭 인카운터·`leaveEncounter()`·`selectCanLeave`는
+  삭제됐다 (위 국면 표 참조). 보스 설득은 전투 세션 안의 `persuade`.
 - `loadFrom('encounter-entry' | 'floor-start' | 'game-start')`: 사망 엔딩 화면의
   로드 선택 3종. 로드 직후 해당 노드 인카운터는 자동 재발동된다 (별도 처리 불필요).
 - **localStorage 세이브 영속화는 자동이다** (`src/store/persistence.ts`) — 상태가 확정될

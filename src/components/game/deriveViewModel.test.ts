@@ -38,7 +38,6 @@ function baseInput(game: GameState): DeriveGameScreenInput {
     lingeringMonsterId: null,
     canMove: true,
     canPersuade: false,
-    canLeave: false,
     canAdvanceFloor: false,
     canRollDice: false,
     pendingRollDc: null,
@@ -157,7 +156,7 @@ describe('deriveViewModel — 전투 국면 (RULES.md 4절)', () => {
   it.each(SEEDS)('시드 %i: 인카운터 행동은 공격/도망 2종, 이동 버튼 없음', (seed) => {
     const { input } = combatInput(seed)
     const vm = deriveGameScreenVM(input)
-    expect(vm.scene.encounterActions.map((a) => a.id)).toEqual(['attack', 'flee'])
+    expect(vm.scene.encounterActions.map((a) => a.id)).toEqual(['attack', 'defend', 'combat-wait', 'flee'])
     expect(vm.scene.moveTargets).toEqual([])
     expect(vm.scene.monster?.monsterId).toBe(input.combat!.monsterId)
     // 몬스터 생명력은 공개 정보 (RULES.md 3절) — 체력바 표기용 hp/maxHp 동봉
@@ -193,7 +192,7 @@ describe('deriveViewModel — 전투 국면 (RULES.md 4절)', () => {
     const { input } = combatInput(1)
     input.game.player.inventory[0] = { id: 'i-potion', name: '회복 물약', heal: 5 }
     const vm = deriveGameScreenVM(input)
-    expect(vm.scene.encounterActions.map((a) => a.id)).toEqual(['attack', 'flee', 'use-heal-item'])
+    expect(vm.scene.encounterActions.map((a) => a.id)).toEqual(['attack', 'defend', 'combat-wait', 'flee', 'use-heal-item'])
   })
 
   it('몬스터 턴에는 인카운터 행동이 비워진다 (자동 진행은 컨테이너 소유)', () => {
@@ -252,7 +251,7 @@ describe('deriveViewModel — 함정·교섭 국면', () => {
     // 대기 중 + 재제안 가능: 굴림 버튼 노출 + 파기 경고 플레이스홀더 (RULES.md 3절 파기 기준)
     const awaiting = deriveGameScreenVM({
       ...baseInput(game),
-      phase: 'persuasion',
+      phase: 'explore',
       canMove: false,
       canPersuade: true,
       canRollDice: true,
@@ -265,7 +264,7 @@ describe('deriveViewModel — 함정·교섭 국면', () => {
     // 사용횟수 소진 후에도 대기 굴림은 유효 — 입력 비활성과 독립 (승인 시점 차감 규칙)
     const exhausted = deriveGameScreenVM({
       ...baseInput(game),
-      phase: 'persuasion',
+      phase: 'explore',
       canMove: false,
       canPersuade: false,
       canRollDice: true,
@@ -273,18 +272,10 @@ describe('deriveViewModel — 함정·교섭 국면', () => {
     expect(exhausted.status.freeAction.awaitingDice).toBe(true)
     expect(exhausted.status.freeAction.enabled).toBe(false)
     // 대기 없음: 버튼·카드 미노출, 플레이스홀더는 국면 기본값
-    const idle = deriveGameScreenVM({ ...baseInput(game), phase: 'persuasion', canMove: false, canPersuade: true })
+    const idle = deriveGameScreenVM({ ...baseInput(game), phase: 'explore', canMove: false, canPersuade: true })
     expect(idle.status.freeAction.awaitingDice).toBe(false)
     expect(idle.status.freeAction.placeholder).not.toContain('파기')
     expect(idle.scene.dicePrompt).toBeNull()
-  })
-
-  it('교섭 물러서기는 canLeave일 때만 노출 (RULES.md 6절 — 결렬 종결)', () => {
-    const game = makeState(1)
-    const withLeave = deriveGameScreenVM({ ...baseInput(game), phase: 'persuasion', canMove: false, canLeave: true })
-    expect(withLeave.scene.encounterActions.map((a) => a.id)).toEqual(['leave'])
-    const withoutLeave = deriveGameScreenVM({ ...baseInput(game), phase: 'persuasion', canMove: false, canLeave: false })
-    expect(withoutLeave.scene.encounterActions).toEqual([])
   })
 })
 

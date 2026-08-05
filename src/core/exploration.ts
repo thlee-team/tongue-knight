@@ -84,27 +84,6 @@ export function moveToNode(state: GameState, nodeId: string): MoveResult {
   return { ok: true, ...enterNode(state, nodeId) }
 }
 
-/** 교섭 물러서기 가능 여부 — pending 후속 교섭 또는 현재 노드의 미해결 교섭 (RULES.md 3·6절) */
-export function canAbandonNegotiation(state: GameState): boolean {
-  const pending = state.pendingFollowUpEncounter
-  if (pending) return pending.kind === 'negotiation'
-  const node = currentFloorMap(state).nodes.find((n) => n.id === state.currentNodeId)!
-  return (
-    node.content.type === 'encounter' &&
-    node.content.kind === 'negotiation' &&
-    !state.resolvedNodeIds.includes(node.id)
-  )
-}
-
-/**
- * 교섭 물러서기 — 결렬 종결. 해당 인카운터는 해소되어 재발동 없다 (전투 도망과 동형).
- * 자유행동 소진 후에도 항상 존재하는 탈출 경로 (소프트락 방지).
- */
-export function abandonNegotiation(state: GameState): { ok: boolean; state: GameState } {
-  if (!canAbandonNegotiation(state)) return { ok: false, state }
-  return { ok: true, state: markEncounterResolved(state, state.currentNodeId) }
-}
-
 /**
  * GM teleport 행위 — 인접·층을 무시한 강제 이동 (RULES.md 10절, decisions/0010).
  * 진입 시맨틱(발견 표시·스냅샷 저장·인카운터 발동)은 일반 이동과 동일하다.

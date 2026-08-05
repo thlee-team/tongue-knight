@@ -1,5 +1,6 @@
 // 노드 콘텐츠 배치 (RULES.md 0·8절)
-// - 시작/끝 제외 노드의 20~60% 묘사, 30~40% 인카운터(전투/함정/교섭), 나머지 꽝
+// - 시작/끝 제외 노드의 20~60% 묘사, 30~40% 인카운터(전투/함정 — 교섭 인카운터는
+//   폐지, khai 결정 2026-08-05. 교섭은 항시 자유행동), 나머지 꽝
 // - 배치 위치는 셔플로 결정
 // - 묘사에는 후속(묘사/이벤트/인카운터/꽝)이 반드시 붙는다. 묘사→묘사는 깊이 제한으로 유한 종결.
 // - 이벤트(확정 보상)는 묘사의 후속으로만 등장한다.
@@ -10,7 +11,7 @@ import { randomInt, type Rng } from './rng'
 /** 묘사→묘사 중첩 최대 깊이 (루트 묘사 제외) — 사이클 불가·유한 종결 보장 */
 export const MAX_DESCRIPTION_DEPTH = 2
 
-const ENCOUNTER_KINDS: EncounterKind[] = ['combat', 'trap', 'negotiation']
+const ENCOUNTER_KINDS: EncounterKind[] = ['combat', 'trap']
 
 export interface PlacementSummary {
   description: number
@@ -44,7 +45,7 @@ export function placeNodeContents(rng: Rng, nodes: MapNode[]): PlacementResult {
 
   const summary: PlacementSummary = {
     description: descriptionCount,
-    encounter: { combat: 0, trap: 0, negotiation: 0 },
+    encounter: { combat: 0, trap: 0 },
     none: middle.length - descriptionCount - encounterCount,
   }
 
@@ -90,8 +91,6 @@ function generateEncounter(
     registries.traps[trap.id] = trap
     return { kind, trapId: trap.id }
   }
-  // 전투·교섭 모두 상대 몬스터를 배정한다 — 교섭 상대도 살펴보기·페르소나·결렬 후
-  // 전투 전환의 대상이 되는 동일한 엔티티다 (RULES.md 3절 살펴보기·6절)
   const monster = createBalancedMonster(rng, `m-${idBase}`)
   registries.monsters[monster.id] = monster
   return { kind, monsterId: monster.id }

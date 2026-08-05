@@ -283,7 +283,7 @@ describe('applyEffects (RULES.md 10절)', () => {
       kind: 'combat',
       nodeId: state.currentNodeId,
       monsterId: spawnedId,
-      spawned: { id: 'm-gm-7', intro: SPAWN_INTRO },
+      spawned: { id: spawnedId, intro: SPAWN_INTRO },
     })
     expect(next.pendingFollowUpEncounter).toEqual(triggered)
   })
@@ -318,13 +318,13 @@ describe('applyEffects (RULES.md 10절)', () => {
   })
 
   it('소환 전투 해소(처치·도망)는 노드와 분리된다 — 원래 배치 조우가 보존된다 (khai 결정 2026-08-05)', () => {
-    // 미해소 교섭 노드 위에서 소환된 전투를 구성
+    // 미해소 전투 노드 위에서 소환된 전투를 구성 (원래 배치 조우 보존 검증)
     const base = newGame()
-    const negotiationNode = base.map
+    const encounterNode = base.map
       .flatMap((f) => f.nodes)
-      .find((n) => n.content.type === 'encounter' && n.content.kind === 'negotiation')!
-    const floor = base.map.find((f) => f.nodes.some((n) => n.id === negotiationNode.id))!
-    const staged = { ...base, currentFloor: floor.floor, currentNodeId: negotiationNode.id }
+      .find((n) => n.content.type === 'encounter' && n.content.kind === 'combat')!
+    const floor = base.map.find((f) => f.nodes.some((n) => n.id === encounterNode.id))!
+    const staged = { ...base, currentFloor: floor.floor, currentNodeId: encounterNode.id }
     const { state: spawned, triggered } = applyEffects(
       staged,
       [{ type: 'spawn-encounter', persona: SPAWN_PERSONA, intro: SPAWN_INTRO }],
@@ -332,7 +332,7 @@ describe('applyEffects (RULES.md 10절)', () => {
       rng4(),
     )
     const spawnId = triggered!.kind !== 'boss' ? triggered!.spawned!.id : ''
-    const combat = { nodeId: negotiationNode.id, monsterId: triggered!.monsterId!, turn: 'player' as const, status: 'ongoing' as const, spawnId }
+    const combat = { nodeId: encounterNode.id, monsterId: triggered!.monsterId!, turn: 'player' as const, status: 'ongoing' as const, spawnId }
 
     // 처치: 소환 pending만 소멸 — 노드는 미해소 그대로 (원래 교섭이 이어진다)
     const weakened = structuredClone(spawned)
@@ -341,12 +341,12 @@ describe('applyEffects (RULES.md 10절)', () => {
     const win = performAttack(weakened, combat, createSeededRng(3))
     expect(win.combat.status).toBe('player-won')
     expect(win.state.pendingFollowUpEncounter).toBeNull() // 소환 해소 = pending 소멸
-    expect(win.state.resolvedNodeIds).not.toContain(negotiationNode.id) // 원래 조우 보존
+    expect(win.state.resolvedNodeIds).not.toContain(encounterNode.id) // 원래 배치 조우 보존
 
     // 도망: 동일 — 해당 소환만 해소 (RULES.md 4절의 전투 이탈 해소는 소환 인스턴스에 적용)
     const fled = fleeCombat(spawned, combat)
     expect(fled.state.pendingFollowUpEncounter).toBeNull()
-    expect(fled.state.resolvedNodeIds).not.toContain(negotiationNode.id)
+    expect(fled.state.resolvedNodeIds).not.toContain(encounterNode.id)
   })
 
   it('소환 pending 중에는 층 이동 불가 — pending이 층을 넘어 스냅샷에 박제되지 않는다 (셀프리뷰)', () => {
