@@ -762,6 +762,45 @@ describe('GM effects 채널 (RULES.md 10절, decisions/0010)', () => {
     expect(seen!.candidates!.monsters).toContain(state.boss.monsterId)
   })
 
+  it('기록된 flags·노트가 다음 판정 요청에 동봉된다 — 기억 읽기 통로 (decisions/0013 후속)', async () => {
+    const state = newGame()
+    // GM이 앞선 턴에 effects(flags·note)로 새겨 둔 상태를 재현
+    state.flags = { koboldWarned: true }
+    state.notes = ['코볼트에게 경고를 남겼다']
+    let seen: GMTurnRequest | null = null
+    const gm = stubGm({
+      'free-action': (req) => {
+        seen = req
+        return APPROVE_DC1(req)
+      },
+    })
+    await runPersuasion({
+      gm, rng: createSeededRng(1), state, narrative: null,
+      freeAction: createFreeActionState(), turnType: 'free-action',
+      userInput: '지난번에 경고했던 것을 다시 짚는다', turnId: 't1',
+    })
+    expect(seen!.flags).toEqual({ koboldWarned: true })
+    expect(seen!.notes).toContain('코볼트에게 경고를 남겼다')
+  })
+
+  it('빈 flags·노트는 요청에서 생략된다 (토큰 절약)', async () => {
+    const state = newGame()
+    let seen: GMTurnRequest | null = null
+    const gm = stubGm({
+      'free-action': (req) => {
+        seen = req
+        return APPROVE_DC1(req)
+      },
+    })
+    await runPersuasion({
+      gm, rng: createSeededRng(1), state, narrative: null,
+      freeAction: createFreeActionState(), turnType: 'free-action',
+      userInput: '주변을 크게 소리치며 살펴본다', turnId: 't1',
+    })
+    expect(seen!.flags).toBeUndefined()
+    expect(seen!.notes).toBeUndefined()
+  })
+
   it('teleport effect가 적용된다 — 위치·층·발견이 진입 시맨틱으로 갱신', async () => {
     const state = newGame()
     const target = state.map[1].startNodeId // 2층 시작 노드 — 인카운터 없음 (발동 없음)

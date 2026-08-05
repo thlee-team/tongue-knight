@@ -452,6 +452,9 @@ function buildTurnBase(state: GameState, args: Pick<PersuasionArgs, 'monsterId' 
     node: { id: node.id, floor: floor.floor, kind, ...(spawnedScene ? { spawned: true } : {}) },
     monster: monster ? { id: monster.id, stats: monster.stats, persona: monster.persona } : undefined,
     boss: isBoss ? { cracks: state.boss.cracks, notes: state.notes } : undefined,
+    // GM이 새겨 둔 기록의 읽기 통로 — flags(사실)·notes(노트)를 모든 턴에 동봉 (0013 후속)
+    ...(Object.keys(state.flags).length > 0 ? { flags: state.flags } : {}),
+    ...(state.notes.length > 0 ? { notes: state.notes } : {}),
     freeAction: { usesLeft: args.freeAction.usesLeft, retriesLeft: args.freeAction.retriesLeft },
     // effects 대상 후보 (RULES.md 10절) — GM은 이 안에서만 ID를 고른다 (core가 재검증).
     // monsters는 장면 조작(약화·기절) 대상이라 현재 조우 상대·보스도 포함한다

@@ -126,6 +126,13 @@ interface GMTurnRequestBase {
   monster?: { id: string; stats: Stats; persona: Persona | null }
   /** 보스전 컨텍스트 — 활성 균열 + 수집한 노트 (RULES.md 9절: DC 보정 없이 GM 참고) */
   boss?: { cracks: BossCrack[]; notes: string[] }
+  /**
+   * GM이 effects(flags)로 새겨 둔 사실들 — 기록을 되돌려 보여줘야 "기억"이 된다
+   * (쓰기만 있고 읽기가 없으면 flags는 죽은 채널이다). 비어 있으면 생략
+   */
+  flags?: Record<string, boolean>
+  /** 플레이어 노트(단서·note effect) — 보스전(boss.notes)만이 아니라 모든 턴에서 참고. 비어 있으면 생략 */
+  notes?: string[]
   /** 자유행동 잔여 (RULES.md 3절) */
   freeAction?: { usesLeft: number; retriesLeft: number | null }
   /**

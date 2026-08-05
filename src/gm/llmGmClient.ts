@@ -399,6 +399,9 @@ function turnAux(request: GMTurnRequest): Record<string, unknown> {
     aux.monster = { id: request.monster.id, stats: request.monster.stats, persona: request.monster.persona }
   }
   if (request.boss) aux.boss = { cracks: request.boss.cracks, notes: request.boss.notes }
+  // GM이 flags·note effect로 새긴 기록 — 되돌려 보여줘야 다음 판단에 쓰인다 (0013 후속)
+  if (request.flags) aux.flags = request.flags
+  if (request.notes) aux.notes = request.notes
   if (request.freeAction) aux.freeAction = request.freeAction
   // effects 대상 후보 (RULES.md 10절) — GM은 이 안에서만 ID를 고른다. 안 실으면
   // 프롬프트가 effects를 내도 ID가 환각이라 core 검증에서 전부 반려된다
