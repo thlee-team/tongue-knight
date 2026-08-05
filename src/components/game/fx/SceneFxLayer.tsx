@@ -86,7 +86,7 @@ export default function SceneFxLayer({ event, seq, sceneHasMonster = false }: Sc
         // 같은 이벤트로 인벤토리 슬롯 글로우가 함께 재생된다 (GameScreen — UI 폴리싱 ⑦)
         <motion.div
           key={`item-gain-${seq}`}
-          className="pointer-events-none absolute inset-x-0 bottom-[28%] z-30 flex flex-col items-center gap-1.5"
+          className="pointer-events-none absolute inset-x-0 bottom-[26%] z-30 flex flex-row items-end justify-center gap-5"
           initial={{ y: 10, opacity: 1 }}
           animate={{ y: -12, opacity: 1 }}
           exit={{ opacity: 0, transition: { duration: 0.2 } }}
@@ -94,9 +94,10 @@ export default function SceneFxLayer({ event, seq, sceneHasMonster = false }: Sc
           aria-hidden
         >
           {event.names.map((name, i) => (
+            // 보상 진열 — 큰 아이콘 위·이름 플레이트 아래의 세로 카드 (ali 피드백: 아이콘 강조)
             <motion.span
               key={i}
-              className="fx-item-gain-chip font-pixel"
+              className="fx-item-gain-card"
               initial={{ scale: 0.4, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               transition={{ type: 'spring', stiffness: 380, damping: 14, delay: i * 0.12 }}
@@ -104,12 +105,12 @@ export default function SceneFxLayer({ event, seq, sceneHasMonster = false }: Sc
               <img
                 src={ITEM_CATEGORY_ICONS[itemCategoryOf({ name, type: 'normal' })]}
                 alt=""
-                width={26}
-                height={26}
+                width={64}
+                height={64}
                 draggable={false}
                 className="[image-rendering:pixelated]"
               />
-              {name}
+              <span className="fx-item-gain-chip font-pixel">{name}</span>
             </motion.span>
           ))}
         </motion.div>

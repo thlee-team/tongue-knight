@@ -1214,12 +1214,21 @@
       0 0 18px oklch(0.55 0.2 25 / 0.7);
   }
 
-  /* 아이템 획득 칩 — 씬 하단 팝 (UI 폴리싱 ⑦, fx-amount와 같은 어두운 플레이트 계열) */
+  /* 아이템 획득 카드 — 큰 아이콘(64px 원본 1×) + 이름 플레이트 세로 진열 (UI 폴리싱 ⑦,
+     ali 피드백: 아이콘 강조). 아이콘은 씬 위에서 분리되도록 그림자를 깐다 */
+  .fx-item-gain-card {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+  }
+  .fx-item-gain-card > img {
+    filter: drop-shadow(0 4px 6px oklch(0 0 0 / 0.55));
+  }
   .fx-item-gain-chip {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
-    padding: 3px 12px 3px 8px;
+    padding: 3px 12px;
     font-size: 13px;
     color: oklch(0.87 0.09 95);
     background: oklch(0.13 0.012 125 / 0.9);
