@@ -68,7 +68,7 @@ const INPUTS = [
 
 const PLAYER_STATS: Stats = { vitality: 30, attack: 10, defense: 1, tongue: 10, luck: 10 }
 const PLAYER = { stats: PLAYER_STATS, hp: 30, inventory: [] }
-const NODE = { id: 'f1-n3', floor: 1, kind: 'negotiation' as const }
+const NODE = { id: 'f1-n3', floor: 1, kind: 'combat' as const }
 
 async function makeGm(model: string) {
   const { mode, clientOptions } = resolveAnthropicAuth(CRED!)
@@ -116,7 +116,7 @@ async function warmWorld(gm: Awaited<ReturnType<typeof makeGm>>['gm']) {
     },
     clues: [{ id: 'clue-1', crackId: 'recognition', floor: 1 }],
     encounters: [
-      { nodeId: 'f1-n2', floor: 1, kind: 'negotiation' },
+      { nodeId: 'f1-n2', floor: 1, kind: 'combat' },
       { nodeId: 'f1-n5', floor: 1, kind: 'combat' },
     ],
     descriptions: [{ nodeId: 'f1-n1', floor: 1, chain: ['none', 'none'] }],

@@ -84,7 +84,7 @@ async function makeGm(onProgress?: (s: string, d: string) => void) {
     skills: d20Skills(TK),
     routes: [
       kindRule('craft', ['world', 'epilogue'], { effort: 'medium', maxTokens: 8000 }),
-      kindRule('turn', ['turn', 'negotiation', 'combat', 'boss'], { effort: 'low', maxTokens: 2000 }),
+      kindRule('turn', ['turn', 'combat', 'boss'], { effort: 'low', maxTokens: 2000 }),
     ],
     policy: { maxRetries: 1, concurrency: 8 },
     onUnstable: 'throw',
