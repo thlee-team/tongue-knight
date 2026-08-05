@@ -58,6 +58,8 @@ const SETTLEMENTS: { token: string; effect: string }[] = [
   { token: '+은 조각', effect: '아이템 획득 (6칸 초과분은 무시)' },
   { token: '+회복 물약(5)', effect: '회복 아이템 획득 — 괄호가 회복량' },
   { token: '-낡은 단검', effect: '아이템 제거 (이름 일치 첫 슬롯, 없으면 무시)' },
+  { token: '엔딩(클리어)', effect: '즉시 클리어 엔딩 (ending effect — 엔딩 분기 테스트)' },
+  { token: '엔딩(게임오버:사유)', effect: '즉시 게임오버 — 사유 생략 가능, player-death면 사망 표현' },
 ]
 
 const RECIPES: { label: string; text: string }[] = [
@@ -70,6 +72,10 @@ const RECIPES: { label: string; text: string }[] = [
   { label: '확정 실패 (DC 30)', text: '허세를 부려본다 !승인 30 / 실패: hp-2' },
   // DC 30 = 확정 실패 — 실패 갈래(±5 위반)가 항상 실행돼야 재판단이 재현된다 (Codex 리뷰 PR #28)
   { label: '재판단 경로 (±5 위반)', text: '!승인 30 / 실패: hp-99' },
+  // 엔딩 직행 3종 — DC 1 확정 성공으로 갈래 고정 (엔딩 화면 표현·삽화 확인용)
+  { label: '엔딩 직행 — 클리어', text: '광산장과 담판을 짓는다 !승인 1 / 성공: 엔딩(클리어)' },
+  { label: '엔딩 직행 — 사망 표현', text: '!승인 1 / 성공: 엔딩(게임오버:player-death)' },
+  { label: '엔딩 직행 — 비사망 게임오버', text: '!승인 1 / 성공: 엔딩(게임오버:광산에서 정중히 추방당했다)' },
 ]
 
 const NOTES: string[] = [

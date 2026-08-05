@@ -27,6 +27,9 @@ export default function EndingScreen({ ending, epilogue, summary, onTitle, onLoa
   const { shown, done, skip } = useTypewriter(epilogue ?? '', 24)
   // 분기는 삽화 구분(type)만 본다 — 종료 상태는 ending 단일 (decisions/0011)
   const isClear = ending.type === 'clear'
+  // gameover가 곧 사망은 아니다 (GM 자유 사유 종료 — 도망 승인 등). 사망 표현은
+  // cause가 player-death일 때만 쓰고, 그 외는 중립 문구로 (PR #30 Codex P1 이관 해소)
+  const isDeath = !isClear && ending.cause === 'player-death'
   // 에필로그 도착 전에는 타이핑 완료로 치지 않는다 — 버튼을 먼저 누르면 turnSeq가 바뀌어
   // 진행 중인 에필로그 응답이 폐기된다 (Codex 리뷰 P1)
   const ready = epilogue !== null && done
@@ -55,7 +58,7 @@ export default function EndingScreen({ ending, epilogue, summary, onTitle, onLoa
       />
 
       <h1 className={`title-main text-4xl ${isClear ? '' : 'title-accent'}`}>
-        {isClear ? '광산에 평화가 돌아왔다' : '혓바닥이 굳었다'}
+        {isClear ? '광산에 평화가 돌아왔다' : isDeath ? '혓바닥이 굳었다' : '모험이 끝났다'}
       </h1>
 
       <p className="min-h-20 w-full max-w-2xl text-center text-[15px] leading-relaxed text-[--ink-pale]">
