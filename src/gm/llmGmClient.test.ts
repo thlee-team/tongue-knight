@@ -501,6 +501,38 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
     expect(rolled.narrations.at(-1)).toBe(rolled.success ? '상대가 길을 비킨다.' : '상대가 등을 돌린다.')
   })
 
+  it('재판단(rejudge) 응답의 교정 effects가 계약으로 전달된다 (셀프리뷰 P1 — 죽은 채널 방지)', async () => {
+    const driver = createMockDriver({
+      script: {
+        respond() {
+          return {
+            verdict: 'approve',
+            narration: '다시 보니 그 정도는 아니었다.',
+            diceRoll: { required: true, stat: 'tongue', dc: 12 },
+            outcomes: { success: { narration: '통한다.' }, failure: { narration: '빗나간다.' } },
+            // 교정된 정산 — 최상위 effects는 rejudge 응답 전용 채널 (decisions/0013)
+            effects: [JSON.stringify({ type: 'stats', changes: { hp: -3 } })],
+          }
+        },
+      },
+    })
+    const engine = createPromptEngine({ driver, stable: [], policy: { maxRetries: 1, now: () => 0 } })
+    const gm = createLlmGmClient({ engine, ruleset: TK, scenario: SCENARIO })
+    const r = await gm.turn({
+      turnId: 'rj1',
+      turnType: 'rejudge',
+      rejudge: {
+        reason: 'effects 미승인: stats.hp=-9 (허용범위 ±5)',
+        previous: { verdict: 'approve', narration: '바위가 무너진다.', effects: [{ type: 'stats', changes: { hp: -9 } }] },
+      },
+      player: { stats: { vitality: 10, attack: 10, defense: 10, tongue: 12, luck: 10 }, hp: 20, inventory: [] },
+      node: { id: 'n1', floor: 1, kind: 'negotiation' },
+      history: [],
+    })
+    // 어댑터가 최상위 effects를 계약으로 옮겨야 session이 교정 정산을 적용할 수 있다
+    expect(r.effects).toEqual([{ type: 'stats', changes: { hp: -3 } }])
+  })
+
   it('대화 스냅샷 왕복 — 복원한 클라이언트가 이전 대화 맥락을 기억한다 (RULES 9절, 0013 후속)', async () => {
     const first = makeClient()
     await first.gm.turn({

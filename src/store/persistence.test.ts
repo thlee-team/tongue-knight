@@ -152,6 +152,29 @@ describe('persistSave / loadPersistedSave', () => {
     clearPersistedSave(null) // throw하지 않으면 통과
   })
 
+  it('세이브 크기 상한 추정 — 대화 스냅샷 5중 포함도 localStorage 한도(5MB)에 여유 (셀프리뷰 P2)', async () => {
+    const run = await makeRun()
+    // 대화 스냅샷 상한 근사: 엔진 historyTurns 12턴 × 메시지 2개 × 개당 ~5KB(aux JSON 포함)
+    // ≈ 120KB. gmConversation + gmSaves 4슬롯 = 최대 5사본이 최악 케이스다
+    const conv = {
+      brief: null,
+      conversation: {
+        turns: Array.from({ length: 24 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: 'x'.repeat(5000) })),
+      },
+    }
+    const inflated: PersistedRun = {
+      ...run,
+      gmConversation: conv,
+      gmSaves: { gameStart: conv, floorStart: { '1': conv, '2': conv, '3': conv }, lastNodeEntry: conv },
+    }
+    const storage = createFakeStorage()
+    expect(persistSave(inflated, storage)).toBe(true)
+    const size = [...storage.map.values()][0].length
+    // 실측 근사 ~650KB — 한도의 40%(2MB)를 넘으면 사본 축소(슬롯 공유 등)를 검토할 것.
+    // 쿼터 초과 시 persistSave는 false를 반환하고 hasSavedRun만 꺼진다 (조용한 실패 — 의도)
+    expect(size).toBeLessThan(2_000_000)
+  })
+
   it('clearPersistedSave — 세이브 삭제', async () => {
     const storage = createFakeStorage()
     persistSave(await makeRun(), storage)

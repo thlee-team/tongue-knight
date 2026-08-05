@@ -508,6 +508,7 @@ function checkEffectsArray(
   clamp: number,
   numericKeys: string[],
   candidates: { monsters?: unknown; nodes?: unknown } | null,
+  inCombat: boolean,
 ): Violation[] {
   if (effects === undefined || effects === null) return []
   const out: Violation[] = []
@@ -587,7 +588,9 @@ function checkEffectsArray(
       }
       case 'stun-monster': {
         const [lo, hi] = STUN_TURNS_RANGE
-        if (typeof raw.turns !== 'number' || raw.turns < lo || raw.turns > hi) {
+        // Number.isInteger — core 검증(gmEffects)과 기준 일치. 1.5 같은 값이 엔진을
+        // 통과하면 core 반려 → rejudge로 왕복만 낭비된다 (셀프리뷰 P2)
+        if (!Number.isInteger(raw.turns) || (raw.turns as number) < lo || (raw.turns as number) > hi) {
           push(`${field}.turns`, `값 ${JSON.stringify(raw.turns)} (허용 ${lo}~${hi})`, `기절 턴 수는 ${lo}~${hi}의 정수여야 한다.`)
         }
         if (typeof raw.monsterId !== 'string' || (monsterPool && !monsterPool.has(raw.monsterId))) {
@@ -610,6 +613,7 @@ function checkEffectsArray(
         if (typeof raw.nodeId !== 'string' || (nodePool && !nodePool.has(raw.nodeId))) {
           push(`${field}.nodeId`, `노드 '${String(raw.nodeId)}'가 후보에 없음`, 'teleport.nodeId는 요청의 candidates.nodes 안에서만 고른다.')
         }
+        if (inCombat) push(field, '전투 중 이동', '전투 중에는 teleport를 쓸 수 없다.')
         break
       case 'spawn-encounter': {
         const persona = raw.persona
@@ -620,6 +624,7 @@ function checkEffectsArray(
         if (typeof raw.intro !== 'string' || raw.intro.trim().length === 0) {
           push(`${field}.intro`, '소환 돌입 서술 없음', 'spawn-encounter.intro에 소환 장면 묘사를 쓴다.')
         }
+        if (inCombat) push(field, '전투 중 소환', '전투 중에는 spawn-encounter를 쓸 수 없다.')
         break
       }
       case 'ending': {
@@ -657,14 +662,17 @@ export function effectsWithinRuleset(ruleset: D20Ruleset): Validator<RichAdjudic
     check(value, ctx) {
       const aux = ctx.aux?.candidates
       const candidates = isRecord(aux) ? (aux as { monsters?: unknown; nodes?: unknown }) : null
+      // 전투 중 spawn/teleport 1차 컷 (RULES 10절) — core 검증이 최종선이지만, 여기서
+      // 걸러야 굴림 전에 재요청으로 교정된다 (굴림 후 rejudge보다 싸다 — 셀프리뷰 P2)
+      const inCombat = ctx.aux?.turnType === 'combat-persuasion'
       const out: Violation[] = []
-      out.push(...checkEffectsArray(value.effects, 'effects', clamp, numericKeys, candidates))
+      out.push(...checkEffectsArray(value.effects, 'effects', clamp, numericKeys, candidates, inCombat))
       const o = value.outcomes
       if (isRecord(o)) {
         for (const key of ['success', 'failure'] as const) {
           const branch = o[key]
           if (isRecord(branch)) {
-            out.push(...checkEffectsArray(branch.effects, `outcomes.${key}.effects`, clamp, numericKeys, candidates))
+            out.push(...checkEffectsArray(branch.effects, `outcomes.${key}.effects`, clamp, numericKeys, candidates, inCombat))
           }
         }
       }

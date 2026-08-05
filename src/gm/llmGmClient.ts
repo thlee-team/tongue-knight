@@ -72,6 +72,8 @@ interface RichAdjudication {
   narration?: unknown
   diceRoll?: { required?: unknown; stat?: unknown; dc?: unknown }
   outcomes?: { success?: unknown; failure?: unknown }
+  /** 재판단(rejudge) 응답의 교정 정산 — 계약으로 넘겨야 session이 적용한다 (셀프리뷰 P1) */
+  effects?: unknown
   stateChanges?: Record<string, unknown>
 }
 
@@ -346,6 +348,11 @@ function toGmResponse(value: RichAdjudication): GMResponse {
   const success = toOutcome(value.outcomes?.success)
   const failure = toOutcome(value.outcomes?.failure)
   if (success && failure) out.outcomes = { success, failure }
+  // 최상위 effects — rejudge 응답의 교정 정산 통로 (decisions/0013). 안 넘기면 GM의
+  // 교정이 항상 "철회"로 처리되어 죽은 채널이 된다 (셀프리뷰 P1). 형태 검증은 core 몫
+  if (Array.isArray(value.effects) && value.effects.length > 0) {
+    out.effects = value.effects as GMEffect[]
+  }
   if (value.stateChanges && Object.keys(value.stateChanges).length > 0) {
     out.stateChanges = value.stateChanges as GMResponse['stateChanges']
   }

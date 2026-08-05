@@ -960,6 +960,45 @@ describe('슬롯별 GM 대화 스냅샷 (RULES.md 9절 되감기 정합)', () =>
 
       useGameStore.getState().loadFrom('encounter-entry')
       expect(restored.at(-1)).toEqual(slotAtEntry) // 되감은 지점의 대화로 복원 — "없던 일" 기억 방지
+
+      // 되감기(노드가 바뀜)는 "진입"이 아니다 — 슬롯이 되감기 전 대화로 덮이면 안 된다
+      // (셀프리뷰 P1 재현 시나리오: loadFrom이 캡처를 유발해 취소된 대화가 박제되는 회귀)
+      useGameStore.setState({ gmSaves: { ...useGameStore.getState().gmSaves!, gameStart: { n: -1 } } })
+      const slotsBefore = useGameStore.getState().gmSaves!
+      useGameStore.getState().loadFrom('game-start')
+      expect(useGameStore.getState().gmSaves!.lastNodeEntry).toEqual(slotsBefore.lastNodeEntry)
+      expect(restored.at(-1)).toEqual({ n: -1 }) // gameStart 슬롯의 대화로 복원
+    } finally {
+      useGameStore.setState({ gm: original })
+    }
+  })
+
+  it('층 이동은 floorStart 거울 슬롯을 항상 덮어쓴다 — 되감기 후 재진입은 새 타임라인 (셀프리뷰 P1)', async () => {
+    await useGameStore.getState().newGame(42)
+    const original = useGameStore.getState().gm
+    let n = 0
+    try {
+      useGameStore.setState({
+        gm: { ...original, snapshotConversation: () => ({ n: ++n }), restoreConversation: () => {} },
+      })
+      // 1층 끝 노드로 스테이징 + 옛 타임라인의 2층 슬롯이 남아 있는 상황 재현
+      const game = useGameStore.getState().game!
+      const staged = structuredClone(game)
+      staged.currentNodeId = staged.map[0].endNodeId
+      staged.pendingFollowUpEncounter = null
+      useGameStore.setState({
+        game: staged,
+        combat: null,
+        trapSession: null,
+        freeAction: { phase: 'idle', usesLeft: 3, retriesLeft: null },
+        gmSaves: { gameStart: { n: -1 }, floorStart: { 2: { stale: true } }, lastNodeEntry: { n: -2 } },
+      })
+      useGameStore.getState().goNextFloor()
+      const gs = useGameStore.getState().gmSaves!
+      // core advanceFloor는 floorStart를 항상 덮어쓴다(새 타임라인) — 거울이 옛 값을 유지하면
+      // 층 되감기에서 취소된 타임라인의 대화가 복원된다 (셀프리뷰 P1)
+      expect(gs.floorStart[2]).not.toEqual({ stale: true })
+      expect((gs.floorStart[2] as { n: number }).n).toBeGreaterThan(0) // 진입 시점의 새 스냅샷
     } finally {
       useGameStore.setState({ gm: original })
     }

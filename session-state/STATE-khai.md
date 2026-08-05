@@ -27,10 +27,14 @@ gm-outcome-bundle 브랜치) — khai-0804j(effects 프롬프트 전환, 원래 
   래퍼 3곳(lazyGm·relay·콘솔로깅)이 메서드 전달, lazyGm은 로드 전 복원을 큐잉
   ③ 컨텍스트 대화 이력(GMTurnRequest.dialogue) — freeActionContextKey 단위로 스토어가
   수집(키 바뀌면 자동 리셋·상한 20줄), 역제안을 재시도가 기억. 세이브 포함 (khai-0804a 해소)
-  ④ **슬롯별 대화 스냅샷(스토어 gmSaves)** — core 세이브 슬롯의 거울. subscriber가 노드
-  진입을 의미 기반으로 감지해(core 전이가 전체 clone이라 참조 비교 불가) 같은 시점의
-  대화를 찍고, 되감기(loadFrom·resumeGame 사망 되감기)가 그 슬롯으로 restore — GM이
-  "없던 일"을 기억하는 RULES 9절 한계 완전 해소
+  ④ **슬롯별 대화 스냅샷(스토어 gmSaves)** — core 세이브 슬롯의 거울. 전이 액션 4곳
+  (newGame·move·goNextFloor·teleport)이 core 기록과 같은 시점에 명시적으로 찍고,
+  되감기(loadFrom·resumeGame 사망 되감기)가 그 슬롯으로 restore — GM이 "없던 일"을
+  기억하는 RULES 9절 한계 완전 해소
+- **셀프리뷰(서브에이전트) P1×4·P2×4 전건 조치** (decisions/0013 셀프리뷰 절): restore를
+  set() 이전으로(복원 직후 저장이 대화를 null로 파괴하던 재현 실증 결함), 거울 슬롯
+  기록을 휴리스틱→명시 기록으로, rejudge 교정 effects 어댑터 통과(죽은 채널 복구),
+  엔진 stun 정수·전투 중 spawn/teleport 1차 컷, 세이브 크기 게이트(~650KB 추정 < 2MB)
 직전: localStorage 세이브 영속화 (PR #34) — 새로고침 유지·이어하기 복원.
 - `src/store/persistence.ts` 신설: `game`(saves 슬롯 포함)+`narrative`+**세션 상태 4종**
   (`combat`·`trapSession`·`freeAction`·`pendingRoll` — Codex P1 PR #34: 빼면 선공·지각

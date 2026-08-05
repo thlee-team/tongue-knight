@@ -61,3 +61,22 @@ dice-result 호출 자체를 생략하면서 **재사용 경로에 정산이 아
   갈래 서술 정상 채택)
 - 남은 것: stateChanges 인터페이스 제거(decisions/0010 전환 절차 종결 — LLM·mock 모두
   effects로 전환됐으므로 잔여는 계약 정리뿐), 프롬프트의 effects 출력 품질 튜닝
+
+## 셀프리뷰 조치 (2026-08-05, 서브에이전트 리뷰 P1×4·P2×4 — 전건 수정)
+
+- **restore를 set() 이전으로** (P1×2, 재현 실증): 복원 액션(resumeGame·loadFrom)의 set()이
+  저장 subscriber를 동기 실행하므로, 대화 복원이 그 뒤면 빈 스냅샷이 세이브를 파괴하거나
+  (이어하기 직후 재새로고침 시 대화 전량 소실) 되감기 전 대화가 슬롯에 박제된다
+- **거울 슬롯 기록을 subscriber 휴리스틱 → 전이 액션 명시 기록으로** (P1·P2): 노드 diff
+  휴리스틱은 되감기를 진입으로 오인하고, core의 층 슬롯 시맨틱(advanceFloor 항상 덮어쓰기 /
+  teleport 부재 시만)과 어긋났다. newGame·move·goNextFloor·teleport 4곳에서 core 기록과
+  같은 시점에 명시적으로 찍는다 (captureEntrySlots)
+- **rejudge 교정 effects 어댑터 통과** (P1): RichAdjudication에 effects가 없어 GM의 교정
+  정산이 항상 "철회"로 처리되던 죽은 채널 복구
+- **엔진 1차 컷 보강** (P2): stun turns 정수 검사(core와 기준 일치), 전투 중
+  (aux.turnType=combat-persuasion) spawn/teleport 반려 — 굴림 전 재요청이 굴림 후
+  rejudge보다 싸다
+- **세이브 크기 추정 게이트** (P2): 대화 스냅샷 최악 5사본(각 ~120KB 근사) 포함 총
+  ~650KB — localStorage 5MB 한도의 40%(2MB) 게이트를 두었다. 쿼터 초과 시 persistSave는
+  false 반환·hasSavedRun만 꺼짐(조용한 실패 — 의도)
+- dialogue 컨텍스트 키는 해소 후에도 유지됨을 주석에 명시 (의도된 연속성 — 상한 20줄)
