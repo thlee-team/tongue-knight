@@ -109,6 +109,61 @@ describe('applyStateChanges', () => {
     expect(noop.player.inventory.filter(Boolean)).toHaveLength(1)
   })
 
+  // RULES.md 7절 재화·중첩 — 수량은 {name, count} 객체로 표현 (khai 결정 2026-08-05:
+  // "골드(10)" 문자열은 회복량 파싱과 충돌하므로 문자열로는 수량을 쓸 수 없다)
+  describe('items 수량 해석 (재화·중첩)', () => {
+    it('객체 표기 {name, count}는 수량으로 지급되고 기존 스택에 병합된다', () => {
+      const state = applyStateChanges(newGame(), { items: { add: [{ name: '골드', count: 10 }] } })
+      expect(state.player.inventory[0]).toMatchObject({ name: '골드', count: 10 })
+
+      const more = applyStateChanges(state, { items: { add: [{ name: '골드', count: 3 }] } })
+      expect(more.player.inventory.filter(Boolean)).toHaveLength(1)
+      expect(more.player.inventory[0]).toMatchObject({ name: '골드', count: 13 })
+    })
+
+    it('객체 표기의 heal은 구조화 회복량이다 — "골드(10)" 오인 문제의 구조화 대체', () => {
+      const state = applyStateChanges(newGame(), { items: { add: [{ name: '물약', heal: 5, count: 2 }] } })
+      expect(state.player.inventory[0]).toMatchObject({ name: '물약', heal: 5, count: 2 })
+    })
+
+    it('만석이어도 중첩 가능한 항목은 병합으로 지급된다 (뒤 항목도 중단 없이 시도)', () => {
+      let state = applyStateChanges(newGame(), { items: { add: [{ name: '골드', count: 5 }] } })
+      state = applyStateChanges(state, { items: { add: ['1', '2', '3', '4', '5'] } })
+      expect(state.player.inventory.filter(Boolean)).toHaveLength(6)
+      const after = applyStateChanges(state, { items: { add: ['넘침', { name: '골드', count: 2 }] } })
+      expect(after.player.inventory.map((i) => i?.name)).not.toContain('넘침')
+      expect(after.player.inventory[0]).toMatchObject({ name: '골드', count: 7 })
+    })
+
+    it('remove 수량은 스택에서 차감되고, 보유 부족이면 있는 만큼 제거된다', () => {
+      const state = applyStateChanges(newGame(), { items: { add: [{ name: '골드', count: 10 }] } })
+      const paid = applyStateChanges(state, { items: { remove: [{ name: '골드', count: 4 }] } })
+      expect(paid.player.inventory[0]).toMatchObject({ name: '골드', count: 6 })
+
+      const overpaid = applyStateChanges(paid, { items: { remove: [{ name: '골드', count: 99 }] } })
+      expect(overpaid.player.inventory[0]).toBeNull()
+    })
+
+    it('문자열 remove는 스택에서 1개만 차감한다', () => {
+      const state = applyStateChanges(newGame(), { items: { add: [{ name: '골드', count: 3 }] } })
+      const after = applyStateChanges(state, { items: { remove: ['골드'] } })
+      expect(after.player.inventory[0]).toMatchObject({ name: '골드', count: 2 })
+    })
+
+    it('count 0·음수·비정수, 빈 name은 검증에서 거부된다', () => {
+      for (const bad of [
+        { items: { add: [{ name: '골드', count: 0 }] } },
+        { items: { add: [{ name: '골드', count: -1 }] } },
+        { items: { add: [{ name: '골드', count: 1.5 }] } },
+        { items: { add: [{ name: '  ' }] } },
+        { items: { remove: [{ count: 2 }] } },
+      ]) {
+        const result = validateStateChanges(bad as never)
+        expect(result.ok).toBe(false)
+      }
+    })
+  })
+
   it('flags는 상태에 병합된다', () => {
     const state = applyStateChanges(newGame(), { flags: { doorOpen: true } })
     expect(state.flags).toEqual({ doorOpen: true })
