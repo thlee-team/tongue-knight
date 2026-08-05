@@ -1,0 +1,133 @@
+// 픽스처 재생 GM — 실호출 캡처 콘텐츠 팩(MockContentPack)을 재생하는 GmClient.
+//
+// 동작 원리: 하드코딩 mock GM 위에 캡처 콘텐츠를 **덮어쓰는 오버레이**다.
+//   - 판정 규칙(승인/거절 기준·지시 입력·재판단)은 mock GM 그대로 — 결정성 유지
+//   - **입력 독립 콘텐츠만 재생한다**: 페르소나·인카운터 인트로·폴백·묘사·단서·
+//     프롤로그·에필로그 + 판정 DC. 턴 서술(판정·굴림 결과)은 캡처 당시 유저 입력이
+//     문장에 박혀 있어 재생하면 지금 입력과 어긋난다 — mock의 입력 중립 문구를 쓴다
+//     (실플레이 리허설로 확인, decisions/0013)
+//   - 풀이 빈 항목은 mock 응답이 그대로 남는다 (부분 캡처에도 안전)
+// 캡처의 id 참조(effects 등)는 증류 단계에서 이미 제거됐다 (fixtureContent.ts).
+
+import type { EncounterKind } from '@/core/types'
+import { createMockGm, MOCK_BOSS_DC } from './mockGm'
+import { parseMockDirective } from './mockDirective'
+import type { JudgeSample, MockContentPack } from './fixtureContent'
+import type {
+  EpilogueRequest,
+  GenerateWorldRequest,
+  GMTurnRequest,
+  GmClient,
+} from './types'
+
+/** FNV-1a 32비트 — 같은 키는 항상 같은 샘플 (렌더·재호출 안정) */
+function fnv1a(text: string): number {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return hash >>> 0
+}
+
+function hashPick<T>(items: T[], key: string): T | undefined {
+  if (items.length === 0) return undefined
+  return items[fnv1a(key) % items.length]
+}
+
+export function createFixtureGm(pack: MockContentPack): GmClient {
+  const mock = createMockGm()
+
+  return {
+    async generateWorld(request: GenerateWorldRequest) {
+      const base = await mock.generateWorld(request)
+
+      for (const monster of request.monsters) {
+        const persona = hashPick(pack.personas, monster.id)
+        if (persona) base.personas[monster.id] = structuredClone(persona)
+      }
+      if (pack.bossPersona) base.personas[request.boss.monsterId] = structuredClone(pack.bossPersona)
+
+      const kindByNode = new Map<string, EncounterKind>()
+      for (const encounter of request.encounters) kindByNode.set(encounter.nodeId, encounter.kind)
+      for (const [nodeId, detail] of Object.entries(base.encounterDetails)) {
+        if (nodeId === request.boss.nodeId) {
+          if (pack.bossIntro) detail.intro = pack.bossIntro
+          if (pack.bossFallback) detail.fallback = structuredClone(pack.bossFallback)
+          continue
+        }
+        const kind = kindByNode.get(nodeId)
+        if (!kind) continue
+        const intro = hashPick(pack.encounterIntros[kind] ?? [], nodeId)
+        if (intro) detail.intro = intro
+        const fallback = hashPick(pack.encounterFallbacks[kind] ?? [], nodeId)
+        if (fallback) detail.fallback = structuredClone(fallback)
+      }
+
+      for (const [nodeId, steps] of Object.entries(base.descriptionDetails)) {
+        // 체인 길이가 같은 캡처만 재생 대상 — 길이가 어긋나면 core 검증에 걸린다
+        const matching = pack.descriptionChains.filter((chain) => chain.length === steps.length)
+        const chain = hashPick(matching, nodeId)
+        if (chain) base.descriptionDetails[nodeId] = [...chain]
+      }
+
+      const clueIds = Object.keys(base.clueTexts)
+      for (const [i, clueId] of clueIds.entries()) {
+        // 단서는 노트에 나란히 쌓인다 — 해시 대신 순번 순환으로 같은 판 내 중복을 피한다
+        if (pack.clueTexts.length > 0) base.clueTexts[clueId] = pack.clueTexts[i % pack.clueTexts.length]
+      }
+
+      const prologue = hashPick(pack.prologues, request.boss.monsterId)
+      if (prologue) base.prologue = structuredClone(prologue)
+
+      return base
+    },
+
+    async turn(request: GMTurnRequest) {
+      const base = await mock.turn(request)
+
+      // 턴 서술은 전부 mock 유지 (입력 중립) — 오버레이는 판정 DC 하나뿐.
+      // 굴림 결과·재판단은 그대로 통과 (지시 정산 stateChanges 포함 — mock이 소유)
+      if (request.turnType === 'dice-result' || request.turnType === 'rejudge') return base
+      // 지시 입력(!승인/!거절)은 테스터가 DC까지 지정한다 — 건드리지 않는다
+      if (parseMockDirective(request.userInput)) return base
+
+      if (!base.diceRoll) return base
+      const sample = pickJudgeDc(pack.judgeTurns, request.turnType, !request.monster, request.turnId)
+      if (sample?.dc === undefined) return base
+      // 캡처 DC로 난이도에 변화를 준다 — 보스 난이도 하한은 지킨다 (RULES.md 9절)
+      const dc = request.node.kind === 'boss' ? Math.max(sample.dc, MOCK_BOSS_DC) : sample.dc
+      return { ...base, diceRoll: { ...base.diceRoll, dc } }
+    },
+
+    epilogue(request: EpilogueRequest) {
+      const exact = pack.epilogues.filter(
+        (e) => e.endingType === request.ending.type && e.cause === request.ending.cause,
+      )
+      const sameType = pack.epilogues.filter((e) => e.endingType === request.ending.type)
+      const sample = hashPick(exact.length > 0 ? exact : sameType, request.ending.cause)
+      if (sample) return Promise.resolve({ epilogue: sample.epilogue })
+      return mock.epilogue(request)
+    },
+  }
+}
+
+/** DC 샘플 선택: 같은 turnType·solo 승인 샘플 우선 — 부족하면 조건을 하나씩 푼다 */
+function pickJudgeDc(
+  samples: JudgeSample[],
+  turnType: JudgeSample['turnType'],
+  solo: boolean,
+  key: string,
+): JudgeSample | undefined {
+  const approved = samples.filter((s) => s.verdict === 'approve' && s.dc !== undefined)
+  const tiers = [
+    approved.filter((s) => s.turnType === turnType && s.solo === solo),
+    approved.filter((s) => s.solo === solo),
+    approved,
+  ]
+  for (const tier of tiers) {
+    const picked = hashPick(tier, key)
+    if (picked) return picked
+  }
+  return undefined
+}
