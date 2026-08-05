@@ -1214,6 +1214,19 @@
       0 0 18px oklch(0.55 0.2 25 / 0.7);
   }
 
+  /* 함정 발견 — 발밑 위험 글로우 + 하단 경고 (UI 폴리싱 ④, 앰버 = 발동 전 위험) */
+  .fx-trap-alert-glow {
+    background: linear-gradient(to top, oklch(0.68 0.15 85 / 0.5), transparent 42%);
+  }
+  .fx-trap-alert-mark {
+    font-size: 52px;
+    line-height: 1;
+    color: oklch(0.8 0.15 85);
+    text-shadow:
+      0 3px 0 oklch(0.26 0.06 85),
+      0 0 16px oklch(0.72 0.15 85 / 0.7);
+  }
+
   /* 씬 떨림 (함정 돌입) · 화면 짧은 셰이크 (reject) — GameScreen이 클래스 토글 */
   .fx-shake-scene {
     animation: fx-shake 0.4s steps(2, end);

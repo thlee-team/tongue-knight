@@ -55,9 +55,12 @@ export function fxEventsFromEntry(entry: LogEntry, ctx: LogFxContext): FxEvent[]
 
   for (const token of tagged) {
     if (token.check) {
-      // 지각 판정 = 함정 발동 사실 → 굴림 전에 씬 떨림 (ART.md: 함정은 팝인 대신 떨림).
-      // 지각 실패 자동 해소 경로에는 국면 진입이 없어 로그가 유일한 돌입 신호다
-      if (token.check.kind === 'perception') events.push({ type: 'encounter-start', kind: 'trap' })
+      // 지각 판정 = 함정 신호 (로그가 유일한 돌입 신호 — 지각 실패 자동 해소 경로에는
+      // 국면 진입이 없다). 성공 = 발견 예고(발밑 경고 — 떨림 없이 인지 먼저, UI 폴리싱 ④),
+      // 실패 = 못 본 채 발동(떨림+플래시 — ART.md: 함정은 팝인 대신 떨림)
+      if (token.check.kind === 'perception') {
+        events.push(token.check.success ? { type: 'trap-alert' } : { type: 'encounter-start', kind: 'trap' })
+      }
       const fx = DICE_FX[token.check.kind]
       if (fx) {
         const { roll, modifier, dc, success } = token.check
@@ -74,6 +77,11 @@ export function fxEventsFromEntry(entry: LogEntry, ctx: LogFxContext): FxEvent[]
           variant: fx.variant,
           roller: isMonsterRoll ? 'monster' : 'player',
         })
+        // 해제 실패 = 발견해 둔 함정이 이 순간 발동한다 (RULES.md 5절 즉시 피해) —
+        // 발동 어휘(떨림+플래시)를 굴림 뒤·피해 비네트 앞에 재생
+        if (token.check.kind === 'trapDisarm' && !success) {
+          events.push({ type: 'encounter-start', kind: 'trap' })
+        }
       }
     }
     if (token.tag === 'damage' && token.amount !== undefined) {

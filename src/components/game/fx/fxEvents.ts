@@ -40,6 +40,9 @@ export type FxEvent =
   /** 조우 경고 — 팝인 직전의 예고 박자: 씬 어둠 펄스 + 중앙 '!' (인지 먼저, 등장은 다음 —
       ali UI 폴리싱 ②). useLiveFx가 전투 encounter-start 앞에 자동 큐잉한다 */
   | { type: 'encounter-alert' }
+  /** 함정 발견 — 지각 성공의 예고 어휘: 발밑 위험 글로우 + 하단 '!' (ali UI 폴리싱 ④).
+      발동(지각 실패·해제 실패)은 encounter-start kind='trap'의 떨림+플래시가 맡는다 */
+  | { type: 'trap-alert' }
   /** 인카운터 돌입 — 전투/교섭·보스는 몬스터 팝인, 함정은 씬 떨림 (ART.md).
       팝인은 씬의 실제 스프라이트가 재생한다(ScenePanel) — 씬에 몬스터가 없는 경로(FX
       데모)만 SceneFxLayer가 대역 스프라이트로 재생하며, monsterId는 그 대역의 외형 근거 */
@@ -120,6 +123,9 @@ export function fxDuration(event: FxEvent, reducedMotion: boolean): number {
     case 'encounter-alert':
       // '!'가 박히고 어둠 펄스가 도는 한 박자 — 팝인(다음 이벤트)이 바로 이어받는다
       return reducedMotion ? 300 : 750
+    case 'trap-alert':
+      // 발밑 글로우가 두 번 고동치고 선택지(trap-choice)로 시선이 넘어간다
+      return reducedMotion ? 300 : 800
     case 'encounter-start':
       return reducedMotion ? 400 : 800
     case 'verdict':

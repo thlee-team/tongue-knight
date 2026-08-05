@@ -30,11 +30,15 @@ describe('fxEventsFromEntry — 판정 굴림 (모든 d20에 굴림 연출 — a
     ])
   })
 
-  it('함정 해제 판정(trapDisarm)도 유저 결정 굴림 — 풀 롤', () => {
-    const dice = L.dice({ kind: 'trapDisarm', roll: 8, modifier: 1, total: 9, dc: 12, success: false })
-    const events = fxEventsFromEntry(entry({ tokens: ['해제 실패 (', dice, ')'] }), CTX)
-    expect(events).toEqual([
+  it('함정 해제 판정(trapDisarm)도 유저 결정 굴림 — 풀 롤. 실패는 발동 연출이 뒤따른다 (UI 폴리싱 ④)', () => {
+    const fail = L.dice({ kind: 'trapDisarm', roll: 8, modifier: 1, total: 9, dc: 12, success: false })
+    expect(fxEventsFromEntry(entry({ tokens: ['해제 실패 (', fail, ')'] }), CTX)).toEqual([
       { type: 'dice-roll', label: '해제', roll: 8, modifier: 1, dc: 12, success: false, variant: 'full', roller: 'player' },
+      { type: 'encounter-start', kind: 'trap' }, // 즉시 피해 발동 (RULES.md 5절) — 떨림+플래시
+    ])
+    const success = L.dice({ kind: 'trapDisarm', roll: 15, modifier: 1, total: 16, dc: 12, success: true })
+    expect(fxEventsFromEntry(entry({ tokens: ['해제 성공 (', success, ')'] }), CTX)).toEqual([
+      { type: 'dice-roll', label: '해제', roll: 15, modifier: 1, dc: 12, success: true, variant: 'full', roller: 'player' },
     ])
   })
 
@@ -61,10 +65,15 @@ describe('fxEventsFromEntry — 판정 굴림 (모든 d20에 굴림 연출 — a
     ])
   })
 
-  it('지각 판정은 함정 발동 신호 — 씬 떨림만, 주사위 생략 (수동 판정 — ali 결정)', () => {
-    const perception = L.dice({ kind: 'perception', roll: 15, modifier: 0, total: 15, dc: 10, success: true })
-    const events = fxEventsFromEntry(entry({ tokens: ['수상한 낌새 (', perception, ')'] }), CTX)
-    expect(events).toEqual([{ type: 'encounter-start', kind: 'trap' }])
+  it('지각 판정은 함정 신호 — 성공=발견 예고, 실패=발동 떨림. 주사위 생략 (수동 판정 — ali 결정, UI 폴리싱 ④)', () => {
+    const found = L.dice({ kind: 'perception', roll: 15, modifier: 0, total: 15, dc: 10, success: true })
+    expect(fxEventsFromEntry(entry({ tokens: ['수상한 낌새 (', found, ')'] }), CTX)).toEqual([
+      { type: 'trap-alert' }, // 발견 — 발밑 경고, 떨림 없음 (아직 밟지 않았다)
+    ])
+    const missed = L.dice({ kind: 'perception', roll: 4, modifier: 0, total: 4, dc: 10, success: false })
+    expect(fxEventsFromEntry(entry({ tokens: ['수상한 낌새 (', missed, ')'] }), CTX)).toEqual([
+      { type: 'encounter-start', kind: 'trap' }, // 못 본 채 발동 — 떨림+플래시
+    ])
   })
 
   it('check 없는 dice 토큰 2개 = 주도권 대결 굴림 — 순서는 플레이어→몬스터, 승자는 값 비교 (RULES.md 4절)', () => {
@@ -95,10 +104,10 @@ describe('fxEventsFromEntry — 피해·회복·피격', () => {
     expect(fxEventsFromEntry(entry({ tokens: [L.hp(24)] }), CTX)).toEqual([])
   })
 
-  it('한 라인의 굴림→피해 순서는 토큰 순서를 따른다 (재생 순서 보장)', () => {
+  it('한 라인의 굴림→발동→피해 순서는 토큰 순서를 따른다 (재생 순서 보장)', () => {
     const dice = L.dice({ kind: 'trapDisarm', roll: 3, modifier: 0, total: 3, dc: 12, success: false })
     const events = fxEventsFromEntry(entry({ tokens: ['해제 실패 (', dice, ') — ', L.damage(4, 'player')] }), CTX)
-    expect(events.map((e) => e.type)).toEqual(['dice-roll', 'damage'])
+    expect(events.map((e) => e.type)).toEqual(['dice-roll', 'encounter-start', 'damage'])
   })
 })
 

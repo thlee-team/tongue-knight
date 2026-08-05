@@ -80,6 +80,32 @@ export default function SceneFxLayer({ event, seq, sceneHasMonster = false }: Sc
         </motion.div>
       )}
 
+      {event?.type === 'trap-alert' && (
+        // 함정 발견 — 발밑에서 위험 글로우가 고동치고 하단에 '!' (지각 성공의 예고 어휘,
+        // UI 폴리싱 ④). 발동 떨림+플래시와 달리 "아직 밟지 않았다"는 정지된 긴장감
+        <motion.div
+          key={`trap-alert-${seq}`}
+          className="pointer-events-none absolute inset-0 z-30"
+          exit={{ opacity: 0, transition: { duration: 0.15 } }}
+          aria-hidden
+        >
+          <motion.div
+            className="fx-trap-alert-glow absolute inset-0"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: [0, 1, 0.5, 1, 0.7] }}
+            transition={{ duration: 0.75, times: [0, 0.18, 0.42, 0.66, 1] }}
+          />
+          <motion.span
+            className="fx-trap-alert-mark font-pixel-display absolute inset-x-0 bottom-[24%] text-center"
+            initial={{ scale: 2.2, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 15 }}
+          >
+            !
+          </motion.span>
+        </motion.div>
+      )}
+
       {event?.type === 'move-transition' && (
         // 노드 이동 — 짧은 암전을 유지했다가 걷혀 새 장소가 드러난다 (걸음 줌은
         // ScenePanel의 fx-move-scene 클래스가 스테이지 영역에 함께 재생 — UI 폴리싱 ③)
