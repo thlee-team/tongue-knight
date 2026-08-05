@@ -25,8 +25,10 @@ import type { DialogueEntry } from '@/gm/types'
  *     처리 경로가 없어(소프트락 위험) 폐기한다
  * v4: 아이템 모델 일반화 (RULES.md 7절 재화·중첩) — heal 필드가 type/effect로 바뀌어
  *     구세이브의 아이템이 사용 불가(not-consumable)가 되므로 폐기한다
+ * v5: 전투 AP + 몬스터 성격 수치 (decisions/0017) — CombatSession.ap·Persona.traits가
+ *     필수가 되어 구세이브의 전투 세션·페르소나가 형태 불일치이므로 폐기한다
  */
-export const SAVE_SCHEMA_VERSION = 4
+export const SAVE_SCHEMA_VERSION = 5
 
 const STORAGE_KEY = 'tongue-knight:save'
 

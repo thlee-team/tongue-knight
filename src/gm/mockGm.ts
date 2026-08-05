@@ -27,7 +27,8 @@ export const MOCK_APPROVE_MIN_LENGTH = 10
 export const MOCK_DEFAULT_DC = 12
 export const MOCK_BOSS_DC = 18
 
-// 페르소나 mock 템플릿 (LORE.md 4절 구조) — id 해시로 결정적 선택
+// 페르소나 mock 템플릿 (LORE.md 4절 구조) — id 해시로 결정적 선택.
+// traits는 성격 묘사와 정합하게 붙인다 (decisions/0017 — 폴백에서도 전투 AI가 개성을 낸다)
 const PERSONA_POOL: Persona[] = [
   {
     name: '곡괭이 고블린 깽',
@@ -37,6 +38,7 @@ const PERSONA_POOL: Persona[] = [
     weakness: '어둠 속 큰 소리에 약하다',
     habit: '"내 돌이야!"를 입에 달고 산다',
     flaw: '곡괭이를 자꾸 거꾸로 든다',
+    traits: { aggression: 3, caution: 7, whimsy: 5 },
   },
   {
     name: '버섯지기 포자',
@@ -46,6 +48,7 @@ const PERSONA_POOL: Persona[] = [
     weakness: '칭찬에 금방 마음이 풀린다',
     habit: '말끝마다 "포옥-" 소리를 낸다',
     flaw: '자기 버섯 이름을 자꾸 까먹는다',
+    traits: { aggression: 2, caution: 4, whimsy: 8 },
   },
   {
     name: '녹슨 투구 코볼트 캉',
@@ -55,6 +58,7 @@ const PERSONA_POOL: Persona[] = [
     weakness: '통행증이라는 단어에 약하다',
     habit: '툭하면 경례를 한다',
     flaw: '투구가 커서 앞이 잘 안 보인다',
+    traits: { aggression: 4, caution: 8, whimsy: 3 },
   },
 ]
 
@@ -95,6 +99,7 @@ export function createMockGm(): GmClient {
         weakness: '인정욕구 — 부하들의 뒷말에 크게 흔들린다',
         habit: '"내 광산에서는!"으로 말을 시작한다',
         flaw: '장부를 읽을 줄 모르면서 읽는 척한다',
+        traits: { aggression: 8, caution: 5, whimsy: 2 },
       }
 
       const encounterDetails: GenerateWorldResponse['encounterDetails'] = {}

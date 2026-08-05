@@ -7,7 +7,7 @@ import { create } from 'zustand'
 import type { GameState, TriggeredEncounter } from '@/core/types'
 import { createSeededRng, type Rng } from '@/core/rng'
 import { advanceFloor, canAdvanceFloor, currentFloorMap, moveToNode } from '@/core/exploration'
-import { DEFEND_BONUS, fleeCombat, passPlayerTurn, performAttack, performDefend, startCombat, type CombatSession } from '@/core/combat'
+import { canAfford, DEFEND_BONUS, fleeCombat, passPlayerTurn, performAttack, performDefend, performMonsterTurn, spendAp, startCombat, type AttackResult, type CombatSession } from '@/core/combat'
 import { beginTrap, continueTrap, type TrapOutcome, type TrapSession } from '@/core/trap'
 import { abandonPendingDice, canAttempt, createFreeActionStateFor, type FreeActionState } from '@/core/freeAction'
 import { advanceFollowUp } from '@/core/followUp'
@@ -80,12 +80,16 @@ export interface GameStore {
   resumeGame(seed: number): void
   move(nodeId: string): void
   goNextFloor(): void
+  /** 공격 — 3 AP (턴 전체). 잔여 AP 미달이면 무시 (RULES.md 4절) */
   attack(): void
-  /** 방어 — 턴 소비, 다음 몬스터 공격 1회에 방어력 +5 (RULES.md 4절) */
+  /** 방어 — 2 AP, 다음 몬스터 공격 1회에 방어력 +5. 잔여 1 AP로 턴이 유지된다 (RULES.md 4절) */
   defend(): void
-  /** 대기 — 효과 없이 턴만 넘긴다 (RULES.md 4절) */
+  /** 대기 — 0 AP, 선언 즉시 턴 종료 (RULES.md 4절) */
   waitTurn(): void
+  /** 도망 — 2 AP (RULES.md 4절) */
   flee(): void
+  /** 몬스터 턴 1회 진행 — 행동은 성격 수치 추첨 (decisions/0017). 컨테이너 타이머가 호출 */
+  monsterAct(): void
   resolveTrapHere(attemptDisarm: boolean): void
   persuade(userInput: string): Promise<void>
   /** 승인된 설득의 주사위 굴림 확정 (RULES.md 3절 — 굴림은 유저의 결정) */
@@ -202,6 +206,25 @@ export const useGameStore = create<GameStore>((set, get) => {
     pushLog(outcome.damage > 0 ? 'check-fail' : 'check-success', ...tokens)
   }
 
+  /** 공격 해소 로그 — 플레이어·몬스터 공용. 줄 톤은 플레이어 기준(내 공격 적중·적 공격 회피가 성공) */
+  const logAttack = (result: AttackResult, monster: Parameters<typeof L.monster>[0]) => {
+    const isPlayerAttack = result.attacker === 'player'
+    const attackerToken: LogToken = isPlayerAttack ? '플레이어' : L.monster(monster)
+    const attackRoll = L.attackRoll({
+      roll: result.roll,
+      modifier: result.attackValue - result.roll,
+      total: result.attackValue,
+      // 실제 계산에 쓰인 방어력 — 방어 태세 보정 포함 (core가 결과에 동봉)
+      defense: result.defense,
+      hit: !result.evaded,
+    })
+    const tokens: LogToken[] = [attackerToken, '의 공격 (', attackRoll, ')']
+    if (result.evaded) tokens.push(' — 회피됨')
+    // 피해 대상 = 피격자 — 플레이어 공격이면 몬스터가 맞는다
+    else tokens.push(' — ', L.damage(result.damage, isPlayerAttack ? 'monster' : 'player'))
+    pushLog(isPlayerAttack !== result.evaded ? 'check-success' : 'check-fail', ...tokens)
+  }
+
   /** 인카운터 발동 공통 처리 — 자유행동 초기화(소비 이력 반영), 전투/함정이면 세션 시작 */
   const onTriggered = (triggered: TriggeredEncounter) => {
     set({ freeAction: createFreeActionStateFor(get().game!), pendingRoll: null })
@@ -231,6 +254,13 @@ export const useGameStore = create<GameStore>((set, get) => {
         ' vs ',
         L.roll(initiative.monsterRoll),
         ')',
+      )
+      // 성격 수치는 플레이어 비공개 — dev 채널로만 (decisions/0017. 살펴보기 묘사로 유추)
+      const traits = monster.persona?.traits
+      pushDev(
+        traits
+          ? `몬스터 성격 수치 — 공격성 ${traits.aggression} · 신중함 ${traits.caution} · 변덕 ${traits.whimsy}`
+          : '몬스터 성격 수치 미생성 — 기본값(5·5·5)으로 행동',
       )
       return
     }
@@ -359,37 +389,16 @@ export const useGameStore = create<GameStore>((set, get) => {
     attack() {
       const game = get().game
       const combat = get().combat
-      // busy 중(설득 응답 대기) 전투 액션 차단 — 늦은 응답이 전투 진행을 덮어쓰는 경합 방지
-      if (!game || !combat || combat.status !== 'ongoing' || get().busy || get().ending) return
-      // 굴림 대기 중 공격 = 대기 굴림 파기 (사용은 이미 차감 — RULES.md 3절 다른 행동 선택).
-      // 파기는 **플레이어의 행동 선택**일 때만 — 몬스터 턴 자동 진행(UI 타이머)이 승인 직후의
-      // 굴림을 유저 결정 없이 파기하면 안 된다 (셀프리뷰 P2)
-      if (combat.turn === 'player') discardPendingRoll()
+      // busy 중(설득 응답 대기) 전투 액션 차단 — 늦은 응답이 전투 진행을 덮어쓰는 경합 방지.
+      // 잔여 AP 미달은 UI가 비활성화하지만 이중 가드 (RULES.md 4절 — 공격 3 AP)
+      if (!game || !combat || combat.status !== 'ongoing' || combat.turn !== 'player' || get().busy || get().ending) return
+      if (!canAfford(combat, 'attack')) return
+      // 굴림 대기 중 공격 = 대기 굴림 파기 (사용은 이미 차감 — RULES.md 3절 다른 행동 선택)
+      discardPendingRoll()
       const step = performAttack(game, combat, get().rng)
       set({ combat: step.combat })
       const monster = game.monsters[combat.monsterId]
-      if (step.stunSkipped || !step.result) {
-        // 기절 스킵 — 공격 굴림 없음, 몬스터 턴이 그대로 넘어간다 (GM stun-monster, RULES.md 10절)
-        pushLog('event', L.monster(monster), '이(가) 혼란에 빠져 움직이지 못한다.')
-        commit(step.state)
-        return
-      }
-      const isPlayerAttack = step.result.attacker === 'player'
-      const attackerToken: LogToken = isPlayerAttack ? '플레이어' : L.monster(monster)
-      const attackRoll = L.attackRoll({
-        roll: step.result.roll,
-        modifier: step.result.attackValue - step.result.roll,
-        total: step.result.attackValue,
-        // 실제 계산에 쓰인 방어력 — 방어 태세 보정 포함 (core가 결과에 동봉)
-        defense: step.result.defense,
-        hit: !step.result.evaded,
-      })
-      const tokens: LogToken[] = [attackerToken, '의 공격 (', attackRoll, ')']
-      if (step.result.evaded) tokens.push(' — 회피됨')
-      // 피해 대상 = 피격자 — 플레이어 공격이면 몬스터가 맞는다
-      else tokens.push(' — ', L.damage(step.result.damage, isPlayerAttack ? 'monster' : 'player'))
-      // 줄 톤은 플레이어 기준 — 내 공격 적중·적 공격 회피가 성공(초록)
-      pushLog(isPlayerAttack !== step.result.evaded ? 'check-success' : 'check-fail', ...tokens)
+      logAttack(step.result, monster)
       if (step.combat.status === 'player-won') {
         pushLog('event', L.monster(monster), '을(를) 쓰러뜨렸다!')
         // 종결된 전투 세션은 즉시 정리 — 잔존 세션이 설득 제출·교섭 이탈 차단을 일으키지 않도록.
@@ -399,12 +408,42 @@ export const useGameStore = create<GameStore>((set, get) => {
       commit(step.state, '전투')
     },
 
+    monsterAct() {
+      const game = get().game
+      const combat = get().combat
+      if (!game || !combat || combat.status !== 'ongoing' || combat.turn !== 'monster' || get().busy || get().ending) return
+      const step = performMonsterTurn(game, combat, get().rng)
+      set({ combat: step.combat })
+      const monster = game.monsters[combat.monsterId]
+      if (step.stunSkipped) {
+        // 기절 스킵 — 행동 추첨 없음, 몬스터 턴이 그대로 넘어간다 (GM stun-monster, RULES.md 10절)
+        pushLog('event', L.monster(monster), '이(가) 혼란에 빠져 움직이지 못한다.')
+        commit(step.state)
+        return
+      }
+      switch (step.action!) {
+        case 'attack':
+          logAttack(step.result!, monster)
+          break
+        case 'defend':
+          pushLog('event', L.monster(monster), `이(가) 방어 태세를 취한다 — 다음 공격에 방어력 +${DEFEND_BONUS}`)
+          break
+        case 'idle':
+          // 기본 문구 하나만 — 성격별 변주("뒤를 돌아본다" 등)·연출 매핑은 UI·GM 영역 (decisions/0017)
+          pushLog('event', L.monster(monster), '이(가) 우물쭈물하며 딴청을 피운다.')
+          break
+      }
+      commit(step.state, '전투')
+    },
+
     defend() {
       const combat = get().combat
       if (!get().game || !combat || combat.status !== 'ongoing' || combat.turn !== 'player' || get().busy || get().ending) return
-      // 턴 소비 행동 = 장면 진행 — 대기 굴림 파기 (RULES.md 3절, 공격과 동일)
+      if (!canAfford(combat, 'defend')) return
+      // 장면 진행 행동 — 대기 굴림 파기 (RULES.md 3절, 공격과 동일)
       discardPendingRoll()
       set({ combat: performDefend(combat) })
+      // 방어(2 AP) 후 잔여 1 AP — 턴이 유지된다 (아이템 사용 여지, RULES.md 4절)
       pushLog('event', `방어 태세를 취한다 — 다음 공격에 방어력 +${DEFEND_BONUS}`)
     },
 
@@ -419,7 +458,8 @@ export const useGameStore = create<GameStore>((set, get) => {
     flee() {
       const game = get().game
       const combat = get().combat
-      if (!game || !combat || combat.status !== 'ongoing' || get().busy || get().ending) return
+      if (!game || !combat || combat.status !== 'ongoing' || combat.turn !== 'player' || get().busy || get().ending) return
+      if (!canAfford(combat, 'flee')) return // 도망 2 AP (RULES.md 4절)
       const fled = fleeCombat(game, combat)
       set({ combat: null, freeAction: createFreeActionStateFor(fled.state), pendingRoll: null })
       pushLog('event', '전투에서 도망쳤다.')
@@ -443,11 +483,12 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (!canAttempt(freeAction) && freeAction.phase !== 'rejected') return
 
       const combat = get().combat
+      // 전투 중 설득은 3 AP (RULES.md 4절) — 플레이어 턴 + AP 3 전부 필요. 차감은 approve
+      // 시점(아래) — reject·재시도는 무비용
+      const inCombat = combat !== null && combat.status === 'ongoing'
+      if (inCombat && (combat.turn !== 'player' || !canAfford(combat, 'free-action'))) return
       // 턴 유형·대상 판정은 session 계층 소유 — pending 후속 인카운터가 노드 유형보다 우선
-      const { turnType, monsterId } = derivePersuasionTurn(
-        game,
-        combat && combat.status === 'ongoing' ? combat.monsterId : null,
-      )
+      const { turnType, monsterId } = derivePersuasionTurn(game, inCombat ? combat.monsterId : null)
 
       const seq = get().turnSeq + 1
       set({ busy: true, turnSeq: seq })
@@ -468,6 +509,9 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (get().turnSeq !== seq) return // 늦게 온 응답 — 지나간 턴을 덮어쓰지 않는다
       // approve면 주사위 대기 — 기존 대기 굴림이 있었다면 새 pendingRoll로 교체(파기)
       set({ busy: false, freeAction: result.freeAction, pendingRoll: result.pendingRoll ?? null })
+      // 전투 중 approve = 3 AP 차감 (RULES.md 4절 — 사용횟수와 같은 approve 시점).
+      // AP 0이어도 주사위 대기 동안 턴 종료는 유예된다 — 굴림 해소(rollDice) 후 넘긴다
+      if (result.pendingRoll && inCombat) set({ combat: spendAp(combat, 'free-action') })
       pushLog('input', `> ${userInput}`)
       // 이 단계의 verdict가 곧 GM 최초 판정 — cue로 동봉 (재판단 뒤집힘은 rollDice 단계 소관)
       pushCued('narration', { type: 'verdict', verdict: result.verdict }, ...result.narrations)
@@ -573,6 +617,19 @@ export const useGameStore = create<GameStore>((set, get) => {
       commit(result.state, '설득 실패의 대가')
       // spawn-encounter·teleport가 발동시킨 인카운터 — 엔딩이 아니면 세션 시작
       if (result.triggered && !get().ending) onTriggered(result.triggered)
+      // 전투 중 설득의 턴 종료 유예 해소 (RULES.md 4절) — approve가 3 AP를 소진했고
+      // 전투가 아직 진행 중이면 이제 턴을 넘긴다 (성공 해소·엔딩이면 무대상)
+      const combatAfterRoll = get().combat
+      if (
+        combatAfterRoll &&
+        combatAfterRoll.status === 'ongoing' &&
+        combatAfterRoll.turn === 'player' &&
+        combatAfterRoll.ap === 0 &&
+        !get().ending
+      ) {
+        set({ combat: passPlayerTurn(combatAfterRoll) })
+        pushLog('event', '설득에 혼신을 쏟았다 — 상대의 차례.')
+      }
     },
 
     advanceDescription() {
@@ -633,19 +690,26 @@ export const useGameStore = create<GameStore>((set, get) => {
     useInventoryItem(slot) {
       const game = get().game
       if (!game || get().busy || get().ending) return
-      // 전투 중 아이템 사용은 턴 소비 행동 (RULES.md 4절) — 플레이어 턴에만 허용.
+      // 전투 중 아이템 사용은 1 AP (RULES.md 4절) — 플레이어 턴 + 잔여 AP 필요.
       // 전투 밖에서는 기존 무비용 부가 행동 그대로 (3절)
       const combat = get().combat
-      if (combat && combat.status === 'ongoing' && combat.turn !== 'player') return
+      const inCombat = combat !== null && combat.status === 'ongoing'
+      if (inCombat && (combat.turn !== 'player' || !canAfford(combat, 'item'))) return
       const item = game.player.inventory[slot]
       const result = consumeItem(game, slot)
       if (result.ok) {
         // 스택이라도 사용은 1개 — L.item에 잔량(×N)이 붙지 않게 count를 벗긴다 (셀프리뷰 P2)
         pushLog('event', item ? L.item({ ...item, count: undefined }) : '아이템', ' 사용 — ', L.heal(result.healed ?? 0), ' (', L.hp(result.state.player.hp), ')')
-        if (combat && combat.status === 'ongoing') {
-          discardPendingRoll()
-          set({ combat: passPlayerTurn(combat) })
-          pushLog('event', '아이템을 꺼내 쓰는 사이 틈이 생겼다 — 상대의 차례.')
+        if (inCombat) {
+          const spent = spendAp(combat, 'item')
+          if (spent.ap === 0) {
+            // AP 소진 — 자동 대기로 턴 종료 (RULES.md 4절)
+            discardPendingRoll()
+            set({ combat: passPlayerTurn(spent) })
+            pushLog('event', '아이템을 꺼내 쓰는 사이 틈이 생겼다 — 상대의 차례.')
+          } else {
+            set({ combat: spent })
+          }
         }
         commit(result.state)
       }

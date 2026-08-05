@@ -80,6 +80,7 @@ const PERSONAS = {
       quirk: '헛기침',
       flaw: '겁많음',
       talkable: true,
+      traits: { aggression: 3, caution: 7, whimsy: 2 },
     },
   ],
 }

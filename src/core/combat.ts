@@ -1,16 +1,20 @@
 // 전투 (RULES.md 4절)
 // - 턴제 교환, 몬스터도 주사위를 굴린다 (몬스터 스탯 적용)
+// - AP(Action Point, decisions/0017): 턴 시작 시 3, 이월 없음. 비용은 AP_COST.
+//   AP가 0이 되거나 대기를 선언하면 턴 종료. 잔여 AP 미달 행동은 불가
 // - 공격치 A = d20 + ⌊(공격자 공격력 − 10) / 2⌋
 // - 피해 B = A − 피격자 방어력 (방어력은 수정치 공식을 타지 않고 원값 감산)
 // - B ≤ 0 → 회피, B > 0 → B만큼 피해
 // - 주도권: 동시 굴림, 큰 쪽이 주도권, 동점 재굴림
-// - 플레이어 턴 소비형 고정행동: 방어(다음 몬스터 공격 1회 방어력 +5)·대기(효과 없음)·
-//   아이템 사용(전투 중에만 턴 소비 — 전투 밖 무비용은 3절)
+// - 몬스터 턴 행동은 성격 수치 가중 추첨 (monsterAi — LLM 없이 결정, decisions/0017)
+// - 방어 태세는 양측 대칭: 다음 **실제 공격 1회**에 방어력 +5, 공격을 받아야 소모
 // - 도망 등으로 한번 벗어나면 해당 인카운터는 해소 (재발동 없음)
 // 전투 중 설득(자유행동)은 GM 영역 — core는 freeAction 모듈로 별도 처리.
+// (설득의 3 AP는 approve 시점 차감 — 주사위 대기 중 턴 종료 유예는 스토어가 관장, 3절)
 
 import type { GameState } from './types'
 import { modifier, rollD20 } from './dice'
+import { decideMonsterAction, DEFAULT_TRAITS, type MonsterAction } from './monsterAi'
 import { markEncounterResolved, resolveSpawnedEncounter } from './exploration'
 import { captureState } from './snapshot'
 import type { Rng } from './rng'
@@ -18,21 +22,64 @@ import type { Rng } from './rng'
 export type CombatSide = 'player' | 'monster'
 export type CombatStatus = 'ongoing' | 'player-won' | 'player-dead' | 'fled'
 
+/** AP 소비 행동 (RULES.md 4절 비용표) — 대기(0)는 선언 즉시 턴 종료 */
+export type CombatActionKind = 'attack' | 'defend' | 'item' | 'flee' | 'free-action' | 'wait'
+
+/** 턴 시작 시 주어지는 AP (RULES.md 4절, decisions/0017) — 이월 없음 */
+export const TURN_AP = 3
+
+/** 행동별 AP 비용 (RULES.md 4절 비용표) */
+export const AP_COST: Record<CombatActionKind, number> = {
+  attack: 3,
+  defend: 2,
+  item: 1,
+  flee: 2,
+  'free-action': 3,
+  wait: 0,
+}
+
 export interface CombatSession {
   nodeId: string
   monsterId: string
   turn: CombatSide
+  /** 현재 턴 주체의 잔여 AP — 턴 교대 시 TURN_AP로 리셋 */
+  ap: number
   status: CombatStatus
   /**
-   * 방어 태세 (RULES.md 4절) — 몬스터의 다음 **실제 공격 1회**에 방어력 +DEFEND_BONUS.
-   * 공격을 받아야 소모되므로 기절 스킵 턴에는 유지된다
+   * 플레이어 방어 태세 (RULES.md 4절) — 몬스터의 다음 **실제 공격 1회**에 방어력
+   * +DEFEND_BONUS. 공격을 받아야 소모되므로 기절 스킵 턴에는 유지된다
    */
   defendActive?: boolean
+  /** 몬스터 방어 태세 — 플레이어와 대칭 (다음 실제 공격 1회, decisions/0017) */
+  monsterDefendActive?: boolean
+  /** 몬스터 연속 우물쭈물 횟수 — idle 가중치 감쇠 입력 (monsterAi) */
+  monsterIdleStreak?: number
   /**
    * GM 소환 전투의 하위 식별자 (TriggeredEncounter.spawned.id) — 있으면 승리·도망 해소가
    * 노드가 아니라 소환 pending만 걷어낸다 (노드에 원래 배치된 조우 보존 — RULES.md 10절)
    */
   spawnId?: string
+}
+
+/** 잔여 AP로 해당 행동이 가능한가 — UI 활성화·스토어 가드 공용 */
+export function canAfford(combat: CombatSession, action: CombatActionKind): boolean {
+  return combat.ap >= AP_COST[action]
+}
+
+/**
+ * 플레이어 행동의 AP 차감 — 잔여가 남으면 턴 유지. 0이 되어도 여기서 턴을 넘기지 않는다
+ * (공격은 해소와 함께, 아이템·설득은 호출자가 시점을 관장 — 주사위 대기 유예 등)
+ */
+export function spendAp(combat: CombatSession, action: CombatActionKind): CombatSession {
+  if (combat.status !== 'ongoing') throw new Error(`종결된 전투에서 AP 소비 시도: ${combat.status}`)
+  if (combat.turn !== 'player') throw new Error('플레이어 턴이 아닌데 AP 소비 시도')
+  if (!canAfford(combat, action)) throw new Error(`AP 부족: ${action} (잔여 ${combat.ap})`)
+  return { ...combat, ap: combat.ap - AP_COST[action] }
+}
+
+/** 턴 교대 — AP 리셋 (이월 없음) */
+function handTurnTo(combat: CombatSession, side: CombatSide): CombatSession {
+  return { ...combat, turn: side, ap: TURN_AP }
 }
 
 export interface InitiativeResult {
@@ -78,7 +125,7 @@ export function startCombat(rng: Rng, nodeId: string, monsterId: string, spawnId
 } {
   const initiative = rollInitiative(rng)
   return {
-    combat: { nodeId, monsterId, turn: initiative.first, status: 'ongoing', ...(spawnId ? { spawnId } : {}) },
+    combat: { nodeId, monsterId, turn: initiative.first, ap: TURN_AP, status: 'ongoing', ...(spawnId ? { spawnId } : {}) },
     initiative,
   }
 }
@@ -94,80 +141,125 @@ export function resolveAttack(rng: Rng, attackerAttack: number, defenderDefense:
 export interface AttackStep {
   state: GameState
   combat: CombatSession
-  /** 공격이 수행됐을 때만 존재 — stunSkipped 턴에는 없다 */
+  result: AttackResult
+}
+
+/** 플레이어 공격 (3 AP — 턴 전체). 해소와 함께 턴 교대, 처치 시 상태 종결 */
+export function performAttack(state: GameState, combat: CombatSession, rng: Rng): AttackStep {
+  if (combat.turn !== 'player') throw new Error('몬스터 턴의 공격은 performMonsterTurn 소관')
+  let nextCombat = spendAp(combat, 'attack')
+
+  let next = structuredClone(state)
+  const monster = next.monsters[combat.monsterId]
+  // 몬스터 방어 태세는 실제 공격 1회를 받아야 소모된다 — 회피돼도 소모 (플레이어와 대칭)
+  const defense = monster.stats.defense + (combat.monsterDefendActive ? DEFEND_BONUS : 0)
+  delete nextCombat.monsterDefendActive
+  const result = { attacker: 'player' as const, ...resolveAttack(rng, next.player.stats.attack, defense) }
+  monster.hp = Math.max(0, monster.hp - result.damage)
+  if (monster.hp === 0) {
+    nextCombat.status = 'player-won'
+    next.playHistory.defeatedMonsterIds.push(monster.id)
+    // 사전 생성된 처치 드랍을 노드에 남긴다 (RULES.md 7절) — 회수는 pickupTreasure
+    const node = next.map.flatMap((f) => f.nodes).find((n) => n.id === combat.nodeId)
+    if (node) node.treasure.push(...monster.drops)
+    // 소환 전투 해소는 노드가 아니라 소환 pending만 — 원래 배치 조우 보존 (RULES.md 10절)
+    next = combat.spawnId ? resolveSpawnedEncounter(next, combat.spawnId) : markEncounterResolved(next, combat.nodeId)
+  } else {
+    nextCombat = handTurnTo(nextCombat, 'monster') // 공격 3 = 턴 전체 — AP 0으로 자동 대기
+  }
+  return { state: next, combat: nextCombat, result }
+}
+
+export interface MonsterTurnStep {
+  state: GameState
+  combat: CombatSession
+  /** 성격 수치 추첨으로 고른 행동 — stunSkipped 턴에는 없다 (decisions/0017) */
+  action?: MonsterAction
+  /** action이 attack일 때만 존재 */
   result?: AttackResult
   /** 몬스터가 기절(GM stun-monster)로 턴을 넘겼다 — 잔여 턴 감소 후 반환 (RULES.md 10절) */
   stunSkipped?: { monsterId: string; remaining: number }
 }
 
-/** 현재 턴 주체의 공격 1회 수행 후 턴 교대. 사망/처치 시 상태 종결 */
-export function performAttack(state: GameState, combat: CombatSession, rng: Rng): AttackStep {
-  if (combat.status !== 'ongoing') throw new Error(`종결된 전투에 공격 시도: ${combat.status}`)
+/**
+ * 몬스터 턴 전체 해소 — 행동은 성격 수치 가중 추첨 (monsterAi, LLM 미경유).
+ * 공격(3)·우물쭈물(0)은 그대로 턴 종료, 방어(2)는 잔여 1 AP로 가능한 행동이 없어
+ * 자동 대기 — 어느 쪽이든 몬스터 턴은 행동 1개로 끝난다 (RULES.md 4절)
+ */
+export function performMonsterTurn(state: GameState, combat: CombatSession, rng: Rng): MonsterTurnStep {
+  if (combat.status !== 'ongoing') throw new Error(`종결된 전투에 몬스터 턴 시도: ${combat.status}`)
+  if (combat.turn !== 'monster') throw new Error('몬스터 턴이 아닌데 몬스터 턴 시도')
 
-  let next = structuredClone(state)
+  const next = structuredClone(state)
   const monster = next.monsters[combat.monsterId]
-  const nextCombat: CombatSession = { ...combat }
+  let nextCombat: CombatSession = { ...combat }
 
   // 기절한 몬스터는 턴을 스킵한다 — 주사위 미소비 (같은 시드의 이후 굴림이 밀리지 않게 명시)
-  if (combat.turn === 'monster' && (monster.stunnedTurns ?? 0) > 0) {
+  if ((monster.stunnedTurns ?? 0) > 0) {
     monster.stunnedTurns = (monster.stunnedTurns ?? 0) - 1
-    nextCombat.turn = 'player'
-    return { state: next, combat: nextCombat, stunSkipped: { monsterId: monster.id, remaining: monster.stunnedTurns } }
-  }
-
-  if (combat.turn === 'player') {
-    const result = { attacker: 'player' as const, ...resolveAttack(rng, next.player.stats.attack, monster.stats.defense) }
-    monster.hp = Math.max(0, monster.hp - result.damage)
-    if (monster.hp === 0) {
-      nextCombat.status = 'player-won'
-      next.playHistory.defeatedMonsterIds.push(monster.id)
-      // 사전 생성된 처치 드랍을 노드에 남긴다 (RULES.md 7절) — 회수는 pickupTreasure
-      const node = next.map.flatMap((f) => f.nodes).find((n) => n.id === combat.nodeId)
-      if (node) node.treasure.push(...monster.drops)
-      // 소환 전투 해소는 노드가 아니라 소환 pending만 — 원래 배치 조우 보존 (RULES.md 10절)
-      next = combat.spawnId ? resolveSpawnedEncounter(next, combat.spawnId) : markEncounterResolved(next, combat.nodeId)
-    } else {
-      nextCombat.turn = 'monster'
+    return {
+      state: next,
+      combat: handTurnTo(nextCombat, 'player'),
+      stunSkipped: { monsterId: monster.id, remaining: monster.stunnedTurns },
     }
-    return { state: next, combat: nextCombat, result }
   }
 
-  // 방어 태세는 실제 공격 1회를 받아야 소모된다 — 회피돼도 소모 (태세가 회피를 만든 것)
-  const defense = next.player.stats.defense + (combat.defendActive ? DEFEND_BONUS : 0)
-  delete nextCombat.defendActive
-  const result = { attacker: 'monster' as const, ...resolveAttack(rng, monster.stats.attack, defense) }
-  next.player.hp = Math.max(0, next.player.hp - result.damage)
-  if (next.player.hp === 0) {
-    nextCombat.status = 'player-dead' // 엔딩 처리는 ending 모듈 몫
-  } else {
-    nextCombat.turn = 'player'
+  const traits = monster.persona?.traits ?? DEFAULT_TRAITS
+  const hpRatio = monster.hp / monster.stats.vitality
+  const action = decideMonsterAction(traits, hpRatio, combat.monsterIdleStreak ?? 0, rng)
+
+  if (action === 'attack') {
+    delete nextCombat.monsterIdleStreak
+    // 플레이어 방어 태세는 실제 공격 1회를 받아야 소모된다 — 회피돼도 소모 (태세가 회피를 만든 것)
+    const defense = next.player.stats.defense + (combat.defendActive ? DEFEND_BONUS : 0)
+    delete nextCombat.defendActive
+    const result = { attacker: 'monster' as const, ...resolveAttack(rng, monster.stats.attack, defense) }
+    next.player.hp = Math.max(0, next.player.hp - result.damage)
+    if (next.player.hp === 0) {
+      nextCombat.status = 'player-dead' // 엔딩 처리는 ending 모듈 몫
+    } else {
+      nextCombat = handTurnTo(nextCombat, 'player')
+    }
+    return { state: next, combat: nextCombat, action, result }
   }
-  return { state: next, combat: nextCombat, result }
+
+  if (action === 'defend') {
+    delete nextCombat.monsterIdleStreak
+    nextCombat.monsterDefendActive = true
+    return { state: next, combat: handTurnTo(nextCombat, 'player'), action }
+  }
+
+  // idle — 우물쭈물. 연속 횟수를 기록해 다음 턴 idle 가중치를 감쇠한다 (monsterAi)
+  nextCombat.monsterIdleStreak = (combat.monsterIdleStreak ?? 0) + 1
+  return { state: next, combat: handTurnTo(nextCombat, 'player'), action }
 }
 
 /**
- * 플레이어 턴 소비형 고정행동의 공통 턴 전달 (RULES.md 4절 — 대기, 전투 중 아이템 사용).
- * 상태 변화 없이 턴만 몬스터에게 넘긴다. 굴림 없음 (주사위 미소비).
+ * 대기 — 선언 즉시 턴 종료 (0 AP, RULES.md 4절). 아이템·설득으로 AP가 0이 된 뒤의
+ * 자동 턴 종료도 이 함수를 탄다 (호출자가 시점을 관장 — 주사위 대기 유예 등)
  */
 export function passPlayerTurn(combat: CombatSession): CombatSession {
   if (combat.status !== 'ongoing') throw new Error(`종결된 전투에 턴 소비 시도: ${combat.status}`)
   if (combat.turn !== 'player') throw new Error('플레이어 턴이 아닌데 턴 소비 시도')
-  return { ...combat, turn: 'monster' }
-}
-
-/** 방어 (RULES.md 4절) — 턴을 소비하고 다음 몬스터 공격 1회에 방어력 +DEFEND_BONUS */
-export function performDefend(combat: CombatSession): CombatSession {
-  return { ...passPlayerTurn(combat), defendActive: true }
+  return handTurnTo(combat, 'monster')
 }
 
 /**
- * 도망 — 일반 전투는 벗어나면 해당 인카운터가 해소된 것으로 판정 (4절).
+ * 방어 (RULES.md 4절) — 2 AP. 다음 몬스터 공격 1회에 방어력 +DEFEND_BONUS.
+ * 잔여 1 AP로 아이템 사용(1)이 가능하므로 턴을 여기서 넘기지 않는다 — 자동 턴 종료는
+ * AP 0에서만 일어나고(스토어), 잔여 1로 쓸 행동이 없으면 유저가 대기를 선언한다
+ */
+export function performDefend(combat: CombatSession): CombatSession {
+  return { ...spendAp(combat, 'defend'), defendActive: true }
+}
+
+/**
+ * 도망 (2 AP) — 일반 전투는 벗어나면 해당 인카운터가 해소된 것으로 판정 (4절).
  * 보스전은 해소하면 클리어 수단이 사라지므로(9절) 해소하지 않고 직전 노드로 후퇴한다
- * (재진입 시 재발동).
+ * (재진입 시 재발동). 잔여 AP < 2면 이번 턴에는 도망칠 수 없다 (spendAp가 거부)
  */
 export function fleeCombat(state: GameState, combat: CombatSession): { state: GameState; combat: CombatSession } {
-  if (combat.status !== 'ongoing') throw new Error(`종결된 전투에서 도망 시도: ${combat.status}`)
-  const fled: CombatSession = { ...combat, status: 'fled' }
+  const fled: CombatSession = { ...spendAp(combat, 'flee'), status: 'fled' }
 
   if (combat.monsterId !== state.boss.monsterId) {
     // 소환 전투 도망도 해당 소환만 해소 — 노드에 원래 배치된 조우는 남는다 (RULES.md 10절)

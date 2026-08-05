@@ -146,7 +146,7 @@ describe('deriveViewModel — 전투 국면 (RULES.md 4절)', () => {
     // 보스가 아닌 일반 몬스터로 전투 세션 합성 (없으면 생성 자체가 스펙 위반)
     const monsterId = Object.keys(game.monsters).find((id) => id !== game.boss.monsterId)!
     expect(monsterId).toBeDefined()
-    const combat: CombatSession = { nodeId: game.currentNodeId, monsterId, turn: 'player', status: 'ongoing' }
+    const combat: CombatSession = { nodeId: game.currentNodeId, monsterId, turn: 'player', ap: 3, status: 'ongoing' }
     return {
       input: { ...baseInput(game), phase: 'combat', combat, canMove: false, canPersuade: true },
       monsterId,
@@ -176,6 +176,7 @@ describe('deriveViewModel — 전투 국면 (RULES.md 4절)', () => {
       weakness: '칭찬',
       habit: '"흥!" 하고 콧방귀를 뀐다',
       flaw: '노래 실력 얘기에 약하다',
+      traits: { aggression: 7, caution: 3, whimsy: 4 },
     }
     const vm = deriveGameScreenVM(input)
     expect(vm.monsterDetail).toEqual({
@@ -233,7 +234,7 @@ describe('deriveViewModel — 전투 국면 (RULES.md 4절)', () => {
     const game = makeState(1)
     const bossId = game.boss.monsterId
     const bossNode = game.map[2].nodes.find((n) => n.content.type === 'boss')!
-    const combat: CombatSession = { nodeId: bossNode.id, monsterId: bossId, turn: 'player', status: 'ongoing' }
+    const combat: CombatSession = { nodeId: bossNode.id, monsterId: bossId, turn: 'player', ap: 3, status: 'ongoing' }
     const vm = deriveGameScreenVM({ ...baseInput(game), phase: 'combat', combat, canMove: false })
     expect(vm.scene.encounterActions.find((a) => a.id === 'flee')?.label).toBe('후퇴한다')
   })

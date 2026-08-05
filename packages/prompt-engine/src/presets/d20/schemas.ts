@@ -350,13 +350,26 @@ export function scenarioBriefSchema(floors: number): JsonSchema {
 
 // ── 생성물 ──────────────────────────────────────────────────────────────────
 
-/** 몬스터 페르소나 — 스탯은 절차 생성 몫이라 포함하지 않는다 (RULES 4절) */
+/**
+ * 성격 수치 3축 (decisions/0017) — 전투 턴 행동을 코드가 가중 추첨하는 입력.
+ * "0~10 정수" 제약은 description과 검증기(personaTraitsValid)로만 강제한다 —
+ * minimum 키워드는 구조화 출력 실호출 400 (파일 상단 규약)
+ */
+function traitsSchema(): JsonSchema {
+  return obj(['aggression', 'caution', 'whimsy'], {
+    aggression: { type: 'integer', description: '공격성 0~10 정수 — 싸움을 거는 성향. 성격 묘사와 맞아야 한다' },
+    caution: { type: 'integer', description: '신중함 0~10 정수 — 방어 태세 성향. 다칠수록 증폭된다' },
+    whimsy: { type: 'integer', description: '변덕 0~10 정수 — 우물쭈물·산만함. 높으면 전투 중 딴짓을 한다' },
+  })
+}
+
+/** 몬스터 페르소나 — 스탯은 절차 생성 몫이라 포함하지 않는다 (RULES 4절). traits는 예외로 GM 생성 (decisions/0017) */
 export function personaSchema(): JsonSchema {
   return obj(['personas'], {
     personas: {
       type: 'array',
       items: obj(
-        ['monsterId', 'name', 'role', 'personality', 'want', 'weakness', 'quirk', 'flaw', 'talkable'],
+        ['monsterId', 'name', 'role', 'personality', 'want', 'weakness', 'quirk', 'flaw', 'talkable', 'traits'],
         {
           monsterId: str('요청받은 식별자 그대로'),
           name: str('이름'),
@@ -367,6 +380,7 @@ export function personaSchema(): JsonSchema {
           quirk: str('말버릇이나 행동 습관 하나'),
           flaw: str('코믹한 결함 하나'),
           talkable: { type: 'boolean', description: '대화가 통하는가. false여도 전투 외 해결 여지는 남긴다' },
+          traits: traitsSchema(),
         },
       ),
     },

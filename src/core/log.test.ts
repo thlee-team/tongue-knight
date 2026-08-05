@@ -12,7 +12,7 @@ describe('로그 포맷팅 모델 (태그드 세그먼트)', () => {
       id: 'm-1',
       stats: { vitality: 10, attack: 8, defense: 1, tongue: 8, luck: 8 },
       hp: 10,
-      persona: { name: '골골이', role: '광산 잡몹', personality: '겁쟁이', want: '조용한 굴', weakness: '큰 소리', habit: '골골거림', flaw: '허풍' },
+      persona: { name: '골골이', role: '광산 잡몹', personality: '겁쟁이', want: '조용한 굴', weakness: '큰 소리', habit: '골골거림', flaw: '허풍', traits: { aggression: 3, caution: 6, whimsy: 4 } },
       drops: [],
     }
     expect(L.monster(named)).toEqual({ text: '골골이', tag: 'monster', ref: 'm-1' })

@@ -7,6 +7,7 @@
 // - 흐름 제어형(spawn-encounter/teleport/ending)은 응답당 최대 1개.
 
 import type { EndingInfo, GameState, Persona, TriggeredEncounter } from './types'
+import { sanitizeTraits } from './monsterAi'
 import type { Rng } from './rng'
 import { resolveActiveEncounter, teleportToNode } from './exploration'
 import { createBalancedMonster } from './contentPlacement'
@@ -314,7 +315,8 @@ export function applyEffects(state: GameState, effects: GMEffect[], ctx: EffectC
         let monsterId = `m-gm-${n}`
         while (next.monsters[monsterId]) monsterId = `m-gm-${++n}`
         const monster = createBalancedMonster(rng, monsterId)
-        monster.persona = structuredClone(effect.persona)
+        // 소환수 traits도 GM 생성 — 누락·범위 밖은 여기서 보정한다 (decisions/0017 폴백)
+        monster.persona = { ...structuredClone(effect.persona), traits: sanitizeTraits(effect.persona.traits) }
         next.monsters[monsterId] = monster
         // spawned 표식 + GM 돌입 서술 동봉 — 소비자(로그·장면 서술·폴백)가 노드 준비물 대신 쓴다
         const spawned: TriggeredEncounter = {
@@ -356,7 +358,11 @@ function phaseOf(effect: GMEffect): number {
 
 const PERSONA_FIELDS = ['name', 'role', 'personality', 'want', 'weakness', 'habit', 'flaw'] as const
 
-/** 소환수 페르소나 형태 검증 — 7필드 전부 비어 있지 않은 문자열 (LORE.md 4절 구조) */
+/**
+ * 소환수 페르소나 형태 검증 — 7필드 전부 비어 있지 않은 문자열 (LORE.md 4절 구조).
+ * traits는 검증하지 않는다 — 누락·범위 밖은 적용 시 sanitizeTraits가 보정하므로
+ * 반려(rejudge 왕복) 사유가 아니다 (decisions/0017 폴백 방침)
+ */
 function isValidPersona(value: unknown): value is Persona {
   if (typeof value !== 'object' || value === null) return false
   const persona = value as Record<string, unknown>
