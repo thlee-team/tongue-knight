@@ -4,12 +4,14 @@
 
 ## 지금 하는 일
 두 트랙 병행 (2026-08-05 세션, main 최신화 후 각각 분기):
-① **monster-sprites 브랜치** — 브랜치 범위를 **이미지 에셋 전체 18장**으로 확장
-   (ali 결정 2026-08-05): 몬스터 6종(c0e101c) + 초상화 3종·보스 256×256·엔딩 2종·
-   아이템 카테고리 아이콘 6종(bcf262c, ART.md 표 갱신 8e82b85 — 아이콘은 이름
-   키워드 → 카테고리 매칭 방침). **이미지 생성 대기(ali)** → 수령 후 후처리·와이어링
-   (몬스터 종 배정 해시·보스 분기, StatusPanel 초상화 3종, EndingScreen 삽화,
-   InventoryPanel 카테고리 매칭+아이콘)·ASSETS.md 대장 기재
+① **monster-sprites 브랜치 — 이미지 에셋 18장 수령·후처리·와이어링 완료** (PR 대기):
+   몬스터 6종 128·보스 256·초상화 3종 96·아이템 카테고리 아이콘 6종 64
+   (potion/ore/key/lantern/gold/misc — weapon 제외·tool→lantern 개명)·엔딩 2종 640×360.
+   와이어링: 몬스터 종 배정 해시(monsterVisual)+보스 전용 분기, StatusPanel 초상화
+   표정 3종, EndingScreen 삽화, InventoryPanel 카테고리 매칭(itemVisual 순수 함수 —
+   heal 우선·한 글자 키워드 금지)+아이콘. 게이트 테스트 2종(종 배정·카테고리 매칭).
+   실플레이 검증: 초상화·박쥐 팝인·아이콘 4종 매칭·GM 지시 모달 캡처 절, 콘솔 에러 0
+   (보스·엔딩 삽화는 실렌더 미확인 — 단순 img 경로, 실플레이 시 확인 대상)
 ② **llm-mock-capture 브랜치** — 실호출 캡처(claude-sonnet-5)를 목업 픽스처로 재생
    (fixtureGm, decisions/0013): 세계 생성물·에필로그·판정 DC만 재생, 턴 서술은 mock
    유지(캡처 서술은 입력 충돌 결함). DEV GM 지시 도우미를 캡처 세계 기반으로 전환
@@ -29,6 +31,16 @@
       (자유행동 IME Enter는 수직 슬라이스에서 처리 — isComposing 가드)
 
 ## khai에게 전달
+- ali-0805a **골드(재화) 도입 제안 — 아이템 위계(items 채널)로 확정 (ali)** —
+  시작 시 일부 골드 지급 + **교섭 단계에서 골드를 협상 재료로 소비** (기획: ali).
+  별도 재화 필드는 시스템 변경이 커서 기존 items add/remove 채널 재사용으로 결정.
+  단 **현재 Item에 개수(중첩) 개념이 없음** (확인: types.ts Item = id/name/description/
+  heal뿐, stateChanges.ts add는 이름당 새 슬롯 점유·remove는 첫 일치 슬롯 1개 —
+  골드가 획득마다 6칸을 하나씩 차지하게 됨). **Item.count 같은 중첩 필드 + add/remove
+  수량 해석 구현 요청**. 주의: `"이름(N)"` 표기는 이미 회복량으로 파싱되므로
+  (`"골드(10)"` → heal 10 회복 아이템 오인) 수량 표기는 다른 규칙 필요.
+  RULES 7절 재화·중첩 규정 보완 논의 포함. UI 쪽은 gold 카테고리 아이콘 준비해 둠
+  (ART.md 8번 — weapon 제외·gold 추가·tool→lantern 개명)
 - ali-0804f **함정 선택지 밸런스 논의 제안** — 현 규칙(RULES 5절·core trap.ts)상
   "해제 시도"가 "조심히 지나간다"의 순수 상위호환이라 선택이 무의미. 해제 실패
   리스크나 DC 트레이드오프 검토 요청. UI 라벨 "조심히 지나간다"도 오해 소지
