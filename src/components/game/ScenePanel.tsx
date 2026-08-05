@@ -57,10 +57,11 @@ function encounterPanelKindOf(actionIds: GameActionId[]): EncounterPanelKind {
   return 'negotiation'
 }
 
-// 중앙 씬 패널 — 헤더(장소) / 640×360 정수배 스테이지 / GM 묘사 텍스트.
+// 중앙 씬 패널 — 헤더(장소) / 640×360 풀블리드 스테이지 / GM 묘사 텍스트.
 // 씬이 곧 행동 무대다: 이동은 방위에 맞는 가장자리, 층 이동·조사·획득은 중앙 스택,
 // 인카운터 행동은 우하단 패널 (행동 선택 패널 제거 — UI 폴리싱 결정).
-// 비주얼은 공간에 들어가는 최대 정수배로만 확대하고 남는 공간은 레터박스로 남긴다
+// 비주얼은 영역 가로를 항상 가득 채우는 연속 스케일 (좌우 레터박스 금지 — ali 결정,
+// 정수배 규칙 번복). 상한 2× — 그 이상 해상도에서만 여백 허용
 export default function ScenePanel({
   scene,
   overlay,
@@ -74,17 +75,17 @@ export default function ScenePanel({
   onExamineMonster,
 }: ScenePanelProps) {
   const stageAreaRef = useRef<HTMLDivElement>(null)
-  const [scale, setScale] = useState(1)
+  const [fit, setFit] = useState({ scale: 1, cropVertical: false })
 
   useEffect(() => {
     const el = stageAreaRef.current
     if (!el) return
     const update = () => {
       const rect = el.getBoundingClientRect()
-      // 정수배만 허용 (ART.md). 가로 90%·세로 75% 이상 덮이면 2×를 골라 가장자리를
-      // 크롭한다 — 세로 크롭은 바닥 기준 정렬이라 천장 쪽만 잘리고(아래 transform-origin),
-      // 씬의 몬스터·바닥·소실점은 보존된다. 상한 2× (비주얼은 거들 뿐)
-      setScale(rect.width / 1280 >= 0.9 && rect.height / 720 >= 0.75 ? 2 : 1)
+      // 가로 가득(연속 스케일, 상한 2×) — 세로가 넘치면 바닥 기준 크롭: 천장 쪽만 잘리고
+      // 씬의 몬스터·바닥·소실점은 보존된다 (아래 transform-origin)
+      const scale = Math.min(rect.width / 640, 2)
+      setFit({ scale, cropVertical: 360 * scale > rect.height })
     }
     update()
     const observer = new ResizeObserver(update)
@@ -112,10 +113,10 @@ export default function ScenePanel({
           className="scene-stage"
           style={
             {
-              '--scene-scale': scale,
-              // 2×는 항상 세로 크롭 상황 — 바닥을 영역 하단에 붙이고 위로 확대한다
-              alignSelf: scale > 1 ? 'flex-end' : 'center',
-              transformOrigin: scale > 1 ? 'center bottom' : 'center',
+              '--scene-scale': fit.scale,
+              // 세로가 넘치는 크롭 상황 — 바닥을 영역 하단에 붙이고 위로 확대한다
+              alignSelf: fit.cropVertical ? 'flex-end' : 'center',
+              transformOrigin: fit.cropVertical ? 'center bottom' : 'center',
             } as React.CSSProperties
           }
           aria-hidden
