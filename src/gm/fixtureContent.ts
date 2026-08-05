@@ -31,6 +31,11 @@ export interface CaptureLog {
 
 export type JudgeTurnType = 'free-action' | 'negotiation' | 'combat-persuasion'
 
+/**
+ * 턴 샘플의 narration은 **재생하지 않는다** — 캡처 당시 유저 입력이 문장에 박혀 있어
+ * 다른 입력과 만나면 어긋난다 (실플레이 리허설 확인, decisions/0013). 증류에 남기는
+ * 이유는 프롬프트 품질 검토 근거용이고, fixtureGm이 소비하는 필드는 dc뿐이다.
+ */
 export interface JudgeSample {
   turnType: JudgeTurnType
   /** 상대 없는 장면(탐사 자유행동) 여부 — 문구 톤이 다르다 */
@@ -43,6 +48,7 @@ export interface JudgeSample {
   userInput: string
 }
 
+/** 재생 미사용 (JudgeSample과 같은 이유) — 품질 검토 근거용으로만 증류 */
 export interface DiceResultSample {
   solo: boolean
   success: boolean

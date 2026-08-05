@@ -1,15 +1,18 @@
 // 픽스처 재생 GM — 실호출 캡처 콘텐츠 팩(MockContentPack)을 재생하는 GmClient.
 //
 // 동작 원리: 하드코딩 mock GM 위에 캡처 콘텐츠를 **덮어쓰는 오버레이**다.
-//   - 판정 규칙(승인/거절 기준·DC·지시 입력·재판단)은 mock GM 그대로 — 결정성 유지
-//   - 서술·페르소나·인트로·프롤로그·에필로그 문구만 캡처 풀에서 결정적 해시로 뽑는다
+//   - 판정 규칙(승인/거절 기준·지시 입력·재판단)은 mock GM 그대로 — 결정성 유지
+//   - **입력 독립 콘텐츠만 재생한다**: 페르소나·인카운터 인트로·폴백·묘사·단서·
+//     프롤로그·에필로그 + 판정 DC. 턴 서술(판정·굴림 결과)은 캡처 당시 유저 입력이
+//     문장에 박혀 있어 재생하면 지금 입력과 어긋난다 — mock의 입력 중립 문구를 쓴다
+//     (실플레이 리허설로 확인, decisions/0013)
 //   - 풀이 빈 항목은 mock 응답이 그대로 남는다 (부분 캡처에도 안전)
 // 캡처의 id 참조(effects 등)는 증류 단계에서 이미 제거됐다 (fixtureContent.ts).
 
 import type { EncounterKind } from '@/core/types'
 import { createMockGm, MOCK_BOSS_DC } from './mockGm'
 import { parseMockDirective } from './mockDirective'
-import type { DiceResultSample, JudgeSample, MockContentPack } from './fixtureContent'
+import type { JudgeSample, MockContentPack } from './fixtureContent'
 import type {
   EpilogueRequest,
   GenerateWorldRequest,
@@ -34,9 +37,6 @@ function hashPick<T>(items: T[], key: string): T | undefined {
 
 export function createFixtureGm(pack: MockContentPack): GmClient {
   const mock = createMockGm()
-  // mock의 지시 정산(!승인 → 다음 dice-result에 stateChanges)을 미러링 — 지시가 걸린
-  // 굴림 결과는 오버레이 없이 mock 응답을 그대로 통과시켜 정산을 보존한다
-  let directivePending = false
 
   return {
     async generateWorld(request: GenerateWorldRequest) {
@@ -86,43 +86,18 @@ export function createFixtureGm(pack: MockContentPack): GmClient {
     async turn(request: GMTurnRequest) {
       const base = await mock.turn(request)
 
-      // 지시 입력(!승인/!거절)·재판단은 테스트 장치 — mock 응답 그대로
-      if (request.turnType === 'rejudge') return base
-      if (request.turnType !== 'dice-result') {
-        const directive = parseMockDirective(request.userInput)
-        if (directive) {
-          directivePending = directive.verdict === 'approve'
-          return base
-        }
-        directivePending = false // 평문 입력 — mock과 동일하게 직전 지시를 정리
-      }
+      // 턴 서술은 전부 mock 유지 (입력 중립) — 오버레이는 판정 DC 하나뿐.
+      // 굴림 결과·재판단은 그대로 통과 (지시 정산 stateChanges 포함 — mock이 소유)
+      if (request.turnType === 'dice-result' || request.turnType === 'rejudge') return base
+      // 지시 입력(!승인/!거절)은 테스터가 DC까지 지정한다 — 건드리지 않는다
+      if (parseMockDirective(request.userInput)) return base
 
-      const solo = !request.monster
-
-      if (request.turnType === 'dice-result') {
-        if (directivePending) {
-          directivePending = false // 지시 정산이 실린 응답 — 덮지 않는다
-          return base
-        }
-        const sample = pickDiceResult(pack.diceResults, request.diceResult.success, solo, request.turnId)
-        if (!sample) return base
-        return {
-          turnId: base.turnId,
-          verdict: base.verdict,
-          narration: sample.narration,
-          ...(sample.hpDelta !== undefined ? { stateChanges: { hp: sample.hpDelta } } : {}),
-        }
-      }
-
-      // 판정 턴: 승인/거절은 mock 규칙이 정하고, 문구·DC만 같은 상황의 캡처에서 가져온다
-      const sample = pickJudge(pack.judgeTurns, request.turnType, base.verdict === 'approve', solo, request.turnId)
-      if (!sample) return base
-      const response = { ...base, narration: sample.narration }
-      if (response.diceRoll && sample.dc !== undefined) {
-        // 캡처 DC를 쓰되 보스 난이도는 지키고, 유효성은 mock과 같은 기준으로 남긴다
-        response.diceRoll = { ...response.diceRoll, dc: request.node.kind === 'boss' ? Math.max(sample.dc, MOCK_BOSS_DC) : sample.dc }
-      }
-      return response
+      if (!base.diceRoll) return base
+      const sample = pickJudgeDc(pack.judgeTurns, request.turnType, !request.monster, request.turnId)
+      if (sample?.dc === undefined) return base
+      // 캡처 DC로 난이도에 변화를 준다 — 보스 난이도 하한은 지킨다 (RULES.md 9절)
+      const dc = request.node.kind === 'boss' ? Math.max(sample.dc, MOCK_BOSS_DC) : sample.dc
+      return { ...base, diceRoll: { ...base.diceRoll, dc } }
     },
 
     epilogue(request: EpilogueRequest) {
@@ -137,36 +112,18 @@ export function createFixtureGm(pack: MockContentPack): GmClient {
   }
 }
 
-/** 같은 turnType > 같은 verdict·solo 순으로 좁혀 뽑는다 — 부족하면 조건을 하나씩 푼다 */
-function pickJudge(
+/** DC 샘플 선택: 같은 turnType·solo 승인 샘플 우선 — 부족하면 조건을 하나씩 푼다 */
+function pickJudgeDc(
   samples: JudgeSample[],
   turnType: JudgeSample['turnType'],
-  approve: boolean,
   solo: boolean,
   key: string,
 ): JudgeSample | undefined {
-  const verdict = approve ? 'approve' : 'reject'
+  const approved = samples.filter((s) => s.verdict === 'approve' && s.dc !== undefined)
   const tiers = [
-    samples.filter((s) => s.turnType === turnType && s.verdict === verdict && s.solo === solo),
-    samples.filter((s) => s.verdict === verdict && s.solo === solo),
-    samples.filter((s) => s.verdict === verdict),
-  ]
-  for (const tier of tiers) {
-    const picked = hashPick(tier, key)
-    if (picked) return picked
-  }
-  return undefined
-}
-
-function pickDiceResult(
-  samples: DiceResultSample[],
-  success: boolean,
-  solo: boolean,
-  key: string,
-): DiceResultSample | undefined {
-  const tiers = [
-    samples.filter((s) => s.success === success && s.solo === solo),
-    samples.filter((s) => s.success === success),
+    approved.filter((s) => s.turnType === turnType && s.solo === solo),
+    approved.filter((s) => s.solo === solo),
+    approved,
   ]
   for (const tier of tiers) {
     const picked = hashPick(tier, key)

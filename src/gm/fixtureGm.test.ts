@@ -1,6 +1,7 @@
 // fixtureGm 게이트 — 캡처 콘텐츠 오버레이가 mock의 판정 규칙·계약을 깨지 않는지.
-// 검증 축: ① 오버레이 반영 ② 빈 팩 = mock과 동일 ③ 판정 규칙(승인/거절·보스 DC) 보존
-// ④ 지시 입력 정산 보존 ⑤ 결정성
+// 검증 축: ① 입력 독립 콘텐츠(세계 생성물·에필로그·DC)만 오버레이 ② 턴 서술은 mock 유지
+// (캡처 문장엔 캡처 당시 입력이 박혀 있다 — decisions/0013) ③ 빈 팩 = mock과 동일
+// ④ 판정 규칙(승인/거절·보스 DC 하한) 보존 ⑤ 지시 입력 정산 보존 ⑥ 결정성
 
 import { describe, expect, it } from 'vitest'
 import { createFixtureGm } from './fixtureGm'
@@ -143,26 +144,25 @@ describe('fixtureGm — 시작 생성 오버레이', () => {
 })
 
 describe('fixtureGm — GM 턴', () => {
-  it('구체적 입력은 approve — 서술·DC는 캡처 샘플', async () => {
-    const gm = createFixtureGm(PACK)
-    const response = await gm.turn({
+  it('구체적 입력은 approve — 서술은 mock(입력 중립), DC만 캡처 샘플', async () => {
+    const request = {
       ...baseContext(),
-      turnType: 'free-action',
+      turnType: 'free-action' as const,
       userInput: '횃불을 흔들며 큰 그림자를 만들어 위협한다',
-    })
+    }
+    const response = await createFixtureGm(PACK).turn(request)
+    const mockResponse = await createMockGm().turn(request)
     expect(response.verdict).toBe('approve')
-    expect(response.narration).toBe('캡처 승인 서술')
+    // 턴 서술은 캡처를 재생하지 않는다 — 캡처 문장엔 캡처 당시 입력이 박혀 있다 (decisions/0013)
+    expect(response.narration).toBe(mockResponse.narration)
     expect(response.diceRoll).toMatchObject({ required: true, stat: 'tongue', dc: 14 })
   })
 
-  it('빈약한 입력은 reject — mock 판정 규칙 보존', async () => {
-    const gm = createFixtureGm(PACK)
+  it('빈약한 입력은 reject — mock 판정 규칙·문구 보존', async () => {
     const short = 'ㅋㅋ'
     expect(short.length).toBeLessThan(MOCK_APPROVE_MIN_LENGTH)
-    const response = await gm.turn({ ...baseContext(), turnType: 'free-action', userInput: short })
-    expect(response.verdict).toBe('reject')
-    expect(response.narration).toBe('캡처 거절 서술')
-    expect(response.diceRoll).toBeUndefined()
+    const request = { ...baseContext(), turnType: 'free-action' as const, userInput: short }
+    expect(await createFixtureGm(PACK).turn(request)).toEqual(await createMockGm().turn(request))
   })
 
   it('보스 노드에서는 캡처 DC가 보스 난이도 밑으로 내려가지 않는다 (RULES.md 9절)', async () => {
@@ -177,23 +177,15 @@ describe('fixtureGm — GM 턴', () => {
     expect(response.diceRoll!.dc).toBeGreaterThanOrEqual(MOCK_BOSS_DC)
   })
 
-  it('dice-result: 성공/실패 서술이 캡처에서 오고, 실패 hp 정산이 실린다', async () => {
-    const gm = createFixtureGm(PACK)
-    const success = await gm.turn({
-      ...baseContext(),
-      turnType: 'dice-result',
-      diceResult: { kind: 'negotiation', checkKind: 'negotiation', roll: 15, modifier: 0, total: 15, dc: 12, success: true },
-    })
-    expect(success.narration).toBe('캡처 성공 서술')
-    expect(success.stateChanges).toBeUndefined()
-
-    const fail = await gm.turn({
-      ...baseContext(),
-      turnType: 'dice-result',
-      diceResult: { kind: 'negotiation', checkKind: 'negotiation', roll: 3, modifier: 0, total: 3, dc: 12, success: false },
-    })
-    expect(fail.narration).toBe('캡처 실패 서술')
-    expect(fail.stateChanges).toEqual({ hp: -3 })
+  it('dice-result는 mock 그대로 — 결과 서술도 캡처 문장엔 입력이 박혀 있다', async () => {
+    for (const success of [true, false]) {
+      const request = {
+        ...baseContext(),
+        turnType: 'dice-result' as const,
+        diceResult: { kind: 'negotiation' as const, checkKind: 'negotiation' as const, roll: success ? 15 : 3, modifier: 0, total: success ? 15 : 3, dc: 12, success },
+      }
+      expect(await createFixtureGm(PACK).turn(request)).toEqual(await createMockGm().turn(request))
+    }
   })
 
   it('지시 입력(!승인)의 정산은 오버레이 없이 보존된다 (테스트 장치 우선)', async () => {
