@@ -666,6 +666,18 @@ export function effectsWithinRuleset(ruleset: D20Ruleset): Validator<RichAdjudic
       // 걸러야 굴림 전에 재요청으로 교정된다 (굴림 후 rejudge보다 싸다 — 셀프리뷰 P2)
       const inCombat = ctx.aux?.turnType === 'combat-persuasion'
       const out: Violation[] = []
+      // 최상위 effects는 rejudge 응답 전용 채널 — 판정 턴에서 여기에 실린 정산은 아무
+      // 데서도 읽히지 않고 조용히 버려진다 (core는 outcomes 갈래만 딛는다). 통과시키지
+      // 말고 반려해 갈래로 옮기게 한다 (Codex 리뷰 P1 PR #37)
+      const turnType = ctx.aux?.turnType
+      if (typeof turnType === 'string' && turnType !== 'rejudge' && Array.isArray(value.effects) && value.effects.length > 0) {
+        out.push({
+          code: 'RULE_EFFECT_INVALID',
+          field: 'effects',
+          detail: '판정 턴의 최상위 effects — 적용되지 않는 자리다',
+          fix: '판정 턴에서 정산은 outcomes.success.effects / outcomes.failure.effects 안에 넣는다. 최상위 effects는 재판단(rejudge) 응답에서만 쓴다.',
+        })
+      }
       out.push(...checkEffectsArray(value.effects, 'effects', clamp, numericKeys, candidates, inCombat))
       const o = value.outcomes
       if (isRecord(o)) {

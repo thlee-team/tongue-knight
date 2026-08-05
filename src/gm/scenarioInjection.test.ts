@@ -338,6 +338,34 @@ describe('주입한 룰 위반 → 사유를 붙여 재요청 → 통과', () =>
     expect(retry).toContain(`${TK.dc.min} 이상 ${TK.dc.max} 이하`)
   })
 
+  it('판정 턴의 최상위 effects는 반려된다 — 갈래로 옮기게 교정 (Codex 리뷰 P1 PR #37)', async () => {
+    const base = {
+      verdict: 'approve',
+      narration: SAFE,
+      diceRoll: { required: true, stat: 'tongue', dc: 12 },
+      outcomes: { success: { narration: SAFE }, failure: { narration: SAFE } },
+    }
+    const driver = createMockDriver({
+      script: sequenceScript([
+        // 정산을 rejudge 전용 자리(최상위)에 잘못 실은 응답 — 통과시키면 조용히 버려진다
+        { ...base, effects: [JSON.stringify({ type: 'stats', changes: { hp: -2 } })] },
+        // 교정: 갈래 안으로 이동
+        { ...base, outcomes: { success: { narration: SAFE, effects: [JSON.stringify({ type: 'stats', changes: { hp: -2 } })] }, failure: { narration: SAFE } } },
+      ]),
+    })
+    const e = createPromptEngine({ driver, stable: d20StableSections(TK), policy: { now: () => 0 } })
+    const r = await e.session().ask({
+      prompt: '벽을 두드린다',
+      aux: { turnType: 'negotiation' },
+      schema: adjudicationSchema(TK),
+      validators: d20RichValidators(TK),
+      transform: normalizeAdjudication,
+    })
+    expect(r.ok).toBe(true)
+    expect(driver.calls.length).toBe(2) // 1차 반려 → 교정 재요청
+    expect(driver.calls[1].messages.at(-1)!.content).toContain('outcomes.success.effects')
+  })
+
   it('클램프 초과 effects를 교정시킨다 (갈래 번들 — decisions/0013)', async () => {
     const withHp = (hp: number) => ({
       verdict: 'approve',
