@@ -3,17 +3,31 @@ import type { Item } from '@/core/types'
 import { ITEM_CATEGORY_ICONS } from './gameAssets'
 import { itemCategoryOf } from './itemVisual'
 
-/** 카테고리 대표 아이콘 (64×64 원본 → 32 표시) — 매칭 근거는 itemVisual.ts */
-function ItemIcon({ item }: { item: Item }) {
+// 슬롯 내부 공통 구성 — 아이콘 존(가변, 슬롯 높이에 맞춰 최대 64px)과 텍스트 존
+// (고정 2줄 예약: 이름 1줄 + HP 줄은 없어도 자리를 지킨다)을 분리해, HP 표기 유무와
+// 무관하게 모든 슬롯의 아이콘이 같은 높이에 정렬된다
+function SlotContent({ item }: { item: Item }) {
   return (
-    <img
-      src={ITEM_CATEGORY_ICONS[itemCategoryOf(item)]}
-      alt=""
-      width={32}
-      height={32}
-      draggable={false}
-      className="[image-rendering:pixelated]"
-    />
+    <>
+      <span className="flex min-h-0 w-full flex-1 items-center justify-center">
+        <img
+          src={ITEM_CATEGORY_ICONS[itemCategoryOf(item)]}
+          alt=""
+          width={64}
+          height={64}
+          draggable={false}
+          className="h-auto max-h-full w-auto max-w-16 [image-rendering:pixelated]"
+        />
+      </span>
+      <span className="flex shrink-0 flex-col items-center gap-0.5 pb-1.5">
+        <span className="font-pixel max-w-full truncate px-1 text-center text-[11px] leading-tight text-[--ink-pale]">
+          {item.name}
+        </span>
+        <span className="font-pixel text-[10px] leading-none text-[oklch(0.75_0.13_130)]">
+          {item.heal !== undefined ? `HP +${item.heal}` : ' '}
+        </span>
+      </span>
+    </>
   )
 }
 
@@ -45,26 +59,15 @@ export default function InventoryPanel({ inventory, onUse }: InventoryPanelProps
               title={`${item.description ?? item.name} — 클릭해서 사용 (HP +${item.heal})`}
               onClick={() => onUse(i)}
             >
-              <ItemIcon item={item} />
-              <span className="font-pixel px-1 text-center text-[11px] leading-tight text-[--ink-pale]">
-                {item.name}
-              </span>
-              <span className="font-pixel text-[10px] text-[oklch(0.75_0.13_130)]">HP +{item.heal}</span>
+              <SlotContent item={item} />
             </button>
           ) : (
             <div
               key={item ? item.id : `empty-${i}`}
               className={item ? 'inv-slot !aspect-auto' : 'inv-slot inv-slot--empty !aspect-auto'}
-              title={item?.description}
+              title={item?.description ?? item?.name}
             >
-              {item && (
-                <>
-                  <ItemIcon item={item} />
-                  <span className="font-pixel px-1 text-center text-[11px] leading-tight text-[--ink-pale]">
-                    {item.name}
-                  </span>
-                </>
-              )}
+              {item && <SlotContent item={item} />}
             </div>
           ),
         )}
