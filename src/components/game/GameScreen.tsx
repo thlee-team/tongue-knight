@@ -88,10 +88,16 @@ export default function GameScreen({ vm, fx, awaitingVerdict = false, actions, o
   // DEV — FX 데모 패널이 열려 있으면 씬에 데모 몬스터를 세워 실물 스프라이트 경로
   // (ScenePanel 팝인·피격, HP 증감 겹침)로 연출을 검증한다. 처치 재생 중에는 실게임처럼
   // 비운다 (처치는 대역 붕괴가 재생되므로 실물이 남아 있으면 둘이 겹친다)
-  const scene =
+  let scene =
     IS_DEV && fxDemoOpen && vm.scene.monster === null && fxEvent?.type !== 'monster-defeat'
       ? { ...vm.scene, monster: DEMO_MONSTER }
       : vm.scene
+  // 조우 예고 동안 몬스터를 숨긴다 (UI 폴리싱 ② — 인지 먼저, 등장은 팝인). 경고 재생 중
+  // 뿐 아니라 팝인이 큐에 대기 중인 동안(선행 이동 전환 등)도 미리 서 있으면 안 된다
+  const popInQueued = fx.pendingEvents.some((e) => e.type === 'encounter-start' && e.kind !== 'trap')
+  if ((fxEvent?.type === 'encounter-alert' || popInQueued) && scene.monster !== null) {
+    scene = { ...scene, monster: null }
+  }
 
   // 판정 대기 카드 — 실연동(persuade 왕복)·verdict 결과 재생·DEV 데모 토글이 한 카드를
   // 공유한다: 대기(awaitingVerdict) → 결과(verdictFx — 큐가 이어받아 표정·스탬프 전환) →

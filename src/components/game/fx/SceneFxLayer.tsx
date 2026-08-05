@@ -54,6 +54,32 @@ export default function SceneFxLayer({ event, seq, sceneHasMonster = false }: Sc
         </motion.div>
       )}
 
+      {event?.type === 'encounter-alert' && (
+        // 조우 경고 — 씬이 위험색으로 어두워지며 중앙에 '!'가 박힌다 (팝인 직전 예고,
+        // UI 폴리싱 ②). 몬스터 스프라이트는 이 동안 숨겨진다 (GameScreen이 게이팅)
+        <motion.div
+          key={`alert-${seq}`}
+          className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center"
+          exit={{ opacity: 0, transition: { duration: 0.12 } }}
+          aria-hidden
+        >
+          <motion.div
+            className="absolute inset-0 bg-[oklch(0.12_0.03_25)]"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: [0, 0.6, 0.4, 0.6, 0.3] }}
+            transition={{ duration: 0.7, times: [0, 0.2, 0.45, 0.7, 1] }}
+          />
+          <motion.span
+            className="fx-encounter-alert font-pixel-display"
+            initial={{ scale: 2.6, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 15 }}
+          >
+            !
+          </motion.span>
+        </motion.div>
+      )}
+
       {event?.type === 'move-transition' && (
         // 노드 이동 — 짧은 암전을 유지했다가 걷혀 새 장소가 드러난다 (걸음 줌은
         // ScenePanel의 fx-move-scene 클래스가 스테이지 영역에 함께 재생 — UI 폴리싱 ③)

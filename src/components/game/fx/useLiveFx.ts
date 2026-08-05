@@ -83,9 +83,11 @@ export function useLiveFx(
       items.push({ event: { type: 'move-transition' } })
     }
     nodeRef.current = nodeId
-    // 인카운터 돌입 — 전투 몬스터 팝인 (함정 떨림은 지각 판정 로그가 신호 — logFx)
+    // 인카운터 돌입 — 조우 경고(예고 박자) → 전투 몬스터 팝인 (함정 떨림은 지각 판정
+    // 로그가 신호 — logFx). 경고가 먼저 인지를 만들고 팝인이 등장을 맡는다 (UI 폴리싱 ②)
     const prevEncounter = encounterRef.current
     if (encounterKey !== null && encounterKey !== prevEncounter?.key && encounterKind !== null) {
+      items.push({ event: { type: 'encounter-alert' } })
       items.push({ event: { type: 'encounter-start', kind: encounterKind, monsterName: monsterName ?? undefined } })
     }
     encounterRef.current =

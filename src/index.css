@@ -1203,6 +1203,17 @@
     animation: fx-move-step 0.6s ease-out;
   }
 
+  /* 조우 경고 '!' — 팝인 직전 예고 스탬프 (UI 폴리싱 ②) */
+  .fx-encounter-alert {
+    position: relative;
+    font-size: 72px;
+    line-height: 1;
+    color: oklch(0.68 0.21 25);
+    text-shadow:
+      0 3px 0 oklch(0.22 0.06 25),
+      0 0 18px oklch(0.55 0.2 25 / 0.7);
+  }
+
   /* 씬 떨림 (함정 돌입) · 화면 짧은 셰이크 (reject) — GameScreen이 클래스 토글 */
   .fx-shake-scene {
     animation: fx-shake 0.4s steps(2, end);
