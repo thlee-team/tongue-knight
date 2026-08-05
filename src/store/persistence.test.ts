@@ -60,6 +60,8 @@ async function makeRun(): Promise<PersistedRun> {
         { role: 'gm', text: '칼이면 인정하지.', verdict: 'reject' },
       ],
     },
+    // 슬롯별 대화 스냅샷 (RULES 9절 되감기 정합) — 왕복 보존 검증
+    gmSaves: { gameStart: { n: 1 }, floorStart: { '1': { n: 2 } }, lastNodeEntry: { n: 3 } },
   }
 }
 

@@ -49,6 +49,20 @@ export interface PersistedRun {
   gmConversation: unknown
   /** 현재 컨텍스트의 대화 이력 (khai-0804a) — 빼면 복원 직후 재시도가 역제안 흐름을 잊는다 */
   dialogue: { key: string; entries: DialogueEntry[] } | null
+  /**
+   * 슬롯별 대화 스냅샷 — core 세이브 슬롯(saves.gameStart/floorStart/lastNodeEntry)의
+   * 거울 (RULES.md 9절): 되감기(loadFrom) 때 GM 기억도 같은 시점으로 되돌린다.
+   * 빼면 되감은 판에서 GM이 "없던 일"(취소된 대화)을 기억한다
+   */
+  gmSaves: GmConversationSaves | null
+}
+
+/** core saves 슬롯 3종의 대화 거울 — 기록 시점은 스토어 subscriber가 노드 진입 감지로 맞춘다 */
+export interface GmConversationSaves {
+  gameStart: unknown
+  /** 층 번호 키 (JSON 직렬화상 문자열) — 층 최초 진입 시점의 대화 */
+  floorStart: Record<string, unknown>
+  lastNodeEntry: unknown
 }
 
 function defaultStorage(): SaveStorage | null {
@@ -91,6 +105,7 @@ export function loadPersistedSave(storage: SaveStorage | null = defaultStorage()
         log,
         gmConversation = null,
         dialogue = null,
+        gmSaves = null,
       } = parsed as PersistedRun
       if (game?.player && game.saves?.lastNodeEntry && narrative?.encounterDetails) {
         // pendingRoll은 복원 후 굴림이 즉시 딛는 필드 — 갈래 번들 골격이 없으면(부분 손상)
@@ -114,6 +129,7 @@ export function loadPersistedSave(storage: SaveStorage | null = defaultStorage()
           gmConversation,
           // 대화 이력은 요청에 그대로 순회 동봉되는 필드 — 골격 불량이면 버린다 (판은 살림)
           dialogue: dialogue && typeof dialogue.key === 'string' && Array.isArray(dialogue.entries) ? dialogue : null,
+          gmSaves: gmSaves && typeof gmSaves.floorStart === 'object' && gmSaves.floorStart !== null ? gmSaves : null,
         }
       }
     }

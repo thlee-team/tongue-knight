@@ -933,6 +933,39 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
   })
 })
 
+describe('슬롯별 GM 대화 스냅샷 (RULES.md 9절 되감기 정합)', () => {
+  it('되감기(loadFrom)가 GM 대화도 해당 슬롯 시점으로 되돌린다', async () => {
+    await useGameStore.getState().newGame(42)
+    const original = useGameStore.getState().gm
+    const restored: unknown[] = []
+    let n = 0
+    try {
+      useGameStore.setState({
+        gm: {
+          ...original,
+          snapshotConversation: () => ({ n: ++n }),
+          restoreConversation: (snap) => void restored.push(snap),
+        },
+      })
+      // 이동 — 진입 시점의 대화가 lastNodeEntry 거울 슬롯에 찍힌다
+      const hop = nextHopTowardEnd(useGameStore.getState().game!)
+      expect(hop).not.toBeNull()
+      useGameStore.getState().move(hop!)
+      const slotAtEntry = useGameStore.getState().gmSaves!.lastNodeEntry
+      expect(slotAtEntry).not.toBeNull()
+
+      // 진입 후 상태가 더 흘러도(저장마다 현재 대화는 갱신) 슬롯은 진입 시점 그대로다
+      useGameStore.setState({ log: [...useGameStore.getState().log] })
+      expect(useGameStore.getState().gmSaves!.lastNodeEntry).toEqual(slotAtEntry)
+
+      useGameStore.getState().loadFrom('encounter-entry')
+      expect(restored.at(-1)).toEqual(slotAtEntry) // 되감은 지점의 대화로 복원 — "없던 일" 기억 방지
+    } finally {
+      useGameStore.setState({ gm: original })
+    }
+  })
+})
+
 describe('컨텍스트 대화 이력 (khai-0804a, decisions/0013 후속)', () => {
   it('역제안 대화가 다음 판정 요청에 동봉되고, 이동하면 컨텍스트가 리셋된다', async () => {
     await useGameStore.getState().newGame(42)

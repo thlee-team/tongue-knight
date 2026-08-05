@@ -8,9 +8,9 @@
 // 엔진 구성은 ray의 실호출 검증 구성을 따른다 (scripts/live-playthrough.test.ts,
 // 속도 실측 PR #31 — 턴 effort low, 시작 생성 effort medium).
 //
-// 대화 세션은 세이브에 함께 실려 새로고침 이어하기 때 복원된다 (snapshotConversation —
-// decisions/0013 후속). 인게임 되감기(loadFrom)는 아직 대화를 안 되돌린다 — GM이 되감은
-// 구간을 기억할 수 있음 (남은 한계: 슬롯별 스냅샷)
+// 대화 세션은 세이브에 함께 실려 새로고침 이어하기 때 복원되고, 인게임 되감기(loadFrom)도
+// 슬롯별 거울 스냅샷(스토어 gmSaves)으로 같은 시점의 대화로 되돌아간다 (RULES.md 9절,
+// decisions/0013 후속 — GM이 "없던 일"을 기억하지 않는다)
 
 import Anthropic from '@anthropic-ai/sdk'
 import {

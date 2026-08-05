@@ -20,7 +20,7 @@ import { advanceFollowUp } from '@/core/followUp'
 import { collectClueAtCurrentNode } from '@/core/notes'
 import { pickupTreasure, consumeItem } from '@/core/inventory'
 import { loadSave, type LoadPoint } from '@/core/snapshot'
-import { clearPersistedSave, hasPersistedSave, loadPersistedSave, persistSave } from './persistence'
+import { clearPersistedSave, hasPersistedSave, loadPersistedSave, persistSave, type GmConversationSaves } from './persistence'
 import { L, recentPlayerText, type LogCue, type LogEntry, type LogEntryKind, type LogToken } from '@/core/log'
 import { checkEnding, type EndingInfo } from '@/core/ending'
 import { createGmClient } from '@/gm/gmClientFactory'
@@ -57,6 +57,11 @@ export interface GameStore {
    * 기억한다. key = freeActionContextKey — 키가 바뀌면(이동·해소·소환 전환) 자동 리셋
    */
   dialogue: { key: string; entries: DialogueEntry[] } | null
+  /**
+   * 슬롯별 GM 대화 스냅샷 — core 세이브 슬롯의 거울 (RULES.md 9절): 되감기(loadFrom) 때
+   * GM 기억도 같은 시점으로 되돌린다. 기록은 subscriber가 노드 진입 감지로 수행
+   */
+  gmSaves: GmConversationSaves | null
   /**
    * FX 소비 경계 — id ≤ 이 값인 로그는 백로그(재생 대상 아님). 새 게임·로드 시점에
    * 스토어가 갱신하므로, 로드가 재발동시킨 인카운터 로그는 경계 이후라 보존된다
@@ -260,6 +265,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     freeAction: null,
     pendingRoll: null,
     dialogue: null,
+    gmSaves: null,
     log: [],
     fxCutoffId: -1,
     busy: false,
@@ -273,7 +279,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const rng = createSeededRng(seed)
       const seq = get().turnSeq + 1
       // 이전 판 로그는 전부 백로그 — 이번 판 방출분부터 FX 대상
-      set({ busy: true, turnSeq: seq, rng, game: null, narrative: null, combat: null, trapSession: null, freeAction: null, pendingRoll: null, dialogue: null, log: [], fxCutoffId: nextLogId - 1, ending: null, epilogue: null })
+      set({ busy: true, turnSeq: seq, rng, game: null, narrative: null, combat: null, trapSession: null, freeAction: null, pendingRoll: null, dialogue: null, gmSaves: null, log: [], fxCutoffId: nextLogId - 1, ending: null, epilogue: null })
       // 생성 상세는 dev 채널로 실시간 방출 — 로딩 화면 티커가 소비하고,
       // 플레이 화면(player 채널)에는 노출하지 않는다 (ali-0804a 스트리밍 + 채널 분리)
       // 시작 생성은 턴과 시간 자릿수가 다르다 (LLM 실측 40초대) — 전용 타임아웃 사용
@@ -593,6 +599,12 @@ export const useGameStore = create<GameStore>((set, get) => {
       // 경계는 재발동 로그 방출 **전에** 긋는다 — 로드 라인·재발동 인카운터 로그(보스 cue·
       // 함정 판정)는 경계 이후가 되어 FX가 보존된다 (Codex 리뷰 PR #22)
       set({ game: loaded, ending: null, epilogue: null, combat: null, trapSession: null, freeAction: null, pendingRoll: null, dialogue: null, turnSeq: get().turnSeq + 1, busy: false, fxCutoffId: nextLogId - 1 })
+      // GM 기억도 같은 시점으로 되감는다 (RULES.md 9절 — 안 되돌리면 "없던 일"을 기억).
+      // 슬롯이 비어 있으면(대화 상태 없는 mock 등) 그대로 둔다
+      const gs = get().gmSaves
+      const slot =
+        point === 'game-start' ? gs?.gameStart : point === 'floor-start' ? gs?.floorStart[loaded.currentFloor] : gs?.lastNodeEntry
+      if (slot != null) get().gm.restoreConversation?.(slot)
       pushLog('event', `저장 지점에서 다시 시작한다 — ${LOAD_POINT_LABEL[point]}.`)
       retriggerAfterRestore(loaded)
     },
@@ -631,6 +643,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         freeAction,
         pendingRoll,
         dialogue,
+        gmSaves: persisted.gmSaves,
         log: persisted.log,
         ending: null,
         epilogue: null,
@@ -640,9 +653,11 @@ export const useGameStore = create<GameStore>((set, get) => {
         hasSavedRun: true,
       })
       pushLog('event', '저장된 모험을 이어간다.')
-      // GM 대화 맥락도 복원 — 안 되돌리면 복원된 판에서 GM이 이 판의 대화를 잊는다
-      // (RULES.md 9절, decisions/0013 후속). mock GM은 대화 상태가 없어 메서드가 없다
-      if (persisted.gmConversation != null) get().gm.restoreConversation?.(persisted.gmConversation)
+      // GM 대화 맥락도 복원 (RULES.md 9절, decisions/0013 후속). 되감기(ended)면 현재
+      // 대화가 아니라 **되감은 지점의 슬롯**으로 — 현재 대화에는 취소된(사망까지의) 턴이
+      // 들어 있어 GM이 "없던 일"을 기억하게 된다. 슬롯이 없으면 복원하지 않는 쪽이 낫다
+      const conversation = ended ? persisted.gmSaves?.lastNodeEntry : persisted.gmConversation
+      if (conversation != null) get().gm.restoreConversation?.(conversation)
       // 세션이 함께 복원됐으면 그대로 이어간다 — 선공·지각 재굴림 없음, 승인 굴림(awaiting-
       // dice) 유지 (Codex 리뷰 P1 PR #34). 저장은 세션 변경도 감지하므로 플레이 중 세이브에는
       // freeAction이 항상 실려 있다 — 전부 null이면 되감기 또는 세션 없는 구버전 세이브뿐이라
@@ -677,6 +692,12 @@ useGameStore.subscribe((s, prev) => {
     s.dialogue !== prev.dialogue ||
     s.log !== prev.log
   if (s.game && s.narrative && changed) {
+    // 슬롯별 대화 스냅샷 동기화 — core가 세이브 슬롯을 쓰는 시점(노드 진입)을 상태
+    // 변화로 감지해 같은 순간의 대화를 거울 슬롯에 찍는다 (RULES.md 9절 되감기 정합).
+    // core 전이가 상태 전체를 clone하므로 saves 참조 비교로는 기록을 감지할 수 없다 —
+    // 의미 기반(gameStart=최초 1회, lastNodeEntry=진입마다, floorStart=층 최초 진입)
+    const gmSaves = syncGmSaves(s, prev)
+    if (gmSaves !== s.gmSaves) useGameStore.setState({ gmSaves }) // 재진입 무해 — 아래 changed 게이트가 막는다
     const ok = persistSave({
       game: s.game,
       narrative: s.narrative,
@@ -690,7 +711,31 @@ useGameStore.subscribe((s, prev) => {
       // (decisions/0013 후속). mock GM은 메서드가 없어 null
       gmConversation: s.gm.snapshotConversation?.() ?? null,
       dialogue: s.dialogue,
+      gmSaves,
     })
     if (ok !== s.hasSavedRun) useGameStore.setState({ hasSavedRun: ok })
   }
 })
+
+/** 슬롯별 대화 스냅샷 갱신 — 바뀐 것이 없으면 기존 참조를 그대로 반환한다 */
+function syncGmSaves(s: GameStore, prev: GameStore): GmConversationSaves | null {
+  if (!s.game || !s.gm.snapshotConversation) return s.gmSaves
+  const game = s.game
+  const prevGame = prev.game
+  // 노드 진입 감지 — core가 lastNodeEntry(그리고 층 최초 진입이면 floorStart)를 쓰는 시점.
+  // 같은 노드 재진입(teleport 제자리)은 놓치지만, 그 사이 GM 턴이 없어 대화가 동일하다
+  const entered = !prevGame || prevGame.currentNodeId !== game.currentNodeId || prevGame.currentFloor !== game.currentFloor
+  const base = s.gmSaves ?? { gameStart: null, floorStart: {}, lastNodeEntry: null }
+  let next = base
+  if (next.gameStart == null) next = { ...next, gameStart: s.gm.snapshotConversation() }
+  if (entered) {
+    next = { ...next, lastNodeEntry: s.gm.snapshotConversation() }
+    // 층 최초 진입만 — core의 floorStart도 only-if-absent라 재진입(teleport 회귀)은 보존
+    if (next.floorStart[game.currentFloor] == null) {
+      next = { ...next, floorStart: { ...next.floorStart, [game.currentFloor]: s.gm.snapshotConversation() } }
+    }
+  }
+  // next===base면 캡처가 없었다 — 그 경우 base는 항상 기존 s.gmSaves다 (fresh base는
+  // gameStart가 null이라 반드시 캡처가 일어난다)
+  return next === base ? s.gmSaves : next
+}

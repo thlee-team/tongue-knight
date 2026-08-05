@@ -24,10 +24,13 @@ gm-outcome-bundle 브랜치) — khai-0804j(effects 프롬프트 전환, 원래 
   ① flags·notes 턴 요청 동봉 — 기록의 읽기 통로 (비어 있으면 생략)
   ② GM 대화 스냅샷(GmClient.snapshotConversation/restoreConversation 선택 계약)을
   세이브에 포함 → 이어하기 때 복원 — "새로고침하면 GM이 잊는" 알려진 한계 해소.
-  래퍼 3곳(lazyGm·relay·콘솔로깅)이 메서드 전달, lazyGm은 로드 전 복원을 큐잉.
-  **인게임 되감기(loadFrom)는 아직 대화를 안 되돌림** (남은 한계: 슬롯별 스냅샷)
+  래퍼 3곳(lazyGm·relay·콘솔로깅)이 메서드 전달, lazyGm은 로드 전 복원을 큐잉
   ③ 컨텍스트 대화 이력(GMTurnRequest.dialogue) — freeActionContextKey 단위로 스토어가
   수집(키 바뀌면 자동 리셋·상한 20줄), 역제안을 재시도가 기억. 세이브 포함 (khai-0804a 해소)
+  ④ **슬롯별 대화 스냅샷(스토어 gmSaves)** — core 세이브 슬롯의 거울. subscriber가 노드
+  진입을 의미 기반으로 감지해(core 전이가 전체 clone이라 참조 비교 불가) 같은 시점의
+  대화를 찍고, 되감기(loadFrom·resumeGame 사망 되감기)가 그 슬롯으로 restore — GM이
+  "없던 일"을 기억하는 RULES 9절 한계 완전 해소
 직전: localStorage 세이브 영속화 (PR #34) — 새로고침 유지·이어하기 복원.
 - `src/store/persistence.ts` 신설: `game`(saves 슬롯 포함)+`narrative`+**세션 상태 4종**
   (`combat`·`trapSession`·`freeAction`·`pendingRoll` — Codex P1 PR #34: 빼면 선공·지각

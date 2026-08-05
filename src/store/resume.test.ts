@@ -128,6 +128,7 @@ describe('localStorage 세이브 영속화', () => {
         log: useGameStore.getState().log,
         gmConversation: null,
         dialogue: null,
+        gmSaves: null,
       },
       fakeStorage,
     )
