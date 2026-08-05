@@ -2,6 +2,7 @@ import { motion } from 'framer-motion'
 import type { EndingInfo } from '@/core/ending'
 import type { LoadPoint } from '@/core/snapshot'
 import { ENDING_ILLUSTRATIONS } from '../gameAssets'
+import { formatNarration } from '../narrationFormat'
 import { useTypewriter } from './useTypewriter'
 
 interface EndingScreenProps {
@@ -24,7 +25,8 @@ const LOAD_CHOICES: { point: LoadPoint; label: string }[] = [
 
 // 엔딩 시퀀스 — 삽화 페이드인 → 에필로그 타이핑 → 플레이 요약 → 분기 CTA (ART.md)
 export default function EndingScreen({ ending, epilogue, summary, onTitle, onLoadFrom }: EndingScreenProps) {
-  const { shown, done, skip } = useTypewriter(epilogue ?? '', 24)
+  // 에필로그도 문장 단위 분절 — GM이 한 문단으로 뽑는 긴 서술의 가독성 (narrationFormat)
+  const { shown, done, skip } = useTypewriter(epilogue === null ? '' : formatNarration(epilogue), 24)
   // 분기는 삽화 구분(type)만 본다 — 종료 상태는 ending 단일 (decisions/0011)
   const isClear = ending.type === 'clear'
   // gameover가 곧 사망은 아니다 (GM 자유 사유 종료 — 도망 승인 등). 사망 표현은
@@ -61,7 +63,7 @@ export default function EndingScreen({ ending, epilogue, summary, onTitle, onLoa
         {isClear ? '광산에 평화가 돌아왔다' : isDeath ? '혓바닥이 굳었다' : '모험이 끝났다'}
       </h1>
 
-      <p className="min-h-20 w-full max-w-2xl text-center text-[15px] leading-relaxed text-[--ink-pale]">
+      <p className="min-h-20 w-full max-w-2xl whitespace-pre-line text-center text-[15px] leading-relaxed text-[--ink-pale]">
         {shown}
         {!ready && <span className="animate-pulse">▌</span>}
       </p>

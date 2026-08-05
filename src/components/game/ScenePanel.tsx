@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Dices } from 'lucide-react'
 import { BOSS_SPRITE, sceneBackgroundOf } from './gameAssets'
 import MonsterSprite from './MonsterSprite'
+import { formatNarration } from './narrationFormat'
 import type { GameActionId, MoveDirection, MoveTargetVM, SceneVM } from './viewModel'
 
 interface ScenePanelProps {
@@ -282,7 +283,8 @@ export default function ScenePanel({
         {overlay}
       </div>
 
-      <p className="scene-description">{scene.description}</p>
+      {/* 문장 단위 분절 — 긴 단일 문단 서술의 가독성 (narrationFormat, pre-line 렌더) */}
+      <p className="scene-description">{formatNarration(scene.description)}</p>
     </section>
   )
 }

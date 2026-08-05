@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Compass } from 'lucide-react'
+import { breakSentences } from './narrationFormat'
 import type { LogVM } from './viewModel'
 
 interface LogPanelProps {
@@ -30,7 +31,8 @@ export default function LogPanel({ log }: LogPanelProps) {
             >
               {entry.tokens.map((token, i) =>
                 typeof token === 'string' ? (
-                  token
+                  // 문장 단위 분절 (조각 안전 — trim 없음). 강조 span 토큰은 짧아 분절 불필요
+                  breakSentences(token)
                 ) : (
                   // 토큰 배열은 항목 내 재배열이 없는 append-only 데이터 — index key 충분
                   <span key={i} className={`tok-${token.tag}`} data-ref={token.ref}>
