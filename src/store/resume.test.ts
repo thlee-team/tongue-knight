@@ -119,6 +119,15 @@ describe('localStorage 세이브 영속화', () => {
     useGameStore.setState({ ending: { type: 'clear', cause: 'boss-persuaded' } })
     expect(loadPersistedSave(fakeStorage)).toBeNull()
     expect(useGameStore.getState().hasSavedRun).toBe(false)
+
+    // 클리어 **직후의 로그 추가**(클리어 라인·에필로그)가 지운 세이브를 되살리면 안 된다
+    // — 전환 순간만 지우는 구조의 회귀 (Codex 리뷰 P1 3차 PR #34)
+    const log = useGameStore.getState().log
+    useGameStore.setState({
+      log: [...log, { id: (log[log.length - 1]?.id ?? 0) + 1, channel: 'player', kind: 'event', tokens: ['— 클리어! —'] }],
+    })
+    expect(loadPersistedSave(fakeStorage)).toBeNull()
+    expect(useGameStore.getState().hasSavedRun).toBe(false)
   })
 
   it('세이브가 없으면 resumeGame은 아무것도 하지 않는다', () => {

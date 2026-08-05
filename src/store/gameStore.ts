@@ -623,8 +623,11 @@ export const useGameStore = create<GameStore>((set, get) => {
 // 진입 지점으로 되감아 복원한다 (resumeGame). 액션마다 전체 직렬화지만 수십 KB 수준이라
 // Profiler 근거 없이 미리 최적화하지 않는다 (docs/CODING-GUIDE.md)
 useGameStore.subscribe((s, prev) => {
-  if (s.ending?.type === 'clear' && prev.ending?.type !== 'clear') {
-    clearPersistedSave()
+  if (s.ending?.type === 'clear') {
+    // 전환 순간만 지우고 끝내면 안 된다 — 직후의 클리어·에필로그 **로그 추가**가 아래 저장
+    // 분기로 흘러 지운 세이브를 되살린다 (이어하기로 끝난 판을 되감는 회귀 — Codex 리뷰
+    // P1 3차 PR #34). 클리어 상태인 동안은 항상 저장을 건너뛰고 삭제 상태를 유지한다
+    if (prev.ending?.type !== 'clear') clearPersistedSave()
     if (s.hasSavedRun) useGameStore.setState({ hasSavedRun: false })
     return
   }
