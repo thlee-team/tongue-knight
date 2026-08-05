@@ -110,7 +110,7 @@ export const L = {
       },
     }
   },
-  /** 판정 상세 없이 굴림 값만 강조할 때 (선공 굴림 등 — 기준값 없는 비교 굴림) */
+  /** 판정 상세 없이 굴림 값만 강조할 때 (주도권 굴림 등 — 기준값 없는 비교 굴림) */
   roll(value: number): TaggedToken {
     return { text: String(value), tag: 'dice' }
   },

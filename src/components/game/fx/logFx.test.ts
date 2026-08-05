@@ -70,7 +70,7 @@ describe('fxEventsFromEntry — 판정 굴림 (모든 d20에 굴림 연출 — a
   it('check 없는 dice 토큰 2개 = 주도권 대결 굴림 — 순서는 플레이어→몬스터, 승자는 값 비교 (RULES.md 4절)', () => {
     const events = fxEventsFromEntry(
       entry({
-        tokens: ['전투 개시! ', L.monster(MONSTER), ' — 선공: 몬스터 (', L.roll(9), ' vs ', L.roll(14), ')'],
+        tokens: ['전투 개시! ', L.monster(MONSTER), ' — 주도권: 몬스터 (', L.roll(9), ' vs ', L.roll(14), ')'],
       }),
       CTX,
     )

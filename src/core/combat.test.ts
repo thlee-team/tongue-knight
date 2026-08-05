@@ -53,7 +53,7 @@ describe('resolveAttack — 스펙 게이트 (시드 fan-out, RULES.md 4절)', (
 })
 
 describe('rollInitiative — 스펙 게이트 (시드 fan-out, RULES.md 4절)', () => {
-  it('시드 200개: 큰 굴림이 선공, 동점은 재굴림된다', () => {
+  it('시드 200개: 큰 굴림이 주도권을 잡고, 동점은 재굴림된다', () => {
     let sawPlayerFirst = false
     let sawMonsterFirst = false
     let sawReroll = false

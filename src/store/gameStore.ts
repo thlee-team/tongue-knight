@@ -230,7 +230,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         'event',
         '전투 개시! ',
         L.monster(monster),
-        ` — 선공: ${initiative.first === 'player' ? '플레이어' : '몬스터'} (`,
+        ` — 주도권: ${initiative.first === 'player' ? '플레이어' : '몬스터'} (`,
         L.roll(initiative.playerRoll),
         ' vs ',
         L.roll(initiative.monsterRoll),
@@ -697,7 +697,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         hasSavedRun: true,
       })
       pushLog('event', '저장된 모험을 이어간다.')
-      // 세션이 함께 복원됐으면 그대로 이어간다 — 선공·지각 재굴림 없음, 승인 굴림(awaiting-
+      // 세션이 함께 복원됐으면 그대로 이어간다 — 주도권·지각 재굴림 없음, 승인 굴림(awaiting-
       // dice) 유지 (Codex 리뷰 P1 PR #34). 저장은 세션 변경도 감지하므로 플레이 중 세이브에는
       // freeAction이 항상 실려 있다 — 전부 null이면 되감기 또는 세션 없는 구버전 세이브뿐이라
       // 그때만 재발동 규약으로 재구성한다

@@ -3,7 +3,7 @@
 // - 공격치 A = d20 + ⌊(공격자 공격력 − 10) / 2⌋
 // - 피해 B = A − 피격자 방어력 (방어력은 수정치 공식을 타지 않고 원값 감산)
 // - B ≤ 0 → 회피, B > 0 → B만큼 피해
-// - 선공: 동시 굴림, 큰 쪽 선공, 동점 재굴림
+// - 주도권: 동시 굴림, 큰 쪽이 주도권, 동점 재굴림
 // - 도망 등으로 한번 벗어나면 해당 인카운터는 해소 (재발동 없음)
 // 전투 중 설득(자유행동)은 GM 영역 — core는 freeAction 모듈로 별도 처리.
 
@@ -46,7 +46,7 @@ export interface AttackResult {
   evaded: boolean
 }
 
-/** 선공 결정 — 동시 굴림, 동점이면 차이가 날 때까지 재굴림 */
+/** 주도권 결정 — 동시 굴림, 동점이면 차이가 날 때까지 재굴림 */
 export function rollInitiative(rng: Rng): InitiativeResult {
   let rerolls = 0
   for (;;) {

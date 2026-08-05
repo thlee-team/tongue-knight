@@ -48,7 +48,7 @@ function GameScreen() {
 - **비동기 액션은 `newGame`·`persuade`·`rollDice` 셋.** 진행 중엔 `busy`가 true — 입력을 잠근다.
   늦게 온 GM 응답은 스토어가 turnSeq로 알아서 폐기하므로 UI는 신경 쓰지 않는다.
 - **전투 진행은 `attack()` 호출 단위**: 한 번 호출 = 현재 턴 주체(플레이어든 몬스터든)의
-  공격 1회. **몬스터 선공·반격 턴도 UI가 `attack()`을 호출해야 진행된다** — 연출 페이스를
+  공격 1회. **몬스터가 주도권을 잡은 턴·반격 턴도 UI가 `attack()`을 호출해야 진행된다** — 연출 페이스를
   UI가 소유하기 위한 설계다. 몬스터 턴을 자동 진행하려면 `combat.turn === 'monster'`일 때
   연출 후 이어서 호출하면 된다.
 - **설득은 2단계다 (RULES.md 3절 주사위 대기 — ali 기획)**: `persuade(text)`는 GM verdict
@@ -153,7 +153,7 @@ type LogTag = 'monster' | 'item' | 'damage' | 'heal' | 'dice' | 'node' | 'clue'
     `success === (total >= dc)` 관례가 성립한다. 판정 종류는 `kind`로 구분:
     `kind='attack'`(전투 공격)은 굴림 주체가 공격자(플레이어/몬스터 — 같은 줄의 문맥으로
     구분), `dc` = 명중 최소치(피격자 방어력 + 1 — 공격치 == 방어력은 회피), `success` =
-    명중. 그 외 kind는 굴림 주체가 항상 플레이어. check 없는 dice 토큰(선공 굴림)은
+    명중. 그 외 kind는 굴림 주체가 항상 플레이어. check 없는 dice 토큰(주도권 굴림)은
     기준값 없는 비교 굴림이다
   - `damage.amount` = 피해량, `damage.target` = **피해를 받은 쪽** ('player' | 'monster')
   - `heal.amount` = **실제 회복량** — 현재 HP 표시 토큰에는 amount가 없다 (절대 HP와
