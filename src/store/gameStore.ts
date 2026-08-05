@@ -90,6 +90,11 @@ export interface GameStore {
   persuade(userInput: string): Promise<void>
   /** 승인된 설득의 주사위 굴림 확정 (RULES.md 3절 — 굴림은 유저의 결정) */
   rollDice(): Promise<void>
+  /**
+   * 대기 중 굴림을 굴리지 않고 파기 — 판정 대기 카드의 명시적 이탈 (ali UI 폴리싱 ⑧).
+   * 사용횟수는 승인 시점에 이미 차감 — 환불 없음 (RULES.md 3절 파기 기준과 동일 전이)
+   */
+  declinePendingRoll(): void
   advanceDescription(): void
   collectClue(): void
   pickup(): void
@@ -573,6 +578,15 @@ export const useGameStore = create<GameStore>((set, get) => {
       commit(result.state, '설득 실패의 대가')
       // spawn-encounter·teleport가 발동시킨 인카운터 — 엔딩이 아니면 세션 시작
       if (result.triggered && !get().ending) onTriggered(result.triggered)
+    },
+
+    declinePendingRoll() {
+      if (get().busy || get().ending) return
+      if (get().freeAction?.phase !== 'awaiting-dice') return
+      discardPendingRoll()
+      // 명시적 이탈은 로그에 흔적을 남긴다 — 암묵 파기(이동·공격 등)와 달리 이 행동은
+      // 파기 자체가 유저의 선택이다 (판정 대기 카드 '굴리지 않는다')
+      pushLog('event', '주사위를 굴리지 않기로 했다.')
     },
 
     advanceDescription() {

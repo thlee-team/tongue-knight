@@ -240,6 +240,25 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     expect(gotItem !== lostHp, `success=${s.log.at(-1) ? plainText(s.log.at(-1)!) : '?'}`).toBe(true)
   })
 
+  it('굴리지 않는다(declinePendingRoll) — 대기 굴림 파기, 사용횟수 환불 없음 (RULES.md 3절, UI 폴리싱 ⑧)', async () => {
+    await useGameStore.getState().newGame(42)
+    await useGameStore.getState().persuade('땅을 파본다 !승인 12 / 성공: +은 조각')
+    const submitted = useGameStore.getState()
+    expect(submitted.freeAction!.phase).toBe('awaiting-dice')
+    const usesAfterApprove = submitted.freeAction!.usesLeft
+
+    useGameStore.getState().declinePendingRoll()
+    const declined = useGameStore.getState()
+    expect(declined.pendingRoll).toBeNull()
+    expect(declined.freeAction!.phase).toBe('idle')
+    expect(declined.freeAction!.usesLeft).toBe(usesAfterApprove) // 승인 시점 차감분 유지 — 환불 없음
+    expect(plainText(declined.log.at(-1)!)).toContain('굴리지 않기로 했다') // 명시적 이탈 흔적
+
+    // 대기 굴림이 없으면 no-op — 로그도 늘지 않는다
+    useGameStore.getState().declinePendingRoll()
+    expect(useGameStore.getState().log.length).toBe(declined.log.length)
+  })
+
   it('GM effects 종단 — spawn-encounter가 신규 몬스터 등록·전투 세션으로 이어진다 (RULES.md 10절)', async () => {
     await useGameStore.getState().newGame(42)
     const original = useGameStore.getState().gm

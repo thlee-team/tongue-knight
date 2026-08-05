@@ -69,6 +69,7 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
   const resolveTrapHere = useGameStore((s) => s.resolveTrapHere)
   const persuade = useGameStore((s) => s.persuade)
   const rollDice = useGameStore((s) => s.rollDice)
+  const declinePendingRoll = useGameStore((s) => s.declinePendingRoll)
   const advanceDescription = useGameStore((s) => s.advanceDescription)
   const collectClue = useGameStore((s) => s.collectClue)
   const pickup = useGameStore((s) => s.pickup)
@@ -189,6 +190,7 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
           void persuade(text).finally(() => setAwaitingVerdict(false))
         },
         onRollDice: () => void rollDice(),
+        onDeclineRoll: declinePendingRoll,
         onUseItem: applyInventoryItem,
       }}
       onBack={onBackToTitle}

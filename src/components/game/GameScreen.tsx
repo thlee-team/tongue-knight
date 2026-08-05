@@ -40,6 +40,8 @@ export interface GameScreenActions {
   onFreeAction: (text: string) => void
   /** 승인된 설득의 주사위 굴림 확정 (RULES.md 3절 — awaitingDice일 때만 유효) */
   onRollDice: () => void
+  /** 대기 굴림을 굴리지 않고 파기 — 판정 대기 카드 '굴리지 않는다' (ali UI 폴리싱 ⑧) */
+  onDeclineRoll: () => void
   onUseItem: (slot: number) => void
 }
 
@@ -90,8 +92,12 @@ export default function GameScreen({ vm, fx, awaitingVerdict = false, actions, o
       : vm.scene
 
   // 판정 대기 카드 — 실연동(persuade 왕복)·verdict 결과 재생·DEV 데모 토글이 한 카드를
-  // 공유한다: 대기(awaitingVerdict) → 결과(verdictFx — 큐가 이어받아 표정·스탬프 전환) → 닫힘
+  // 공유한다: 대기(awaitingVerdict) → 결과(verdictFx — 큐가 이어받아 표정·스탬프 전환) →
+  // 승인이면 같은 카드가 결정 상태(굴린다/굴리지 않는다)로 이어진다 (ali UI 폴리싱 ⑧)
   const verdictCardOpen = awaitingVerdict || verdictFx !== null || verdictPendingDemo
+  // 굴림 결정 카드 — 승인 스탬프 등 연출이 전부 끝난 뒤 등장 (대기 굴림이 있는 동안 상시.
+  // 이어하기 복원(awaiting-dice 상태)도 이 조건 하나로 같은 카드가 뜬다)
+  const rollDecision = !verdictCardOpen && fxEvent === null ? vm.scene.dicePrompt : null
 
   const toggleOverlay = (kind: OverlayKind) =>
     setOverlay((prev) => (prev === kind ? null : kind))
@@ -134,9 +140,6 @@ export default function GameScreen({ vm, fx, awaitingVerdict = false, actions, o
         fxShake={sceneShake}
         monsterPopInSeq={monsterPopInSeq}
         monsterHitSeq={monsterHitSeq}
-        // 판정 대기 카드는 승인 스탬프 등 연출이 끝난 뒤 등장 (재생 중에는 숨김)
-        dicePrompt={fxEvent === null ? vm.scene.dicePrompt : null}
-        onRollDice={actions.onRollDice}
         onMove={actions.onMove}
         onAction={actions.onAction}
         onExamineMonster={() => vm.monsterDetail && setOverlay('examine')}
@@ -240,6 +243,23 @@ export default function GameScreen({ vm, fx, awaitingVerdict = false, actions, o
               {verdictFx === 'approve' ? <StampGlowFx /> : <StampTearsFx />}
             </div>
           )}
+        </div>
+      )}
+
+      {/* 굴림 결정 — 승인 재생이 끝난 같은 카드·같은 자리에서 굴림/파기를 받는다 (⑧ 시각
+          흐름 고정). 비차단: 백드롭 없이 카드만 포인터를 받아, 대기 유지가 허용된 부가
+          행동(줍기·단서·아이템 사용)과 재제안 입력(파기 경고 플레이스홀더)이 살아 있다 */}
+      {rollDecision !== null && (
+        <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center">
+          <div className="pointer-events-auto">
+            <GmPendingCard
+              decision={{
+                dc: rollDecision.dc,
+                onRoll: actions.onRollDice,
+                onDecline: actions.onDeclineRoll,
+              }}
+            />
+          </div>
         </div>
       )}
 

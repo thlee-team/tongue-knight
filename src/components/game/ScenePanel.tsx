@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Dices } from 'lucide-react'
+import { motion } from 'framer-motion'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from 'lucide-react'
 import { BOSS_SPRITE, GM_PORTRAITS, sceneBackgroundOf } from './gameAssets'
 import MonsterSprite from './MonsterSprite'
 import { formatNarration } from './narrationFormat'
@@ -16,10 +16,6 @@ interface ScenePanelProps {
   monsterPopInSeq?: number | null
   /** 몬스터 피격 — 스프라이트 플래시+떨림 재생 시퀀스 (피해 숫자는 SceneFxLayer) */
   monsterHitSeq?: number | null
-  /** 판정 대기 카드 표시 여부 — 승인 연출이 끝난 뒤에만 값이 온다 (GameScreen이 게이팅) */
-  dicePrompt?: SceneVM['dicePrompt']
-  /** 판정 대기 카드의 굴림 확정 */
-  onRollDice: () => void
   onMove: (nodeId: string) => void
   onAction: (id: GameActionId) => void
   /** 씬 몬스터 클릭 — 개체 살펴보기 (RULES.md 3절: 무제한 무료, 턴 소비 없음) */
@@ -67,8 +63,6 @@ export default function ScenePanel({
   fxShake,
   monsterPopInSeq = null,
   monsterHitSeq = null,
-  dicePrompt = null,
-  onRollDice,
   onMove,
   onAction,
   onExamineMonster,
@@ -237,35 +231,10 @@ export default function ScenePanel({
           )
         })}
 
-        {/* 중앙 액션 — 판정 대기 카드(주요 행동 위계) + 층 이동·조사·획득 세로 스택 */}
-        {(dicePrompt !== null || scene.centerActions.length > 0) && (
+        {/* 중앙 액션 — 층 이동·조사·획득 세로 스택 (판정 대기·굴림 결정은 GmPendingCard가
+            화면 레벨에서 담당한다 — ali UI 폴리싱 ⑧: 대기→결과→굴림이 한 위치) */}
+        {scene.centerActions.length > 0 && (
           <div className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2">
-            <AnimatePresence>
-              {dicePrompt !== null && (
-                // 승인 후 선택지를 화면 문법으로 명시 — 굴린다(주 행동) / 재제안(입력창, 파기)
-                <motion.div
-                  key="dice-prompt"
-                  className="scene-dice-prompt"
-                  initial={{ opacity: 0, scale: 0.6, y: 14 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.85 }}
-                  transition={{ type: 'spring', stiffness: 320, damping: 18 }}
-                  role="group"
-                  aria-label="판정 대기"
-                >
-                  <span className="font-pixel text-xs tracking-wider text-[--lantern]">
-                    승인 — 판정 준비 (DC {dicePrompt.dc})
-                  </span>
-                  <button type="button" className="btn-pixel btn-pixel-sm btn-pixel-strong" onClick={onRollDice}>
-                    <Dices size={13} className="mr-1.5 inline-block align-[-2px]" aria-hidden />
-                    주사위를 굴린다
-                  </button>
-                  <span className="font-pixel text-[11px] text-[--ink-dim]">
-                    다른 제안을 입력하면 이 굴림은 파기된다
-                  </span>
-                </motion.div>
-              )}
-            </AnimatePresence>
             {scene.centerActions.map((action) => (
               <button
                 key={action.id}
