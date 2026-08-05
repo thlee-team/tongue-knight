@@ -5,6 +5,7 @@
 
 import type { D20Ruleset } from '@tongue-knight/prompt-engine/presets/d20'
 import { STARTING_GOLD } from '@/core/initializeGame'
+import { ITEM_CATALOG } from '@/core/itemCatalog'
 
 export const TONGUE_KNIGHT_RULESET: D20Ruleset = {
   id: 'tongue-knight',
@@ -64,6 +65,9 @@ export const TONGUE_KNIGHT_RULESET: D20Ruleset = {
       '골드 대가로 판정 없이 통과·양보를 내줄 수 있다 — 값을 치른 해결은 정당한 해결이다.',
     ],
   },
+
+  // RULES.md 7절 — 사전 정의 카탈로그 (출처: src/core/items.json — 여기서 파생, 복사 아님)
+  itemCatalog: ITEM_CATALOG.map((def) => ({ name: def.name, type: def.type, effect: def.effect })),
 
   // LORE.md 7절 — 평상시 2~3문장, 새 장소·사건·전투 결과는 최대 5문장
   narration: { maxSentences: 3, maxSentencesEvent: 5 },
