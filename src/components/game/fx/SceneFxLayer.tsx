@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Ghost, Skull } from 'lucide-react'
+import { Ghost } from 'lucide-react'
+import { BOSS_SPRITE } from '../gameAssets'
 import MonsterSprite from '../MonsterSprite'
 import DiceRollFx from './DiceRollFx'
 import InitiativeRollFx from './InitiativeRollFx'
@@ -306,16 +307,20 @@ export default function SceneFxLayer({ event, seq, sceneHasMonster = false }: Sc
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
         >
-          <motion.div
-            className="flex h-44 w-44 flex-col items-center justify-center gap-2 bg-[oklch(0.22_0.04_20)] shadow-[inset_0_0_0_3px_var(--line-hard)]"
+          {/* 보스 전용 일러스트(256) 줌인 — 씬 스프라이트와 같은 BOSS_SPRITE 단일 출처.
+              플레이스홀더 시절의 프레임 박스 없이 투명 일러스트가 어둠에서 확대 안착한다 */}
+          <motion.img
+            src={BOSS_SPRITE}
+            alt=""
+            width={256}
+            height={256}
+            draggable={false}
+            className="h-44 w-44 [image-rendering:pixelated] drop-shadow-[0_6px_0_oklch(0_0_0/0.45)]"
             initial={{ scale: 2.4, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={{ duration: 0.45, ease: 'easeOut' }}
             aria-hidden
-          >
-            <Skull size={52} className="text-[--tongue-light]" />
-            <span className="font-pixel text-xs text-[--tongue-light]">보스 일러스트 (전용 1장)</span>
-          </motion.div>
+          />
           <motion.p
             className="font-pixel-display max-w-md px-6 text-center text-lg leading-relaxed text-[--ink-pale]"
             initial={{ opacity: 0, y: 10 }}
