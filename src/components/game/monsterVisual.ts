@@ -1,10 +1,15 @@
 // 몬스터 외형 결정 (ART.md 종별 스프라이트 절) — 조합 축은 종 × 좌우 반전.
 // "랜덤 선택"의 구현은 몬스터 id의 결정적 해시다 — 렌더마다 값이 흔들리지 않고(리렌더
 // 안정), 같은 몬스터는 세션 내내 같은 외형을 유지한다.
-// [진행 중] 종별 컬러 스프라이트 6종이 들어오면 종 배정(hash % 종 수)이 여기 추가된다 —
-// 틴트 시스템은 폐기됨 (ART.md, 회색조 파일럿 삭제)
+// 보스는 이 배정을 타지 않는다 — 전용 일러스트(gameAssets.BOSS_SPRITE) 고정 (ART.md)
+
+/** 종별 컬러 스프라이트 6종 (ART.md 확정 목록 — gameAssets.MONSTER_SPRITES 키와 동일) */
+export const MONSTER_SPECIES = ['goblin', 'kobold', 'slime', 'bat', 'mushroom', 'golem'] as const
+export type MonsterSpecies = (typeof MONSTER_SPECIES)[number]
 
 export interface MonsterVisual {
+  /** 종 배정 — hash % 종 수 (ART.md: 몬스터 → 종 배정은 UI 순수 함수) */
+  species: MonsterSpecies
   /** 좌우 반전 — 조합 축 하나 (종 × 반전, ART.md) */
   flip: boolean
 }
@@ -21,5 +26,8 @@ function fnv1a(text: string): number {
 
 export function monsterVisualOf(monsterId: string): MonsterVisual {
   const hash = fnv1a(monsterId)
-  return { flip: ((hash >>> 8) & 1) === 1 }
+  return {
+    species: MONSTER_SPECIES[hash % MONSTER_SPECIES.length],
+    flip: ((hash >>> 8) & 1) === 1,
+  }
 }

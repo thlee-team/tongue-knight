@@ -1,5 +1,21 @@
 import { Backpack } from 'lucide-react'
 import type { Item } from '@/core/types'
+import { ITEM_CATEGORY_ICONS } from './gameAssets'
+import { itemCategoryOf } from './itemVisual'
+
+/** 카테고리 대표 아이콘 (64×64 원본 → 32 표시) — 매칭 근거는 itemVisual.ts */
+function ItemIcon({ item }: { item: Item }) {
+  return (
+    <img
+      src={ITEM_CATEGORY_ICONS[itemCategoryOf(item)]}
+      alt=""
+      width={32}
+      height={32}
+      draggable={false}
+      className="[image-rendering:pixelated]"
+    />
+  )
+}
 
 interface InventoryPanelProps {
   inventory: (Item | null)[]
@@ -29,6 +45,7 @@ export default function InventoryPanel({ inventory, onUse }: InventoryPanelProps
               title={`${item.description ?? item.name} — 클릭해서 사용 (HP +${item.heal})`}
               onClick={() => onUse(i)}
             >
+              <ItemIcon item={item} />
               <span className="font-pixel px-1 text-center text-[11px] leading-tight text-[--ink-pale]">
                 {item.name}
               </span>
@@ -41,9 +58,12 @@ export default function InventoryPanel({ inventory, onUse }: InventoryPanelProps
               title={item?.description}
             >
               {item && (
-                <span className="font-pixel px-1 text-center text-[11px] leading-tight text-[--ink-pale]">
-                  {item.name}
-                </span>
+                <>
+                  <ItemIcon item={item} />
+                  <span className="font-pixel px-1 text-center text-[11px] leading-tight text-[--ink-pale]">
+                    {item.name}
+                  </span>
+                </>
               )}
             </div>
           ),
