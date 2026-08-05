@@ -6,13 +6,7 @@
 import { create } from 'zustand'
 import type { GameState, TriggeredEncounter } from '@/core/types'
 import { createSeededRng, type Rng } from '@/core/rng'
-import {
-  abandonNegotiation,
-  advanceFloor,
-  canAdvanceFloor,
-  currentFloorMap,
-  moveToNode,
-} from '@/core/exploration'
+import { advanceFloor, canAdvanceFloor, currentFloorMap, moveToNode } from '@/core/exploration'
 import { DEFEND_BONUS, fleeCombat, passPlayerTurn, performAttack, performDefend, startCombat, type CombatSession } from '@/core/combat'
 import { beginTrap, continueTrap, type TrapOutcome, type TrapSession } from '@/core/trap'
 import { abandonPendingDice, canAttempt, createFreeActionStateFor, type FreeActionState } from '@/core/freeAction'
@@ -96,8 +90,6 @@ export interface GameStore {
   persuade(userInput: string): Promise<void>
   /** 승인된 설득의 주사위 굴림 확정 (RULES.md 3절 — 굴림은 유저의 결정) */
   rollDice(): Promise<void>
-  /** 교섭에서 물러선다 — 결렬 종결(해소, 재발동 없음). 전투 이탈은 flee */
-  leaveEncounter(): void
   advanceDescription(): void
   collectClue(): void
   pickup(): void
@@ -579,17 +571,6 @@ export const useGameStore = create<GameStore>((set, get) => {
       commit(result.state, '설득 실패의 대가')
       // spawn-encounter·teleport가 발동시킨 인카운터 — 엔딩이 아니면 세션 시작
       if (result.triggered && !get().ending) onTriggered(result.triggered)
-    },
-
-    leaveEncounter() {
-      const game = get().game
-      if (!game || get().busy || get().ending || get().combat?.status === 'ongoing') return
-      const result = abandonNegotiation(game) // 이탈 가능 판정·해소는 core 소유
-      if (!result.ok) return
-      // 대기 굴림 파기 (사용은 이미 차감) — 결렬 후에도 "내 턴", 잔여 횟수로 재초기화
-      set({ freeAction: createFreeActionStateFor(result.state), pendingRoll: null })
-      pushLog('event', '말을 거두고 물러선다 — 교섭 결렬.')
-      commit(result.state)
     },
 
     advanceDescription() {

@@ -3,7 +3,7 @@
 // (매 호출 새 객체/배열 반환 금지 — AGENTS.md 리뷰 규칙 P1, 무한 리렌더 방지).
 
 import type { GameStore } from './gameStore'
-import { canAbandonNegotiation, canAdvanceFloor, currentFloorMap } from '@/core/exploration'
+import { canAdvanceFloor, currentFloorMap } from '@/core/exploration'
 import { canAttempt } from '@/core/freeAction'
 import { followUpChainLength } from '@/core/followUp'
 import type { MapNode, PlayerState } from '@/core/types'
@@ -14,9 +14,8 @@ export type GamePhase =
   | 'loading' // 새 게임 생성 중 (GM 시작 생성 대기)
   | 'explore' // 탐사 — 이동 가능
   | 'description' // 묘사 진행 중 — 리액션(advanceDescription) 가능
-  | 'combat' // 전투 — attack/flee/persuade(전투 설득)
+  | 'combat' // 전투 — attack/defend/waitTurn/flee/persuade(전투 설득). 보스 포함
   | 'trap-choice' // 함정 — 해제 시도 여부 선택 (resolveTrapHere)
-  | 'persuasion' // 교섭/보스 설득 — persuade
   | 'ending' // 클리어/사망 — 에필로그 + (사망 시) loadFrom
 
 const EMPTY_IDS: readonly string[] = []
@@ -29,12 +28,12 @@ export function selectPhase(s: GameStore): GamePhase {
 
   const game = s.game
   const pending = game.pendingFollowUpEncounter
-  if (pending) return pending.kind === 'trap' ? 'trap-choice' : 'persuasion'
+  // pending 전투(세션 미시작 순간 포함)는 전투 국면 — 세션은 트리거/재발동 규약이 시작한다
+  if (pending) return pending.kind === 'trap' ? 'trap-choice' : 'combat'
 
   const node = nodeOf(s)!
   if ((node.content.type === 'encounter' || node.content.type === 'boss') && !game.resolvedNodeIds.includes(node.id)) {
     if (node.content.type === 'encounter' && node.content.kind === 'trap') return 'trap-choice'
-    if (node.content.type === 'encounter' && node.content.kind === 'negotiation') return 'persuasion'
     return 'combat' // 전투·보스 — 세션은 트리거/로드 시 스토어가 시작해 둔다
   }
   if (
@@ -82,12 +81,6 @@ export function selectCanMove(s: GameStore): boolean {
 export function selectCanAdvanceFloor(s: GameStore): boolean {
   if (!s.game || s.busy || s.ending !== null) return false
   return canAdvanceFloor(s.game)
-}
-
-/** 교섭 물러서기(leaveEncounter) 가능 여부 — 결렬 종결. 진행 중 전투의 이탈은 flee 사용 */
-export function selectCanLeave(s: GameStore): boolean {
-  if (!s.game || s.busy || s.ending !== null || s.combat?.status === 'ongoing') return false
-  return canAbandonNegotiation(s.game) // 판정은 core 소유
 }
 
 function nodeOf(s: GameStore): MapNode | null {

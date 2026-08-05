@@ -42,19 +42,17 @@ const MOVE_ARROWS: Record<MoveDirection, React.ReactNode> = {
 
 const DIRECTIONS: MoveDirection[] = ['up', 'down', 'left', 'right']
 
-/** 인카운터 패널의 종류별 액센트·타이틀 — 행동 id에서 유도하는 표시용 매핑 */
-type EncounterPanelKind = 'combat' | 'trap' | 'negotiation'
+/** 인카운터 패널의 종류별 액센트·타이틀 — 행동 id에서 유도하는 표시용 매핑 (교섭 인카운터 폐지) */
+type EncounterPanelKind = 'combat' | 'trap'
 
 const ENCOUNTER_PANEL_TITLES: Record<EncounterPanelKind, string> = {
   combat: '전투',
   trap: '함정',
-  negotiation: '교섭',
 }
 
 function encounterPanelKindOf(actionIds: GameActionId[]): EncounterPanelKind {
-  if (actionIds.includes('attack')) return 'combat'
   if (actionIds.includes('trap-disarm')) return 'trap'
-  return 'negotiation'
+  return 'combat'
 }
 
 // 중앙 씬 패널 — 헤더(장소) / 640×360 풀블리드 스테이지 / GM 묘사 텍스트.

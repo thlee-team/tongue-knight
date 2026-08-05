@@ -235,13 +235,13 @@ describe('beginTrap · continueTrap — 2단계 함정 플로우 (RULES.md 5절)
       expect(activeTrap(withPending)?.id).toBe(otherTrapId)
     }
 
-    const pendingNegotiation = structuredClone(base)
-    pendingNegotiation.pendingFollowUpEncounter = {
-      kind: 'negotiation',
-      nodeId: pendingNegotiation.currentNodeId,
+    const pendingCombat = structuredClone(base)
+    pendingCombat.pendingFollowUpEncounter = {
+      kind: 'combat',
+      nodeId: pendingCombat.currentNodeId,
       monsterId: 'm-x',
     }
-    expect(activeTrap(pendingNegotiation)).toBeNull() // 교섭 진행 중 — 노드 함정으로 오인하지 않는다
+    expect(activeTrap(pendingCombat)).toBeNull() // 전투 진행 중 — 노드 함정으로 오인하지 않는다
   })
 })
 

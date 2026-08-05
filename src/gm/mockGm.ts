@@ -67,7 +67,6 @@ function hashPick<T>(items: T[], key: string): T {
 const ENCOUNTER_INTRO: Record<string, string> = {
   combat: '갱도 그늘에서 몬스터가 불쑥 나타난다. 눈빛이 심상치 않다.',
   trap: '바닥의 돌 하나가 묘하게 들떠 있다. 어딘가 수상하다.',
-  negotiation: '몬스터가 길을 막고 서서 팔짱을 낀다. 말은 통할 것 같다.',
 }
 
 function fallbackResponse(kind: string): GMResponse {

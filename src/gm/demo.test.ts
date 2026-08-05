@@ -38,11 +38,11 @@ describe('mock GM 데모 — 전체 플로우 출력', () => {
     // 2. 자유행동 턴 (reject → approve)
     log('')
     log('══ 2. 자유행동 턴 ══')
-    const negotiationNode = request.encounters.find((e) => e.kind === 'negotiation')
+    const combatNode = request.encounters.find((e) => e.kind === 'combat')
     const monsterId = Object.keys(state.monsters).find((id) => id !== state.boss.monsterId)!
     const turnBase = {
       player: { stats: state.player.stats, hp: state.player.hp, inventory: state.player.inventory },
-      node: { id: negotiationNode?.nodeId ?? 'f1-n1', floor: 1, kind: 'negotiation' as const },
+      node: { id: combatNode?.nodeId ?? 'f1-n1', floor: 1, kind: 'combat' as const },
       monster: { id: monsterId, stats: state.monsters[monsterId].stats, persona: state.monsters[monsterId].persona },
       freeAction: { usesLeft: 3, retriesLeft: null },
       history: [],

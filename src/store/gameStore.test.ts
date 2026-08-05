@@ -82,27 +82,12 @@ async function autoPlay(seed: number): Promise<boolean> {
     const game = s.game
     const node = currentFloorMap(game).nodes.find((n) => n.id === game.currentNodeId)!
 
-    // 2. 후속 교섭 대기 중 — 설득, 소진 시 물러서기 (함정 pending은 세션이 자동 처리)
-    if (game.pendingFollowUpEncounter) {
-      if (game.pendingFollowUpEncounter.kind === 'trap') return false // 세션 없이 잔존 — 비정상
-      if (!s.freeAction || (s.freeAction.usesLeft === 0 && s.freeAction.phase === 'idle')) {
-        s.leaveEncounter() // 자유행동 소진 — 결렬 종결로 진행
-      } else {
-        await s.persuade(PERSUADE_INPUT)
-      }
-      continue
-    }
+    // 2. 후속 인카운터 대기 중 — 전투/함정은 트리거 시 세션이 시작됐어야 한다 (1·1.5에서 처리)
+    if (game.pendingFollowUpEncounter) return false // 세션 없이 잔존 — 비정상
 
-    // 3. 현재 노드의 미해결 교섭 — 설득, 소진 시 물러서기
+    // 3. 현재 노드의 미해결 인카운터 — 전투/함정뿐 (교섭 인카운터 폐지)
     if (node.content.type === 'encounter' && !game.resolvedNodeIds.includes(node.id)) {
       if (node.content.kind === 'trap') return false // 트리거 시 자동 처리됐어야 함 — 비정상
-      if (node.content.kind === 'negotiation') {
-        if (!s.freeAction || (s.freeAction.usesLeft === 0 && s.freeAction.phase === 'idle')) {
-          s.leaveEncounter()
-        } else {
-          await s.persuade(PERSUADE_INPUT)
-        }
-      }
       // combat은 위 1번에서 처리 (트리거 시 세션이 이미 시작됨)
       continue
     }
@@ -406,60 +391,6 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     const loaded = useGameStore.getState()
     expect(loaded.ending).toBeNull()
     expect(loaded.freeAction).toEqual({ phase: 'idle', usesLeft: 3, retriesLeft: null })
-  })
-
-  it('교섭에서 물러서면 결렬 종결(해소)되고 이동이 풀린다', async () => {
-    await useGameStore.getState().newGame(42)
-    const game = useGameStore.getState().game!
-    // 교섭 노드에 서 있고 자유행동을 소진한 상황을 구성
-    let staged: GameState | null = null
-    for (const floor of game.map) {
-      const node = floor.nodes.find((n) => n.content.type === 'encounter' && n.content.kind === 'negotiation')
-      if (node) {
-        staged = structuredClone(game)
-        staged.currentFloor = floor.floor
-        staged.currentNodeId = node.id
-        break
-      }
-    }
-    if (!staged) return // 이 시드에 교섭이 없으면 스킵 (스모크에서 커버)
-    useGameStore.setState({ game: staged, freeAction: { phase: 'idle', usesLeft: 0, retriesLeft: null }, combat: null, ending: null })
-
-    useGameStore.getState().leaveEncounter()
-    const s = useGameStore.getState()
-    expect(s.game!.resolvedNodeIds).toContain(staged.currentNodeId)
-    // 결렬 후에도 "내 턴" — 노드 컨텍스트의 잔여 횟수로 재초기화 (소비 이력 기준, RULES.md 3절)
-    expect(s.freeAction).toEqual({ phase: 'idle', usesLeft: 3, retriesLeft: null })
-    expect(plainText(s.log.at(-1)!)).toContain('교섭 결렬')
-
-    // 결렬 후 자유행동은 떠난 상대와의 교섭이 아니다 — free-action·상대 없음·장면 none
-    // (교섭 재분류 시 성공이 인카운터 해소 흐름을 다시 탄다 — Codex 리뷰 PR #25)
-    const original = useGameStore.getState().gm
-    try {
-      const captured: { turnType: string; kind: string; hasMonster: boolean }[] = []
-      useGameStore.setState({
-        gm: {
-          generateWorld: (r) => original.generateWorld(r),
-          epilogue: (r) => original.epilogue(r),
-          turn: (r) => {
-            captured.push({ turnType: r.turnType, kind: r.node.kind, hasMonster: r.monster !== undefined })
-            return original.turn(r)
-          },
-        },
-      })
-      await useGameStore.getState().persuade(PERSUADE_INPUT)
-      expect(captured[0]).toEqual({ turnType: 'free-action', kind: 'none', hasMonster: false })
-      const logStart = useGameStore.getState().log.length
-      if (useGameStore.getState().freeAction?.phase === 'awaiting-dice') {
-        await useGameStore.getState().rollDice()
-        const persuadedAfter = useGameStore.getState().game!.playHistory.persuadedMonsterIds
-        const newLines = useGameStore.getState().log.slice(logStart).map(plainText)
-        expect(newLines.some((l) => l.includes('인카운터 해소'))).toBe(false) // 재해소 흐름 금지
-        expect(persuadedAfter).toEqual([]) // 떠난 상대가 설득 기록에 추가되지 않는다
-      }
-    } finally {
-      useGameStore.setState({ gm: original })
-    }
   })
 
   it('busy(설득 응답 대기) 중에는 전투·아이템 액션이 차단된다 (경합 방지)', async () => {

@@ -456,7 +456,7 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
       turnType: 'negotiation',
       userInput: '근무표를 들이민다',
       player: { stats: { vitality: 10, attack: 10, defense: 10, tongue: 12, luck: 10 }, hp: 20, inventory: [] },
-      node: { id: 'n1', floor: 1, kind: 'negotiation' },
+      node: { id: 'n1', floor: 1, kind: 'boss' },
       history: [],
     })
     expect(r.outcomes).toEqual({
@@ -526,7 +526,7 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
         previous: { verdict: 'approve', narration: '바위가 무너진다.', effects: [{ type: 'stats', changes: { hp: -9 } }] },
       },
       player: { stats: { vitality: 10, attack: 10, defense: 10, tongue: 12, luck: 10 }, hp: 20, inventory: [] },
-      node: { id: 'n1', floor: 1, kind: 'negotiation' },
+      node: { id: 'n1', floor: 1, kind: 'boss' },
       history: [],
     })
     // 어댑터가 최상위 effects를 계약으로 옮겨야 session이 교정 정산을 적용할 수 있다
@@ -540,7 +540,7 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
       turnType: 'negotiation',
       userInput: '근무표를 들이민다',
       player: { stats: { vitality: 10, attack: 10, defense: 10, tongue: 12, luck: 10 }, hp: 20, inventory: [] },
-      node: { id: 'n1', floor: 1, kind: 'negotiation' },
+      node: { id: 'n1', floor: 1, kind: 'boss' },
       history: [],
     })
     const snap = first.gm.snapshotConversation!()
@@ -554,7 +554,7 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
       turnType: 'negotiation',
       userInput: '아까 하던 근무표 이야기를 이어간다',
       player: { stats: { vitality: 10, attack: 10, defense: 10, tongue: 12, luck: 10 }, hp: 20, inventory: [] },
-      node: { id: 'n1', floor: 1, kind: 'negotiation' },
+      node: { id: 'n1', floor: 1, kind: 'boss' },
       history: [],
     })
     // 이전 판의 대화(유저 입력)가 새 클라이언트의 프롬프트에 이력으로 실린다
@@ -582,7 +582,7 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
         turnType: 'free-action',
         userInput: '문을 민다',
         player: { stats: { vitality: 10, attack: 10, defense: 10, tongue: 10, luck: 10 }, hp: 20, inventory: [] },
-        node: { id: 'n1', floor: 1, kind: 'negotiation' },
+        node: { id: 'n1', floor: 1, kind: 'boss' },
         history: [],
       }),
     ).rejects.toThrow()

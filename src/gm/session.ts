@@ -122,12 +122,12 @@ export async function startNewGame(
   }
 }
 
+/** 'negotiation'은 이제 보스 설득 대화 전용 — 교섭 인카운터는 폐지 (khai 결정 2026-08-05) */
 export type PersuasionTurnType = 'free-action' | 'negotiation' | 'combat-persuasion'
 
 /**
  * 설득 턴 유형·대상 결정 — UI/스토어가 아니라 여기서 판정한다.
  * 우선순위: 전투 중 > 후속 인카운터 대기(pending) > 현재 노드 콘텐츠.
- * (묘사 후속 교섭은 노드 유형이 description이라 pending을 먼저 봐야 한다)
  */
 export function derivePersuasionTurn(
   state: GameState,
@@ -135,17 +135,11 @@ export function derivePersuasionTurn(
 ): { turnType: PersuasionTurnType; monsterId?: string } {
   if (combatMonsterId) return { turnType: 'combat-persuasion', monsterId: combatMonsterId }
   const pending = state.pendingFollowUpEncounter
-  if (pending) {
-    if (pending.kind === 'negotiation') return { turnType: 'negotiation', monsterId: pending.monsterId }
-    return { turnType: 'free-action', monsterId: pending.monsterId }
-  }
+  if (pending) return { turnType: 'free-action', monsterId: pending.monsterId }
   const node = state.map[state.currentFloor - 1].nodes.find((n) => n.id === state.currentNodeId)!
   // 해소된 인카운터 노드는 상대가 떠난 탐사 장면 — 교섭으로 재분류하면 떠난 monsterId로
   // GM 요청이 가고, 성공 시 인카운터 해소 흐름을 다시 탄다 (RULES.md 3절 가능 시점, PR #25 리뷰)
   if (state.resolvedNodeIds.includes(node.id)) return { turnType: 'free-action' }
-  if (node.content.type === 'encounter' && node.content.kind === 'negotiation') {
-    return { turnType: 'negotiation', monsterId: node.content.monsterId }
-  }
   if (node.content.type === 'boss') return { turnType: 'negotiation', monsterId: node.content.monsterId }
   return { turnType: 'free-action' }
 }
@@ -504,10 +498,7 @@ function fallbackTurn(request: GMTurnRequest, narrative: WorldNarrative | null):
   // 해소된 노드(none)·묘사·빈 칸의 자유행동은 노드 ID가 같아도 상대를 전제한 인카운터
   // 폴백을 쓰지 않는다 (Codex 리뷰 PR #25 — kind는 buildTurnBase가 해소 여부를 반영해 전달)
   const encounterScene =
-    request.node.kind === 'combat' ||
-    request.node.kind === 'trap' ||
-    request.node.kind === 'negotiation' ||
-    request.node.kind === 'boss'
+    request.node.kind === 'combat' || request.node.kind === 'trap' || request.node.kind === 'boss'
   // GM 소환 장면은 독립 인카운터 — 노드에 준비된 폴백은 원래 배치 상대를 전제하므로
   // 재사용하지 않고 최종 안전망으로 간다 (khai 결정 2026-08-05)
   const prepared =

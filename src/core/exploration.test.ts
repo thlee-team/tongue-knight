@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  abandonNegotiation,
   advanceFloor,
-  canAbandonNegotiation,
   canAdvanceFloor,
   currentFloorMap,
   isEncounterResolved,
@@ -157,47 +155,6 @@ describe('이동 — 스펙 게이트 (시드 fan-out, RULES.md 8·9절)', () =>
       }
       expect(moveToNode(state, 'no-such-node').ok, `seed=${seed}`).toBe(false)
     }
-  })
-})
-
-describe('abandonNegotiation — 교섭 물러서기 (RULES.md 3·6절, 소프트락 방지)', () => {
-  it('현재 노드의 미해결 교섭을 결렬 종결(해소)한다', () => {
-    for (let seed = 0; seed < 50; seed++) {
-      const state = newGame(seed)
-      for (const floor of state.map) {
-        const node = floor.nodes.find((n) => n.content.type === 'encounter' && n.content.kind === 'negotiation')
-        if (!node) continue
-        const staged: GameState = { ...state, currentFloor: floor.floor, currentNodeId: node.id }
-        expect(canAbandonNegotiation(staged)).toBe(true)
-        const result = abandonNegotiation(staged)
-        expect(result.ok).toBe(true)
-        expect(isEncounterResolved(result.state, node.id)).toBe(true) // 재발동 없음
-        // 해소 후에는 다시 물러설 대상이 없다
-        expect(canAbandonNegotiation(result.state)).toBe(false)
-        expect(abandonNegotiation(result.state).ok).toBe(false)
-        return
-      }
-    }
-    throw new Error('교섭 인카운터 시드를 찾지 못함')
-  })
-
-  it('pending 후속 교섭도 물러서기로 해소된다 (이동 차단 해제)', () => {
-    const state = structuredClone(newGame())
-    state.pendingFollowUpEncounter = { kind: 'negotiation', nodeId: state.currentNodeId, monsterId: 'm-x' }
-    expect(canAbandonNegotiation(state)).toBe(true)
-    const result = abandonNegotiation(state)
-    expect(result.ok).toBe(true)
-    expect(result.state.pendingFollowUpEncounter).toBeNull()
-  })
-
-  it('교섭이 아닌 상황(전투·함정·일반 노드)에서는 물러설 수 없다', () => {
-    const state = newGame() // 시작 노드
-    expect(canAbandonNegotiation(state)).toBe(false)
-    expect(abandonNegotiation(state)).toMatchObject({ ok: false })
-
-    const pendingTrap = structuredClone(state)
-    pendingTrap.pendingFollowUpEncounter = { kind: 'trap', nodeId: state.currentNodeId, trapId: 't-x' }
-    expect(canAbandonNegotiation(pendingTrap)).toBe(false)
   })
 })
 

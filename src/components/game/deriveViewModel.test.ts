@@ -38,7 +38,6 @@ function baseInput(game: GameState): DeriveGameScreenInput {
     lingeringMonsterId: null,
     canMove: true,
     canPersuade: false,
-    canLeave: false,
     canAdvanceFloor: false,
     canRollDice: false,
     pendingRollDc: null,
@@ -252,7 +251,7 @@ describe('deriveViewModel — 함정·교섭 국면', () => {
     // 대기 중 + 재제안 가능: 굴림 버튼 노출 + 파기 경고 플레이스홀더 (RULES.md 3절 파기 기준)
     const awaiting = deriveGameScreenVM({
       ...baseInput(game),
-      phase: 'persuasion',
+      phase: 'explore',
       canMove: false,
       canPersuade: true,
       canRollDice: true,
@@ -265,7 +264,7 @@ describe('deriveViewModel — 함정·교섭 국면', () => {
     // 사용횟수 소진 후에도 대기 굴림은 유효 — 입력 비활성과 독립 (승인 시점 차감 규칙)
     const exhausted = deriveGameScreenVM({
       ...baseInput(game),
-      phase: 'persuasion',
+      phase: 'explore',
       canMove: false,
       canPersuade: false,
       canRollDice: true,
@@ -273,18 +272,10 @@ describe('deriveViewModel — 함정·교섭 국면', () => {
     expect(exhausted.status.freeAction.awaitingDice).toBe(true)
     expect(exhausted.status.freeAction.enabled).toBe(false)
     // 대기 없음: 버튼·카드 미노출, 플레이스홀더는 국면 기본값
-    const idle = deriveGameScreenVM({ ...baseInput(game), phase: 'persuasion', canMove: false, canPersuade: true })
+    const idle = deriveGameScreenVM({ ...baseInput(game), phase: 'explore', canMove: false, canPersuade: true })
     expect(idle.status.freeAction.awaitingDice).toBe(false)
     expect(idle.status.freeAction.placeholder).not.toContain('파기')
     expect(idle.scene.dicePrompt).toBeNull()
-  })
-
-  it('교섭 물러서기는 canLeave일 때만 노출 (RULES.md 6절 — 결렬 종결)', () => {
-    const game = makeState(1)
-    const withLeave = deriveGameScreenVM({ ...baseInput(game), phase: 'persuasion', canMove: false, canLeave: true })
-    expect(withLeave.scene.encounterActions.map((a) => a.id)).toEqual(['leave'])
-    const withoutLeave = deriveGameScreenVM({ ...baseInput(game), phase: 'persuasion', canMove: false, canLeave: false })
-    expect(withoutLeave.scene.encounterActions).toEqual([])
   })
 })
 

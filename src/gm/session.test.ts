@@ -24,19 +24,20 @@ function newGame(seed = 42): GameState {
   return initializeGame({ rng: createSeededRng(seed), log: () => {} })
 }
 
-/** 교섭 인카운터 노드에 서 있는 상태 + 대상 몬스터 id(전투 몬스터 차용) 구성 */
-function negotiationFixture(): { state: GameState; monsterId: string } {
+/** 전투 인카운터 노드에 서 있는 상태 + 대상 몬스터 id — 인카운터 설득은 전투 중 설득이다
+ * (교섭 인카운터 폐지 — khai 결정 2026-08-05) */
+function encounterFixture(): { state: GameState; monsterId: string } {
   for (let seed = 0; seed < 100; seed++) {
     const state = newGame(seed)
     for (const floor of state.map) {
-      const node = floor.nodes.find((n) => n.content.type === 'encounter' && n.content.kind === 'negotiation')
+      const node = floor.nodes.find((n) => n.content.type === 'encounter' && n.content.kind === 'combat')
       if (node && node.content.type === 'encounter' && node.content.monsterId) {
-        // 교섭 상대는 배치 시점에 노드에 배정된 몬스터다 (contentPlacement)
+        // 설득 상대는 배치 시점에 노드에 배정된 몬스터다 (contentPlacement)
         return { state: { ...state, currentFloor: floor.floor, currentNodeId: node.id }, monsterId: node.content.monsterId }
       }
     }
   }
-  throw new Error('교섭 인카운터가 있는 시드를 찾지 못함')
+  throw new Error('전투 인카운터가 있는 시드를 찾지 못함')
 }
 
 /** turnType별 응답을 지정하는 스텁 GM (지정 없는 턴은 mock GM 위임) */
@@ -103,10 +104,10 @@ describe('startNewGame', () => {
 
 describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
   it('approve + 주사위 성공: 이력 기록·인카운터 해소·설득 몬스터 기록·사용 1회 차감', async () => {
-    const { state, monsterId } = negotiationFixture()
+    const { state, monsterId } = encounterFixture()
     const gm = stubGm({
       'free-action': APPROVE_DC1,
-      negotiation: APPROVE_DC1,
+      'combat-persuasion': APPROVE_DC1,
     })
     const result = await runPersuasion({
       gm,
@@ -114,7 +115,7 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
       state,
       narrative: null,
       freeAction: createFreeActionState(),
-      turnType: 'negotiation',
+      turnType: 'combat-persuasion',
       userInput: '통행세 대신 반짝이는 돌 이야기를 들려주겠다고 제안한다',
       turnId: 't1',
       monsterId,
@@ -132,9 +133,9 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
   })
 
   it('reject: 재시도 가능 상태로 전환되고 상태는 변하지 않는다', async () => {
-    const { state, monsterId } = negotiationFixture()
+    const { state, monsterId } = encounterFixture()
     const gm = stubGm({
-      negotiation: (req) => ({ turnId: req.turnId, verdict: 'reject', narration: '어림도 없다.' }),
+      'combat-persuasion': (req) => ({ turnId: req.turnId, verdict: 'reject', narration: '어림도 없다.' }),
     })
     const result = await runPersuasion({
       gm,
@@ -142,7 +143,7 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
       state,
       narrative: null,
       freeAction: createFreeActionState(),
-      turnType: 'negotiation',
+      turnType: 'combat-persuasion',
       userInput: '그냥 지나가게 해달라고 정중히 부탁한다',
       turnId: 't1',
       monsterId,
@@ -156,9 +157,9 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
   })
 
   it('approve + 주사위 실패: 실패 이력만 기록, 인카운터 미해소', async () => {
-    const { state, monsterId } = negotiationFixture()
+    const { state, monsterId } = encounterFixture()
     const gm = stubGm({
-      negotiation: (req) => ({
+      'combat-persuasion': (req) => ({
         turnId: req.turnId,
         verdict: 'approve',
         narration: '해보아라.',
@@ -171,7 +172,7 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
       state,
       narrative: null,
       freeAction: createFreeActionState(),
-      turnType: 'negotiation',
+      turnType: 'combat-persuasion',
       userInput: '아무 근거 없이 최강의 전사라고 주장해본다',
       turnId: 't1',
       monsterId,
@@ -184,9 +185,9 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
   })
 
   it('GM 실패 시 사전 생성 fallback → 없으면 하드코딩 DC (폴백 계층)', async () => {
-    const { state, monsterId } = negotiationFixture()
+    const { state, monsterId } = encounterFixture()
     const throwing = stubGm({
-      negotiation: () => {
+      'combat-persuasion': () => {
         throw new Error('LLM down')
       },
     })
@@ -208,7 +209,7 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
       state,
       narrative,
       freeAction: createFreeActionState(),
-      turnType: 'negotiation',
+      turnType: 'combat-persuasion',
       userInput: '길을 비켜주면 좋은 일이 생길 거라고 말한다',
       turnId: 't1',
       monsterId,
@@ -222,7 +223,7 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
       state,
       narrative: null,
       freeAction: createFreeActionState(),
-      turnType: 'negotiation',
+      turnType: 'combat-persuasion',
       userInput: '길을 비켜주면 좋은 일이 생길 거라고 말한다',
       turnId: 't1',
       monsterId,
@@ -231,7 +232,7 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
   })
 
   it('해소된 노드의 자유행동 폴백은 준비된 인카운터 폴백을 쓰지 않는다 (Codex 리뷰 PR #25)', async () => {
-    const { state } = negotiationFixture()
+    const { state } = encounterFixture()
     const resolved = structuredClone(state)
     resolved.resolvedNodeIds.push(resolved.currentNodeId)
     const throwing = stubGm({
@@ -266,9 +267,9 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
   })
 
   it('turnId 불일치 응답은 폐기하고 폴백으로 진행한다', async () => {
-    const { state, monsterId } = negotiationFixture()
+    const { state, monsterId } = encounterFixture()
     const gm = stubGm({
-      negotiation: () => ({ turnId: 'stale-turn', verdict: 'reject', narration: '지나간 턴의 응답' }),
+      'combat-persuasion': () => ({ turnId: 'stale-turn', verdict: 'reject', narration: '지나간 턴의 응답' }),
     })
     const result = await runPersuasion({
       gm,
@@ -276,7 +277,7 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
       state,
       narrative: null,
       freeAction: createFreeActionState(),
-      turnType: 'negotiation',
+      turnType: 'combat-persuasion',
       userInput: '오래된 지도를 보여주며 아는 척을 한다',
       turnId: 't1',
       monsterId,
@@ -287,13 +288,13 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
   })
 
   it('stateChanges ±5 위반 → 재판단 1회 반영, 재위반이면 미적용 (RULES.md 10절)', async () => {
-    const { state, monsterId } = negotiationFixture()
+    const { state, monsterId } = encounterFixture()
     const base = {
       rng: createSeededRng(1),
       state,
       narrative: null,
       freeAction: createFreeActionState(),
-      turnType: 'negotiation' as const,
+      turnType: 'combat-persuasion' as const,
       userInput: '아주 그럴듯한 조건을 제시한다',
       turnId: 't1',
       monsterId,
@@ -307,7 +308,7 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
     const rejudged = await runPersuasion({
       ...base,
       gm: stubGm({
-        negotiation: violating,
+        'combat-persuasion': violating,
         rejudge: (req) => ({ turnId: req.turnId, verdict: 'approve', narration: '정정한다.', stateChanges: { hp: -3 } }),
       }),
     })
@@ -319,7 +320,7 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
     const rejectedTwice = await runPersuasion({
       ...base,
       gm: stubGm({
-        negotiation: violating,
+        'combat-persuasion': violating,
         rejudge: (req) => ({ turnId: req.turnId, verdict: 'approve', narration: '고집한다.', stateChanges: { hp: -99 } }),
       }),
     })
@@ -335,17 +336,17 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
   })
 
   it('재판단에서 GM이 명시적으로 reject하면 정산이 유효해도 최종 거절이다', async () => {
-    const { state, monsterId } = negotiationFixture()
+    const { state, monsterId } = encounterFixture()
     const result = await runPersuasion({
       gm: stubGm({
-        negotiation: approveWithOutcomes({ narration: '됐다!', effects: [{ type: 'stats', changes: { hp: -10 } }] }),
+        'combat-persuasion': approveWithOutcomes({ narration: '됐다!', effects: [{ type: 'stats', changes: { hp: -10 } }] }),
         rejudge: (req) => ({ turnId: req.turnId, verdict: 'reject', narration: '다시 보니 무리다.', stateChanges: { hp: -3 } }),
       }),
       rng: createSeededRng(1),
       state,
       narrative: null,
       freeAction: createFreeActionState(),
-      turnType: 'negotiation',
+      turnType: 'combat-persuasion',
       userInput: '아주 그럴듯한 조건을 제시한다',
       turnId: 't1',
       monsterId,
@@ -357,17 +358,17 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
   })
 
   it('재판단에서 변화를 철회(approve + 정산 없음)하면 변화 없이 승인이 유지된다', async () => {
-    const { state, monsterId } = negotiationFixture()
+    const { state, monsterId } = encounterFixture()
     const result = await runPersuasion({
       gm: stubGm({
-        negotiation: approveWithOutcomes({ narration: '됐다!', effects: [{ type: 'stats', changes: { hp: -10 } }] }),
+        'combat-persuasion': approveWithOutcomes({ narration: '됐다!', effects: [{ type: 'stats', changes: { hp: -10 } }] }),
         rejudge: (req) => ({ turnId: req.turnId, verdict: 'approve', narration: '피해는 없던 것으로 하자.' }),
       }),
       rng: createSeededRng(1),
       state,
       narrative: null,
       freeAction: createFreeActionState(),
-      turnType: 'negotiation',
+      turnType: 'combat-persuasion',
       userInput: '아주 그럴듯한 조건을 제시한다',
       turnId: 't1',
       monsterId,
@@ -379,17 +380,17 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
   })
 
   it('재판단 응답의 turnId 불일치는 폐기하고 최종 reject 처리한다', async () => {
-    const { state, monsterId } = negotiationFixture()
+    const { state, monsterId } = encounterFixture()
     const result = await runPersuasion({
       gm: stubGm({
-        negotiation: approveWithOutcomes({ narration: '됐다!', effects: [{ type: 'stats', changes: { hp: -10 } }] }),
+        'combat-persuasion': approveWithOutcomes({ narration: '됐다!', effects: [{ type: 'stats', changes: { hp: -10 } }] }),
         rejudge: () => ({ turnId: 'stale-rejudge', verdict: 'approve', narration: '늦은 응답', stateChanges: { hp: -3 } }),
       }),
       rng: createSeededRng(1),
       state,
       narrative: null,
       freeAction: createFreeActionState(),
-      turnType: 'negotiation',
+      turnType: 'combat-persuasion',
       userInput: '아주 그럴듯한 조건을 제시한다',
       turnId: 't1',
       monsterId,
@@ -400,13 +401,13 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
   })
 
   it('판정 스탯은 GM 제안과 무관하게 말빨로 고정된다 (RULES.md 2·6절)', async () => {
-    const { state, monsterId } = negotiationFixture()
+    const { state, monsterId } = encounterFixture()
     const tuned = structuredClone(state)
     tuned.player.stats.tongue = 20 // 수정치 +5
     tuned.player.stats.luck = 1 // 수정치 -5 — GM이 luck을 시켜도 쓰이면 안 된다
     const result = await runPersuasion({
       gm: stubGm({
-        negotiation: (req) => ({
+        'combat-persuasion': (req) => ({
           turnId: req.turnId,
           verdict: 'approve',
           narration: '운에 맡겨보아라.',
@@ -417,7 +418,7 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
       state: tuned,
       narrative: null,
       freeAction: createFreeActionState(),
-      turnType: 'negotiation',
+      turnType: 'combat-persuasion',
       userInput: '상대의 약점을 짚으며 조건을 제시한다',
       turnId: 't1',
       monsterId,
@@ -428,13 +429,13 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
 })
 
 describe('GM 턴 요청의 노드 유형 — pending 후속 인카운터 우선', () => {
-  it('묘사 후속 교섭 대기 중에는 node.kind가 negotiation으로 전달된다', async () => {
+  it('묘사 후속 전투 대기 중에는 node.kind가 combat으로 전달된다', async () => {
     const state = structuredClone(newGame())
-    state.pendingFollowUpEncounter = { kind: 'negotiation', nodeId: state.currentNodeId, monsterId: 'm-x' }
+    state.pendingFollowUpEncounter = { kind: 'combat', nodeId: state.currentNodeId, monsterId: 'm-x' }
     let capturedKind: string | null = null
     await runPersuasion({
       gm: stubGm({
-        negotiation: (req) => {
+        'free-action': (req) => {
           capturedKind = req.node.kind
           return { turnId: req.turnId, verdict: 'reject', narration: '어림없다.' }
         },
@@ -443,12 +444,12 @@ describe('GM 턴 요청의 노드 유형 — pending 후속 인카운터 우선'
       state,
       narrative: null,
       freeAction: createFreeActionState(),
-      turnType: 'negotiation',
+      turnType: 'free-action',
       userInput: '길을 열어주면 좋은 정보를 주겠다고 제안한다',
       turnId: 't1',
       monsterId: 'm-x',
     })
-    expect(capturedKind).toBe('negotiation') // 노드 유형(description)이 아니라 pending 우선
+    expect(capturedKind).toBe('combat') // 노드 유형(description)이 아니라 pending 우선
   })
 })
 
@@ -521,22 +522,23 @@ describe('자유행동과 활성 함정·보스 컨텍스트', () => {
 })
 
 describe('derivePersuasionTurn — 턴 유형 판정 (pending 우선)', () => {
-  it('묘사 후속 교섭 대기 중에는 negotiation으로 분류된다 (노드 유형보다 우선)', () => {
+  it('후속 인카운터 대기 중에는 pending 대상이 동봉된 free-action이다 (교섭 인카운터 폐지)', () => {
     const state = structuredClone(newGame())
-    state.pendingFollowUpEncounter = { kind: 'negotiation', nodeId: state.currentNodeId, monsterId: 'm-x' }
-    expect(derivePersuasionTurn(state, null)).toEqual({ turnType: 'negotiation', monsterId: 'm-x' })
+    state.pendingFollowUpEncounter = { kind: 'combat', nodeId: state.currentNodeId, monsterId: 'm-x' }
+    expect(derivePersuasionTurn(state, null)).toEqual({ turnType: 'free-action', monsterId: 'm-x' })
   })
 
   it('전투 중이면 combat-persuasion이 최우선이다', () => {
     const state = structuredClone(newGame())
-    state.pendingFollowUpEncounter = { kind: 'negotiation', nodeId: state.currentNodeId, monsterId: 'm-x' }
+    state.pendingFollowUpEncounter = { kind: 'combat', nodeId: state.currentNodeId, monsterId: 'm-x' }
     expect(derivePersuasionTurn(state, 'm-y')).toEqual({ turnType: 'combat-persuasion', monsterId: 'm-y' })
   })
 
-  it('교섭 노드 → negotiation, 보스 노드 → negotiation, 그 외 → free-action', () => {
-    const { state, monsterId } = negotiationFixture()
+  it('보스 노드 → negotiation(보스 설득 전용), 전투 노드(세션 밖)·그 외 → free-action', () => {
+    const { state, monsterId } = encounterFixture()
     void monsterId
-    expect(derivePersuasionTurn(state, null).turnType).toBe('negotiation')
+    // 전투 노드 위 세션 밖 설득은 free-action — 인카운터 설득은 전투 세션의 combat-persuasion 몫
+    expect(derivePersuasionTurn(state, null).turnType).toBe('free-action')
 
     const atBoss = structuredClone(state)
     atBoss.currentFloor = 3
@@ -549,7 +551,7 @@ describe('derivePersuasionTurn — 턴 유형 판정 (pending 우선)', () => {
   })
 
   it('해소된 교섭·보스 노드는 free-action이다 — 떠난 상대와 교섭 재유도 금지 (RULES.md 3절 가능 시점)', () => {
-    const { state } = negotiationFixture()
+    const { state } = encounterFixture()
     const resolved = structuredClone(state)
     resolved.resolvedNodeIds.push(resolved.currentNodeId)
     expect(derivePersuasionTurn(resolved, null)).toEqual({ turnType: 'free-action' }) // monsterId 없음
@@ -564,14 +566,14 @@ describe('derivePersuasionTurn — 턴 유형 판정 (pending 우선)', () => {
 
 describe('submitPersuasion / rollPersuasionDice — 주사위 대기 분리 (RULES.md 3절)', () => {
   it('approve는 사용을 즉시 차감하고 굴림 대기로 멈춘다 — 굴림은 별도 호출로 완결', async () => {
-    const { state, monsterId } = negotiationFixture()
+    const { state, monsterId } = encounterFixture()
     const submitted = await submitPersuasion({
-      gm: stubGm({ negotiation: APPROVE_DC1 }),
+      gm: stubGm({ 'combat-persuasion': APPROVE_DC1 }),
       rng: createSeededRng(1),
       state,
       narrative: null,
       freeAction: createFreeActionState(),
-      turnType: 'negotiation',
+      turnType: 'combat-persuasion',
       userInput: '지나가게 해주면 좋은 소문을 내주겠다',
       turnId: 't1',
       monsterId,
@@ -579,7 +581,7 @@ describe('submitPersuasion / rollPersuasionDice — 주사위 대기 분리 (RUL
     expect(submitted.verdict).toBe('approve')
     expect(submitted.freeAction).toMatchObject({ phase: 'awaiting-dice', usesLeft: 2 }) // 승인 시점 차감
     expect(remainingFreeActionUses(submitted.state)).toBe(2) // 소비 이력도 승인 시점에 영속
-    expect(submitted.pendingRoll).toMatchObject({ dc: 1, turnType: 'negotiation', monsterId })
+    expect(submitted.pendingRoll).toMatchObject({ dc: 1, turnType: 'combat-persuasion', monsterId })
     expect(isEncounterResolved(submitted.state, state.currentNodeId)).toBe(false) // 굴리기 전 — 미해소
 
     const rolled = await rollPersuasionDice({
@@ -600,14 +602,14 @@ describe('submitPersuasion / rollPersuasionDice — 주사위 대기 분리 (RUL
   })
 
   it('reject는 차감 없이 재시도 가능 상태로 — pendingRoll 없음', async () => {
-    const { state, monsterId } = negotiationFixture()
+    const { state, monsterId } = encounterFixture()
     const submitted = await submitPersuasion({
-      gm: stubGm({ negotiation: (req) => ({ turnId: req.turnId, verdict: 'reject', narration: '어림도 없다.' }) }),
+      gm: stubGm({ 'combat-persuasion': (req) => ({ turnId: req.turnId, verdict: 'reject', narration: '어림도 없다.' }) }),
       rng: createSeededRng(1),
       state,
       narrative: null,
       freeAction: createFreeActionState(),
-      turnType: 'negotiation',
+      turnType: 'combat-persuasion',
       userInput: '허무맹랑한 제안',
       turnId: 't1',
       monsterId,
@@ -619,7 +621,7 @@ describe('submitPersuasion / rollPersuasionDice — 주사위 대기 분리 (RUL
   })
 
   it('굴림은 GM을 호출하지 않는다 — 판정 응답 번들에서 core가 갈래를 고른다 (decisions/0013)', async () => {
-    const { state, monsterId } = negotiationFixture()
+    const { state, monsterId } = encounterFixture()
     let turnCalls = 0
     const bundle = approveWithOutcomes({ narration: '문이 스르르 열린다.' })
     const countingGm: GmClient = {
@@ -635,7 +637,7 @@ describe('submitPersuasion / rollPersuasionDice — 주사위 대기 분리 (RUL
       state,
       narrative: null,
       freeAction: createFreeActionState(),
-      turnType: 'negotiation',
+      turnType: 'combat-persuasion',
       userInput: '지나가게 해주면 좋은 소문을 내주겠다',
       turnId: 't1',
       monsterId,
@@ -659,7 +661,7 @@ describe('submitPersuasion / rollPersuasionDice — 주사위 대기 분리 (RUL
   })
 
   it('awaiting-dice 상태가 아니면 rollPersuasionDice는 던진다', async () => {
-    const { state, monsterId } = negotiationFixture()
+    const { state, monsterId } = encounterFixture()
     await expect(
       rollPersuasionDice({
         gm: createMockGm(),
@@ -670,7 +672,7 @@ describe('submitPersuasion / rollPersuasionDice — 주사위 대기 분리 (RUL
         pendingRoll: {
           dc: 10,
           turnId: 't1',
-          turnType: 'negotiation',
+          turnType: 'combat-persuasion',
           monsterId,
           userInput: 'x',
           outcomes: { success: { narration: 's' }, failure: { narration: 'f' } },
@@ -716,7 +718,7 @@ describe('GM 호출 타임아웃 — pending인 채 매달리면 폴백으로 (�
   })
 
   it('turn이 매달리면 폴백 응답으로 설득 사이클이 완결된다', async () => {
-    const { state, monsterId } = negotiationFixture()
+    const { state, monsterId } = encounterFixture()
     const hanging: GmClient = { ...createMockGm(), turn: NEVER }
     const result = await runPersuasion({
       gm: hanging,
@@ -724,7 +726,7 @@ describe('GM 호출 타임아웃 — pending인 채 매달리면 폴백으로 (�
       state,
       narrative: null,
       freeAction: createFreeActionState(),
-      turnType: 'negotiation',
+      turnType: 'combat-persuasion',
       userInput: '길을 비켜주면 좋은 일이 생길 거라고 말한다',
       turnId: 't1',
       monsterId,
@@ -959,7 +961,7 @@ describe('GM effects 채널 (RULES.md 10절, decisions/0010)', () => {
   it('설득 성공과 resolve-encounter가 함께 와도 노드의 원래 조우는 보존된다 (셀프리뷰)', async () => {
     // 미해소 교섭 노드 위에서 소환된 전투 중 설득 성공 — GM이 "물러난다" 서술과 함께
     // resolve-encounter를 동봉하는 그럴듯한 응답
-    const { state: negoState, monsterId: negoMonster } = negotiationFixture()
+    const { state: negoState, monsterId: negoMonster } = encounterFixture()
     const spawned = structuredClone(negoState)
     const summonId = 'm-gm-test'
     spawned.monsters[summonId] = { ...structuredClone(spawned.monsters[negoMonster]), id: summonId }

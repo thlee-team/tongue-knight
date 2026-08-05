@@ -7,7 +7,6 @@ import { IS_DEV } from '@/lib/dev'
 import { useGameStore } from '@/store/gameStore'
 import {
   selectCanAdvanceFloor,
-  selectCanLeave,
   selectCanMove,
   selectCanPersuade,
   selectCanRollDice,
@@ -40,7 +39,6 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
   const fxCutoffId = useGameStore((s) => s.fxCutoffId)
   const canMove = useGameStore(selectCanMove)
   const canPersuade = useGameStore(selectCanPersuade)
-  const canLeave = useGameStore(selectCanLeave)
   const canAdvanceFloor = useGameStore(selectCanAdvanceFloor)
   const canRollDice = useGameStore(selectCanRollDice)
   const pendingRollDc = useGameStore((s) => s.pendingRoll?.dc ?? null) // 판정 대기 카드 DC 표기
@@ -66,7 +64,6 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
   const resolveTrapHere = useGameStore((s) => s.resolveTrapHere)
   const persuade = useGameStore((s) => s.persuade)
   const rollDice = useGameStore((s) => s.rollDice)
-  const leaveEncounter = useGameStore((s) => s.leaveEncounter)
   const advanceDescription = useGameStore((s) => s.advanceDescription)
   const collectClue = useGameStore((s) => s.collectClue)
   const pickup = useGameStore((s) => s.pickup)
@@ -90,7 +87,6 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
             revealUpToId: Math.max(fx.revealedLogId, fxCutoffId),
             canMove,
             canPersuade,
-            canLeave,
             canAdvanceFloor,
             canRollDice,
             pendingRollDc,
@@ -99,7 +95,7 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
             lingeringMonsterId,
           })
         : null,
-    [game, phase, narrative, combat, freeAction, log, fx.revealedLogId, fxCutoffId, canMove, canPersuade, canLeave, canAdvanceFloor, canRollDice, pendingRollDc, hpAdjust, lingeringMonsterId],
+    [game, phase, narrative, combat, freeAction, log, fx.revealedLogId, fxCutoffId, canMove, canPersuade, canAdvanceFloor, canRollDice, pendingRollDc, hpAdjust, lingeringMonsterId],
   )
 
   // 실플레이 연출 구동 — 로그 diff + 상태 diff (매핑·소비 규약은 fx/logFx·fx/useLiveFx).
@@ -126,8 +122,7 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
   const monsterVM = vm?.scene.monster ?? null
   const isBossEncounter = monsterVM !== null && game !== null && monsterVM.monsterId === game.boss.monsterId
   // 잔류 표시 중(활성 인카운터 없음)에는 phase가 explore라 kind가 null — 돌입 재발동 없음
-  const encounterKind =
-    monsterVM === null || isBossEncounter ? null : phase === 'combat' ? 'combat' : phase === 'persuasion' ? 'negotiation' : null
+  const encounterKind = monsterVM === null || isBossEncounter ? null : phase === 'combat' ? ('combat' as const) : null
   useLiveFx(fx.play, fx.clear, {
     log,
     fxCutoffId,
@@ -158,8 +153,6 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
         return resolveTrapHere(true)
       case 'trap-pass':
         return resolveTrapHere(false)
-      case 'leave':
-        return leaveEncounter()
       case 'advance-description':
         return advanceDescription()
       case 'pickup':

@@ -3,7 +3,24 @@
 마지막 갱신: 2026-08-05
 
 ## 지금 하는 일
-**판정 응답 통합(outcomes 갈래 번들) + dice-result 턴 폐지 + GM 기억 4종** (2026-08-05,
+**전투 고정행동 3종·함정 즉시 피해·교섭 인카운터 폐지** (2026-08-05, decisions/0015,
+combat-trap-encounter-rework 브랜치 — 커밋 대기):
+- ① 전투 플레이어 턴 = 공격/방어/대기/아이템/도망 (RULES 4절). 방어 = 다음 실제 공격
+  1회에 방어력 +5(`DEFEND_BONUS`, `CombatSession.defendActive`, 기절 스킵엔 유지),
+  대기 = 순수 턴 넘김, 아이템 = 전투 중에만 턴 소비(밖은 무비용 유지). core
+  `passPlayerTurn`/`performDefend`, 스토어 `defend()`/`waitTurn()`, 뷰모델 액션
+  `defend`/`combat-wait` 노출·매핑까지 배선. `AttackResult.defense` 동봉(로그 정확성)
+- ② 함정: 지각 성공 → 해체 실패 시 **회피 굴림 없이 즉시 피해** (RULES 5절) — 해체
+  2굴림 vs 통과 1굴림 불합리 해소. GM 룰 텍스트(ruleset)도 갱신
+- ③ `EncounterKind = 'combat' | 'trap'` — 교섭 인카운터 완전 제거 (RULES 0·6·8절,
+  PROJECT 범위, AGENTS 리뷰 문구). 몬스터 조우 전부 전투 개시, 교섭 = 항시 자유행동.
+  삭제: abandonNegotiation류·leaveEncounter·selectCanLeave·persuasion 국면·leave
+  액션·교섭 패널·교섭 팝인. **GM 턴 타입 `negotiation`은 보스 설득 전용으로 존치**,
+  CheckKind `negotiation`(말빨 판정)도 존치. **SAVE_SCHEMA_VERSION 2→3** (교섭 노드
+  박힌 구세이브 소프트락 위험 — 조용히 폐기 규약). mockContent 픽스처의 교섭
+  인트로·폴백 블록 제거 (ali 픽스처 재캡처는 불필요 — 죽은 키 제거일 뿐)
+- 게이트: 테스트 749건·빌드·린트 통과. 브라우저 실플레이 미실시
+직전: **판정 응답 통합(outcomes 갈래 번들) + dice-result 턴 폐지 + GM 기억 4종** (2026-08-05,
 decisions/0013, PR #37 — Codex P1 2건 반영·답글 완료) — khai-0804j(effects 프롬프트
 전환, 원래 ray 몫)를 khai가 인수해 엔진까지 함께 수행.
 - 계약: `GMResponse.outcomes = { success, failure }`, 갈래 = `{ narration, effects? }` —

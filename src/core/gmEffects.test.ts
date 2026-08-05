@@ -283,7 +283,7 @@ describe('applyEffects (RULES.md 10절)', () => {
       kind: 'combat',
       nodeId: state.currentNodeId,
       monsterId: spawnedId,
-      spawned: { id: 'm-gm-7', intro: SPAWN_INTRO },
+      spawned: { id: spawnedId, intro: SPAWN_INTRO },
     })
     expect(next.pendingFollowUpEncounter).toEqual(triggered)
   })
@@ -318,11 +318,11 @@ describe('applyEffects (RULES.md 10절)', () => {
   })
 
   it('소환 전투 해소(처치·도망)는 노드와 분리된다 — 원래 배치 조우가 보존된다 (khai 결정 2026-08-05)', () => {
-    // 미해소 교섭 노드 위에서 소환된 전투를 구성
+    // 미해소 전투 노드 위에서 소환된 전투를 구성 (원래 배치 조우 보존 검증)
     const base = newGame()
     const negotiationNode = base.map
       .flatMap((f) => f.nodes)
-      .find((n) => n.content.type === 'encounter' && n.content.kind === 'negotiation')!
+      .find((n) => n.content.type === 'encounter' && n.content.kind === 'combat')!
     const floor = base.map.find((f) => f.nodes.some((n) => n.id === negotiationNode.id))!
     const staged = { ...base, currentFloor: floor.floor, currentNodeId: negotiationNode.id }
     const { state: spawned, triggered } = applyEffects(
@@ -341,7 +341,7 @@ describe('applyEffects (RULES.md 10절)', () => {
     const win = performAttack(weakened, combat, createSeededRng(3))
     expect(win.combat.status).toBe('player-won')
     expect(win.state.pendingFollowUpEncounter).toBeNull() // 소환 해소 = pending 소멸
-    expect(win.state.resolvedNodeIds).not.toContain(negotiationNode.id) // 원래 조우 보존
+    expect(win.state.resolvedNodeIds).not.toContain(negotiationNode.id) // 원래 배치 조우 보존
 
     // 도망: 동일 — 해당 소환만 해소 (RULES.md 4절의 전투 이탈 해소는 소환 인스턴스에 적용)
     const fled = fleeCombat(spawned, combat)

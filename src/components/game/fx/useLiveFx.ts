@@ -23,7 +23,8 @@ export interface LiveFxInput {
    * 보스는 제외: 보스 등장은 로그 boss-intro cue의 전용 연출로 차별화 (ART.md)
    */
   encounterKey: string | null
-  encounterKind: 'combat' | 'negotiation' | null
+  /** 교섭 인카운터 폐지(khai 결정 2026-08-05) — 팝인 대상은 전투뿐이다 */
+  encounterKind: 'combat' | null
   monsterId: string | null
   monsterName: string | null
   bossName: string
@@ -34,7 +35,7 @@ export interface LiveFxInput {
 /** 직전 렌더의 활성 인카운터 — 처치(전투 종료 + HP 0) 판별에 쓴다 */
 interface ActiveEncounter {
   key: string
-  kind: 'combat' | 'negotiation'
+  kind: 'combat'
   monsterId: string
   monsterName: string | null
   /** 직전 스냅샷의 몬스터 HP — 막타 역적용 상한 (오버킬 피해로 표시가 역상승하지 않게) */
@@ -71,7 +72,7 @@ export function useLiveFx(
       items.push({ event: { type: 'floor-transition', floor, floorName } })
     }
     floorRef.current = floor
-    // 인카운터 돌입 — 전투/교섭 몬스터 팝인 (함정 떨림은 지각 판정 로그가 신호 — logFx)
+    // 인카운터 돌입 — 전투 몬스터 팝인 (함정 떨림은 지각 판정 로그가 신호 — logFx)
     const prevEncounter = encounterRef.current
     if (encounterKey !== null && encounterKey !== prevEncounter?.key && encounterKind !== null) {
       items.push({ event: { type: 'encounter-start', kind: encounterKind, monsterName: monsterName ?? undefined } })

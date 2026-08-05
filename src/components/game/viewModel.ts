@@ -117,7 +117,6 @@ export type GameActionId =
   | 'flee'
   | 'trap-disarm'
   | 'trap-pass'
-  | 'leave'
   | 'advance-description'
   | 'pickup'
   | 'collect-clue'
