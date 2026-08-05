@@ -78,7 +78,9 @@ export const L = {
     return { text: monster.persona?.name ?? '몬스터', tag: 'monster', ref: monster.id }
   },
   item(item: Item): TaggedToken {
-    return { text: item.name, tag: 'item', ref: item.id }
+    // 스택은 수량 병기 (RULES.md 7절 재화·중첩 — "골드 ×10")
+    const count = item.count ?? 1
+    return { text: count > 1 ? `${item.name} ×${count}` : item.name, tag: 'item', ref: item.id }
   },
   itemName(name: string): TaggedToken {
     return { text: name, tag: 'item' }

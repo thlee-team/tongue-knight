@@ -92,15 +92,27 @@ describe('applyStateChanges', () => {
     expect(overflow.player.inventory.map((i) => i?.name)).not.toContain('넘침')
   })
 
-  it('items.add의 "이름(N)" 표기는 회복량 N인 회복 아이템으로 구조화된다 (RULES.md 7절)', () => {
+  it('items.add의 "이름(N)" 표기는 회복량 N인 회복 아이템(potion)으로 구조화된다 (RULES.md 7절)', () => {
     const state = applyStateChanges(newGame(), { items: { add: ['회복 물약(5)', '밧줄'] } })
     const [potion, rope] = state.player.inventory.filter(Boolean)
-    expect(potion).toMatchObject({ name: '회복 물약', heal: 5 })
-    expect(rope).toMatchObject({ name: '밧줄' })
-    expect(rope!.heal).toBeUndefined()
+    // 카탈로그 '회복 물약'은 effect 10 — 회복량 5는 불일치라 신규 발급된다 (potion)
+    expect(potion).toMatchObject({ name: '회복 물약', type: 'potion', effect: 5 })
+    expect(rope).toMatchObject({ name: '밧줄', type: 'normal' })
+    expect(rope!.effect).toBeUndefined()
     // 회복량 표기로 넣은 아이템도 표시 이름으로 제거 가능해야 한다
     const removed = applyStateChanges(state, { items: { remove: ['회복 물약'] } })
     expect(removed.player.inventory.filter(Boolean).map((i) => i!.name)).toEqual(['밧줄'])
+  })
+
+  // RULES.md 7절 — 카탈로그 우선 해석 (khai 결정 2026-08-05: 이름·회복량 일치 시 발급된 ID 사용)
+  it('카탈로그와 일치하는 이름·회복량은 사전 발급 ID로 해석된다', () => {
+    const state = applyStateChanges(newGame(), {
+      items: { add: ['회복 물약(10)', '골드', { name: '회복 물약(소)' }] },
+    })
+    const ids = state.player.inventory.filter(Boolean).map((i) => i!.id)
+    expect(ids).toContain('potion-10')
+    expect(ids).toContain('gold')
+    expect(ids).toContain('potion-5')
   })
 
   it('items.remove는 id 또는 이름이 일치하는 첫 슬롯을 비운다 (없으면 무시)', () => {
@@ -124,9 +136,9 @@ describe('applyStateChanges', () => {
       expect(more.player.inventory[0]).toMatchObject({ name: '골드', count: 13 })
     })
 
-    it('객체 표기의 heal은 구조화 회복량이다 — "골드(10)" 오인 문제의 구조화 대체', () => {
+    it('객체 표기의 heal은 회복량(potion·effect)으로 해석된다 — "골드(10)" 오인 문제의 구조화 대체', () => {
       const state = applyStateChanges(newGame(), { items: { add: [{ name: '물약', heal: 5, count: 2 }] } })
-      expect(state.player.inventory[0]).toMatchObject({ name: '물약', heal: 5, count: 2 })
+      expect(state.player.inventory[0]).toMatchObject({ name: '물약', type: 'potion', effect: 5, count: 2 })
     })
 
     it('만석이어도 중첩 가능한 항목은 병합으로 지급된다 (뒤 항목도 중단 없이 시도)', () => {

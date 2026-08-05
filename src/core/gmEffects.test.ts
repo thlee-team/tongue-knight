@@ -468,7 +468,7 @@ describe('applyEffects (RULES.md 10절)', () => {
       rng4(),
     )
     expect(next.notes).toContain('그르목은 장부를 못 읽는다')
-    expect(next.player.inventory.some((s) => s?.name === '회복 물약' && s.heal === 5)).toBe(true)
+    expect(next.player.inventory.some((s) => s?.name === '회복 물약' && s.effect === 5)).toBe(true)
     expect(next.flags.promisedPeace).toBe(true)
   })
 

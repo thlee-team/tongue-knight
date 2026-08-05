@@ -261,7 +261,7 @@ function deriveEncounterActions(
         { id: 'flee', label: isBossFight ? '후퇴한다' : '도망친다' },
       ]
       // 회복 아이템 보유 시 전투 행동에도 노출 — 인벤토리 패널까지 가는 동선 단축
-      if (game.player.inventory.some((item) => item?.heal !== undefined)) {
+      if (game.player.inventory.some((item) => item?.type === 'potion')) {
         actions.push({ id: 'use-heal-item', label: '회복 물약을 마신다' })
       }
       return actions

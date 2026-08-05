@@ -6,6 +6,7 @@
 
 import type { GameState, Item, Stats } from './types'
 import { itemCount, stacksWith } from './inventory'
+import { resolveItemDef } from './itemCatalog'
 
 export const STATE_CHANGE_LIMIT = 5
 
@@ -65,17 +66,18 @@ function isValidItems(value: unknown): boolean {
   return true
 }
 
-/** ItemSpec → Item 해석 — 문자열은 "이름(N)" 회복량 표기 유지, 객체는 필드 그대로 */
+/**
+ * ItemSpec → Item 해석 — 카탈로그 우선, 없으면 신규 ID 발급 (itemCatalog.resolveItemDef).
+ * 문자열의 "이름(N)" 표기는 회복량 N (RULES.md 7절 — GM add 채널의 기존 표기 유지)
+ */
 export function resolveItemSpec(spec: ItemSpec): Item {
   if (typeof spec === 'string') {
-    // "이름(N)" 표기는 회복량 N인 회복 아이템 (RULES.md 7절 구조화 필드 — GM add 채널의 표기 규칙)
     const heal = spec.match(/^(.+?)\s*\((\d+)\)$/)
-    return heal ? { id: `gm-${spec}`, name: heal[1].trim(), heal: Number(heal[2]) } : { id: `gm-${spec}`, name: spec }
+    const def = heal ? resolveItemDef(heal[1].trim(), Number(heal[2])) : resolveItemDef(spec)
+    return { ...def }
   }
-  const item: Item = { id: `gm-${spec.name}`, name: spec.name }
-  if (spec.heal !== undefined) item.heal = spec.heal
-  if (spec.count !== undefined) item.count = spec.count
-  return item
+  const def = resolveItemDef(spec.name, spec.heal)
+  return spec.count !== undefined && spec.count !== 1 ? { ...def, count: spec.count } : { ...def }
 }
 
 function isValidFlags(value: unknown): boolean {

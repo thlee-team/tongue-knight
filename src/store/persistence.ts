@@ -23,8 +23,10 @@ import type { DialogueEntry } from '@/gm/types'
  * v2: PendingRoll에 outcomes 갈래 번들 추가 (decisions/0013 — 복원 후 굴림도 LLM 호출 0)
  * v3: 교섭 인카운터 폐지 (decisions/0015) — 교섭 노드가 박힌 구세이브는 로드 시
  *     처리 경로가 없어(소프트락 위험) 폐기한다
+ * v4: 아이템 모델 일반화 (RULES.md 7절 재화·중첩) — heal 필드가 type/effect로 바뀌어
+ *     구세이브의 아이템이 사용 불가(not-consumable)가 되므로 폐기한다
  */
-export const SAVE_SCHEMA_VERSION = 3
+export const SAVE_SCHEMA_VERSION = 4
 
 const STORAGE_KEY = 'tongue-knight:save'
 

@@ -7,6 +7,7 @@
 
 import type { EncounterKind, FollowUpContent, Item, MapNode, Monster, Stats, TrapDef } from './types'
 import { randomInt, type Rng } from './rng'
+import { instantiateItem } from './itemCatalog'
 
 /** 묘사→묘사 중첩 최대 깊이 (루트 묘사 제외) — 사이클 불가·유한 종결 보장 */
 export const MAX_DESCRIPTION_DEPTH = 2
@@ -70,8 +71,14 @@ function generateFollowUp(rng: Rng, registries: Registries, nodeId: string, dept
     return { type: 'description', followUp: generateFollowUp(rng, registries, nodeId, depth + 1) }
   }
   if (roll < 0.5) {
-    // 이벤트 — 판정 없는 확정 보상 (디테일 서술은 GM 몫, mock 아이템)
-    const reward: Item = { id: `item-event-${nodeId}-d${depth}`, name: '이벤트 보상(mock)' }
+    // 이벤트 — 판정 없는 확정 보상 (디테일 서술은 GM 몫, mock 아이템).
+    // 카탈로그 밖 mock 품목 — 노드별 고유 ID 유지 (stackable=false, 병합 대상 아님)
+    const reward: Item = {
+      id: `item-event-${nodeId}-d${depth}`,
+      name: '이벤트 보상(mock)',
+      type: 'normal',
+      stackable: false,
+    }
     return { type: 'event', reward }
   }
   if (roll < 0.75) {
@@ -117,7 +124,7 @@ export function createBalancedMonster(rng: Rng, id: string): Monster {
     luck: randomInt(rng, 6, 14),
   }
   // 처치 드랍 사전 생성 (RULES.md 7절 — 시작 시 절차 생성) — mock: 50% 확률 회복 물약(소)
-  const drops: Item[] = rng() < 0.5 ? [{ id: `drop-${id}`, name: '회복 물약(소)', heal: 5 }] : []
+  const drops: Item[] = rng() < 0.5 ? [instantiateItem('potion-5')] : []
   return { id, stats, hp: stats.vitality, persona: null, drops }
 }
 

@@ -1,7 +1,8 @@
 // 아이템·인벤토리 (RULES.md 7절)
 // - 인벤토리 6칸 고정 (빈 칸 null). 초과 획득은 실패로 반환 — 버릴지는 유저 선택(UI 몫)
-// - 중첩: 동일 이름+동일 heal 아이템은 한 슬롯에 병합 (count, 없으면 1 — 재화 규정)
-// - 회복 아이템(heal 필드)만 core가 기계 적용한다. HP 상한은 생명력 스탯.
+// - 중첩: 같은 ID + stackable 아이템은 한 슬롯에 병합 (count, 없으면 1 — 재화·중첩 규정).
+//   ID는 카탈로그(items.json) 또는 itemCatalog의 결정적 발급 — 종류가 같으면 ID가 같다
+// - 회복 아이템(type 'potion')만 core가 기계 적용한다 (effect = 회복량). HP 상한은 생명력 스탯.
 // - Description은 core가 적용하지 않는다 — GM 판정 참고용 (효과 반영은 stateChanges 경유)
 
 import type { GameState, Item } from './types'
@@ -17,9 +18,9 @@ export function itemCount(item: Item): number {
   return item.count ?? 1
 }
 
-/** 중첩 가능 여부 — 이름과 회복량이 모두 같아야 한 슬롯에 쌓인다 (id는 지급 경로마다 달라 근거 아님) */
+/** 중첩 가능 여부 — 같은 종류(ID)이고 중첩 허용이어야 한 슬롯에 쌓인다 */
 export function stacksWith(a: Item, b: Item): boolean {
-  return a.name === b.name && a.heal === b.heal
+  return a.id === b.id && a.stackable && b.stackable
 }
 
 /**
@@ -41,15 +42,15 @@ export function addItem(state: GameState, item: Item): InventoryResult {
   return { ok: true, state: next }
 }
 
-/** 회복 아이템 사용 — 회복량 기계 적용(HP 상한: 생명력), 1개 차감 (스택 소진 시 슬롯 비움) */
+/** 회복 아이템(type 'potion') 사용 — 회복량(effect) 기계 적용(HP 상한: 생명력), 1개 차감 (스택 소진 시 슬롯 비움) */
 export function consumeItem(state: GameState, slot: number): InventoryResult & { healed?: number } {
   const item = state.player.inventory[slot]
   if (!item) return { ok: false, reason: 'empty-slot', state }
-  if (item.heal === undefined) return { ok: false, reason: 'not-consumable', state }
+  if (item.type !== 'potion' || item.effect === undefined) return { ok: false, reason: 'not-consumable', state }
 
   const next = structuredClone(state)
   const maxHp = next.player.stats.vitality
-  const healed = Math.min(item.heal, maxHp - next.player.hp)
+  const healed = Math.min(item.effect, maxHp - next.player.hp)
   next.player.hp += healed
   const remaining = itemCount(item) - 1
   if (remaining > 0) next.player.inventory[slot]!.count = remaining

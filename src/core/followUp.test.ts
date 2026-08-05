@@ -62,7 +62,7 @@ describe('advanceFollowUp — 스펙 게이트 (RULES.md 0절)', () => {
 
   it('인벤토리가 가득 차면 보상이 현재 노드에 남는다 (7절 6칸 상한)', () => {
     let state = stateAtFollowUp('event')
-    for (let i = 0; i < 6; i++) state = addItem(state, { id: `fill${i}`, name: `채움${i}` }).state
+    for (let i = 0; i < 6; i++) state = addItem(state, { id: `fill${i}`, name: `채움${i}`, type: 'normal', stackable: false }).state
     const { state: after, outcomes } = drainChain(state)
     const event = outcomes.find((o) => o.type === 'event')
     expect(event).toBeDefined()

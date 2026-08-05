@@ -18,6 +18,7 @@ import type {
 import { randomInt, type Rng } from './rng'
 import { generateFloorMap } from './mapGenerator'
 import { placeNodeContents } from './contentPlacement'
+import { instantiateItem } from './itemCatalog'
 
 export type InitLogger = (message: string) => void
 
@@ -102,7 +103,7 @@ export function initializeGame({ rng, log = console.log }: InitializeOptions): G
 
 function createPlayer(log: InitLogger): PlayerState {
   const inventory = Array<Item | null>(INVENTORY_SIZE).fill(null)
-  inventory[0] = { id: 'gold-start', name: '골드', count: STARTING_GOLD }
+  inventory[0] = instantiateItem('gold', STARTING_GOLD)
   const player: PlayerState = {
     stats: { ...PLAYER_BASE_STATS },
     hp: PLAYER_BASE_STATS.vitality,
@@ -153,7 +154,7 @@ function placeTreasure(rng: Rng, floors: FloorMap[], log: InitLogger): void {
     if (floor.floor === 3) continue
     const middle = floor.nodes.filter((n) => n.id !== floor.startNodeId && n.id !== floor.endNodeId)
     const node = middle[randomInt(rng, 0, middle.length - 1)]
-    node.treasure.push({ id: `item-potion-f${floor.floor}`, name: '회복 물약', heal: 10 })
+    node.treasure.push(instantiateItem('potion-10'))
     placed++
     log(`[init] ${floor.floor}층 보물 배치 — ${node.id}에 회복 물약(회복량 10)`)
   }

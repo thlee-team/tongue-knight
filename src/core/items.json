@@ -1,0 +1,37 @@
+{
+  "$comment": "사전 정의 아이템 카탈로그 (RULES.md 7절 — khai 결정 2026-08-05). ID를 미리 발급해 종류별로 고정한다. description의 {n}은 effect 값으로 치환되는 템플릿. 여기 없는 아이템은 GM이 창작하며 ID가 새로 발급된다 (itemCatalog.ts).",
+  "items": [
+    {
+      "id": "gold",
+      "name": "골드",
+      "type": "gold",
+      "stackable": true,
+      "effect": 1,
+      "description": "재화. 교섭에서 협상 재료로 쓰인다"
+    },
+    {
+      "id": "potion-5",
+      "name": "회복 물약(소)",
+      "type": "potion",
+      "stackable": true,
+      "effect": 5,
+      "description": "체력을 {n} 만큼 회복시킵니다"
+    },
+    {
+      "id": "potion-10",
+      "name": "회복 물약",
+      "type": "potion",
+      "stackable": true,
+      "effect": 10,
+      "description": "체력을 {n} 만큼 회복시킵니다"
+    },
+    {
+      "id": "potion-20",
+      "name": "회복 물약(대)",
+      "type": "potion",
+      "stackable": true,
+      "effect": 20,
+      "description": "체력을 {n} 만큼 회복시킵니다"
+    }
+  ]
+}
