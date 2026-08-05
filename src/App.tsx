@@ -21,6 +21,8 @@ function App() {
   const playHistory = useGameStore((s) => s.game?.playHistory ?? null)
   const busy = useGameStore((s) => s.busy)
   const newGame = useGameStore((s) => s.newGame)
+  const resumeGame = useGameStore((s) => s.resumeGame)
+  const hasSavedRun = useGameStore((s) => s.hasSavedRun)
   const loadFrom = useGameStore((s) => s.loadFrom)
 
   const [atTitle, setAtTitle] = useState(true)
@@ -41,11 +43,19 @@ function App() {
     void newGame(Date.now() % 2147483647)
   }
 
+  const resumeAdventure = () => {
+    if (busy) return
+    setAtTitle(false)
+    setPrologueSeen(true) // 이어하기는 이미 본 판 — 프롤로그를 다시 틀지 않는다
+    setEndingFxDone(false)
+    resumeGame(Date.now() % 2147483647)
+  }
+
   let key: string
   let screen: React.ReactNode
   if (atTitle || phase === 'title') {
     key = 'title'
-    screen = <TitleScreen onStart={startAdventure} />
+    screen = <TitleScreen onStart={startAdventure} canResume={hasSavedRun} onResume={resumeAdventure} />
   } else if (phase === 'loading') {
     key = 'loading'
     screen = <LoadingScreen />

@@ -3,26 +3,30 @@
 마지막 갱신: 2026-08-05
 
 ## 지금 하는 일
-**LLM GM 스토어 배선 머지 완료** (PR #33, 머지 커밋 44325c8, 2026-08-05) — Lambda 없이도
-실플레이 가능: vite dev 서버 로컬 중계 `/gm-relay`(키 주입·브라우저 지문 헤더 제거·
-**loopback 전용 가드**(Codex P1 — LAN 발 403)·OAuth 자동 판별), `createGmClient()`가
-mock ↔ LLM 선택(기본 mock·테스트 mock 고정·명시 선언+중계 존재 시에만 LLM),
-llmGmSetup.ts가 ray 실호출 검증 구성으로 엔진 구동(판당 새 대화 세션) + **GM 호출
-콘솔 로깅**(용도·경과 ms·요청/응답 전문 — 구간별 지연 판별용).
-GM_TIMEOUT_MS 20초·GM_WORLD_TIMEOUT_MS 180초·GM_EPILOGUE_TIMEOUT_MS 60초.
-실플레이 검증: 시작 생성 86초·정합성 0, 판정 8.9초, 굴림→결과 10ms(outcomes 재사용 —
-turnId를 판정 턴 기준으로 고친 PendingRoll.turnId 수정 포함).
-다음 트랙: **localStorage 세이브 영속화** (아래 다음 할 일 1번).
+**localStorage 세이브 영속화 구현 완료** (2026-08-05) — 새로고침해도 판이 유지되고
+타이틀 "이어하기"가 마지막 상태를 복원한다.
+- `src/store/persistence.ts` 신설: `game`(saves 슬롯 포함)+`narrative`+**세션 상태 4종**
+  (`combat`·`trapSession`·`freeAction`·`pendingRoll` — Codex P1 PR #34: 빼면 선공·지각
+  재굴림, 차감된 승인 굴림 유실)+**모험 로그**(Codex P1 2차: 로그 패널 기록이자 GM 턴
+  대화 맥락 recentPlayerText — 복원 시 nextLogId를 최대 id 다음으로 되돌려 id 단조 증가
+  규약 유지, 백로그는 FX 미재생) 직렬화, 스키마 버전 키 — 버전 불일치·손상은 **조용히 폐기**
+- 저장: 스토어 subscriber가 상태 확정(참조 변경)마다 기록. **클리어 엔딩은 세이브 삭제**
+  (판 종료), 사망 엔딩은 유지
+- 복원: `resumeGame(seed)` — 진행 중이던 세션은 그대로 복원(재굴림 없음). 저장 당시 엔딩
+  상태(사망 직후 새로고침)면 `lastNodeEntry`로 되감고 세션은 폐기 — 그때만 `loadFrom`과
+  동일 재발동 규약(fxCutoffId 경계 먼저 → 미해소 인카운터·pending 후속 재발동 —
+  `retriggerAfterRestore` 공용 헬퍼로 추출)을 탄다
+- 게이트 테스트: persistence.test.ts(왕복·버전 폐기·손상 폐기)·resume.test.ts(복원·사망
+  되감기·클리어 삭제). 브라우저 실검증: 새 게임 → 세이브 32KB 기록 → 새로고침 → 이어하기
+  활성 → 복원(로그·자유행동·HP·narrative 정상), 이동 즉시 세이브 갱신 확인
+직전: LLM GM 스토어 배선 머지 (PR #33, 44325c8 — dev 로컬 중계·GM 콘솔 로깅·타임아웃
+3종·PendingRoll.turnId 수정. 상세는 git log 참조).
 
 ## 다음 할 일
-- [ ] **localStorage 세이브 영속화** — 새로고침 생존 + 타이틀 "이어하기" 복원.
-      직렬화 대상: `game: GameState`(saves 슬롯 포함) + `narrative: WorldNarrative`
-      (GameState 밖이라 별도 — 안 넣으면 복원 판의 인트로·폴백·프롤로그가 빈다).
-      스키마 버전 키로 구버전 세이브 폐기. RULES 9절 필독 후 저장·복원 시점 제안.
-      LLM 대화 세션 스냅샷은 범위 제외(아래 항목 별도), 화면 연결은 최소 치환 + ali 전달.
-      복원 시 fxCutoffId·turnSeq 재생 규약 주의 (UI-STORE-GUIDE 4절)
 - [ ] **세이브/로드 시 LLM 대화 세션 스냅샷** — `session.snapshot()/restore()` 미배선
-      (RULES 9절 — 안 되돌리면 GM이 "없던 일"을 기억). llmGmSetup.ts 알려진 한계 주석 참조
+      (RULES 9절 — 안 되돌리면 GM이 "없던 일"을 기억). llmGmSetup.ts 알려진 한계 주석 참조.
+      **localStorage 이어하기도 동일 한계** — 복원된 판에서 GM 대화 맥락이 빈다
+      (새로고침이면 새 sessionId `game-0`으로 turn이 감). 배선 시 함께 해소할 것
 - [ ] Lambda 중계(ray)가 서면 `VITE_GM_RELAY_URL` 경로 실검증 (클라이언트 배선은 그대로,
       브라우저 지문 헤더 제거를 Lambda도 해야 함 — khai-0805a)
 - [ ] 주의: 현재 llmGmClient는 effects 미수신(RichAdjudication·turnAux — khai-0804j)이라
@@ -50,6 +54,14 @@ turnId를 판정 턴 기준으로 고친 PendingRoll.turnId 수정 포함).
 - [ ] 몬테카를로 밸런싱 목표 밴드(생존율·전투 턴 수) 결정 — 밸런싱 시점에, decisions/ 기록
 
 ## ali에게 전달
+- khai-0805c **localStorage 세이브 영속화 — 타이틀·App 최소 치환 확인 요망**:
+  ① TitleScreen props에 `canResume`/`onResume` 추가 — 자리만 있던 "이어하기" 버튼을
+  `disabled={!canResume}`+`onClick={onResume}`로 연결, 안내 문구를 "마지막 지점부터
+  계속"/"저장된 모험 없음"으로 분기 (스타일 무변경 — 문구·연출은 ali 재량).
+  ② App에 `resumeAdventure` 추가 — `prologueSeen=true`로 프롤로그를 건너뛰고
+  `resumeGame(seed)` 호출. ③ 스토어 계약은 UI-STORE-GUIDE 3절 "localStorage 세이브
+  영속화는 자동이다" 절 참고 (UI가 쓸 것은 `hasSavedRun`·`resumeGame`뿐, 저장·삭제는
+  스토어가 알아서). ④ 알려진 한계: LLM GM 대화 맥락은 복원 안 됨 (후속 트랙)
 - khai-0804k **엔딩 통합 + GM effects 신설 (gm-effects-channel)** — ① 스토어 `ending`이
   문자열(`'clear'|'death'`)에서 **`EndingInfo { type: 'clear'|'gameover', cause }` 객체**로
   변경. EndingScreen·fxEvents·mockFxFixtures의 참조는 khai가 기계적으로만 치환해 둠
