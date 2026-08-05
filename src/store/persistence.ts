@@ -77,10 +77,13 @@ export function loadPersistedSave(storage: SaveStorage | null = defaultStorage()
         trapSession = null,
         freeAction = null,
         pendingRoll = null,
-        log = [],
+        log,
       } = parsed as PersistedRun
       if (game?.player && game.saves?.lastNodeEntry && narrative?.encounterDetails) {
-        return { game, narrative, combat, trapSession, freeAction, pendingRoll, log }
+        // log는 복원 즉시 순회(reduce)하는 필드 — 배열이 아니면(부분 손상 등) 그대로
+        // 넘겼다가 이어하기가 크래시로 끝난다 (Codex 리뷰 P2 PR #34). 필드 단위 손상은
+        // 빈 배열로 폴백해 판 자체는 살린다 — 로그 없던 세이브와 같은 경로
+        return { game, narrative, combat, trapSession, freeAction, pendingRoll, log: Array.isArray(log) ? log : [] }
       }
     }
   } catch {

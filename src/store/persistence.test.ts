@@ -72,6 +72,18 @@ describe('persistSave / loadPersistedSave', () => {
     expect(loaded!.log).toEqual([])
   })
 
+  it('log 필드가 배열이 아니면(부분 손상) 빈 배열로 폴백한다 — 이어하기 크래시 방지', async () => {
+    const storage = createFakeStorage()
+    persistSave(await makeRun(), storage)
+    const key = [...storage.map.keys()][0]
+    const raw = JSON.parse(storage.map.get(key)!) as Record<string, unknown>
+    raw.log = '손상된 값' // 복원 즉시 reduce로 순회하는 필드 (Codex 리뷰 P2 PR #34)
+    storage.map.set(key, JSON.stringify(raw))
+    const loaded = loadPersistedSave(storage)
+    expect(loaded).not.toBeNull() // 판 자체는 살린다 — 로그 없던 세이브와 같은 경로
+    expect(loaded!.log).toEqual([])
+  })
+
   it('스키마 버전 불일치는 조용히 폐기한다 (항목 삭제)', async () => {
     const storage = createFakeStorage()
     const run = await makeRun()
