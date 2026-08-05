@@ -42,6 +42,7 @@ export default function FxDemoBar({ fx, onPreview, onOpenChange, onToggleVerdict
     ['승인', () => fx.playNow({ type: 'verdict', verdict: 'approve' })],
     ['거절', () => fx.playNow({ type: 'verdict', verdict: 'reject' })],
     ['판정 대기 토글', () => onToggleVerdictPending?.()],
+    ['아이템 획득', () => fx.playNow({ type: 'item-gain', names: ['은 조각', '골드 ×10'] })],
     ['피해', () => fx.playNow({ type: 'damage', amount: 5 })],
     ['회복', () => fx.playNow({ type: 'heal', amount: 8 })],
     ['이동 전환', () => fx.playNow({ type: 'move-transition' })],

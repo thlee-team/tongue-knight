@@ -35,6 +35,11 @@ export function fxEventsFromEntry(entry: LogEntry, ctx: LogFxContext): FxEvent[]
   }
 
   const tagged = entry.tokens.filter((t): t is TaggedToken => typeof t !== 'string')
+  // 획득 cue — 같은 줄의 item 토큰 표기가 곧 연출 데이터 (스택 ×N 표기 포함, UI 폴리싱 ⑦)
+  if (entry.cue?.type === 'item-gain') {
+    const names = tagged.filter((t) => t.tag === 'item').map((t) => t.text)
+    if (names.length > 0) events.push({ type: 'item-gain', names })
+  }
   // 몬스터 토큰이 같은 줄에 있으면 공격 굴림의 주체는 몬스터다 (전투 라인은 공격자 표기가
   // 플레이어=평문/몬스터=토큰 — UI-STORE-GUIDE 4절 "같은 줄의 문맥으로 구분")
   const hasMonsterToken = tagged.some((t) => t.tag === 'monster')

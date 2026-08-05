@@ -131,6 +131,19 @@ describe('fxEventsFromEntry — cue·채널', () => {
     ])
   })
 
+  it('item-gain cue → 같은 줄 item 토큰 표기가 연출 데이터 (스택 ×N 포함 — UI 폴리싱 ⑦)', () => {
+    const gold = { id: 'i-gold', name: '골드', type: 'gold' as const, stackable: true, count: 10 }
+    const events = fxEventsFromEntry(
+      entry({ cue: { type: 'item-gain' }, tokens: ['주웠다: ', L.item(gold), ', ', L.item({ id: 'i-1', name: '은 조각', type: 'normal', stackable: false })] }),
+      CTX,
+    )
+    expect(events).toEqual([{ type: 'item-gain', names: ['골드 ×10', '은 조각'] }])
+    // cue 없는 item 토큰(사용·제거 라인)은 획득 연출이 아니다
+    expect(
+      fxEventsFromEntry(entry({ tokens: [L.item({ id: 'i-1', name: '회복 물약', type: 'potion', stackable: true, effect: 5 }), ' 사용'] }), CTX),
+    ).toEqual([])
+  })
+
   it('dev 채널은 연출 계기가 아니다 (채널 게이트)', () => {
     const events = fxEventsFromEntry(
       entry({ channel: 'dev', cue: { type: 'verdict', verdict: 'approve' }, tokens: [L.damage(9, 'player')] }),

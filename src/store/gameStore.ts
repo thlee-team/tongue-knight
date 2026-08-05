@@ -603,7 +603,9 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (outcome.type === 'event') {
         const tokens: LogToken[] = ['획득: ', L.item(outcome.reward)]
         if (outcome.delivered === 'node') tokens.push(' (인벤토리가 가득 — 바닥에 남김)')
-        pushLog('event', ...tokens)
+        // 인벤토리에 실제로 들어온 획득만 연출 계기 — 바닥 잔류는 아직 획득이 아니다
+        if (outcome.delivered === 'inventory') pushCued('event', { type: 'item-gain' }, ...tokens)
+        else pushLog('event', ...tokens)
       }
       if (outcome.type === 'none') pushLog('narration', '별다른 것은 없었다.')
       commit(state)
@@ -630,7 +632,7 @@ export const useGameStore = create<GameStore>((set, get) => {
           if (i > 0) tokens.push(', ')
           tokens.push(L.item(item))
         })
-        pushLog('event', ...tokens)
+        pushCued('event', { type: 'item-gain' }, ...tokens) // 획득 연출 계기 (UI 폴리싱 ⑦)
       }
       if (leftBehind.length > 0) {
         // 만석·스택 상한 잔류 — 무음이면 버튼이 안 먹은 것처럼 보인다 (다시 오면 남아 있음)

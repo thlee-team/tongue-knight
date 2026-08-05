@@ -47,6 +47,9 @@ export type FxEvent =
       팝인은 씬의 실제 스프라이트가 재생한다(ScenePanel) — 씬에 몬스터가 없는 경로(FX
       데모)만 SceneFxLayer가 대역 스프라이트로 재생하며, monsterId는 그 대역의 외형 근거 */
   | { type: 'encounter-start'; kind: EncounterKind | 'boss'; monsterId?: string; monsterName?: string }
+  /** 아이템 획득 — 씬에 아이콘·이름 칩 팝 + 인벤토리 슬롯 글로우 (ali UI 폴리싱 ⑦).
+      names는 획득 라인의 item 토큰 표기 그대로 (스택이면 '골드 ×10' — 로그와 일치) */
+  | { type: 'item-gain'; names: string[] }
   /** GM verdict 리액션 — approve: 초상화 만족 / reject: 셰이크 + 당황 + 입력창 포커스 복귀 */
   | { type: 'verdict'; verdict: Verdict }
   /** 플레이어 피해 — 붉은 비네트 플래시 */
@@ -128,6 +131,9 @@ export function fxDuration(event: FxEvent, reducedMotion: boolean): number {
       return reducedMotion ? 300 : 800
     case 'encounter-start':
       return reducedMotion ? 400 : 800
+    case 'item-gain':
+      // 칩 팝 + 슬롯 글로우가 한 번 고동칠 시간 — 탐사 페이스를 막지 않는 길이
+      return reducedMotion ? 400 : 1000
     case 'verdict':
       return reducedMotion ? 500 : 1100
     case 'damage':

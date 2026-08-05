@@ -141,7 +141,12 @@ export default function GameScreen({ vm, fx, awaitingVerdict = false, actions, o
       {/* 좌측 열 — 지도(남는 높이) + 상시 인벤토리 (모달에서 승격, 회복 물약 즉시 사용 동선) */}
       <div className="area-map flex min-h-0 flex-col gap-[6px]">
         <AutoMapPanel map={vm.map} />
-        <InventoryPanel inventory={vm.inventory} onUse={actions.onUseItem} />
+        <InventoryPanel
+          inventory={vm.inventory}
+          onUse={actions.onUseItem}
+          // 획득 연출과 동기화된 슬롯 글로우 — 씬 칩 팝(SceneFxLayer)과 같은 이벤트 (⑦)
+          gainNames={fxEvent?.type === 'item-gain' ? fxEvent.names : null}
+        />
       </div>
       <ScenePanel
         scene={scene}

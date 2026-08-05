@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { Ghost } from 'lucide-react'
-import { BOSS_SPRITE } from '../gameAssets'
+import { BOSS_SPRITE, ITEM_CATEGORY_ICONS } from '../gameAssets'
+import { itemCategoryOf } from '../itemVisual'
 import MonsterSprite from '../MonsterSprite'
 import DiceRollFx from './DiceRollFx'
 import InitiativeRollFx from './InitiativeRollFx'
@@ -77,6 +78,40 @@ export default function SceneFxLayer({ event, seq, sceneHasMonster = false }: Sc
           >
             !
           </motion.span>
+        </motion.div>
+      )}
+
+      {event?.type === 'item-gain' && (
+        // 아이템 획득 — 씬 하단에서 아이콘·이름 칩이 팝하며 떠오른다 (여러 개면 순차 팝).
+        // 같은 이벤트로 인벤토리 슬롯 글로우가 함께 재생된다 (GameScreen — UI 폴리싱 ⑦)
+        <motion.div
+          key={`item-gain-${seq}`}
+          className="pointer-events-none absolute inset-x-0 bottom-[28%] z-30 flex flex-col items-center gap-1.5"
+          initial={{ y: 10, opacity: 1 }}
+          animate={{ y: -12, opacity: 1 }}
+          exit={{ opacity: 0, transition: { duration: 0.2 } }}
+          transition={{ duration: 0.9, ease: 'easeOut' }}
+          aria-hidden
+        >
+          {event.names.map((name, i) => (
+            <motion.span
+              key={i}
+              className="fx-item-gain-chip font-pixel"
+              initial={{ scale: 0.4, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ type: 'spring', stiffness: 380, damping: 14, delay: i * 0.12 }}
+            >
+              <img
+                src={ITEM_CATEGORY_ICONS[itemCategoryOf({ name, type: 'normal' })]}
+                alt=""
+                width={26}
+                height={26}
+                draggable={false}
+                className="[image-rendering:pixelated]"
+              />
+              {name}
+            </motion.span>
+          ))}
         </motion.div>
       )}
 
