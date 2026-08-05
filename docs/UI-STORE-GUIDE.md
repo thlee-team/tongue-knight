@@ -54,6 +54,10 @@ function GameScreen() {
 - **설득은 2단계다 (RULES.md 3절 주사위 대기 — ali 기획)**: `persuade(text)`는 GM verdict
   까지만 진행한다. approve면 `freeAction.phase === 'awaiting-dice'`로 멈추며, **주사위는
   `rollDice()`로 유저가 확정**해야 굴러간다 (판정 라인·결과 서술·정산이 이때 방출).
+  **`rollDice`는 이제 사실상 즉시 완료된다** (decisions/0013 — 성공/실패 결과가 승인
+  응답에 사전 확정되어 굴림 후 GM 재호출이 없다. LLM 모드에서도 `busy`가 순간만 true —
+  굴림 연출 페이스는 GM 대기가 아니라 UI가 정하면 된다. 예외: 정산이 규칙을 벗어난
+  드문 경우만 재판단 호출로 수 초 걸릴 수 있다).
   굴림 버튼 활성 조건은 `selectCanRollDice`. **사용횟수는 승인 시점에 이미 차감**되어
   있고, 대기 중에도 남은 횟수가 있으면 `persuade`로 새 제안 제출 가능(기존 대기 굴림
   파기). 장면을 진행·전환하는 행동(`leaveEncounter`·이동·공격·`advanceDescription`·

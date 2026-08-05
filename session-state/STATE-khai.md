@@ -3,9 +3,10 @@
 마지막 갱신: 2026-08-05
 
 ## 지금 하는 일
-**판정 응답 통합(outcomes 갈래 번들) + dice-result 턴 폐지** (2026-08-05, decisions/0013,
-gm-outcome-bundle 브랜치) — khai-0804j(effects 프롬프트 전환, 원래 ray 몫)를 khai가 인수해
-엔진까지 함께 수행.
+**판정 응답 통합(outcomes 갈래 번들) + dice-result 턴 폐지 + GM 기억 4종** (2026-08-05,
+decisions/0013, **PR #37 리뷰 대기** — 커밋 7개, Codex P1 2건 반영·답글 완료: 계약 변경
+승인 근거 + 판정 턴 최상위 effects 반려) — khai-0804j(effects 프롬프트 전환, 원래 ray
+몫)를 khai가 인수해 엔진까지 함께 수행.
 - 계약: `GMResponse.outcomes = { success, failure }`, 갈래 = `{ narration, effects? }` —
   서술과 정산이 한 몸으로 사전 확정. GMTurnType에서 **dice-result 제거** — 굴림 후 core가
   갈래를 선택 (GM 재호출 0). 눈금 반영 서술(useOutcomes:false)은 포기
@@ -65,9 +66,18 @@ gm-outcome-bundle 브랜치) — khai-0804j(effects 프롬프트 전환, 원래 
       effectsFromStateChanges 어댑터, 엔진 stateChangesSchema·stateChangesWithinRuleset,
       session responseEffects의 변환 경로, 관련 문서. rejudge 응답의 구 stateChanges
       호환도 이때 함께 제거
-- [ ] **프롬프트 effects 출력 품질 튜닝** — 실플레이스루에서 GM이 effects를 실제로 얼마나
-      내는지·JSON 문자열 파싱 실패율을 live-quality로 측정 (스키마는 형태를 강제하지
-      못하므로 프롬프트가 유일한 유도 장치)
+- [ ] **effects "성향" 만들기 — 사용 시나리오 지침 + 방출률 실측** (khai 예약, 2026-08-05
+      분석 완료): 현재 GM은 spawn/teleport 등을 **낼 능력은 있지만 성향이 낮다** —
+      effectsChannelSection이 권한·형태·한도만 가르치고 "언제 쓰라"(연출 판단)가 없으며,
+      마지막 줄("사소한 시도까지 정산을 붙일 필요는 없다")이 보수 쪽으로 기울어 있고,
+      판정 스킬들도 effects 활용을 언급하지 않는다 (+ 턴은 effort low).
+      ① 지침 추가 후보: "탐사 자유행동의 극적 성공/실패엔 장면 전환(spawn-encounter·
+      teleport·reveal-nodes)을 적극 고려" / "위험한 시도의 실패 갈래에는 대가(hp·아이템)" /
+      "약속·경고·거래는 flags로 새겨라" — effectsChannelSection 또는 판정 스킬에.
+      ② live-quality 갈래 번들 구간에 effects 방출률·유형 분포·JSON 파싱 실패율 카운트를
+      추가해 지침 전/후 비교 (스키마는 형태를 강제하지 못하므로 프롬프트가 유일한 유도
+      장치 — 참고: outcome 갈래 서술의 기준은 스키마 description "success=시도가 통했을
+      때의 확정 서술, failure=막다른 길이 아니라 상황이 달라지게" + 턴 컨텍스트 전부)
 - [ ] GM 권한 확장(트랙 3, decisions/0010 후속 후보): 판정 보정(축복/저주)·자유행동 횟수
       증감·함정 설치/해제·몬스터 스탯 변경·페르소나 변화 — 각각 core 유니온+검증+적용+
       게이트, RULES 10절 표, 프롬프트 절이 한 세트 (항목별 한도 결정 필요)
@@ -91,6 +101,19 @@ gm-outcome-bundle 브랜치) — khai-0804j(effects 프롬프트 전환, 원래 
 - [ ] 몬테카를로 밸런싱 목표 밴드(생존율·전투 턴 수) 결정 — 밸런싱 시점에, decisions/ 기록
 
 ## ali에게 전달
+- khai-0805e **GM 프로토콜 개편(PR #37) — UI 계약 무변경, 동작 변화 3가지만 알아둘 것**:
+  ① **`rollDice`가 사실상 즉시 완료된다** (decisions/0013 — 성공/실패 서술·정산이 승인
+  응답에 사전 확정, 굴림 후 GM 재호출 없음). LLM 모드에서도 busy가 순간만 true — 굴림
+  연출(주사위 굴러가는 시간 등)의 페이스를 GM 대기에 기대지 말고 UI가 소유하면 된다.
+  예외: 정산 규칙 위반 시 재판단 호출로 수 초 걸리는 드문 경로만 있음.
+  가이드 3절 "설득은 2단계다" 갱신분 참고
+  ② **mock 결과 서술에서 "주사위가 N" 문구가 사라졌다** — 눈금은 판정 라인(check 토큰)이
+  담당하고 갈래 서술은 눈금 무관(사전 확정)이다. 로그 텍스트 패턴 매칭 금지 규약을
+  지켰다면 영향 없음
+  ③ **저장 스키마 v2** — 기존 로컬 세이브(개발 중 만든 것)는 이어하기에서 조용히 폐기된다
+  (의도된 동작). GM 대화 맥락·컨텍스트 대화·되감기 슬롯까지 세이브에 실려, LLM 모드에서
+  이어하기·되감기 후에도 GM이 기억을 유지한다 — 이어하기 QA 시 체감 확인 요망.
+  액션·셀렉터·로그·FX 계약은 전부 그대로다 (rollDice 호출부·판정 라인 소비 무변경)
 - khai-0805c **localStorage 세이브 영속화 — 타이틀·App 최소 치환 확인 요망**:
   ① TitleScreen props에 `canResume`/`onResume` 추가 — 자리만 있던 "이어하기" 버튼을
   `disabled={!canResume}`+`onClick={onResume}`로 연결, 안내 문구를 "마지막 지점부터
