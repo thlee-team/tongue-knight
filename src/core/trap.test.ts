@@ -29,17 +29,17 @@ describe('resolveTrap — 발동 순서 (RULES.md 5절)', () => {
     expect(outcome.damage).toBe(0)
   })
 
-  it('지각 성공 → 해제 실패 → 회피 판정으로 진행', () => {
+  it('지각 성공 → 해제 실패 → 회피 굴림 없이 즉시 피해 (khai 결정 2026-08-05)', () => {
     const outcome = resolveTrap(
       createSeededRng(2),
       newGame(),
-      trapDef({ perceptionDc: EASY, disarmDc: IMPOSSIBLE, evadeDc: EASY }),
+      trapDef({ perceptionDc: EASY, disarmDc: IMPOSSIBLE, evadeDc: EASY, damage: 6 }),
       { attemptDisarm: true },
     )
     expect(outcome.disarm!.success).toBe(false)
-    expect(outcome.evade).toBeDefined()
-    expect(outcome.result).toBe('evaded')
-    expect(outcome.damage).toBe(0)
+    expect(outcome.evade).toBeUndefined() // 회피 기회 없음 — 함정을 건드린 것
+    expect(outcome.result).toBe('hit')
+    expect(outcome.damage).toBe(6)
   })
 
   it('지각 실패 → 해제 시도 없이 바로 회피 판정', () => {
@@ -124,8 +124,14 @@ describe('resolveTrap — 스펙 게이트 (시드 fan-out, RULES.md 5절)', () 
         expect(outcome.disarm?.success, ctx).toBe(true)
         expect(outcome.evade, ctx).toBeUndefined()
         expect(outcome.damage, ctx).toBe(0)
+      } else if (outcome.disarm) {
+        // 해제 실패 — 회피 굴림 없이 즉시 피해 (5절)
+        expect(outcome.disarm.success, ctx).toBe(false)
+        expect(outcome.evade, ctx).toBeUndefined()
+        expect(outcome.result, ctx).toBe('hit')
+        expect(outcome.damage, ctx).toBe(trap.damage)
       } else {
-        // 해제 성공이 아니면 항상 회피 판정을 거친다
+        // 해제를 시도하지 않은 경로(지각 실패 포함)만 회피 판정을 거친다
         expect(outcome.evade, ctx).toBeDefined()
         expect(outcome.evade!.success, ctx).toBe(outcome.result === 'evaded')
         expect(outcome.damage, ctx).toBe(outcome.result === 'hit' ? trap.damage : 0)
@@ -178,7 +184,7 @@ describe('beginTrap · continueTrap — 2단계 함정 플로우 (RULES.md 5절)
     expect(isEncounterResolved(begin.state, state.currentNodeId)).toBe(false)
   })
 
-  it('해제 성공 → 무피해 종결, 해제 실패 → 회피 판정으로 진행', () => {
+  it('해제 성공 → 무피해 종결, 해제 실패 → 회피 굴림 없이 즉시 피해 (khai 결정 2026-08-05)', () => {
     const ok = stateWithTrapDcs({ perceptionDc: 1, disarmDc: 1 })
     const okSession = beginTrap(createSeededRng(1), ok.state).session!
     const disarmed = continueTrap(createSeededRng(2), ok.state, okSession, true)
@@ -186,10 +192,12 @@ describe('beginTrap · continueTrap — 2단계 함정 플로우 (RULES.md 5절)
     expect(disarmed.outcome.damage).toBe(0)
     expect(isEncounterResolved(disarmed.state, ok.state.currentNodeId)).toBe(true)
 
-    const bad = stateWithTrapDcs({ perceptionDc: 1, disarmDc: 30, evadeDc: 30, damage: 7 })
+    // evadeDc 1(회피 확정)로 두어도 즉시 피해 — 회피 굴림 자체가 없음을 실증
+    const bad = stateWithTrapDcs({ perceptionDc: 1, disarmDc: 30, evadeDc: 1, damage: 7 })
     const badSession = beginTrap(createSeededRng(1), bad.state).session!
     const hit = continueTrap(createSeededRng(2), bad.state, badSession, true)
     expect(hit.outcome.disarm!.success).toBe(false)
+    expect(hit.outcome.evade).toBeUndefined()
     expect(hit.outcome.result).toBe('hit')
     expect(hit.outcome.damage).toBe(7)
     expect(hit.state.player.hp).toBe(bad.state.player.hp - 7)
