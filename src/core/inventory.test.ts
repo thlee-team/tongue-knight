@@ -5,7 +5,10 @@ import { createSeededRng } from './rng'
 import type { GameState, Item } from './types'
 
 function newGame(seed = 42): GameState {
-  return initializeGame({ rng: createSeededRng(seed), log: () => {} })
+  const state = initializeGame({ rng: createSeededRng(seed), log: () => {} })
+  // 시작 지급 골드를 비운다 — 인벤토리 규칙은 빈 판 기준으로 검증 (지급 자체는 initializeGame.test)
+  state.player.inventory.fill(null)
+  return state
 }
 
 function item(id: string, heal?: number): Item {

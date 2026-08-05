@@ -5,7 +5,10 @@ import { createSeededRng } from './rng'
 import type { GameState } from './types'
 
 function newGame(): GameState {
-  return initializeGame({ rng: createSeededRng(42), log: () => {} })
+  const state = initializeGame({ rng: createSeededRng(42), log: () => {} })
+  // 시작 지급 골드를 비운다 — items 채널 규칙은 빈 판 기준으로 검증 (지급 자체는 initializeGame.test)
+  state.player.inventory.fill(null)
+  return state
 }
 
 describe('validateStateChanges', () => {
