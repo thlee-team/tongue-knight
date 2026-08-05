@@ -4,9 +4,8 @@
 
 ## 지금 하는 일
 **판정 응답 통합(outcomes 갈래 번들) + dice-result 턴 폐지 + GM 기억 4종** (2026-08-05,
-decisions/0013, **PR #37 리뷰 대기** — 커밋 7개, Codex P1 2건 반영·답글 완료: 계약 변경
-승인 근거 + 판정 턴 최상위 effects 반려) — khai-0804j(effects 프롬프트 전환, 원래 ray
-몫)를 khai가 인수해 엔진까지 함께 수행.
+decisions/0013, PR #37 — Codex P1 2건 반영·답글 완료) — khai-0804j(effects 프롬프트
+전환, 원래 ray 몫)를 khai가 인수해 엔진까지 함께 수행.
 - 계약: `GMResponse.outcomes = { success, failure }`, 갈래 = `{ narration, effects? }` —
   서술과 정산이 한 몸으로 사전 확정. GMTurnType에서 **dice-result 제거** — 굴림 후 core가
   갈래를 선택 (GM 재호출 0). 눈금 반영 서술(useOutcomes:false)은 포기
@@ -101,19 +100,6 @@ decisions/0013, **PR #37 리뷰 대기** — 커밋 7개, Codex P1 2건 반영·
 - [ ] 몬테카를로 밸런싱 목표 밴드(생존율·전투 턴 수) 결정 — 밸런싱 시점에, decisions/ 기록
 
 ## ali에게 전달
-- khai-0805e **GM 프로토콜 개편(PR #37) — UI 계약 무변경, 동작 변화 3가지만 알아둘 것**:
-  ① **`rollDice`가 사실상 즉시 완료된다** (decisions/0013 — 성공/실패 서술·정산이 승인
-  응답에 사전 확정, 굴림 후 GM 재호출 없음). LLM 모드에서도 busy가 순간만 true — 굴림
-  연출(주사위 굴러가는 시간 등)의 페이스를 GM 대기에 기대지 말고 UI가 소유하면 된다.
-  예외: 정산 규칙 위반 시 재판단 호출로 수 초 걸리는 드문 경로만 있음.
-  가이드 3절 "설득은 2단계다" 갱신분 참고
-  ② **mock 결과 서술에서 "주사위가 N" 문구가 사라졌다** — 눈금은 판정 라인(check 토큰)이
-  담당하고 갈래 서술은 눈금 무관(사전 확정)이다. 로그 텍스트 패턴 매칭 금지 규약을
-  지켰다면 영향 없음
-  ③ **저장 스키마 v2** — 기존 로컬 세이브(개발 중 만든 것)는 이어하기에서 조용히 폐기된다
-  (의도된 동작). GM 대화 맥락·컨텍스트 대화·되감기 슬롯까지 세이브에 실려, LLM 모드에서
-  이어하기·되감기 후에도 GM이 기억을 유지한다 — 이어하기 QA 시 체감 확인 요망.
-  액션·셀렉터·로그·FX 계약은 전부 그대로다 (rollDice 호출부·판정 라인 소비 무변경)
 - khai-0805c **localStorage 세이브 영속화 — 타이틀·App 최소 치환 확인 요망**:
   ① TitleScreen props에 `canResume`/`onResume` 추가 — 자리만 있던 "이어하기" 버튼을
   `disabled={!canResume}`+`onClick={onResume}`로 연결, 안내 문구를 "마지막 지점부터
