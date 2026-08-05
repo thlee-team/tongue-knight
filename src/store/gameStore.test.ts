@@ -521,6 +521,89 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     useGameStore.setState({ combat: null, freeAction: null }) // 다음 테스트 오염 방지
   })
 
+  it('아이템(1)→방어(2) 조합은 AP 소진으로 자동 턴 종료된다 (RULES.md 4절, 셀프리뷰 P1)', async () => {
+    await useGameStore.getState().newGame(9)
+    const game = structuredClone(useGameStore.getState().game!)
+    game.player.hp = Math.max(1, game.player.hp - 5)
+    game.player.inventory[0] = { id: 'potion-test', name: '시험용 물약', type: 'potion', stackable: true, effect: 3 }
+    const monsterId = Object.keys(game.monsters)[0]
+    const combat = { nodeId: game.currentNodeId, monsterId, turn: 'player' as const, ap: 3, status: 'ongoing' as const }
+    useGameStore.setState({ game, combat, freeAction: null, trapSession: null, pendingRoll: null, ending: null })
+
+    useGameStore.getState().useInventoryItem(0) // 1 AP — 잔여 2, 턴 유지
+    expect(useGameStore.getState().combat).toMatchObject({ turn: 'player', ap: 2 })
+    useGameStore.getState().defend() // 2 AP — 소진 → 자동 대기 (방어가 첫 행동일 때만 턴 유지)
+    const s = useGameStore.getState()
+    expect(s.combat).toMatchObject({ turn: 'monster', ap: 3, defendActive: true })
+    expect(s.log.some((e) => plainText(e).includes('남은 힘을 다 썼다'))).toBe(true)
+    useGameStore.setState({ combat: null, freeAction: null }) // 오염 방지
+  })
+
+  it('전투 중 설득 — approve가 3 AP를 차감하고, 굴림 해소 후 턴이 넘어간다 (RULES.md 4절 유예)', async () => {
+    await useGameStore.getState().newGame(9)
+    const original = useGameStore.getState().gm
+    try {
+      const game = useGameStore.getState().game!
+      const monsterId = Object.keys(game.monsters)[0]
+      useGameStore.setState({
+        combat: { nodeId: game.currentNodeId, monsterId, turn: 'player', ap: 3, status: 'ongoing' },
+        freeAction: { phase: 'idle', usesLeft: 3, retriesLeft: null },
+        pendingRoll: null,
+        gm: {
+          ...original,
+          turn: (req) =>
+            Promise.resolve({
+              turnId: req.turnId, verdict: 'approve' as const, narration: '해보아라.',
+              diceRoll: { required: true, stat: 'tongue' as const, dc: 30 }, // 확정 실패 — 전투 지속
+              outcomes: { success: { narration: '물러난다.' }, failure: { narration: '먹히지 않았다.' } },
+            }),
+        },
+      })
+      await useGameStore.getState().persuade('무기를 내려놓으라 한다')
+      // approve 시점 3 AP 차감 — 주사위 대기 동안 턴 종료는 유예된다
+      expect(useGameStore.getState().combat).toMatchObject({ turn: 'player', ap: 0 })
+      expect(useGameStore.getState().pendingRoll).not.toBeNull()
+      await useGameStore.getState().rollDice() // 굴림 실패 — 전투 지속 → 유예 해소, 몬스터 턴
+      const s = useGameStore.getState()
+      expect(s.combat).toMatchObject({ turn: 'monster', ap: 3 })
+      expect(s.log.some((e) => plainText(e).includes('설득에 혼신을 쏟았다'))).toBe(true)
+    } finally {
+      useGameStore.setState({ gm: original, combat: null, freeAction: null, pendingRoll: null })
+    }
+  })
+
+  it('AP 0 대기는 승인된 대기 굴림을 파기한다 — 전투 중 유일한 실도달 파기 경로 (셀프리뷰 P2)', async () => {
+    await useGameStore.getState().newGame(9)
+    const original = useGameStore.getState().gm
+    try {
+      const game = useGameStore.getState().game!
+      const monsterId = Object.keys(game.monsters)[0]
+      useGameStore.setState({
+        combat: { nodeId: game.currentNodeId, monsterId, turn: 'player', ap: 3, status: 'ongoing' },
+        freeAction: { phase: 'idle', usesLeft: 3, retriesLeft: null },
+        pendingRoll: null,
+        gm: {
+          ...original,
+          turn: (req) =>
+            Promise.resolve({
+              turnId: req.turnId, verdict: 'approve' as const, narration: '해보아라.',
+              diceRoll: { required: true, stat: 'tongue' as const, dc: 30 },
+              outcomes: { success: { narration: '물러난다.' }, failure: { narration: '먹히지 않았다.' } },
+            }),
+        },
+      })
+      await useGameStore.getState().persuade('겁을 준다')
+      expect(useGameStore.getState().pendingRoll).not.toBeNull()
+      useGameStore.getState().waitTurn() // 굴리지 않고 물러선다 — 파기 (AP 환불 없음)
+      const s = useGameStore.getState()
+      expect(s.pendingRoll).toBeNull()
+      expect(s.combat).toMatchObject({ turn: 'monster', ap: 3 })
+      expect(s.freeAction?.phase).not.toBe('awaiting-dice')
+    } finally {
+      useGameStore.setState({ gm: original, combat: null, freeAction: null, pendingRoll: null })
+    }
+  })
+
   it('몬스터 턴 자동 공격은 승인된 대기 굴림을 파기하지 않는다 — 파기는 플레이어의 행동 선택만 (셀프리뷰 P2)', async () => {
     await useGameStore.getState().newGame(9)
     const game = useGameStore.getState().game!

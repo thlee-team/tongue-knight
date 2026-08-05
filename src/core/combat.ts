@@ -246,8 +246,9 @@ export function passPlayerTurn(combat: CombatSession): CombatSession {
 
 /**
  * 방어 (RULES.md 4절) — 2 AP. 다음 몬스터 공격 1회에 방어력 +DEFEND_BONUS.
- * 잔여 1 AP로 아이템 사용(1)이 가능하므로 턴을 여기서 넘기지 않는다 — 자동 턴 종료는
- * AP 0에서만 일어나고(스토어), 잔여 1로 쓸 행동이 없으면 유저가 대기를 선언한다
+ * 턴을 여기서 넘기지 않는다 — 첫 행동 방어(잔여 1 AP)는 아이템 사용 여지가 남고,
+ * 아이템(1)→방어(2) 조합으로 AP가 0이 되면 스토어가 자동 대기로 턴을 종료한다
+ * (자동 턴 종료는 AP 0에서만 — 잔여 1로 쓸 행동이 없으면 유저가 대기를 선언)
  */
 export function performDefend(combat: CombatSession): CombatSession {
   return { ...spendAp(combat, 'defend'), defendActive: true }

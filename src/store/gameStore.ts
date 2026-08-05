@@ -442,9 +442,15 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (!canAfford(combat, 'defend')) return
       // 장면 진행 행동 — 대기 굴림 파기 (RULES.md 3절, 공격과 동일)
       discardPendingRoll()
-      set({ combat: performDefend(combat) })
-      // 방어(2 AP) 후 잔여 1 AP — 턴이 유지된다 (아이템 사용 여지, RULES.md 4절)
+      const defended = performDefend(combat)
+      set({ combat: defended })
       pushLog('event', `방어 태세를 취한다 — 다음 공격에 방어력 +${DEFEND_BONUS}`)
+      if (defended.ap === 0) {
+        // 아이템(1)→방어(2) 조합 — AP 소진은 자동 대기로 턴 종료 (RULES.md 4절, 셀프리뷰 P1).
+        // 첫 행동 방어(잔여 1 AP)는 턴이 유지된다 (아이템 사용 여지)
+        set({ combat: passPlayerTurn(defended) })
+        pushLog('event', '태세를 갖추는 데 남은 힘을 다 썼다 — 상대의 차례.')
+      }
     },
 
     waitTurn() {
@@ -703,8 +709,9 @@ export const useGameStore = create<GameStore>((set, get) => {
         if (inCombat) {
           const spent = spendAp(combat, 'item')
           if (spent.ap === 0) {
-            // AP 소진 — 자동 대기로 턴 종료 (RULES.md 4절)
-            discardPendingRoll()
+            // AP 소진 — 자동 대기로 턴 종료 (RULES.md 4절). 대기 굴림 파기는 불필요 —
+            // 전투 중 pendingRoll은 approve(3 AP 소진)로만 생기므로 아이템 사용과
+            // 공존할 수 없다 (셀프리뷰 P2 — 도달 불가 discardPendingRoll 제거)
             set({ combat: passPlayerTurn(spent) })
             pushLog('event', '아이템을 꺼내 쓰는 사이 틈이 생겼다 — 상대의 차례.')
           } else {

@@ -90,7 +90,23 @@
 
 ## 결과 (구현 후 기록)
 
-- core: `MonsterTraits`·`CombatSession.ap`·비용표·`decideMonsterAction`·몬스터 방어 태세
-- GM 계층: 계약·mock·픽스처·폴백 traits, 어댑터 클램프
-- prompt-engine: 스키마·프롬프트·검증기
+- core: `MonsterTraits`·`CombatSession.ap`·비용표·`decideMonsterAction`(monsterAi.ts)·
+  몬스터 방어 태세 대칭·`performMonsterTurn` 분리. SAVE_SCHEMA_VERSION 5
+- GM 계층: 계약·mock·픽스처·소환수 traits, 어댑터 sanitize(클램프·기본값 5)
+- prompt-engine: personaSchema traits·personaTraitsValid 검증기·프롬프트 가이드
 - 문서: RULES.md 3·4절 개정, UI-STORE-GUIDE AP·몬스터 행동 표시 가이드(ali)
+- 실호출 검증(scripts/live-traits.test.ts, sonnet-5): 페르소나 4종 전부 0~10 정수 3축,
+  재요청 0, 묘사-수치 정합 양호. 브라우저 실플레이: 방어 턴 유지·AP 버튼 필터·
+  설득 AP 게이트·몬스터 자동 행동·dev 수치 노출 확인, 콘솔 에러 0
+
+### 셀프리뷰 조치 (2026-08-06, P1×1·P2×4 전건)
+
+- **P1 아이템(1)→방어(2) 조합의 AP 0 자동 턴 종료 누락** (재현 확증): 자동 대기가
+  아이템 경로에만 있었다 — `defend()`에도 AP 0 분기 추가(+게이트 테스트). "방어 후
+  잔여 1"은 방어가 첫 행동일 때만 참 — decisions가 명시한 조합을 구현이 놓친 사례
+- P2: personaTraitsValid 거부 경로 직접 단언(RULE_TRAITS_SHAPE/RANGE), 설득 유예
+  상태기계(approve 3 AP 차감 → rollDice 후 턴 넘김)·AP 0 대기의 굴림 파기 게이트
+  테스트 승격, useInventoryItem AP 0 분기의 도달 불가 discardPendingRoll 제거(사유 주석)
+- 리뷰가 확인한 무결 지점: 유예 탈출 경로·이중 차감 없음·저장/복원 보존·경계(core
+  전용 로직·RNG 주입)·rejudge 낭비 없음. pre-existing 별도 트랙: 보스전 후퇴 시
+  GM 대화 거울(captureEntrySlots) 미기록 — 이번 diff 회귀 아님
