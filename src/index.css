@@ -973,6 +973,10 @@
       50% 0, 78% 12%, 100% 38%, 100% 62%, 78% 88%, 50% 100%, 22% 88%, 0 62%, 0 38%, 22% 12%);
     box-shadow: inset 0 0 0 3px oklch(0.42 0.04 105);
   }
+  /* 몬스터 굴림 주사위 — 보라 계열 (D20Canvas tone과 동일 규칙, 모션 감소 폴백용) */
+  .fx-die--monster {
+    box-shadow: inset 0 0 0 3px oklch(0.5 0.1 300);
+  }
   .fx-stamp {
     font-family: 'Galmuri11';
     font-size: 1.9rem;
@@ -980,12 +984,15 @@
     letter-spacing: 0.1em;
     transform: rotate(-6deg);
   }
+  /* 판정 스탬프 — 반투명 바탕으로 씬 위 시인성 보강 (성공/실패 구분이 흐리다는 실플레이 피드백) */
   .fx-stamp--success {
     color: oklch(0.8 0.16 130);
+    background: oklch(0.8 0.16 130 / 0.14);
     box-shadow: inset 0 0 0 3px oklch(0.8 0.16 130 / 0.8);
   }
   .fx-stamp--fail {
     color: var(--tongue-light);
+    background: oklch(0.66 0.2 12 / 0.16);
     box-shadow: inset 0 0 0 3px oklch(0.66 0.2 12 / 0.8);
   }
   .fx-stamp--approve {

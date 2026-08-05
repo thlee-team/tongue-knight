@@ -22,6 +22,8 @@ export type FxEvent =
        * 압축 롤 — 모든 d20에 굴림 연출을 붙이되(ali 기획) 자동 진행 페이스를 지킨다
        */
       variant: 'full' | 'quick'
+      /** 굴리는 쪽 — 주사위 색 구분 (플레이어=랜턴 앰버 / 몬스터=보라, ali 2026-08-05) */
+      roller: 'player' | 'monster'
     }
   /** 주도권 대결 굴림 — 양쪽 d20 동시 롤 → 눈금 확정 → 주도권 스탬프 (RULES.md 4절 턴 순서.
       표기는 '주도권' — '선공'은 전투를 강제하는 어감이라 설득 컨셉과 안 맞음, ali 결정) */
@@ -93,10 +95,11 @@ export interface EndingSequenceProps {
 export function fxDuration(event: FxEvent, reducedMotion: boolean): number {
   switch (event.type) {
     case 'dice-roll':
-      // full: 굴림 900ms + 감속·스냅(~650ms) + 눈금 확정·합산·스탬프 표시 여유.
+      // full: 굴림 900ms + 감속·스냅(물리 가변, 폴백 상한 +900ms) + 합산·스탬프 표시 여유.
+      // 스탬프 표시 창을 항상 확보해야 성공/실패 구분이 잘리지 않는다 (실플레이 발견).
       // quick: 굴림 350ms로 압축 — 자동 전투 턴 페이스 보호 (감속·스냅은 물리라 동일)
-      if (event.variant === 'quick') return reducedMotion ? 700 : 1700
-      return reducedMotion ? 900 : 2800
+      if (event.variant === 'quick') return reducedMotion ? 700 : 2100
+      return reducedMotion ? 900 : 3200
     case 'initiative-roll':
       // 양쪽 동시 압축 롤 + 주도권 스탬프 여유
       return reducedMotion ? 1000 : 2200

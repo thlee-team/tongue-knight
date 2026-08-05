@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { FlaskConical, X } from 'lucide-react'
 import type { FxController } from './useFxQueue'
 
@@ -17,9 +18,9 @@ export default function FxDemoBar({ fx, onPreview }: FxDemoBarProps) {
 
   // 데모는 큐를 무시하고 마지막 클릭을 즉시 재생한다 (playNow — 실게임 방출은 play로 순차 큐)
   const demos: [string, () => void][] = [
-    ['주사위 성공', () => fx.playNow({ type: 'dice-roll', label: '말빨', roll: 14, modifier: 2, dc: 12, success: true, variant: 'full' })],
-    ['주사위 실패', () => fx.playNow({ type: 'dice-roll', label: '운', roll: 4, modifier: -1, dc: 10, success: false, variant: 'full' })],
-    ['압축 굴림', () => fx.playNow({ type: 'dice-roll', label: '공격', roll: 11, modifier: 1, dc: 9, success: true, variant: 'quick' })],
+    ['주사위 성공', () => fx.playNow({ type: 'dice-roll', label: '말빨', roll: 14, modifier: 2, dc: 12, success: true, variant: 'full', roller: 'player' })],
+    ['주사위 실패', () => fx.playNow({ type: 'dice-roll', label: '운', roll: 4, modifier: -1, dc: 10, success: false, variant: 'full', roller: 'player' })],
+    ['압축 굴림 (상대)', () => fx.playNow({ type: 'dice-roll', label: '상대의 공격', roll: 11, modifier: 1, dc: 9, success: true, variant: 'quick', roller: 'monster' })],
     ['주도권 굴림', () => fx.playNow({ type: 'initiative-roll', playerRoll: 14, monsterRoll: 9, first: 'player', monsterName: '고블린' })],
     ['몬스터 피격', () => fx.playNow({ type: 'monster-hit', amount: 7 })],
     ['몬스터 처치', () => fx.playNow({ type: 'monster-defeat', monsterId: 'demo-goblin', monsterName: '고블린', amount: 12 })],
@@ -41,20 +42,24 @@ export default function FxDemoBar({ fx, onPreview }: FxDemoBarProps) {
 
   return (
     <div className="relative">
-      {open && (
-        <div className="panel-game absolute bottom-full right-0 z-50 mb-3 w-72 !flex-row flex-wrap justify-end gap-1 !p-2">
-          {demos.map(([label, run]) => (
-            <button
-              key={label}
-              type="button"
-              className="btn-pixel btn-pixel-ghost px-2 py-1 text-[11px]"
-              onClick={run}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
+      {/* 팝업은 포털로 body에 — 메뉴바의 픽셀 프레임 clip-path가 메뉴바 밖으로 펼쳐지는
+          자식을 잘라내서(프레임 전역 도포 회귀) 메뉴바 내부에서는 보이지 않는다 */}
+      {open &&
+        createPortal(
+          <div className="panel-game fixed bottom-16 right-3 z-50 flex w-72 !flex-row flex-wrap justify-end gap-1 !p-2">
+            {demos.map(([label, run]) => (
+              <button
+                key={label}
+                type="button"
+                className="btn-pixel btn-pixel-ghost px-2 py-1 text-[11px]"
+                onClick={run}
+              >
+                {label}
+              </button>
+            ))}
+          </div>,
+          document.body,
+        )}
       <button
         type="button"
         className="btn-pixel btn-pixel-sm btn-pixel-ghost"
