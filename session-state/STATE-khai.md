@@ -94,8 +94,8 @@ GM_TIMEOUT_MS 20초 상향(ray-0804l) + 시작 생성 전용 GM_WORLD_TIMEOUT_MS
 
 ## ray에게 전달
 - khai-0805a **LLM GM 실플레이 배선 완료 — Lambda 중계 설계 참고 2건**:
-  ① 브라우저발 요청은 `Origin`·`anthropic-dangerous-direct-browser-access`·`sec-*` 등
-  **브라우저 지문 헤더를 중계가 벗겨야** 한다 — 남기면 Anthropic이 CORS 요청으로 판정해
+  ① 브라우저발 요청은 `Origin`·`anthropic-dangerous-direct-browser-access`·`sec-*`·
+  `cookie` 등 **브라우저 지문 헤더를 중계가 벗겨야** 한다 — 남기면 Anthropic이 CORS 요청으로 판정해
   조직 설정에 따라 401 `CORS requests are not allowed`로 거부된다 (dev 로컬 중계
   실호출로 확인, vite.config.ts /gm-relay가 하는 처리 그대로 Lambda에도 필요).
   ② OAuth 토큰(sk-ant-oat)은 Bearer + `anthropic-beta: oauth-2025-04-20` 주입도 중계 몫.

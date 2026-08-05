@@ -25,6 +25,7 @@ import { checkEnding, type EndingInfo } from '@/core/ending'
 import { createGmClient } from '@/gm/gmClientFactory'
 import {
   derivePersuasionTurn,
+  GM_EPILOGUE_TIMEOUT_MS,
   GM_WORLD_TIMEOUT_MS,
   rollPersuasionDice,
   runEpilogue,
@@ -126,7 +127,8 @@ export const useGameStore = create<GameStore>((set, get) => {
               cause: ending.cause === 'player-death' ? (deathCause ?? '알 수 없는 위험') : ending.cause,
             }
           : undefined
-      void runEpilogue(get().gm, game, ending, deathContext).then((epilogue) => {
+      // 에필로그는 craft 경로라 턴 타임아웃과 자릿수가 다르다 — 전용 타임아웃 (셀프리뷰 P2)
+      void runEpilogue(get().gm, game, ending, deathContext, GM_EPILOGUE_TIMEOUT_MS).then((epilogue) => {
         if (get().turnSeq === seq) {
           set({ epilogue })
           pushLog('narration', epilogue)

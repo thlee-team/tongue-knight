@@ -51,6 +51,13 @@ export const GM_TIMEOUT_MS = 20_000
  */
 export const GM_WORLD_TIMEOUT_MS = 180_000
 
+/**
+ * 에필로그 전용 제한 시간 — craft 경로(effort medium·maxTokens 8000, llmGmSetup 라우팅)라
+ * 턴(effort low)과 소요 자릿수가 다를 수 있다 (실측 10초 — GM-ENGINE-INTEGRATION 5절).
+ * 엔딩 화면은 ready 게이트로 대기하므로 여유 있게 잡는다
+ */
+export const GM_EPILOGUE_TIMEOUT_MS = 60_000
+
 /** pending인 채 매달리는 GM 호출을 시간 초과로 거절시킨다 (연결 끊김 등 — 영구 busy 방지) */
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return new Promise((resolve, reject) => {

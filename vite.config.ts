@@ -5,11 +5,12 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
 // GitHub Pages는 https://<org>.github.io/tongue-knight/ 하위 경로로 서빙됨
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   // ── dev 로컬 GM 중계 (/gm-relay) — Lambda 중계(ray)가 서기 전까지의 대역 ──
   // 자격증명은 dev 서버 프로세스(.env, gitignore)에만 있고 번들·브라우저에 노출되지
   // 않는다. 브라우저 쪽 Anthropic SDK는 자리표시 자격증명으로 이 경로를 부르고,
   // 여기서 실제 값을 주입해 Anthropic으로 전달한다 (docs/GM-ENGINE-INTEGRATION.md).
+  // ⚠️ `--host`와 병용 금지 — dev 서버가 LAN에 열리면 이 중계가 무인증으로 키를 태운다.
   const env = loadEnv(mode, process.cwd(), '')
   const credential = (env.ANTHROPIC_API_KEY ?? '').trim()
   // OAuth 토큰(sk-ant-oat/ort)은 API 키와 전송 방식이 다르다 — Bearer + beta 헤더
@@ -20,10 +21,14 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), tailwindcss()],
     base: mode === 'production' ? '/tongue-knight/' : '/',
     // 자격증명 "유형"만 클라이언트에 노출 — OAuth 모드는 드라이버가 전용 system 접두를
-    // 붙여야 상위 모델이 열린다 (anthropic-auth OAUTH_SYSTEM_PREFIX). 값 자체는 비밀 아님
-    define: {
-      'import.meta.env.VITE_GM_AUTH_MODE': JSON.stringify(credential ? (isOauth ? 'oauth' : 'api-key') : ''),
-    },
+    // 붙여야 상위 모델이 열린다 (anthropic-auth OAUTH_SYSTEM_PREFIX). 값 자체는 비밀 아님.
+    // **dev 서버(serve) 한정** — 빌드에 넣으면 빌드 머신의 자격증명 유형이 배포물에
+    // 박힌다 (프로덕션 동작을 로컬 .env가 결정 — 셀프리뷰 P1). 프로덕션은 빌드 환경의
+    // 일반 VITE_GM_AUTH_MODE 변수로 명시 설정한다 (.env.example)
+    define:
+      command === 'serve'
+        ? { 'import.meta.env.VITE_GM_AUTH_MODE': JSON.stringify(credential ? (isOauth ? 'oauth' : 'api-key') : '') }
+        : undefined,
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, './src'),
@@ -46,6 +51,7 @@ export default defineConfig(({ mode }) => {
                   // 중계의 본분: 밖으로 나가는 요청은 서버발 요청이어야 한다
                   proxyReq.removeHeader('origin')
                   proxyReq.removeHeader('referer')
+                  proxyReq.removeHeader('cookie')
                   proxyReq.removeHeader('anthropic-dangerous-direct-browser-access')
                   for (const name of proxyReq.getHeaderNames()) {
                     if (name.startsWith('sec-')) proxyReq.removeHeader(name)
