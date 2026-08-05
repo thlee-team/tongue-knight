@@ -4,6 +4,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from 'lucide-react'
 import { BOSS_SPRITE, GM_PORTRAITS, sceneBackgroundOf } from './gameAssets'
 import MonsterSprite from './MonsterSprite'
 import { formatNarration } from './narrationFormat'
+import TypewriterText from './TypewriterText'
 import type { GameActionId, MoveDirection, MoveTargetVM, SceneVM } from './viewModel'
 
 interface ScenePanelProps {
@@ -281,12 +282,13 @@ export default function ScenePanel({
       </div>
 
       {/* 나레이션 패널 — GM 초상(화자) + 문장 단위 분절 서술 (narrationFormat, pre-line 렌더).
+          서술은 타이핑 공개로 GM이 읽어주는 느낌을 준다 (TypewriterText — 클릭 스킵).
           표정 전환(thinking·verdict 연동)은 GM_PORTRAITS 세트 완성 후 별도 작업 */}
       <div className="scene-description">
         <span className="gm-portrait-slot" aria-hidden>
           <img src={GM_PORTRAITS.neutral} alt="" width={128} height={128} draggable={false} />
         </span>
-        <p className="scene-description-text">{formatNarration(scene.description)}</p>
+        <TypewriterText className="scene-description-text" text={formatNarration(scene.description)} />
       </div>
     </section>
   )
