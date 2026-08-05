@@ -649,6 +649,70 @@
   .tok-node { color: var(--ink-pale); font-weight: 700; }
   .tok-clue { color: var(--lantern); font-weight: 700; } /* 노트(단서) 호박 계열 */
 
+  /* ── 랜턴 초상 로켓 (StatusPanel 시그니처) ────────────────────────────────
+     황동 리벳 픽셀 프레임 + HP 연동 비네트. --life(0~1) 하나로 색·강도를 유도:
+     만HP = 은은한 앰버 림(랜턴 빛), 저HP = 꺼져가는 붉은 잔불이 가장자리를 잠식.
+     초상 에셋이 불투명(배경 포함)이라 빛은 배경이 아니라 **위에 얹는 비네트**다 */
+  .portrait-locket {
+    --life: 1;
+    --locket-brass: oklch(0.68 0.09 85);
+    --locket-glow: color-mix(in oklch, oklch(0.82 0.13 85 / 0.4) calc(var(--life) * 100%), oklch(0.46 0.18 25 / 0.8));
+    --locket-shadow:
+      inset 0 0 0 2px var(--line-hard),
+      inset 0 0 0 4px oklch(0.5 0.07 85),
+      0 0 0 2px var(--line-hard);
+    position: relative;
+    width: 108px;
+    height: 108px;
+    padding: 6px;
+    background: var(--mine-deep);
+    box-shadow: var(--locket-shadow);
+  }
+  .portrait-locket > img {
+    display: block;
+    width: 96px;
+    height: 96px;
+  }
+  .portrait-locket::before {
+    /* HP 연동 비네트 — 계단식 링(픽셀 어감), reduced-motion 무관한 정적 상태 표현 */
+    content: '';
+    position: absolute;
+    inset: 6px;
+    z-index: 1;
+    pointer-events: none;
+    background: radial-gradient(
+      closest-side,
+      transparent 0 52%,
+      color-mix(in oklch, var(--locket-glow) 45%, transparent) 52% 74%,
+      var(--locket-glow) 74% 100%
+    );
+    opacity: calc(1 - var(--life) * 0.55);
+  }
+  .portrait-locket::after {
+    /* 황동 리벳 4점 — 프레임 모서리 고정쇠 */
+    content: '';
+    position: absolute;
+    z-index: 2;
+    top: 2px;
+    left: 2px;
+    width: 4px;
+    height: 4px;
+    background: var(--locket-brass);
+    box-shadow:
+      100px 0 var(--locket-brass),
+      0 100px var(--locket-brass),
+      100px 100px var(--locket-brass);
+  }
+  .portrait-tongue-badge {
+    font-family: 'Galmuri9';
+    font-size: 11px;
+    line-height: 1;
+    padding: 2px 5px 3px;
+    color: var(--tongue-light);
+    background: oklch(0.2 0.045 12);
+    box-shadow: inset 0 0 0 1px var(--tongue-dark);
+  }
+
   .hp-bar {
     height: 10px;
     background: var(--mine-deep);
@@ -1035,13 +1099,15 @@
   0%, 100% { box-shadow: inset 0 0 0 2px oklch(0.34 0.03 110); }
   50% { box-shadow: inset 0 0 0 3px var(--lantern); }
 }
+/* 로켓 기본 프레임(--locket-shadow) 위에 글로우를 합성 — 0%/100%가 평상시와 동일해야
+   애니메이션 종료 시 프레임이 튀지 않는다 */
 @keyframes fx-portrait-approve {
-  0%, 100% { box-shadow: inset 0 0 0 2px var(--line-hard); }
-  35% { box-shadow: inset 0 0 0 2px var(--line-hard), 0 0 0 4px oklch(0.82 0.13 85 / 0.85); }
+  0%, 100% { box-shadow: var(--locket-shadow); }
+  35% { box-shadow: var(--locket-shadow), 0 0 0 5px oklch(0.82 0.13 85 / 0.85); }
 }
 @keyframes fx-portrait-reject {
-  0%, 100% { box-shadow: inset 0 0 0 2px var(--line-hard); }
-  35% { box-shadow: inset 0 0 0 2px var(--line-hard), 0 0 0 4px oklch(0.66 0.2 12 / 0.8); }
+  0%, 100% { box-shadow: var(--locket-shadow); }
+  35% { box-shadow: var(--locket-shadow), 0 0 0 5px oklch(0.66 0.2 12 / 0.8); }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -114,6 +114,7 @@ export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
       // 표시 HP는 연출 진행에 동기화 — 대기 연출의 변화량 역적용 (실제값은 game 소유)
       hp: clampHp(game.player.hp + input.playerHpAdjust, game.player.stats.vitality),
       maxHp: game.player.stats.vitality,
+      tongue: game.player.stats.tongue,
       portrait: 'neutral', // verdict 리액션 표정은 FX가 덮어쓴다 (StatusPanel portraitOverride)
       freeAction: {
         enabled: canPersuade,

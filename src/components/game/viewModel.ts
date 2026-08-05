@@ -151,7 +151,9 @@ export interface StatusVM {
   name: string
   hp: number
   maxHp: number
-  /** 초상화 표정 — 에셋 도입 전까지 플레이스홀더 (ART.md 표정 변형 2~3종) */
+  /** 말빨 — 게임 정체성 스탯 (설득 판정, RULES.md 2절). 초상 배지에 상시 표시 */
+  tongue: number
+  /** 초상화 표정 — verdict 리액션 3종 (ART.md) */
   portrait: 'neutral' | 'pleased' | 'flustered'
   freeAction: FreeActionVM
 }
