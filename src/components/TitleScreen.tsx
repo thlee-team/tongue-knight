@@ -17,9 +17,12 @@ const DUST = [
 
 interface TitleScreenProps {
   onStart: () => void
+  /** localStorage 세이브 존재 여부 — 이어하기 활성 조건 (스토어 hasSavedRun) */
+  canResume: boolean
+  onResume: () => void
 }
 
-export default function TitleScreen({ onStart }: TitleScreenProps) {
+export default function TitleScreen({ onStart, canResume, onResume }: TitleScreenProps) {
   const reduceMotion = useReducedMotion()
   // 삽화(640×360)가 화면을 덮는 최소 정수배 — ART.md 정수배 확대 규칙
   const [artScale, setArtScale] = useState(2)
@@ -95,10 +98,12 @@ export default function TitleScreen({ onStart }: TitleScreenProps) {
             모험 시작<span className="key-hint">Enter</span>
           </button>
           <div className="flex flex-col items-center gap-1.5">
-            <button type="button" className="btn-pixel" disabled>
+            <button type="button" className="btn-pixel" disabled={!canResume} onClick={onResume}>
               이어하기
             </button>
-            <span className="font-pixel text-xs text-[--ink-dim]">저장된 모험 없음</span>
+            <span className="font-pixel text-xs text-[--ink-dim]">
+              {canResume ? '마지막 지점부터 계속' : '저장된 모험 없음'}
+            </span>
           </div>
         </motion.div>
       </motion.div>

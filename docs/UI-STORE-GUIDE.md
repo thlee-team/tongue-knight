@@ -15,7 +15,7 @@ const phase = useGameStore(selectPhase)
 
 | phase | 화면 | 주요 표시 | 가능한 액션 |
 |---|---|---|---|
-| `title` | 타이틀 | 시작 버튼 | `newGame(seed)` |
+| `title` | 타이틀 | 시작·이어하기 버튼 | `newGame(seed)`, `resumeGame(seed)` (활성 조건 `hasSavedRun`) |
 | `loading` | 로딩 | GM 시작 생성 대기 | — |
 | `explore` | 탐사 | 맵·인접 노드 | `move(id)`, `goNextFloor()`, `pickup()`, `collectClue()`, `persuade(text)`, `rollDice()` |
 | `description` | 묘사 | 서술 로그·리액션 | `advanceDescription()` (+ explore 액션) |
@@ -79,6 +79,12 @@ function GameScreen() {
   전투 이탈은 `flee()`, 보스 설득은 전투 세션 안의 `persuade`라 물러서기가 없다.
 - `loadFrom('encounter-entry' | 'floor-start' | 'game-start')`: 사망 엔딩 화면의
   로드 선택 3종. 로드 직후 해당 노드 인카운터는 자동 재발동된다 (별도 처리 불필요).
+- **localStorage 세이브 영속화는 자동이다** (`src/store/persistence.ts`) — 상태가 확정될
+  때마다 스토어가 기록하고, 클리어 엔딩에서 지운다. UI가 쓸 것은 둘뿐: 타이틀 이어하기
+  버튼의 활성 조건 `hasSavedRun`, 클릭 시 `resumeGame(seed)` (시드는 UI 경계에서 생성 —
+  `newGame`과 동일). 복원 직후 미해소 인카운터는 자동 재발동되고(`loadFrom`과 동일 규약,
+  FX는 fxCutoffId 경계로 보존), 이어하기 판은 프롤로그를 다시 틀지 않는 게 자연스럽다.
+  알려진 한계: LLM GM의 대화 맥락은 복원되지 않는다 (세션 스냅샷 미배선 — 후속 트랙).
 - 진행 텍스트는 전부 `log: LogEntry[]`에 순서대로 쌓인다 (append-only) — 대화·서술 로그는
   이것만 렌더하면 된다. GM 서술 원문을 UI에서 조립하지 않는다. 렌더 방법은 아래 4절.
 

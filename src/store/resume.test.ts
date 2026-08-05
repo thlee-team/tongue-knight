@@ -1,0 +1,90 @@
+// localStorage 세이브 영속화 스토어 게이트 (khai 결정 2026-08-05) —
+// 새로고침(스토어 초기화) 후 resumeGame이 판을 복원하고, 클리어 엔딩은 세이브를 지운다.
+// 스토어 모듈은 localStorage 스텁 **이후에** 로드한다 (subscriber가 기본 저장소를 쓰므로)
+
+import { describe, expect, it, vi } from 'vitest'
+import { loadPersistedSave, persistSave, type SaveStorage } from './persistence'
+import type { GameState } from '@/core/types'
+
+const map = new Map<string, string>()
+const fakeStorage: SaveStorage = {
+  getItem: (key) => map.get(key) ?? null,
+  setItem: (key, value) => void map.set(key, value),
+  removeItem: (key) => void map.delete(key),
+}
+vi.stubGlobal('localStorage', fakeStorage)
+
+const { useGameStore } = await import('./gameStore')
+
+/** 새로고침 시뮬레이션 — 메모리 상태만 초기화 (localStorage는 남는다) */
+function resetStoreMemory() {
+  useGameStore.setState({
+    game: null,
+    narrative: null,
+    combat: null,
+    trapSession: null,
+    freeAction: null,
+    pendingRoll: null,
+    log: [],
+    busy: false,
+    ending: null,
+    epilogue: null,
+  })
+}
+
+describe('localStorage 세이브 영속화', () => {
+  it('newGame 완주 시 세이브가 기록된다', async () => {
+    await useGameStore.getState().newGame(11)
+    expect(useGameStore.getState().game).not.toBeNull()
+    expect(loadPersistedSave(fakeStorage)).not.toBeNull()
+    expect(useGameStore.getState().hasSavedRun).toBe(true)
+  })
+
+  it('resumeGame — 스토어 초기화 후 저장된 판을 복원한다', () => {
+    const before = useGameStore.getState().game!
+    resetStoreMemory()
+    expect(useGameStore.getState().game).toBeNull()
+
+    useGameStore.getState().resumeGame(22)
+    const s = useGameStore.getState()
+    expect(s.game).not.toBeNull()
+    expect(s.game!.currentNodeId).toBe(before.currentNodeId)
+    expect(s.game!.currentFloor).toBe(before.currentFloor)
+    expect(s.narrative).not.toBeNull()
+    expect(s.ending).toBeNull()
+    // 복원 직후에도 "내 턴" — 재발동 규약이 세션 또는 자유행동을 복구한다
+    expect(s.freeAction !== null || s.combat !== null || s.trapSession !== null).toBe(true)
+  })
+
+  it('사망 상태로 저장된 판은 마지막 노드 진입 지점으로 되감는다', () => {
+    const alive = useGameStore.getState().game!
+    const narrative = useGameStore.getState().narrative!
+    const dead: GameState = { ...alive, player: { ...alive.player, hp: 0 } }
+    persistSave(dead, narrative, fakeStorage)
+    resetStoreMemory()
+
+    useGameStore.getState().resumeGame(33)
+    const s = useGameStore.getState()
+    expect(s.ending).toBeNull()
+    expect(s.game!.player.hp).toBe(dead.saves.lastNodeEntry.player.hp)
+    expect(s.game!.player.hp).toBeGreaterThan(0)
+  })
+
+  it('클리어 엔딩은 세이브를 지운다 (사망 엔딩은 유지)', () => {
+    expect(loadPersistedSave(fakeStorage)).not.toBeNull()
+    useGameStore.setState({ ending: { type: 'gameover', cause: 'player-death' } })
+    expect(loadPersistedSave(fakeStorage)).not.toBeNull() // 사망은 유지 — 이어하기로 되감기
+
+    useGameStore.setState({ ending: null })
+    useGameStore.setState({ ending: { type: 'clear', cause: 'boss-persuaded' } })
+    expect(loadPersistedSave(fakeStorage)).toBeNull()
+    expect(useGameStore.getState().hasSavedRun).toBe(false)
+  })
+
+  it('세이브가 없으면 resumeGame은 아무것도 하지 않는다', () => {
+    resetStoreMemory()
+    useGameStore.getState().resumeGame(44)
+    expect(useGameStore.getState().game).toBeNull()
+    expect(useGameStore.getState().hasSavedRun).toBe(false)
+  })
+})

@@ -1,0 +1,89 @@
+// 로컬 세이브 영속화 — localStorage 직렬화 계층 (RULES.md 9절의 세이브 슬롯과 별개로,
+// "새로고침해도 판이 유지"되기 위한 브라우저 저장소 접점이다. khai 결정 2026-08-05).
+//
+// - 저장 단위는 판 하나: game(노드 진입 스냅샷 saves 포함) + narrative(GM 서사물 —
+//   GameState 밖이라 함께 직렬화하지 않으면 복원 판의 인트로·단서 문구·프롤로그가 빈다)
+// - 스키마 버전 불일치·손상 데이터는 **조용히 폐기**한다 (구버전 마이그레이션 없음 — 해커톤)
+// - LLM 대화 세션 스냅샷은 포함하지 않는다 (session.snapshot/restore 미배선 — 복원된
+//   판에서 GM이 대화 맥락을 잃는 것은 알려진 한계. STATE-khai 후속 트랙)
+//
+// 브라우저 API 의존이므로 src/core/가 아니라 스토어 계층에 둔다. 저장소는 테스트에서
+// 주입할 수 있게 인자로 받는다 (기본값: 브라우저 localStorage, node 환경이면 null → noop).
+
+import type { GameState } from '@/core/types'
+import type { WorldNarrative } from '@/gm/session'
+
+/** GameState·WorldNarrative 구조가 바뀌면 올린다 — 이전 버전 세이브는 폐기된다 */
+export const SAVE_SCHEMA_VERSION = 1
+
+const STORAGE_KEY = 'tongue-knight:save'
+
+export type SaveStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+
+export interface PersistedRun {
+  game: GameState
+  narrative: WorldNarrative
+}
+
+function defaultStorage(): SaveStorage | null {
+  return typeof localStorage === 'undefined' ? null : localStorage
+}
+
+/** 저장 — 실패(쿼터 초과·프라이빗 모드 등)는 조용히 무시하고 false 반환 */
+export function persistSave(
+  game: GameState,
+  narrative: WorldNarrative,
+  storage: SaveStorage | null = defaultStorage(),
+): boolean {
+  if (!storage) return false
+  try {
+    storage.setItem(STORAGE_KEY, JSON.stringify({ version: SAVE_SCHEMA_VERSION, game, narrative }))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 복원 — 버전 불일치·파싱 실패·형태 불량이면 항목을 지우고 null (조용한 폐기).
+ * 검증은 복원 경로가 실제로 딛는 필드만 본다 (player·saves.lastNodeEntry·narrative 골격)
+ */
+export function loadPersistedSave(storage: SaveStorage | null = defaultStorage()): PersistedRun | null {
+  if (!storage) return null
+  const raw = storage.getItem(STORAGE_KEY)
+  if (raw === null) return null
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      (parsed as { version?: unknown }).version === SAVE_SCHEMA_VERSION
+    ) {
+      const { game, narrative } = parsed as PersistedRun
+      if (game?.player && game.saves?.lastNodeEntry && narrative?.encounterDetails) {
+        return { game, narrative }
+      }
+    }
+  } catch {
+    // 손상 데이터 — 아래 폐기 경로로
+  }
+  try {
+    storage.removeItem(STORAGE_KEY)
+  } catch {
+    // 삭제조차 실패하면 그대로 둔다 — 다음 로드에서 다시 null이 될 뿐
+  }
+  return null
+}
+
+export function clearPersistedSave(storage: SaveStorage | null = defaultStorage()): void {
+  try {
+    storage?.removeItem(STORAGE_KEY)
+  } catch {
+    // noop — 삭제 실패는 치명적이지 않다
+  }
+}
+
+/** 이어할 세이브 존재 여부 — 손상·구버전 항목은 이 호출에서 함께 폐기된다 */
+export function hasPersistedSave(storage: SaveStorage | null = defaultStorage()): boolean {
+  return loadPersistedSave(storage) !== null
+}

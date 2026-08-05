@@ -20,6 +20,7 @@ import { advanceFollowUp } from '@/core/followUp'
 import { collectClueAtCurrentNode } from '@/core/notes'
 import { pickupTreasure, consumeItem } from '@/core/inventory'
 import { loadSave, type LoadPoint } from '@/core/snapshot'
+import { clearPersistedSave, hasPersistedSave, loadPersistedSave, persistSave } from './persistence'
 import { L, recentPlayerText, type LogCue, type LogEntry, type LogEntryKind, type LogToken } from '@/core/log'
 import { checkEnding, type EndingInfo } from '@/core/ending'
 import { createGmClient } from '@/gm/gmClientFactory'
@@ -61,8 +62,15 @@ export interface GameStore {
   epilogue: string | null
   /** 비동기 턴 검증용 시퀀스 — 늦게 온 응답 폐기 */
   turnSeq: number
+  /** localStorage에 이어할 세이브가 있는가 — 타이틀 "이어하기" 활성 조건 */
+  hasSavedRun: boolean
 
   newGame(seed: number): Promise<void>
+  /**
+   * localStorage 세이브 복원 (타이틀 "이어하기"). 시드는 UI 경계에서 주입 — 복원 후
+   * 주사위 시퀀스는 저장 당시와 다른 새 시퀀스다 (RNG 진행 상태는 저장하지 않는다)
+   */
+  resumeGame(seed: number): void
   move(nodeId: string): void
   goNextFloor(): void
   attack(): void
@@ -198,6 +206,29 @@ export const useGameStore = create<GameStore>((set, get) => {
     }
   }
 
+  /**
+   * 복원 직후 세션 재구성 규약 (loadFrom·resumeGame 공용) — 복원된 상태에는 세션
+   * (combat·trapSession)이 없으므로, 미해소 인카운터 위라면 진입 시맨틱대로 재발동해
+   * 세션을 복구한다 (안 하면 이동이 차단된 채 갇힌다). pending 후속 인카운터가 노드
+   * 콘텐츠보다 우선한다 — 소환·후속 전투 중 저장된 판의 복원 경로 (RULES.md 10절)
+   */
+  const retriggerAfterRestore = (loaded: GameState) => {
+    if (loaded.pendingFollowUpEncounter) {
+      onTriggered(loaded.pendingFollowUpEncounter)
+      return
+    }
+    const node = currentFloorMap(loaded).nodes.find((n) => n.id === loaded.currentNodeId)!
+    const unresolved = !loaded.resolvedNodeIds.includes(node.id)
+    if (unresolved && node.content.type === 'encounter') {
+      onTriggered({ kind: node.content.kind, nodeId: node.id, monsterId: node.content.monsterId, trapId: node.content.trapId })
+    } else if (unresolved && node.content.type === 'boss') {
+      onTriggered({ kind: 'boss', nodeId: node.id, monsterId: node.content.monsterId })
+    } else {
+      // 재발동 없는 노드(묘사·빈 칸·시작·해소됨)도 "내 턴" — 컨텍스트당 3회, 소비 이력 반영
+      set({ freeAction: createFreeActionStateFor(loaded) })
+    }
+  }
+
   return {
     // mock ↔ LLM(중계 경유) 선택은 팩토리가 한다 — LLM 진행·실패 사유는 dev 채널로 흘림
     gm: createGmClient((stage, detail) => pushDev(`[gm:${stage}] ${detail}`)),
@@ -214,6 +245,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     ending: null,
     epilogue: null,
     turnSeq: 0,
+    hasSavedRun: hasPersistedSave(),
 
     async newGame(seed) {
       if (get().busy) return
@@ -531,18 +563,53 @@ export const useGameStore = create<GameStore>((set, get) => {
       // 함정 판정)는 경계 이후가 되어 FX가 보존된다 (Codex 리뷰 PR #22)
       set({ game: loaded, ending: null, epilogue: null, combat: null, trapSession: null, freeAction: null, pendingRoll: null, turnSeq: get().turnSeq + 1, busy: false, fxCutoffId: nextLogId - 1 })
       pushLog('event', `저장 지점에서 다시 시작한다 — ${LOAD_POINT_LABEL[point]}.`)
-      // 진입 직전 스냅샷은 인카운터 발동 전 상태 — 미해결 노드 위에서는 이동이 차단되므로
-      // 진입 시맨틱대로 재발동해 세션을 복구한다 (안 하면 로드 직후 갇힘)
-      const node = currentFloorMap(loaded).nodes.find((n) => n.id === loaded.currentNodeId)!
-      const unresolved = !loaded.resolvedNodeIds.includes(node.id)
-      if (unresolved && node.content.type === 'encounter') {
-        onTriggered({ kind: node.content.kind, nodeId: node.id, monsterId: node.content.monsterId, trapId: node.content.trapId })
-      } else if (unresolved && node.content.type === 'boss') {
-        onTriggered({ kind: 'boss', nodeId: node.id, monsterId: node.content.monsterId })
-      } else {
-        // 재발동 없는 노드(묘사·빈 칸·시작·해소됨)도 "내 턴" — 컨텍스트당 3회, 소비 이력 반영
-        set({ freeAction: createFreeActionStateFor(loaded) })
-      }
+      retriggerAfterRestore(loaded)
     },
+
+    resumeGame(seed) {
+      if (get().busy) return
+      const persisted = loadPersistedSave()
+      if (!persisted) {
+        set({ hasSavedRun: false }) // 손상·구버전 폐기가 여기서 드러날 수 있다 — 버튼 상태 동기화
+        return
+      }
+      // 저장 당시 이미 끝난 판(사망 직후 새로고침 등)이면 마지막 노드 진입 지점으로 되감는다
+      // — 엔딩 화면으로 복원해봐야 이어갈 것이 없다 (스냅샷의 gmEnding은 발동 전이라 null)
+      const game = checkEnding(persisted.game) ? loadSave(persisted.game, 'encounter-entry') : persisted.game
+      // 경계는 재발동 로그 방출 **전에** 긋는다 — loadFrom과 동일한 FX 보존 규약
+      set({
+        rng: createSeededRng(seed),
+        game,
+        narrative: persisted.narrative,
+        combat: null,
+        trapSession: null,
+        freeAction: null,
+        pendingRoll: null,
+        ending: null,
+        epilogue: null,
+        busy: false,
+        turnSeq: get().turnSeq + 1,
+        fxCutoffId: nextLogId - 1,
+        hasSavedRun: true,
+      })
+      pushLog('event', '저장된 모험을 이어간다.')
+      retriggerAfterRestore(game)
+    },
+  }
+})
+
+// 로컬 세이브 영속화 — 상태가 확정될 때마다(참조 변경) 판 전체를 기록한다 (persistence.ts).
+// 클리어 엔딩은 판 종료라 세이브를 지우고, 사망 엔딩은 유지한다 — 이어하기가 마지막 노드
+// 진입 지점으로 되감아 복원한다 (resumeGame). 액션마다 전체 직렬화지만 수십 KB 수준이라
+// Profiler 근거 없이 미리 최적화하지 않는다 (docs/CODING-GUIDE.md)
+useGameStore.subscribe((s, prev) => {
+  if (s.ending?.type === 'clear' && prev.ending?.type !== 'clear') {
+    clearPersistedSave()
+    if (s.hasSavedRun) useGameStore.setState({ hasSavedRun: false })
+    return
+  }
+  if (s.game && s.narrative && (s.game !== prev.game || s.narrative !== prev.narrative)) {
+    const ok = persistSave(s.game, s.narrative)
+    if (ok !== s.hasSavedRun) useGameStore.setState({ hasSavedRun: ok })
   }
 })
