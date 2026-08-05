@@ -53,6 +53,11 @@ export interface D20Ruleset {
     objectKeys: string[]
   }
   inventory: { slots: number }
+  /**
+   * 재화 규정 (선택) — 있으면 프롬프트에 재화 이름·용도 지침이 실린다.
+   * name은 지급·회수에 쓸 유일한 아이템 이름 (다른 이름은 별개 아이템로 스택이 갈라진다)
+   */
+  currency?: { name: string; startingAmount: number; guidance: string[] }
   narration: { maxSentences: number; maxSentencesEvent: number }
   freeAction: { uses: number; retriesPerUse: number }
   features: RulesetFeatures

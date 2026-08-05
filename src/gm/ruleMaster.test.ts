@@ -341,7 +341,15 @@ describe('RULES.md 10절 — 스탯 변화 클램프 ±5', () => {
   })
 
   it('items 형태 위반을 잡아낸다', () => {
-    for (const bad of [{ add: '밧줄' }, { add: [1, 2] }, { remove: {} }]) {
+    for (const bad of [
+      { add: '밧줄' },
+      { add: [1, 2] },
+      { remove: {} },
+      // 객체 표기의 형태 위반 (RULES.md 7절 재화·중첩)
+      { add: [{ count: 3 }] }, // name 없음
+      { add: [{ name: '골드', count: 0 }] },
+      { remove: [{ name: '골드', count: 1.5 }] },
+    ]) {
       const c = codes({
         verdict: 'approve',
         narration: SAFE_NARRATIONS[0],
@@ -350,6 +358,16 @@ describe('RULES.md 10절 — 스탯 변화 클램프 ±5', () => {
       })
       expect(c, JSON.stringify(bad)).toContain('RULE_ITEMS_SHAPE')
     }
+  })
+
+  it('RULES.md 7절 재화·중첩 — {name, count, heal} 객체 표기는 통과한다', () => {
+    const c = codes({
+      verdict: 'approve',
+      narration: SAFE_NARRATIONS[0],
+      diceRoll: { required: true, stat: 'tongue', dc: 12 },
+      stateChanges: { items: { add: [{ name: '골드', count: 10 }, { name: '물약', heal: 5, count: 2 }, '밧줄'], remove: [{ name: '골드', count: 3 }] } },
+    })
+    expect(c).not.toContain('RULE_ITEMS_SHAPE')
   })
 
   it(`RULES.md 7절 — 인벤토리 ${R.inventory.slots}칸 초과 지급을 잡아낸다`, () => {

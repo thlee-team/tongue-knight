@@ -33,6 +33,20 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
 
+/**
+ * items add/remove 항목 — 문자열("이름", 회복 아이템은 "이름(회복량)") 또는
+ * 구조화 객체 {name, count?, heal?} (수량·회복량 — RULES 7절 재화·중첩).
+ * core 검증(isValidItemSpec)과 기준 일치 — 어긋나면 엔진 통과 후 core 반려로 왕복만 낭비된다
+ */
+function isItemSpec(v: unknown): boolean {
+  if (typeof v === 'string') return v.trim().length > 0
+  if (!isRecord(v)) return false
+  if (typeof v.name !== 'string' || v.name.trim().length === 0) return false
+  if (v.count !== undefined && !(Number.isInteger(v.count) && (v.count as number) >= 1)) return false
+  if (v.heal !== undefined && !(typeof v.heal === 'number' && Number.isFinite(v.heal) && v.heal > 0)) return false
+  return true
+}
+
 /** 한국어·영문 혼용 서술의 문장 수. 종결부호 기준. */
 export function countSentences(text: string): number {
   const trimmed = text.trim()
@@ -231,12 +245,12 @@ export function stateChangesWithinRuleset(ruleset: D20Ruleset): Validator<Adjudi
             for (const side of ['add', 'remove'] as const) {
               const arr = (v as Record<string, unknown>)[side]
               if (arr === undefined) continue
-              if (!Array.isArray(arr) || !arr.every((x) => typeof x === 'string')) {
+              if (!Array.isArray(arr) || !arr.every(isItemSpec)) {
                 out.push({
                   code: 'RULE_ITEMS_SHAPE',
                   field: `stateChanges.items.${side}`,
-                  detail: `${side}는 문자열 배열이어야 함`,
-                  fix: `items.${side}는 아이템 이름 문자열 배열이어야 한다.`,
+                  detail: `${side} 항목은 문자열 또는 {name, count?, heal?} 객체여야 함`,
+                  fix: `items.${side} 항목은 아이템 이름 문자열이나 {name, count, heal} 객체다 (count는 1 이상 정수).`,
                 })
               }
             }
@@ -559,8 +573,12 @@ function checkEffectsArray(
       case 'items': {
         for (const side of ['add', 'remove'] as const) {
           const list = raw[side]
-          if (list !== undefined && !(Array.isArray(list) && list.every((x) => typeof x === 'string'))) {
-            push(`${field}.${side}`, '문자열 배열이 아님', `items.${side}는 아이템 이름 문자열 배열이다.`)
+          if (list !== undefined && !(Array.isArray(list) && list.every(isItemSpec))) {
+            push(
+              `${field}.${side}`,
+              '항목이 문자열 또는 {name, count?, heal?} 객체가 아님',
+              `items.${side} 항목은 아이템 이름 문자열이나 {name, count, heal} 객체다 (count는 1 이상 정수).`,
+            )
           }
         }
         break
