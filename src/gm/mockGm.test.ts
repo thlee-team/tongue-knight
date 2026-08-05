@@ -193,7 +193,7 @@ describe('mock GM — 지시 입력 (docs/MOCK-GM-GUIDE.md)', () => {
     expect(reject.diceRoll).toBeUndefined()
     expect(reject.narration).toBe('캉이 고개를 젓는다')
 
-    const counter = await gm.turn({ ...baseContext(), turnType: 'negotiation', userInput: '!역제안 / 멘트: 칼이면 인정하지' })
+    const counter = await gm.turn({ ...baseContext(), turnType: 'combat-persuasion', userInput: '!역제안 / 멘트: 칼이면 인정하지' })
     expect(counter.verdict).toBe('reject')
     expect(counter.narration).toBe('칼이면 인정하지')
   })

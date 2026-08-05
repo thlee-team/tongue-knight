@@ -15,8 +15,9 @@ combat-trap-encounter-rework 브랜치 — 커밋 대기):
 - ③ `EncounterKind = 'combat' | 'trap'` — 교섭 인카운터 완전 제거 (RULES 0·6·8절,
   PROJECT 범위, AGENTS 리뷰 문구). 몬스터 조우 전부 전투 개시, 교섭 = 항시 자유행동.
   삭제: abandonNegotiation류·leaveEncounter·selectCanLeave·persuasion 국면·leave
-  액션·교섭 패널·교섭 팝인. **GM 턴 타입 `negotiation`은 보스 설득 전용으로 존치**,
-  CheckKind `negotiation`(말빨 판정)도 존치. **SAVE_SCHEMA_VERSION 2→3** (교섭 노드
+  액션·교섭 패널·교섭 팝인. **GM 턴 타입 `negotiation`도 삭제** (셀프리뷰가 죽은
+  경로 실증 — 보스 설득은 항상 combat-persuasion, 보스도 예외 없이 일반몹과 동일.
+  khai 확정). CheckKind `negotiation`(말빨 판정)은 존치. **SAVE_SCHEMA_VERSION 2→3** (교섭 노드
   박힌 구세이브 소프트락 위험 — 조용히 폐기 규약). mockContent 픽스처의 교섭
   인트로·폴백 블록 제거 (ali 픽스처 재캡처는 불필요 — 죽은 키 제거일 뿐)
 - 게이트: 테스트 749건·빌드·린트 통과. 브라우저 실플레이 미실시

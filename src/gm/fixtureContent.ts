@@ -34,7 +34,7 @@ export interface CaptureLog {
 
 // ── 재생용 콘텐츠 팩 ─────────────────────────────────────────────────────────
 
-export type JudgeTurnType = 'free-action' | 'negotiation' | 'combat-persuasion'
+export type JudgeTurnType = 'free-action' | 'combat-persuasion'
 
 /**
  * 턴 샘플의 narration은 **재생하지 않는다** — 캡처 당시 유저 입력이 문장에 박혀 있어

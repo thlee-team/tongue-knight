@@ -453,7 +453,7 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
 
     const r = await gm.turn({
       turnId: 'd1',
-      turnType: 'negotiation',
+      turnType: 'combat-persuasion',
       userInput: '근무표를 들이민다',
       player: { stats: { vitality: 10, attack: 10, defense: 10, tongue: 12, luck: 10 }, hp: 20, inventory: [] },
       node: { id: 'n1', floor: 1, kind: 'boss' },
@@ -537,7 +537,7 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
     const first = makeClient()
     await first.gm.turn({
       turnId: 'm1',
-      turnType: 'negotiation',
+      turnType: 'combat-persuasion',
       userInput: '근무표를 들이민다',
       player: { stats: { vitality: 10, attack: 10, defense: 10, tongue: 12, luck: 10 }, hp: 20, inventory: [] },
       node: { id: 'n1', floor: 1, kind: 'boss' },
@@ -551,7 +551,7 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
     second.gm.restoreConversation!(snap)
     await second.gm.turn({
       turnId: 'm2',
-      turnType: 'negotiation',
+      turnType: 'combat-persuasion',
       userInput: '아까 하던 근무표 이야기를 이어간다',
       player: { stats: { vitality: 10, attack: 10, defense: 10, tongue: 12, luck: 10 }, hp: 20, inventory: [] },
       node: { id: 'n1', floor: 1, kind: 'boss' },

@@ -149,7 +149,7 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
     async turn(request: GMTurnRequest): Promise<GMTurnResponse> {
       // 굴림 결과 통보 턴은 없다 (decisions/0013) — 판정 응답의 outcomes 양 갈래
       // (서술+정산)를 core가 보관했다가 굴림 후 스스로 고른다. 여기 오는 턴은
-      // 판정(free-action·negotiation·combat-persuasion)과 재판단(rejudge)뿐이다.
+      // 판정(free-action·combat-persuasion)과 재판단(rejudge)뿐이다.
       const r = await turnSession().ask<RichAdjudication>({
         kind: routeKind(request),
         prompt: turnPrompt(request, ruleset.narration.maxSentences),
@@ -378,20 +378,12 @@ function toOutcome(branch: unknown): GMOutcome | undefined {
 
 function routeKind(request: GMTurnRequest): string {
   if (request.node.kind === 'boss') return 'boss'
-  switch (request.turnType) {
-    case 'negotiation':
-      return 'negotiation'
-    case 'combat-persuasion':
-      return 'combat'
-    default:
-      return 'turn'
-  }
+  return request.turnType === 'combat-persuasion' ? 'combat' : 'turn'
 }
 
 function turnPrompt(request: GMTurnRequest, maxSentences: number): string {
   switch (request.turnType) {
     case 'free-action':
-    case 'negotiation':
     case 'combat-persuasion':
       // 상한은 안정 구간에도 적혀 있지만 그것만으로는 17%가 넘겼다(전 구간 품질 체크).
       // 괄호 메모가 아니라 **명령형**으로 쓴다 — 그 형태가 준수율 100%를 지켰다

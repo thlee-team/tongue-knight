@@ -356,7 +356,7 @@ describe('주입한 룰 위반 → 사유를 붙여 재요청 → 통과', () =>
     const e = createPromptEngine({ driver, stable: d20StableSections(TK), policy: { now: () => 0 } })
     const r = await e.session().ask({
       prompt: '벽을 두드린다',
-      aux: { turnType: 'negotiation' },
+      aux: { turnType: 'free-action' },
       schema: adjudicationSchema(TK),
       validators: d20RichValidators(TK),
       transform: normalizeAdjudication,

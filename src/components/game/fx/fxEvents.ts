@@ -34,7 +34,7 @@ export type FxEvent =
       amount = 막타 원시 피해(팝 표시, 로그와 일치) / hpLoss = 실제 HP 감소(미터 역적용 —
       오버킬이면 amount보다 작다) */
   | { type: 'monster-defeat'; monsterId?: string; monsterName?: string; amount?: number; hpLoss?: number }
-  /** 인카운터 돌입 — 전투/교섭·보스는 몬스터 팝인, 함정은 씬 떨림 (ART.md) */
+  /** 인카운터 돌입 — 전투·보스는 몬스터 팝인, 함정은 씬 떨림 (ART.md — 교섭 인카운터 폐지) */
   | { type: 'encounter-start'; kind: EncounterKind | 'boss'; monsterName?: string }
   /** GM verdict 리액션 — approve: 초상화 만족 / reject: 셰이크 + 당황 + 입력창 포커스 복귀 */
   | { type: 'verdict'; verdict: Verdict }

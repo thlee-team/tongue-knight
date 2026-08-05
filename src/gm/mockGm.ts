@@ -200,7 +200,6 @@ function mockTurn(request: GMTurnRequest): GMResponse {
       return { verdict: previous.verdict, narration: previous.narration }
     }
     case 'free-action':
-    case 'negotiation':
     case 'combat-persuasion': {
       // 몬스터 없는 장면(탐사 자유행동)은 상대 없는 문구로
       const solo = !request.monster

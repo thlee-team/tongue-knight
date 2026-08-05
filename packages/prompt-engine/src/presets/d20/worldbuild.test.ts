@@ -39,7 +39,7 @@ const SKELETON: WorldSkeleton = {
   floors: 1,
   monsters: [{ id: 'm1', floor: 1 }],
   boss: { id: 'boss', crackCount: 1 },
-  encounters: [{ nodeId: 'n1', floor: 1, kind: 'negotiation' }],
+  encounters: [{ nodeId: 'n1', floor: 1, kind: 'combat' }],
   descriptions: [],
   clues: [],
 }

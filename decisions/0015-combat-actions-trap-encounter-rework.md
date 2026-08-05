@@ -44,9 +44,25 @@
 - 삭제된 것: `canAbandonNegotiation`/`abandonNegotiation`(core),
   `leaveEncounter()`/`selectCanLeave`(스토어·셀렉터), `persuasion` 국면(GamePhase),
   뷰모델 `leave` 액션, ScenePanel 교섭 패널, useLiveFx 교섭 팝인.
-- **남긴 것**: GM 턴 타입 `negotiation`은 **보스 설득 대화 전용**으로 유지
-  (session.derivePersuasionTurn — 보스 노드 분기). d20 판정 종류
-  `CheckKind 'negotiation'`(말빨 판정)도 그대로 — 인카운터가 아니라 판정 이름이다.
+- **GM 턴 타입 `negotiation`도 삭제** (셀프리뷰 P2 후속 — khai 확정): 처음엔 "보스
+  설득 전용"으로 남겼으나, 셀프리뷰가 실증했듯 미해소 보스 노드에 서면 항상 전투
+  세션이 발동해 있어(진입·teleport·복원 전 경로) 보스 설득은 언제나
+  `combat-persuasion`으로 나간다 — 도달 불가 죽은 경로. **보스도 예외 없이 일반
+  몬스터와 동일 취급**: `GMTurnType`/`PersuasionTurnType`/`JudgeTurnType`에서 제거,
+  어댑터 라우팅(routeKind — 보스 구분은 `node.kind==='boss'`가 담당)·엔진
+  kindRule·스킬 aux 트리거 정리. **남긴 것**: d20 판정 종류
+  `CheckKind 'negotiation'`(말빨 판정)은 그대로 — 인카운터가 아니라 판정 이름이다.
+  prompt-engine의 negotiation 판정 스킬도 정규식 트리거로 존치 (설득 판정은 살아 있다).
+
+## 셀프리뷰 조치 (P0·P1 없음, P2 4건 전건 조치 — khai 지시)
+
+1. `negotiation` 턴 타입 완전 삭제 — 위 결정 절에 반영 (문서 정정이 아니라 코드 제거 택).
+2. 몬스터 턴 자동 진행(UI 450ms 타이머)의 `attack()`이 승인 직후의 대기 굴림을 유저
+   결정 없이 파기하던 기존 결함 — 파기를 `combat.turn === 'player'`(플레이어의 행동
+   선택)로 한정. 게이트 테스트 추가.
+3. 전투 중 인벤토리 패널 아이템 사용의 턴 소비가 무예고 — 전용 로그 라인 추가
+   ("아이템을 꺼내 쓰는 사이 틈이 생겼다 — 상대의 차례.").
+4. 스테일 잔재 정리 — types/fxEvents 주석, index.css 교섭 패널 CSS, 테스트 변수명.
 
 ## 근거
 

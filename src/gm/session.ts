@@ -122,8 +122,8 @@ export async function startNewGame(
   }
 }
 
-/** 'negotiation'은 이제 보스 설득 대화 전용 — 교섭 인카운터는 폐지 (khai 결정 2026-08-05) */
-export type PersuasionTurnType = 'free-action' | 'negotiation' | 'combat-persuasion'
+/** 설득 턴 2종 — 교섭 인카운터·negotiation 턴 폐지, 보스 설득도 전투 중 설득이다 (decisions/0015) */
+export type PersuasionTurnType = 'free-action' | 'combat-persuasion'
 
 /**
  * 설득 턴 유형·대상 결정 — UI/스토어가 아니라 여기서 판정한다.
@@ -140,7 +140,8 @@ export function derivePersuasionTurn(
   // 해소된 인카운터 노드는 상대가 떠난 탐사 장면 — 교섭으로 재분류하면 떠난 monsterId로
   // GM 요청이 가고, 성공 시 인카운터 해소 흐름을 다시 탄다 (RULES.md 3절 가능 시점, PR #25 리뷰)
   if (state.resolvedNodeIds.includes(node.id)) return { turnType: 'free-action' }
-  if (node.content.type === 'boss') return { turnType: 'negotiation', monsterId: node.content.monsterId }
+  // 보스 설득도 예외 없이 전투 세션의 combat-persuasion — 미해소 보스 노드에 서면 항상
+  // 전투가 발동해 있어(진입·teleport·복원 전 경로) 세션 밖 보스 설득 분기는 존재하지 않는다
   return { turnType: 'free-action' }
 }
 

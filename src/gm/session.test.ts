@@ -502,7 +502,7 @@ describe('자유행동과 활성 함정·보스 컨텍스트', () => {
     const base = newGame()
     const atBoss: GameState = { ...base, currentFloor: 3, currentNodeId: base.map[2].endNodeId }
     const throwing = stubGm({
-      negotiation: () => {
+      'combat-persuasion': () => {
         throw new Error('LLM down')
       },
     })
@@ -512,7 +512,7 @@ describe('자유행동과 활성 함정·보스 컨텍스트', () => {
       state: atBoss,
       narrative: null,
       freeAction: createFreeActionState(),
-      turnType: 'negotiation',
+      turnType: 'combat-persuasion',
       userInput: '부하들의 불평을 들려주며 흔든다',
       turnId: 't1',
       monsterId: atBoss.boss.monsterId,
@@ -534,16 +534,20 @@ describe('derivePersuasionTurn — 턴 유형 판정 (pending 우선)', () => {
     expect(derivePersuasionTurn(state, 'm-y')).toEqual({ turnType: 'combat-persuasion', monsterId: 'm-y' })
   })
 
-  it('보스 노드 → negotiation(보스 설득 전용), 전투 노드(세션 밖)·그 외 → free-action', () => {
+  it('전투 세션 밖은 보스 노드 포함 전부 free-action — 인카운터 설득은 세션의 combat-persuasion 몫 (decisions/0015)', () => {
     const { state, monsterId } = encounterFixture()
     void monsterId
-    // 전투 노드 위 세션 밖 설득은 free-action — 인카운터 설득은 전투 세션의 combat-persuasion 몫
     expect(derivePersuasionTurn(state, null).turnType).toBe('free-action')
 
+    // 보스도 예외 없음 — 미해소 보스 노드에 서면 항상 전투가 발동해 있어 세션 밖 분기가 없다
     const atBoss = structuredClone(state)
     atBoss.currentFloor = 3
     atBoss.currentNodeId = atBoss.map[2].endNodeId
-    expect(derivePersuasionTurn(atBoss, null)).toEqual({ turnType: 'negotiation', monsterId: atBoss.boss.monsterId })
+    expect(derivePersuasionTurn(atBoss, null)).toEqual({ turnType: 'free-action' })
+    expect(derivePersuasionTurn(atBoss, atBoss.boss.monsterId)).toEqual({
+      turnType: 'combat-persuasion',
+      monsterId: atBoss.boss.monsterId,
+    })
 
     const atStart = structuredClone(state)
     atStart.currentNodeId = atStart.map[atStart.currentFloor - 1].startNodeId

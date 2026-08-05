@@ -493,6 +493,40 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     useGameStore.setState({ combat: null, freeAction: null }) // 다음 테스트 오염 방지
   })
 
+  it('몬스터 턴 자동 공격은 승인된 대기 굴림을 파기하지 않는다 — 파기는 플레이어의 행동 선택만 (셀프리뷰 P2)', async () => {
+    await useGameStore.getState().newGame(9)
+    const game = useGameStore.getState().game!
+    const monsterId = Object.keys(game.monsters)[0]
+    const pendingRoll = {
+      dc: 10,
+      turnId: 't1',
+      turnType: 'combat-persuasion' as const,
+      monsterId,
+      userInput: '항복을 권한다',
+      outcomes: { success: { narration: 's' }, failure: { narration: 'f' } },
+    }
+    const staged = {
+      game,
+      pendingRoll,
+      freeAction: { phase: 'awaiting-dice' as const, usesLeft: 2, retriesLeft: null },
+      trapSession: null,
+      ending: null,
+    }
+
+    // 몬스터 턴(자동 진행 타이머의 attack 호출) — 승인 직후의 굴림이 유저 결정 없이 사라지면 안 된다
+    useGameStore.setState({ ...staged, combat: { nodeId: game.currentNodeId, monsterId, turn: 'monster', status: 'ongoing' } })
+    useGameStore.getState().attack()
+    expect(useGameStore.getState().pendingRoll).toEqual(pendingRoll)
+    expect(useGameStore.getState().freeAction?.phase).toBe('awaiting-dice')
+
+    // 플레이어 턴의 공격 = 다른 행동 선택 — 기존 규약대로 파기 (RULES.md 3절)
+    useGameStore.setState({ ...staged, combat: { nodeId: game.currentNodeId, monsterId, turn: 'player', status: 'ongoing' } })
+    useGameStore.getState().attack()
+    expect(useGameStore.getState().pendingRoll).toBeNull()
+
+    useGameStore.setState({ combat: null, freeAction: null, pendingRoll: null }) // 오염 방지
+  })
+
   it('묘사 재진입 시 자유행동이 리필되지 않는다 (소비 이력 영속 — 파밍 차단, RULES.md 3절)', async () => {
     for (let seed = 0; seed < 50; seed++) {
       await useGameStore.getState().newGame(seed)

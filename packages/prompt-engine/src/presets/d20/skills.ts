@@ -40,8 +40,8 @@ const negotiation: Skill = {
   id: 'negotiation',
   description: '교섭 판정 — 상대의 욕구와 태도를 지렛대로',
   order: 10,
-  match: ({ prompt, aux }) =>
-    aux?.kind === 'negotiation' || /설득|협상|회유|거래|제안|속인다|꼬드|부탁|묻는다|말을 건다/.test(prompt),
+  match: ({ prompt }) =>
+    /설득|협상|회유|거래|제안|속인다|꼬드|부탁|묻는다|말을 건다/.test(prompt),
   body: [
     '교섭은 상대가 무엇을 원하는지에 걸린다. 페르소나의 want와 weakness를 찌른 말은 난이도를 낮춘다.',
     '상대의 현재 태도를 반영한다. 이미 호의적이면 쉬워지고, 방금 모욕당했다면 어려워진다.',
@@ -250,7 +250,7 @@ export function d20Routes(plan: D20ModelPlan = {}): RouteRule[] {
     // 판정 턴은 유저가 그대로 기다리는 자리다. 확장 사고를 끄고 effort를 낮추면
     // 실측 29초 → 10초가 된다(Sonnet 5). 게다가 재요청·실패도 함께 줄었다 —
     // 오래 생각한다고 규칙을 더 잘 지키는 게 아니다.
-    kindRule('d20-turn', ['turn', 'combat', 'trap', 'negotiation', 'boss'], {
+    kindRule('d20-turn', ['turn', 'combat', 'trap', 'boss'], {
       model: plan.turn,
       effort: plan.turnEffort ?? q.turn.effort,
       thinking: plan.turnThinking ?? q.turn.thinking,

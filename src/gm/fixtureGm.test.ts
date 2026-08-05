@@ -164,7 +164,7 @@ describe('fixtureGm — GM 턴', () => {
     const response = await gm.turn({
       ...baseContext(),
       node: { id: 'f3-boss', floor: 3, kind: 'boss' as const },
-      turnType: 'negotiation',
+      turnType: 'combat-persuasion',
       userInput: '광산 운영이 훌륭하다고 치켜세우며 협상을 청한다',
     })
     expect(response.verdict).toBe('approve')

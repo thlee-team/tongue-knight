@@ -361,8 +361,10 @@ export const useGameStore = create<GameStore>((set, get) => {
       const combat = get().combat
       // busy 중(설득 응답 대기) 전투 액션 차단 — 늦은 응답이 전투 진행을 덮어쓰는 경합 방지
       if (!game || !combat || combat.status !== 'ongoing' || get().busy || get().ending) return
-      // 굴림 대기 중 공격 = 대기 굴림 파기 (사용은 이미 차감 — RULES.md 3절 다른 행동 선택)
-      discardPendingRoll()
+      // 굴림 대기 중 공격 = 대기 굴림 파기 (사용은 이미 차감 — RULES.md 3절 다른 행동 선택).
+      // 파기는 **플레이어의 행동 선택**일 때만 — 몬스터 턴 자동 진행(UI 타이머)이 승인 직후의
+      // 굴림을 유저 결정 없이 파기하면 안 된다 (셀프리뷰 P2)
+      if (combat.turn === 'player') discardPendingRoll()
       const step = performAttack(game, combat, get().rng)
       set({ combat: step.combat })
       const monster = game.monsters[combat.monsterId]
@@ -633,6 +635,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         if (combat && combat.status === 'ongoing') {
           discardPendingRoll()
           set({ combat: passPlayerTurn(combat) })
+          pushLog('event', '아이템을 꺼내 쓰는 사이 틈이 생겼다 — 상대의 차례.')
         }
         commit(result.state)
       }

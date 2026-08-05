@@ -50,7 +50,7 @@ function createEngine(baseURL: string): PromptEngine {
     skills: d20Skills(RULESET),
     routes: [
       kindRule('craft', ['world', 'epilogue'], { effort: 'medium', maxTokens: 8000 }),
-      kindRule('turn', ['turn', 'negotiation', 'combat', 'boss'], { effort: 'low', maxTokens: 2000 }),
+      kindRule('turn', ['turn', 'combat', 'boss'], { effort: 'low', maxTokens: 2000 }),
     ],
     policy: { maxRetries: 1, concurrency: 8 },
     onUnstable: 'throw',
@@ -68,10 +68,9 @@ function makeClient(engine: PromptEngine, gameNo: number, onProgress?: GmProgres
   })
 }
 
-/** 콘솔 로그용 턴 용도 라벨 — RULES.md 10절 호출 시점 3종 + 턴 4종 (dice-result 없음, decisions/0013) */
+/** 콘솔 로그용 턴 용도 라벨 — RULES.md 10절 호출 시점 3종 + 턴 3종 (decisions/0013·0015) */
 const TURN_PURPOSE: Record<GMTurnRequest['turnType'], string> = {
   'free-action': '자유행동 판정',
-  negotiation: '교섭 판정',
   'combat-persuasion': '전투 설득 판정',
   rejudge: '재판단',
 }
