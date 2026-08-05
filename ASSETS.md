@@ -172,17 +172,19 @@ ART.md 필요 에셋 2번 (640×360). type만 삽화를 가른다 — cause(처�
 `src/assets/ending_{clear|gameover}.png`, 후처리: 타이틀과 동일 (1672×941 →
 1664×936 중앙 크롭 → NN 640×360).
 
-`ending_clear` (클리어 — 광산을 나서는 아침):
+`ending_clear` (클리어 — 광산을 나서는 아침. 몬스터 배웅 없음 — 설득 클리어에만
+어울리는 구도가 되므로 처치·설득 모두에 맞게 인물 외 크리처 배제, ali 2026-08-05):
 
 ```
 640x360 pixel art, ending illustration for a comedy dungeon crawler,
 the tiny chibi knight walking out of an abandoned mine entrance
-into warm morning light, seen from behind, hand raised in a casual farewell,
-goofy friendly monster silhouettes waving from the tunnel darkness behind,
-weathered wooden support beams framing the scene, minecart rails leading out,
+into warm morning light, seen from behind, hand on hip,
+the dark tunnel mouth lying quiet behind,
+weathered wooden support beams framing the scene,
+minecart rails leading out toward rolling hills in soft dawn haze,
 warm amber and soft dawn tones over dark moss-green rocks,
 thick dark outlines, limited palette, flat shading,
-relieved lighthearted mood, no text, no letters, no watermark
+relieved lighthearted mood, no creatures, no text, no letters, no watermark
 ```
 
 `ending_gameover` (사망 — 유머 유지, 고어 금지):
