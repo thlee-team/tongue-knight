@@ -5,6 +5,9 @@
 //   - src/gm/fixtures/live-capture.json  원본 페어 (품질 검토·문서화 근거)
 //   - src/gm/fixtures/mockContent.ts     증류된 콘텐츠 팩 (fixtureGm이 재생)
 //
+// outcomes 계약 (decisions/0013-outcome-bundle): 판정 응답에 갈래 번들이 사전 확정되고
+// 굴림 후 GM 재호출이 없다 — 턴 페어는 판정·재판단만 기록된다 (dice-result 폐지)
+//
 // 실행:
 //   LIVE=1 pnpm vitest run scripts/capture-mock-fixtures.test.ts --disableConsoleIntercept
 //   LIVE_MODEL=claude-sonnet-5 (기본 — 실서비스 구성과 동일, .env.example)
@@ -250,8 +253,7 @@ describe.runIf(ENABLED)('실호출 캡처 → 목업 픽스처', () => {
           .map(([k, v]) => `${k} ${v.length}`)
           .join(' · ')}`,
         `묘사 체인 ${pack.descriptionChains.length} · 단서 ${pack.clueTexts.length} · 프롤로그 ${pack.prologues.length}`,
-        `판정 턴 ${pack.judgeTurns.length} (승인 ${pack.judgeTurns.filter((t) => t.verdict === 'approve').length}) · ` +
-          `굴림 결과 ${pack.diceResults.length} (성공 ${pack.diceResults.filter((d) => d.success).length})`,
+        `판정 턴 ${pack.judgeTurns.length} (승인 ${pack.judgeTurns.filter((t) => t.verdict === 'approve').length})`,
         `에필로그 ${pack.epilogues.length}`,
       ])
 
@@ -259,7 +261,6 @@ describe.runIf(ENABLED)('실호출 캡처 → 목업 픽스처', () => {
       expect(pack.personas.length, '페르소나 풀이 비었다').toBeGreaterThan(0)
       expect(pack.prologues.length, '프롤로그가 없다').toBeGreaterThan(0)
       expect(pack.judgeTurns.length, '판정 턴 샘플이 없다').toBeGreaterThan(0)
-      expect(pack.diceResults.length, '굴림 결과 샘플이 없다').toBeGreaterThan(0)
       expect(pack.epilogues.length, '에필로그 샘플이 없다').toBe(2)
     },
   )

@@ -10,7 +10,7 @@ import { MOCK_APPROVE_MIN_LENGTH } from '@/gm/mockGm'
 //
 // 캡처 팩(MOCK_CONTENT)이 있으면 이 모달은 **캡처 세계 기준**으로 동작한다 — mock 모드가
 // 실호출 캡처 콘텐츠(fixtureGm)를 재생 중이므로, 테스터가 만나는 페르소나 목록과 캡처
-// 판의 실제 입력 레시피(캡처 DC 분포를 태우는 평문 경로)를 함께 보여준다 (decisions/0013)
+// 판의 실제 입력 레시피(캡처 DC 분포를 태우는 평문 경로)를 함께 보여준다 (decisions/0014)
 
 interface DevGmDirectiveOverlayProps {
   onClose: () => void
@@ -165,7 +165,7 @@ export default function DevGmDirectiveOverlay({ onClose, onUseRecipe }: DevGmDir
               </ul>
               <p className="mt-1 text-[11px] text-[--ink-dim]">
                 mock 모드는 위 캡처 콘텐츠를 재생 중 — 페르소나·인트로·묘사·단서·에필로그가
-                실제 LLM 생성물이다. 턴 서술만 mock 문구 (decisions/0013).
+                실제 LLM 생성물이다. 턴 서술만 mock 문구 (decisions/0014).
               </p>
             </section>
           )}
@@ -204,7 +204,7 @@ export default function DevGmDirectiveOverlay({ onClose, onUseRecipe }: DevGmDir
 
       <p className="font-pixel mt-2 shrink-0 text-xs text-[--ink-dim]">
         임시 테스트 도구 — LLM 연동 시 mock GM과 함께 제거 예정. 상세: docs/MOCK-GM-GUIDE.md
-        {MOCK_CONTENT !== null && ' · 캡처 재생: decisions/0013'}
+        {MOCK_CONTENT !== null && ' · 캡처 재생: decisions/0014'}
       </p>
     </motion.div>
   )

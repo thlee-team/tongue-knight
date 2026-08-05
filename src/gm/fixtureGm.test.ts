@@ -62,10 +62,6 @@ const PACK: MockContentPack = {
     { turnType: 'free-action', solo: false, verdict: 'approve', narration: '캡처 승인 서술', dc: 14, userInput: 'a' },
     { turnType: 'free-action', solo: false, verdict: 'reject', narration: '캡처 거절 서술', userInput: 'b' },
   ],
-  diceResults: [
-    { solo: false, success: true, narration: '캡처 성공 서술' },
-    { solo: false, success: false, narration: '캡처 실패 서술', hpDelta: -3 },
-  ],
   epilogues: [
     { endingType: 'clear', cause: 'boss-persuaded', epilogue: '캡처 클리어 에필로그' },
     { endingType: 'gameover', cause: 'player-death', epilogue: '캡처 사망 에필로그' },
@@ -84,7 +80,6 @@ const EMPTY_PACK: MockContentPack = {
   clueTexts: [],
   prologues: [],
   judgeTurns: [],
-  diceResults: [],
   epilogues: [],
 }
 
@@ -153,7 +148,7 @@ describe('fixtureGm — GM 턴', () => {
     const response = await createFixtureGm(PACK).turn(request)
     const mockResponse = await createMockGm().turn(request)
     expect(response.verdict).toBe('approve')
-    // 턴 서술은 캡처를 재생하지 않는다 — 캡처 문장엔 캡처 당시 입력이 박혀 있다 (decisions/0013)
+    // 턴 서술은 캡처를 재생하지 않는다 — 캡처 문장엔 캡처 당시 입력이 박혀 있다 (decisions/0014)
     expect(response.narration).toBe(mockResponse.narration)
     expect(response.diceRoll).toMatchObject({ required: true, stat: 'tongue', dc: 14 })
   })
@@ -177,32 +172,30 @@ describe('fixtureGm — GM 턴', () => {
     expect(response.diceRoll!.dc).toBeGreaterThanOrEqual(MOCK_BOSS_DC)
   })
 
-  it('dice-result는 mock 그대로 — 결과 서술도 캡처 문장엔 입력이 박혀 있다', async () => {
-    for (const success of [true, false]) {
-      const request = {
-        ...baseContext(),
-        turnType: 'dice-result' as const,
-        diceResult: { kind: 'negotiation' as const, checkKind: 'negotiation' as const, roll: success ? 15 : 3, modifier: 0, total: success ? 15 : 3, dc: 12, success },
-      }
-      expect(await createFixtureGm(PACK).turn(request)).toEqual(await createMockGm().turn(request))
+  it('outcomes 갈래 번들은 mock 그대로 통과한다 — 갈래 서술·정산은 오버레이 대상이 아니다', async () => {
+    const request = {
+      ...baseContext(),
+      turnType: 'free-action' as const,
+      userInput: '횃불을 흔들며 큰 그림자를 만들어 위협한다',
     }
+    const response = await createFixtureGm(PACK).turn(request)
+    const mockResponse = await createMockGm().turn(request)
+    expect(response.outcomes).toEqual(mockResponse.outcomes)
+    expect(response.outcomes?.success.narration.trim().length).toBeGreaterThan(0)
+    expect(response.outcomes?.failure.narration.trim().length).toBeGreaterThan(0)
   })
 
-  it('지시 입력(!승인)의 정산은 오버레이 없이 보존된다 (테스트 장치 우선)', async () => {
-    const gm = createFixtureGm(PACK)
-    const verdict = await gm.turn({
+  it('지시 입력(!승인)은 오버레이 없이 보존된다 — 지시 갈래 정산이 outcomes에 실린다', async () => {
+    const request = {
       ...baseContext(),
-      turnType: 'free-action',
+      turnType: 'free-action' as const,
       userInput: '땅을 파본다 !승인 14 / 실패: hp-4 / 멘트: 흙이 반짝인다',
-    })
-    expect(verdict.narration).toBe('흙이 반짝인다') // 캡처 서술이 아니라 지시 멘트
-
-    const failed = await gm.turn({
-      ...baseContext(),
-      turnType: 'dice-result',
-      diceResult: { kind: 'negotiation', checkKind: 'negotiation', roll: 3, modifier: 0, total: 3, dc: 14, success: false },
-    })
-    expect(failed.stateChanges).toEqual({ hp: -4 }) // 지시 갈래 정산 — 캡처 hpDelta(-3)가 아니다
+    }
+    const response = await createFixtureGm(PACK).turn(request)
+    expect(response.narration).toBe('흙이 반짝인다') // 캡처 서술이 아니라 지시 멘트
+    expect(response.diceRoll!.dc).toBe(14) // 캡처 DC(judgeTurns)가 아니라 지시 DC
+    // 지시의 실패 갈래 정산은 승인 응답의 outcomes 번들에 그대로 (mock 무상태화 계약)
+    expect(response).toEqual(await createMockGm().turn(request))
   })
 
   it('빈 팩이면 mock 턴 응답과 동일', async () => {
@@ -282,6 +275,9 @@ describe.runIf(MOCK_CONTENT !== null)('fixtureGm — 실제 캡처 팩 오프라
         processed++
         expect(submitted.narrations.every((n) => n.trim().length > 0), ctx).toBe(true)
         if (submitted.verdict !== 'approve' || !submitted.pendingRoll) continue
+        // 새 계약: 굴림 대기에는 갈래 번들이 사전 확정돼 있어야 한다 (decisions/0013-outcome-bundle)
+        expect(submitted.pendingRoll.outcomes.success.narration.trim().length, ctx).toBeGreaterThan(0)
+        expect(submitted.pendingRoll.outcomes.failure.narration.trim().length, ctx).toBeGreaterThan(0)
 
         const rolled = await rollPersuasionDice({
           gm,
