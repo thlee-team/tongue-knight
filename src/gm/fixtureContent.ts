@@ -2,9 +2,14 @@
 //
 // 캡처 원본(CaptureLog)은 실제 LLM 플레이의 요청·응답 페어 그대로다. 그 안의
 // 노드 id·몬스터 id는 캡처 당시 시드의 맵에만 유효하므로, 재생용 팩(MockContentPack)은
-// id 참조를 전부 벗겨낸 **콘텐츠 풀**로 변환한다 — 어떤 맵에서도 종류(kind)·상황
-// (solo/success)으로 매칭해 재생할 수 있다. id를 참조하는 effects는 재생 맵에서
-// 무효라서 hp 정산만 남기고 버린다 (버린 내용은 원본 JSON으로 문서화).
+// id 참조를 전부 벗겨낸 **콘텐츠 풀**로 변환한다 — 어떤 맵에서도 종류(kind)·상황으로
+// 매칭해 재생할 수 있다. id를 참조하는 effects는 재생 맵에서 무효라 버린다
+// (버린 내용은 원본 JSON으로 문서화).
+//
+// outcomes 계약 적응 (decisions/0013-outcome-bundle): dice-result 턴이 폐지되고
+// 갈래 서술·정산이 승인 응답의 outcomes 번들에 사전 확정된다. 갈래 서술도 유저 입력
+// 종속이라 재생하지 않는다 — 턴에서 소비하는 건 여전히 DC뿐이고, 준비 폴백의
+// outcomes(입력 무관 사전 생성물)만 서술 한정으로 보존한다.
 
 import type { EncounterKind, Persona, Verdict } from '@/core/types'
 import type {
@@ -33,7 +38,7 @@ export type JudgeTurnType = 'free-action' | 'negotiation' | 'combat-persuasion'
 
 /**
  * 턴 샘플의 narration은 **재생하지 않는다** — 캡처 당시 유저 입력이 문장에 박혀 있어
- * 다른 입력과 만나면 어긋난다 (실플레이 리허설 확인, decisions/0013). 증류에 남기는
+ * 다른 입력과 만나면 어긋난다 (실플레이 리허설 확인, decisions/0014). 증류에 남기는
  * 이유는 프롬프트 품질 검토 근거용이고, fixtureGm이 소비하는 필드는 dc뿐이다.
  */
 export interface JudgeSample {
@@ -48,15 +53,6 @@ export interface JudgeSample {
   userInput: string
 }
 
-/** 재생 미사용 (JudgeSample과 같은 이유) — 품질 검토 근거용으로만 증류 */
-export interface DiceResultSample {
-  solo: boolean
-  success: boolean
-  narration: string
-  /** id 참조 없는 hp 정산만 보존 — 그 외 effects는 재생 맵에서 무효 */
-  hpDelta?: number
-}
-
 export interface EpilogueSample {
   endingType: 'clear' | 'gameover'
   cause: string
@@ -69,7 +65,10 @@ export interface MockContentPack {
   personas: Persona[]
   bossPersona: Persona | null
   encounterIntros: Partial<Record<EncounterKind, string[]>>
-  /** 인카운터 준비 폴백 — verdict·narration·diceRoll만 보존 (RULES.md 10절 경로 유지) */
+  /**
+   * 인카운터 준비 폴백 — verdict·narration·diceRoll·outcomes 서술만 보존
+   * (RULES.md 10절 경로 유지. outcomes 누락 캡처는 session의 중립 번들 보정에 맡긴다)
+   */
   encounterFallbacks: Partial<Record<EncounterKind, GMResponse[]>>
   bossIntro: string | null
   bossFallback: GMResponse | null
@@ -78,26 +77,25 @@ export interface MockContentPack {
   clueTexts: string[]
   prologues: WorldPrologue[]
   judgeTurns: JudgeSample[]
-  diceResults: DiceResultSample[]
   epilogues: EpilogueSample[]
 }
 
 // ── 증류 ─────────────────────────────────────────────────────────────────────
 
-/** effects·stateChanges를 벗겨낸 안전한 GMResponse — 폴백 보존용 */
+/**
+ * effects·stateChanges를 벗겨낸 안전한 GMResponse — 폴백 보존용.
+ * outcomes는 갈래 서술만 남긴다 (갈래 effects의 id 참조는 재생 맵에서 무효)
+ */
 function sanitizeResponse(response: GMResponse): GMResponse {
   const safe: GMResponse = { verdict: response.verdict, narration: response.narration }
   if (response.diceRoll) safe.diceRoll = { ...response.diceRoll }
-  return safe
-}
-
-/** 응답의 hp 정산만 추출 (stateChanges.hp 우선, 없으면 effects의 stats.hp) */
-function hpDeltaOf(response: GMResponse): number | undefined {
-  if (typeof response.stateChanges?.hp === 'number') return response.stateChanges.hp
-  for (const effect of response.effects ?? []) {
-    if (effect.type === 'stats' && typeof effect.changes.hp === 'number') return effect.changes.hp
+  if (response.outcomes) {
+    safe.outcomes = {
+      success: { narration: response.outcomes.success.narration },
+      failure: { narration: response.outcomes.failure.narration },
+    }
   }
-  return undefined
+  return safe
 }
 
 export function distillCapture(log: CaptureLog): MockContentPack {
@@ -113,7 +111,6 @@ export function distillCapture(log: CaptureLog): MockContentPack {
     clueTexts: [],
     prologues: [],
     judgeTurns: [],
-    diceResults: [],
     epilogues: [],
   }
 
@@ -148,20 +145,10 @@ export function distillCapture(log: CaptureLog): MockContentPack {
   }
 
   for (const { request, response } of log.turns) {
-    const solo = !request.monster
-    if (request.turnType === 'dice-result') {
-      pack.diceResults.push({
-        solo,
-        success: request.diceResult.success,
-        narration: response.narration,
-        ...(hpDeltaOf(response) !== undefined ? { hpDelta: hpDeltaOf(response) } : {}),
-      })
-      continue
-    }
     if (request.turnType === 'rejudge') continue // 재판단은 상황 종속 — 재생 불가
     pack.judgeTurns.push({
       turnType: request.turnType,
-      solo,
+      solo: !request.monster,
       verdict: response.verdict,
       narration: response.narration,
       ...(response.diceRoll ? { dc: response.diceRoll.dc } : {}),

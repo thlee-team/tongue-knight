@@ -1,13 +1,16 @@
 // 픽스처 재생 GM — 실호출 캡처 콘텐츠 팩(MockContentPack)을 재생하는 GmClient.
 //
 // 동작 원리: 하드코딩 mock GM 위에 캡처 콘텐츠를 **덮어쓰는 오버레이**다.
-//   - 판정 규칙(승인/거절 기준·지시 입력·재판단)은 mock GM 그대로 — 결정성 유지
+//   - 판정 규칙(승인/거절 기준·outcomes 갈래 번들·지시 입력·재판단)은 mock GM 그대로 —
+//     결정성 유지. outcomes 계약(decisions/0013-outcome-bundle)에서 갈래 서술·정산은
+//     승인 응답에 사전 확정되고 굴림 후 GM 재호출이 없다 — 오버레이는 이를 건드리지 않는다
 //   - **입력 독립 콘텐츠만 재생한다**: 페르소나·인카운터 인트로·폴백·묘사·단서·
-//     프롤로그·에필로그 + 판정 DC. 턴 서술(판정·굴림 결과)은 캡처 당시 유저 입력이
+//     프롤로그·에필로그 + 판정 DC. 턴 서술(판정·갈래)은 캡처 당시 유저 입력이
 //     문장에 박혀 있어 재생하면 지금 입력과 어긋난다 — mock의 입력 중립 문구를 쓴다
-//     (실플레이 리허설로 확인, decisions/0013)
+//     (실플레이 리허설로 확인, decisions/0014)
 //   - 풀이 빈 항목은 mock 응답이 그대로 남는다 (부분 캡처에도 안전)
 // 캡처의 id 참조(effects 등)는 증류 단계에서 이미 제거됐다 (fixtureContent.ts).
+// 대화 상태가 없으므로 snapshotConversation/restoreConversation은 생략 (GmClient 선택 계약)
 
 import type { EncounterKind } from '@/core/types'
 import { createMockGm, MOCK_BOSS_DC } from './mockGm'
@@ -86,9 +89,9 @@ export function createFixtureGm(pack: MockContentPack): GmClient {
     async turn(request: GMTurnRequest) {
       const base = await mock.turn(request)
 
-      // 턴 서술은 전부 mock 유지 (입력 중립) — 오버레이는 판정 DC 하나뿐.
-      // 굴림 결과·재판단은 그대로 통과 (지시 정산 stateChanges 포함 — mock이 소유)
-      if (request.turnType === 'dice-result' || request.turnType === 'rejudge') return base
+      // 턴 서술·outcomes 번들은 전부 mock 유지 (입력 중립) — 오버레이는 판정 DC 하나뿐.
+      // 재판단은 그대로 통과 (교정 effects 포함 — mock이 소유)
+      if (request.turnType === 'rejudge') return base
       // 지시 입력(!승인/!거절)은 테스터가 DC까지 지정한다 — 건드리지 않는다
       if (parseMockDirective(request.userInput)) return base
 

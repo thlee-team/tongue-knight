@@ -1,6 +1,8 @@
 // 생성 파일 — scripts/capture-mock-fixtures.test.ts가 실호출 캡처를 증류해 덮어쓴다.
 // 손으로 고치지 말 것. 원본 페어는 src/gm/fixtures/live-capture.json.
 // 캡처: claude-sonnet-5 · 2026-08-05T08:45:59.281Z · 시드 2026
+// 마이그레이션: outcomes 계약 적응으로 diceResults 필드 기계 제거 (2026-08-05 —
+// 재캡처 없이 필드만 삭제. 다음 재캡처가 outcomes 포함 폴백으로 자연 갱신한다)
 
 import type { MockContentPack } from '../fixtureContent'
 
@@ -268,38 +270,6 @@ export const MOCK_CONTENT: MockContentPack | null = {
       "narration": "딱히 할 말이 떠오르지 않아 낮게 신음만 흘리며 어색하게 서 있는다. 몬스터들이 그 침묵을 이상하게 여기며 슬금슬금 거리를 좁혀온다.",
       "dc": 12,
       "userInput": "음"
-    }
-  ],
-  "diceResults": [
-    {
-      "solo": true,
-      "success": false,
-      "narration": "몬스터 하나가 근무표를 다시 뒤집어 보이며 오늘은 예외라고 우긴다. 다른 몬스터들도 덩달아 다시 곡괭이를 집어 든다."
-    },
-    {
-      "solo": true,
-      "success": false,
-      "narration": "소금 덩어리는 굴러가지만 몬스터들은 금방 시선을 되돌리며 더 의심스러운 눈초리를 보낸다. 근무표를 꽉 움켜쥔 손이 오히려 더 단단해진다."
-    },
-    {
-      "solo": true,
-      "success": false,
-      "narration": "몬스터들이 낯선 인사에 오히려 더 몸을 움츠리며 곡괭이를 고쳐 쥔다. 침묵이 어색하게 이어진다."
-    },
-    {
-      "solo": true,
-      "success": true,
-      "narration": "몬스터들이 서로 눈치를 보다 못해 길을 터준다. 하나가 앞장서서 광산장의 사무실 쪽을 가리킨다."
-    },
-    {
-      "solo": true,
-      "success": false,
-      "narration": "몬스터들이 등불 아래 얼굴을 더 자세히 들여다보더니 처음 보는 얼굴이라며 소리친다. 주변이 순식간에 긴장으로 얼어붙는다."
-    },
-    {
-      "solo": true,
-      "success": true,
-      "narration": "어색한 침묵이 오히려 몬스터들을 당황하게 만들어, 뭐라 판단하지 못한 채 슬쩍 물러선다. 그 틈에 상황을 다시 추스를 여유가 생긴다."
     }
   ],
   "epilogues": [
