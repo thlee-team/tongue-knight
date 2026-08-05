@@ -24,7 +24,7 @@ export default function FxDemoBar({ fx, onPreview }: FxDemoBarProps) {
     ['주도권 굴림', () => fx.playNow({ type: 'initiative-roll', playerRoll: 14, monsterRoll: 9, first: 'player', monsterName: '고블린' })],
     ['몬스터 피격', () => fx.playNow({ type: 'monster-hit', amount: 7 })],
     ['몬스터 처치', () => fx.playNow({ type: 'monster-defeat', monsterId: 'demo-goblin', monsterName: '고블린', amount: 12 })],
-    ['전투 팝인', () => fx.playNow({ type: 'encounter-start', kind: 'combat', monsterName: '고블린' })],
+    ['전투 팝인', () => fx.playNow({ type: 'encounter-start', kind: 'combat', monsterId: 'demo-goblin', monsterName: '고블린' })],
     ['함정 떨림', () => fx.playNow({ type: 'encounter-start', kind: 'trap' })],
     ['승인', () => fx.playNow({ type: 'verdict', verdict: 'approve' })],
     ['거절', () => fx.playNow({ type: 'verdict', verdict: 'reject' })],

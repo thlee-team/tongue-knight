@@ -36,8 +36,10 @@ export type FxEvent =
       amount = 막타 원시 피해(팝 표시, 로그와 일치) / hpLoss = 실제 HP 감소(미터 역적용 —
       오버킬이면 amount보다 작다) */
   | { type: 'monster-defeat'; monsterId?: string; monsterName?: string; amount?: number; hpLoss?: number }
-  /** 인카운터 돌입 — 전투/교섭·보스는 몬스터 팝인, 함정은 씬 떨림 (ART.md) */
-  | { type: 'encounter-start'; kind: EncounterKind | 'boss'; monsterName?: string }
+  /** 인카운터 돌입 — 전투/교섭·보스는 몬스터 팝인, 함정은 씬 떨림 (ART.md).
+      팝인은 씬의 실제 스프라이트가 재생한다(ScenePanel) — 씬에 몬스터가 없는 경로(FX
+      데모)만 SceneFxLayer가 대역 스프라이트로 재생하며, monsterId는 그 대역의 외형 근거 */
+  | { type: 'encounter-start'; kind: EncounterKind | 'boss'; monsterId?: string; monsterName?: string }
   /** GM verdict 리액션 — approve: 초상화 만족 / reject: 셰이크 + 당황 + 입력창 포커스 복귀 */
   | { type: 'verdict'; verdict: Verdict }
   /** 플레이어 피해 — 붉은 비네트 플래시 */

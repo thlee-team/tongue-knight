@@ -106,7 +106,7 @@ export default function GameScreen({ vm, fx, actions, onBack }: GameScreenProps)
         onExamineMonster={() => vm.monsterDetail && setOverlay('examine')}
         overlay={
           <>
-            <SceneFxLayer event={fxEvent} seq={fxSeq} />
+            <SceneFxLayer event={fxEvent} seq={fxSeq} sceneHasMonster={vm.scene.monster !== null} />
             <AnimatePresence>
               {anyModalOpen && (
                 <motion.div

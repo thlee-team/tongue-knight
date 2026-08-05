@@ -76,7 +76,7 @@ export default function ScenePanel({
   onExamineMonster,
 }: ScenePanelProps) {
   const stageAreaRef = useRef<HTMLDivElement>(null)
-  const [fit, setFit] = useState({ scale: 1, cropVertical: false })
+  const [fit, setFit] = useState({ scale: 1, cropVertical: false, stageBottom: 0 })
 
   useEffect(() => {
     const el = stageAreaRef.current
@@ -86,7 +86,14 @@ export default function ScenePanel({
       // 가로 가득(연속 스케일, 상한 2×) — 세로가 넘치면 바닥 기준 크롭: 천장 쪽만 잘리고
       // 씬의 몬스터·바닥·소실점은 보존된다 (아래 transform-origin)
       const scale = Math.min(rect.width / 640, 2)
-      setFit({ scale, cropVertical: 360 * scale > rect.height })
+      const cropVertical = 360 * scale > rect.height
+      setFit({
+        scale,
+        cropVertical,
+        // 스케일된 스테이지 바닥의 영역 하단 기준 오프셋 — 오버레이 FX(SceneFxLayer 대역
+        // 스프라이트)가 스테이지 좌표계와 같은 크기·바닥선을 재현하는 근거 (CSS 변수로 노출)
+        stageBottom: cropVertical ? 0 : (rect.height - 360 * scale) / 2,
+      })
     }
     update()
     const observer = new ResizeObserver(update)
@@ -103,7 +110,17 @@ export default function ScenePanel({
     <section className={fxShake ? 'scene-panel fx-shake-scene' : 'scene-panel'} aria-label="던전 씬">
       <h2 className="scene-header">현재 장소 — {scene.locationLabel}</h2>
 
-      <div ref={stageAreaRef} className="scene-stage-area">
+      <div
+        ref={stageAreaRef}
+        className="scene-stage-area"
+        // 스테이지 좌표계를 오버레이(FX 대역)에 전파 — 자식 어디서든 var로 참조 가능
+        style={
+          {
+            '--scene-scale': fit.scale,
+            '--stage-bottom': `${fit.stageBottom}px`,
+          } as React.CSSProperties
+        }
+      >
         {/* 배경 에셋이 없는 층·종류만 플레이스홀더 힌트 표기 (파일럿 — 1층만 실제 배경) */}
         {background === null && (
           <p className="font-pixel absolute inset-x-0 top-2 z-10 text-center text-[11px] text-[--ink-dim]">
