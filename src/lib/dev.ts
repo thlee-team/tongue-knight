@@ -16,3 +16,10 @@ export const DEV_MOCK_GM_DELAY_MS = 2500
  * 대기 상태가 화면에 잡히기 전에 도착해 버린다 (실측 — ali 2026-08-06)
  */
 export const DEV_MOCK_GM_EPILOGUE_DELAY_MS = 6000
+
+/**
+ * mock GM 지시 문법(!승인/!거절/정산/엔딩 직행 — mockDirective.ts) 허용 여부.
+ * 지시는 테스터 치트라 DEV·테스트에서만 해석한다 — 프로덕션 mock 경로에서는 자유행동
+ * 입력 문자열만으로 엔딩 강제·아이템 지급이 가능해진다 (Codex 리뷰 PR #42 P1)
+ */
+export const ALLOW_MOCK_GM_DIRECTIVES = import.meta.env.DEV || import.meta.env.MODE === 'test'

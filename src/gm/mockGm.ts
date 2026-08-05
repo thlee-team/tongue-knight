@@ -7,6 +7,7 @@ import type { EndingInfo, GameState, Persona } from '@/core/types'
 import { DC_MAX, DC_MIN } from '@/core/dice'
 import { effectsFromStateChanges } from '@/core/gmEffects'
 import type { StateChanges } from '@/core/stateChanges'
+import { ALLOW_MOCK_GM_DIRECTIVES } from '@/lib/dev'
 import { FALLBACK_PROLOGUE } from './fallbackContent'
 import { parseMockDirective, type MockDirective } from './mockDirective'
 import type {
@@ -209,8 +210,9 @@ function mockTurn(request: GMTurnRequest): GMResponse {
       // 몬스터 없는 장면(탐사 자유행동)은 상대 없는 문구로
       const solo = !request.monster
 
-      // 지시 입력(!승인/!거절/!역제안) — 테스터가 GM 응답을 직접 지정 (mockDirective.ts)
-      const directive = parseMockDirective(request.userInput)
+      // 지시 입력(!승인/!거절/!역제안) — 테스터가 GM 응답을 직접 지정 (mockDirective.ts).
+      // DEV·테스트 전용 — 프로덕션 mock에서 해석하면 입력 문자열이 곧 치트가 된다 (PR #42 P1)
+      const directive = ALLOW_MOCK_GM_DIRECTIVES ? parseMockDirective(request.userInput) : null
       if (directive) {
         const warn = directive.warnings.length > 0 ? ` (지시 해석 불가: ${directive.warnings.join(' · ')})` : ''
         if (directive.verdict === 'approve') {
