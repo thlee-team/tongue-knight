@@ -47,6 +47,8 @@ interface GameScreenProps {
   vm: GameScreenVM
   /** FX 재생 컨트롤러 — 라이브 구동(로그·상태 diff 큐잉)은 컨테이너의 useLiveFx가 소유 */
   fx: FxController
+  /** GM verdict 응답 대기 중 — 판정 대기 카드(전체 차단)를 띄운다 (컨테이너가 추적) */
+  awaitingVerdict?: boolean
   actions: GameScreenActions
   onBack: () => void
 }
@@ -55,7 +57,7 @@ interface GameScreenProps {
 // 행동 UI의 위상을 보장한다. 씬 비주얼은 가로 풀블리드 연속 스케일 (ScenePanel). 최하단 메뉴바.
 // FX는 로그 스트림·상태 diff에서 구동된다 (ali-0804c 합의 — 매핑은 fx/logFx).
 // DEV 데모 트리거(FxDemoBar)는 연출 단독 검증용으로 유지한다
-export default function GameScreen({ vm, fx, actions, onBack }: GameScreenProps) {
+export default function GameScreen({ vm, fx, awaitingVerdict = false, actions, onBack }: GameScreenProps) {
   const [overlay, setOverlay] = useState<OverlayKind | null>(null)
   const [preview, setPreview] = useState<ScreenPreview | null>(null)
   const [fxDemoOpen, setFxDemoOpen] = useState(false)
@@ -87,6 +89,10 @@ export default function GameScreen({ vm, fx, actions, onBack }: GameScreenProps)
       ? { ...vm.scene, monster: DEMO_MONSTER }
       : vm.scene
 
+  // 판정 대기 카드 — 실연동(persuade 왕복)·verdict 결과 재생·DEV 데모 토글이 한 카드를
+  // 공유한다: 대기(awaitingVerdict) → 결과(verdictFx — 큐가 이어받아 표정·스탬프 전환) → 닫힘
+  const verdictCardOpen = awaitingVerdict || verdictFx !== null || verdictPendingDemo
+
   const toggleOverlay = (kind: OverlayKind) =>
     setOverlay((prev) => (prev === kind ? null : kind))
 
@@ -96,8 +102,9 @@ export default function GameScreen({ vm, fx, actions, onBack }: GameScreenProps)
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (verdictPendingDemo) {
-        // 판정 대기 중에는 단축키도 차단 (포인터는 오버레이가 삼킨다). Esc 해제는 데모 전용 탈출구
+      if (verdictCardOpen) {
+        // 판정 대기 중에는 단축키도 차단 (포인터는 오버레이가 삼킨다). Esc 해제는 데모 토글
+        // 전용 탈출구 — 실연동 대기(awaitingVerdict)는 응답 도착만이 해제 조건
         if (e.key === 'Escape') setVerdictPendingDemo(false)
         return
       }
@@ -111,7 +118,7 @@ export default function GameScreen({ vm, fx, actions, onBack }: GameScreenProps)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [verdictPendingDemo])
+  }, [verdictCardOpen])
 
   return (
     <div className="game-stage-wrap">
@@ -215,12 +222,12 @@ export default function GameScreen({ vm, fx, actions, onBack }: GameScreenProps)
 
       {/* GM 판정 대기 — 화면 전체를 덮는 차단 오버레이 (대기 중에는 어떤 조작도 불가:
           백드롭이 포인터를 삼키고 키보드 단축키는 위 keydown 가드가 막는다).
-          현재는 DEV 데모 토글 — 비동기 verdict 대기 상태가 생기면 셀렉터로 전환 */}
-      {IS_DEV && verdictPendingDemo && (
-        // 백드롭 클릭·Esc 해제는 데모 전용 탈출구 (전체 차단이라 토글 버튼도 눌리지 않는다) —
-        // 실연동에서는 GM 응답 도착만이 해제 조건. 카드가 떠 있는 동안 verdict FX(승인/거절
-        // 데모 버튼)가 재생되면 카드가 결과 상태로 전환된다 — 장식(글로우/낙담)은 카드가
-        // clip-path 프레임이라 밖으로 못 나가므로 백드롭 레벨에서 재생
+          실연동: persuade 왕복(awaitingVerdict) → verdict FX가 이어받아 결과 상태
+          (스탬프·표정 전환) → 재생 종료로 닫힘. DEV 데모 토글도 같은 카드를 공유 */}
+      {verdictCardOpen && (
+        // 백드롭 클릭·Esc는 데모 토글 전용 탈출구 (verdictPendingDemo만 끈다 — 실연동
+        // 대기·결과 재생에는 영향 없음). 장식(글로우/낙담)은 카드가 clip-path 프레임이라
+        // 밖으로 못 나가므로 백드롭 레벨에서 재생
         <div
           className="absolute inset-0 z-40 flex items-center justify-center bg-[oklch(0_0_0/0.45)]"
           onClick={() => setVerdictPendingDemo(false)}

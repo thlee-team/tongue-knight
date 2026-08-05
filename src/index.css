@@ -714,6 +714,7 @@
      초상 에셋이 불투명(배경 포함)이라 빛은 배경이 아니라 **위에 얹는 비네트**다 */
   .portrait-locket {
     --life: 1;
+    --locket-img: 96px; /* 초상 표시 크기 — 변형이 이 변수만 바꾸면 프레임·리벳이 따라온다 */
     --locket-brass: oklch(0.68 0.09 85);
     --locket-glow: color-mix(in oklch, oklch(0.82 0.13 85 / 0.4) calc(var(--life) * 100%), oklch(0.46 0.18 25 / 0.8));
     --locket-shadow:
@@ -721,16 +722,16 @@
       inset 0 0 0 4px oklch(0.5 0.07 85),
       0 0 0 2px var(--line-hard);
     position: relative;
-    width: 108px;
-    height: 108px;
+    width: calc(var(--locket-img) + 12px);
+    height: calc(var(--locket-img) + 12px);
     padding: 6px;
     background: var(--mine-deep);
     box-shadow: var(--locket-shadow);
   }
   .portrait-locket > img {
     display: block;
-    width: 96px;
-    height: 96px;
+    width: var(--locket-img);
+    height: var(--locket-img);
   }
   .portrait-locket::before {
     /* HP 연동 비네트 — 계단식 링(픽셀 어감), reduced-motion 무관한 정적 상태 표현 */
@@ -748,7 +749,7 @@
     opacity: calc(1 - var(--life) * 0.55);
   }
   .portrait-locket::after {
-    /* 황동 리벳 4점 — 프레임 모서리 고정쇠 */
+    /* 황동 리벳 4점 — 프레임 모서리 고정쇠 (오프셋 = 초상 크기 + 4px, 크기 변수 연동) */
     content: '';
     position: absolute;
     z-index: 2;
@@ -758,26 +759,28 @@
     height: 4px;
     background: var(--locket-brass);
     box-shadow:
-      100px 0 var(--locket-brass),
-      0 100px var(--locket-brass),
-      100px 100px var(--locket-brass);
+      calc(var(--locket-img) + 4px) 0 var(--locket-brass),
+      0 calc(var(--locket-img) + 4px) var(--locket-brass),
+      calc(var(--locket-img) + 4px) calc(var(--locket-img) + 4px) var(--locket-brass);
   }
-  /* 판정 대기 카드용 대형 로켓 — 상태창과 동일한 프레임 문법(황동 리벳·이중 인셋),
-     128 초상 크기만 보정 (리벳 오프셋이 크기 의존이라 변형으로 분리) */
+  /* 글로우 제외 변형 — HP 연동 랜턴 비네트 없이 테두리·리벳 프레임만 (판정 대기 카드·
+     로딩 삽화 등 생명력 표현이 무의미한 자리 — ali 피드백) */
+  .portrait-locket--plain::before {
+    content: none;
+  }
+  /* 로딩 화면 글쓰기 삽화 프레임 — 176px 표시 (256 원본 축소, 픽셀 유지) */
+  .portrait-locket--writing {
+    --locket-img: 176px;
+  }
+  .portrait-locket--writing > img {
+    image-rendering: pixelated;
+  }
+  /* 판정 대기 카드용 대형 로켓 — 상태창과 동일한 프레임 문법, 128 초상 크기만 보정 */
   .portrait-locket--lg {
-    width: 140px;
-    height: 140px;
+    --locket-img: 128px;
   }
   .portrait-locket--lg > img {
-    width: 128px;
-    height: 128px;
     image-rendering: pixelated; /* 용사 초상(96 원본)의 확대 표시 대비 */
-  }
-  .portrait-locket--lg::after {
-    box-shadow:
-      132px 0 var(--locket-brass),
-      0 132px var(--locket-brass),
-      132px 132px var(--locket-brass);
   }
 
   .portrait-tongue-badge {

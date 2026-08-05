@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Flame } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { LOADING_LINES } from '@/gm/fallbackContent'
+import { GM_WRITING_ILLUST } from '../gameAssets'
 
 interface LoadingScreenProps {
   /** 진행 멘트 — 기본은 gm/fallbackContent LOADING_LINES 순환 (khai-0804c) */
@@ -28,12 +28,15 @@ export default function LoadingScreen({ lines = LOADING_LINES }: LoadingScreenPr
   )
   return (
     <main className="title-scene flex min-h-dvh flex-col items-center justify-center gap-6 px-6">
+      {/* GM 글쓰기 삽화 — "세계를 쓰는 중"을 화자로 보여준다 (ART.md 9번, 램프 숨쉬기 톤).
+          프레임은 상태창 로켓의 테두리만 (--plain — 글로우 제외, ali 피드백) */}
       <motion.div
-        animate={{ opacity: [1, 0.45, 1] }}
+        className="portrait-locket portrait-locket--plain portrait-locket--writing"
+        animate={{ opacity: [1, 0.7, 1] }}
         transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
         aria-hidden
       >
-        <Flame size={44} className="text-[--lantern]" />
+        <img src={GM_WRITING_ILLUST} alt="" width={256} height={256} draggable={false} />
       </motion.div>
       <h1 className="title-main text-3xl">광산에 소문이 퍼지는 중…</h1>
       <p className="font-pixel text-sm text-[--ink-dim]">

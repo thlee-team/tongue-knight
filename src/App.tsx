@@ -3,6 +3,7 @@ import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import TitleScreen from '@/components/TitleScreen'
 import GameScreenContainer from '@/components/game/GameScreenContainer'
 import EndingScreen from '@/components/game/screens/EndingScreen'
+import EpilogueWritingScreen from '@/components/game/screens/EpilogueWritingScreen'
 import LoadingScreen from '@/components/game/screens/LoadingScreen'
 import PrologueScreen from '@/components/game/screens/PrologueScreen'
 import ResolutionStage from '@/components/ResolutionStage'
@@ -68,6 +69,10 @@ function App() {
         onStart={() => setPrologueSeen(true)}
       />
     )
+  } else if (phase === 'ending' && endingFxDone && ending && playHistory && epilogue === null) {
+    // 에필로그 도착 전 — 글쓰기 삽화 단독 화면 (로딩 → 프롤로그와 같은 문법, ali 결정)
+    key = 'epilogue-writing'
+    screen = <EpilogueWritingScreen />
   } else if (phase === 'ending' && endingFxDone && ending && playHistory) {
     key = 'ending'
     screen = (

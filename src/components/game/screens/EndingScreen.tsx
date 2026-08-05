@@ -63,6 +63,8 @@ export default function EndingScreen({ ending, epilogue, summary, onTitle, onLoa
         {isClear ? '광산에 평화가 돌아왔다' : isDeath ? '혓바닥이 굳었다' : '모험이 끝났다'}
       </h1>
 
+      {/* 에필로그 도착 전 화면은 App이 EpilogueWritingScreen으로 분리 — 여기는 null이
+          오지 않는 게 정상이나, 커서 대기 폴백은 안전망으로 유지한다 */}
       <p className="min-h-20 w-full max-w-2xl whitespace-pre-line text-center text-[15px] leading-relaxed text-[--ink-pale]">
         {shown}
         {!ready && <span className="animate-pulse">▌</span>}

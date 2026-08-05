@@ -7,8 +7,8 @@ import { GM_PORTRAITS, HERO_PORTRAITS } from './gameAssets'
 // 생각하는 GM ↔ 용사 초상 사이에서 판정이 진행 중임을 유머 문구 + 진행 바로 보여준다).
 // verdict가 오면 카드가 그대로 결과 상태로 전환된다: 중앙 스탬프 + 양쪽 초상 표정 교체
 // (GM approve/reject · 용사 pleased/flustered — 카드 재활용, ali 기획).
-// 실제 대기 인터페이스(LLM 비동기 응답)는 미구현 — 현재는 FX 데모 토글로만 노출되고,
-// 스토어에 대기 상태가 생기면 그 셀렉터로 노출을 전환한다 (컴포넌트는 무상태 표시 전용)
+// 노출 제어는 GameScreen 소유 — 실연동(persuade 왕복 awaitingVerdict → verdict FX)과
+// DEV 데모 토글이 같은 카드를 공유한다 (컴포넌트는 표시 전용)
 
 /** 판정 중 멘트 순환 — 결정적 순서 (연출에 Math.random 금지 — docs/CODING-GUIDE.md) */
 const MESSAGES = [
@@ -56,8 +56,8 @@ export default function GmPendingCard({ verdict = null }: GmPendingCardProps) {
       role="status"
       aria-label={verdict === null ? 'GM 판정 대기' : `GM 판정 — ${verdict === 'approve' ? '승인' : '거절'}`}
     >
-      {/* 상태창과 동일한 랜턴 초상 로켓 프레임 (--lg = 128 초상 크기 보정) */}
-      <div className="portrait-locket portrait-locket--lg shrink-0">
+      {/* 상태창과 동일한 로켓 테두리 프레임 — 글로우(HP 비네트)는 제외 (--plain, ali 피드백) */}
+      <div className="portrait-locket portrait-locket--lg portrait-locket--plain shrink-0">
         <img src={gmSrc} alt="" width={128} height={128} draggable={false} />
       </div>
       <div className="flex w-72 flex-col items-center justify-center gap-3">
@@ -82,7 +82,7 @@ export default function GmPendingCard({ verdict = null }: GmPendingCardProps) {
           </motion.span>
         )}
       </div>
-      <div className="portrait-locket portrait-locket--lg shrink-0">
+      <div className="portrait-locket portrait-locket--lg portrait-locket--plain shrink-0">
         <img src={heroSrc} alt="" width={96} height={96} draggable={false} />
       </div>
     </div>
