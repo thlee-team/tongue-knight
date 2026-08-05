@@ -272,11 +272,19 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
         gm: {
           ...original,
           turn: (req) =>
-            Promise.resolve(
-              req.turnType === 'dice-result'
-                ? { turnId: req.turnId, verdict: 'approve' as const, narration: '땅속에서 뼈 소리가 난다.', effects: [{ type: 'spawn-encounter' as const, persona, intro: '흙더미가 들썩이더니 뼈다귀 손이 불쑥 튀어나온다.' }] }
-                : { turnId: req.turnId, verdict: 'approve' as const, narration: '해보아라.', diceRoll: { required: true, stat: 'tongue' as const, dc: 1 } },
-            ),
+            Promise.resolve({
+              turnId: req.turnId,
+              verdict: 'approve' as const,
+              narration: '해보아라.',
+              diceRoll: { required: true, stat: 'tongue' as const, dc: 1 },
+              outcomes: {
+                success: {
+                  narration: '땅속에서 뼈 소리가 난다.',
+                  effects: [{ type: 'spawn-encounter' as const, persona, intro: '흙더미가 들썩이더니 뼈다귀 손이 불쑥 튀어나온다.' }],
+                },
+                failure: { narration: '아무 일도 없다.' },
+              },
+            }),
         },
       })
       await useGameStore.getState().persuade('괜히 땅을 한번 파본다')
@@ -306,24 +314,27 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
         name: '뼈다귀 스켈레톤 덜그럭', role: '파묻힌 광부의 유해', personality: '언짢다',
         want: '잠', weakness: '자장가', habit: '턱뼈 딱딱', flaw: '갈비뼈 세다 맒',
       }
-      let spawnedOnce = false
       useGameStore.setState({
         gm: {
           ...original,
           turn: (req) => {
-            if (req.turnType === 'dice-result') {
-              if (!spawnedOnce) {
-                spawnedOnce = true
-                return Promise.resolve({
-                  turnId: req.turnId, verdict: 'approve' as const, narration: '뼈 소리가 난다.',
-                  effects: [{ type: 'spawn-encounter' as const, persona, intro: '뼈다귀 손이 튀어나온다.' }],
-                })
-              }
-              return Promise.resolve({ turnId: req.turnId, verdict: 'approve' as const, narration: '먹히지 않았다.' })
+            // 전투 설득은 DC 30(확정 실패 — 비해소 굴림)
+            if (req.turnType === 'combat-persuasion') {
+              return Promise.resolve({
+                turnId: req.turnId, verdict: 'approve' as const, narration: '해보아라.',
+                diceRoll: { required: true, stat: 'tongue' as const, dc: 30 },
+                outcomes: { success: { narration: '물러난다.' }, failure: { narration: '먹히지 않았다.' } },
+              })
             }
-            // 소환 유도는 DC 1(확정 성공), 전투 설득은 DC 30(확정 실패 — 비해소 굴림)
-            const dc = req.turnType === 'combat-persuasion' ? 30 : 1
-            return Promise.resolve({ turnId: req.turnId, verdict: 'approve' as const, narration: '해보아라.', diceRoll: { required: true, stat: 'tongue' as const, dc } })
+            // 소환 유도는 DC 1(확정 성공) — 성공 갈래에 spawn이 실린다
+            return Promise.resolve({
+              turnId: req.turnId, verdict: 'approve' as const, narration: '해보아라.',
+              diceRoll: { required: true, stat: 'tongue' as const, dc: 1 },
+              outcomes: {
+                success: { narration: '뼈 소리가 난다.', effects: [{ type: 'spawn-encounter' as const, persona, intro: '뼈다귀 손이 튀어나온다.' }] },
+                failure: { narration: '조용하다.' },
+              },
+            })
           },
         },
       })
@@ -348,11 +359,19 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
         gm: {
           ...original,
           turn: (req) =>
-            Promise.resolve(
-              req.turnType === 'dice-result'
-                ? { turnId: req.turnId, verdict: 'approve' as const, narration: '당신은 광산을 등졌다.', effects: [{ type: 'ending' as const, ending: { type: 'gameover' as const, cause: '겁에 질려 광산을 떠났다' } }] }
-                : { turnId: req.turnId, verdict: 'approve' as const, narration: '그래, 가거라.', diceRoll: { required: true, stat: 'tongue' as const, dc: 1 } },
-            ),
+            Promise.resolve({
+              turnId: req.turnId,
+              verdict: 'approve' as const,
+              narration: '그래, 가거라.',
+              diceRoll: { required: true, stat: 'tongue' as const, dc: 1 },
+              outcomes: {
+                success: {
+                  narration: '당신은 광산을 등졌다.',
+                  effects: [{ type: 'ending' as const, ending: { type: 'gameover' as const, cause: '겁에 질려 광산을 떠났다' } }],
+                },
+                failure: { narration: '발이 떨어지지 않는다.' },
+              },
+            }),
         },
       })
       await useGameStore.getState().persuade('너무 무서워서 도망가고 싶다고 빈다')
@@ -614,16 +633,21 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
         useGameStore.getState().move(found.nodeId)
         if (useGameStore.getState().game!.currentNodeId !== found.nodeId) continue
 
-        // 승인 → dice-result의 stateChanges ±5 위반 → 재판단도 위반 → 최종 reject
+        // 승인 → 성공 갈래 effects ±5 위반 → 재판단도 위반 → 최종 reject
         useGameStore.setState({
           gm: {
             generateWorld: (r) => original.generateWorld(r),
             epilogue: (r) => original.epilogue(r),
             turn: (r) => {
               if (r.turnType === 'free-action')
-                return Promise.resolve({ turnId: r.turnId, verdict: 'approve' as const, narration: '좋다, 해보아라.', diceRoll: { required: true, stat: 'tongue', dc: 1 } })
-              if (r.turnType === 'dice-result')
-                return Promise.resolve({ turnId: r.turnId, verdict: 'approve' as const, narration: '통했다!', stateChanges: { hp: -99 } })
+                return Promise.resolve({
+                  turnId: r.turnId, verdict: 'approve' as const, narration: '좋다, 해보아라.',
+                  diceRoll: { required: true, stat: 'tongue', dc: 1 },
+                  outcomes: {
+                    success: { narration: '통했다!', effects: [{ type: 'stats' as const, changes: { hp: -99 } }] },
+                    failure: { narration: '빗나갔다.' },
+                  },
+                })
               if (r.turnType === 'rejudge')
                 return Promise.resolve({ turnId: r.turnId, verdict: 'approve' as const, narration: '고집한다.', stateChanges: { hp: -99 } })
               return original.turn(r)
@@ -677,9 +701,14 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
           epilogue: (r: Parameters<typeof original.epilogue>[0]) => original.epilogue(r),
           turn: (r: Parameters<typeof original.turn>[0]) => {
             if (r.turnType === 'free-action')
-              return Promise.resolve({ turnId: r.turnId, verdict: 'approve' as const, narration: '좋다.', diceRoll: { required: true, stat: 'tongue' as const, dc: 1 } })
-            if (r.turnType === 'dice-result')
-              return Promise.resolve({ turnId: r.turnId, verdict: 'approve' as const, narration: '대가가 따른다.', stateChanges: { hp } })
+              return Promise.resolve({
+                turnId: r.turnId, verdict: 'approve' as const, narration: '좋다.',
+                diceRoll: { required: true, stat: 'tongue' as const, dc: 1 },
+                outcomes: {
+                  success: { narration: '대가가 따른다.', effects: [{ type: 'stats' as const, changes: { hp } }] },
+                  failure: { narration: '빗나갔다.' },
+                },
+              })
             return original.turn(r)
           },
         })

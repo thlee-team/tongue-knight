@@ -17,8 +17,11 @@ import type { FreeActionState } from '@/core/freeAction'
 import type { LogEntry } from '@/core/log'
 import type { PendingRoll, WorldNarrative } from '@/gm/session'
 
-/** 저장 구조(GameState·WorldNarrative·세션 상태)가 바뀌면 올린다 — 이전 버전 세이브는 폐기된다 */
-export const SAVE_SCHEMA_VERSION = 1
+/**
+ * 저장 구조(GameState·WorldNarrative·세션 상태)가 바뀌면 올린다 — 이전 버전 세이브는 폐기된다.
+ * v2: PendingRoll에 outcomes 갈래 번들 추가 (decisions/0013 — 복원 후 굴림도 LLM 호출 0)
+ */
+export const SAVE_SCHEMA_VERSION = 2
 
 const STORAGE_KEY = 'tongue-knight:save'
 
@@ -80,10 +83,25 @@ export function loadPersistedSave(storage: SaveStorage | null = defaultStorage()
         log,
       } = parsed as PersistedRun
       if (game?.player && game.saves?.lastNodeEntry && narrative?.encounterDetails) {
+        // pendingRoll은 복원 후 굴림이 즉시 딛는 필드 — 갈래 번들 골격이 없으면(부분 손상)
+        // 대기 굴림만 폐기하고 판은 살린다. freeAction도 함께 내려 재발동 규약이 자유행동을
+        // 재구성하게 한다 (awaiting-dice인데 굴림 정보가 없는 모순 상태 방지)
+        const rollIntact =
+          pendingRoll === null ||
+          (typeof pendingRoll.outcomes?.success?.narration === 'string' &&
+            typeof pendingRoll.outcomes.failure?.narration === 'string')
         // log는 복원 즉시 순회(reduce)하는 필드 — 배열이 아니면(부분 손상 등) 그대로
         // 넘겼다가 이어하기가 크래시로 끝난다 (Codex 리뷰 P2 PR #34). 필드 단위 손상은
         // 빈 배열로 폴백해 판 자체는 살린다 — 로그 없던 세이브와 같은 경로
-        return { game, narrative, combat, trapSession, freeAction, pendingRoll, log: Array.isArray(log) ? log : [] }
+        return {
+          game,
+          narrative,
+          combat,
+          trapSession,
+          freeAction: rollIntact ? freeAction : null,
+          pendingRoll: rollIntact ? pendingRoll : null,
+          log: Array.isArray(log) ? log : [],
+        }
       }
     }
   } catch {

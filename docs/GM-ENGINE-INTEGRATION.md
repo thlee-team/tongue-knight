@@ -206,15 +206,26 @@ const r = await session.ask({
 
   "difficulty": "medium",                      // dc와의 정합성을 검증기가 대조한다
   "rationale": "상관에 대한 불만을 찌른 말이라 먹힐 여지가 있다",
-  "leverage": { "used": ["상관에 대한 불만"], "impact": "minor", "dcAdjustment": -2 },
-  "outcomes": {                                // ★ 굴리기 전에 이미 정해져 있다
-    "success": "코볼트가 곡괭이를 내리고 옆으로 비켜선다.",
-    "failure": "코웃음 치며 곡괭이를 고쳐 쥔다. 다만 눈길이 통로 안쪽을 한 번 훑는다."
+  "leverageImpact": "minor",                   // 중첩 객체는 스키마 복잡도 한계로 평평하게
+  "dcAdjustment": -2,
+  "outcomes": {                                // ★ 굴리기 전에 서술+정산이 양 갈래로 확정된다
+    "success": {
+      "narration": "코볼트가 곡괭이를 내리고 옆으로 비켜선다.",
+      "effects": ["{\"type\":\"flags\",\"set\":{\"koboldYielded\":true}}"]
+    },
+    "failure": {
+      "narration": "코웃음 치며 곡괭이를 고쳐 쥔다. 다만 눈길이 통로 안쪽을 한 번 훑는다.",
+      "effects": ["{\"type\":\"stats\",\"changes\":{\"hp\":-2}}"]
+    }
   },
-  "attitudeDelta": 1,
-  "stateChanges": { "hp": -2, "flags": { "koboldWarned": true } }
+  "attitudeDelta": 1
 }
 ```
+
+> **effects는 JSON 문자열 배열**이다 — effect를 객체 스키마로 펼치면(`$defs` 공유 포함)
+> 구조화 출력이 `400 "Schema is too complex."`로 거부된다(실호출 확인, decisions/0013).
+> `normalizeAdjudication`이 파싱하고 `effectsWithinRuleset` 검증기 + core가 형태·한도를
+> 강제한다. effect의 정확한 형태는 안정 구간 `effectsChannelSection`이 가르친다.
 
 엔진 반환값은 이 응답을 감싼 형태다.
 
@@ -231,30 +242,30 @@ const r = await session.ask({
 }
 ```
 
-**`GMTurnResponse`로 축약** — `{ turnId, verdict, narration, diceRoll, stateChanges }`.
-`difficulty`·`rationale`·`leverage`·`outcomes`·`attitudeDelta`는 계약 밖이므로
-**어댑터가 보관**했다가 다음 단계에서 쓴다.
+**`GMTurnResponse`로 축약** — `{ turnId, verdict, narration, diceRoll, outcomes }`.
+outcomes 갈래의 effects 문자열은 어댑터를 거치며 파싱된 객체로 전달된다.
+`difficulty`·`rationale`·`leverageImpact`·`attitudeDelta`는 계약 밖이므로 버린다.
 
-**이후 플로우 — 여기가 핵심이다**
+**이후 플로우 — 여기가 핵심이다 (decisions/0013)**
 
 ```
 verdict === 'reject'  → 재시도 카운트 차감, 서술만 출력. 끝
-verdict === 'approve' → diceRoll을 core에 넘긴다 (GM은 DC만 제시했다)
+verdict === 'approve' → diceRoll + outcomes 번들이 PendingRoll에 실려 굴림 대기
+                        (세이브에도 실린다 — 새로고침 복원 후 굴림도 LLM 호출 0)
                         ↓
                      core 주사위 (performCheck)
                         ↓
-                     성공 → outcomes.success 를 그대로 출력
-                     실패 → outcomes.failure 를 그대로 출력
+                     core가 갈래 선택 — GM 재호출 없음:
+                     성공 → outcomes.success.narration 출력 + .effects 검증·적용
+                     실패 → outcomes.failure.narration 출력 + .effects 검증·적용
                         ↓
-                     stateChanges를 core가 검증·적용 (±5 클램프)
+                     검증 위반 시 판정 턴을 앵커로 rejudge 1회 → 재실패 시 최종 reject
 ```
 
-**`outcomes`가 있으므로 결과 통보용 LLM 재호출이 필요 없다.**
-기존 `session.ts`의 `dice-result` 턴은 생략 가능하다 — 턴당 왕복이 2회에서 1회로 줄고
-지연이 절반이 된다. 다만 `dice-result` 경로를 유지하고 싶으면 `aux.phase: 'narrate'`로
-호출하면 된다(그 국면에서는 결과 확정 서술이 허용된다).
+**dice-result 턴은 없다.** 굴림 결과 통보용 LLM 재호출이 프로토콜에서 제거됐다 —
+턴당 왕복은 항상 1회다 (rejudge는 위반 시에만 도는 예외 경로).
 
-`stateChanges` 검증은 **엔진과 core 양쪽에서 한다.** 중복이 아니라 경계 방어다 —
+effects 검증은 **엔진과 core 양쪽에서 한다.** 중복이 아니라 경계 방어다 —
 mock GM 등 엔진을 안 거친 경로에서도 core는 스스로 지켜야 한다.
 
 ---
@@ -317,7 +328,8 @@ LLM 응답 → 스키마·룰 검증 → 위반 시 사유+교정지시를 붙�
 
 - [ ] `GmClient` 세 메서드를 모두 구현했는가 (mock과 교체 가능해야 한다)
 - [ ] `turnId`를 응답에 에코하는가
-- [ ] `outcomes`를 보관했다가 주사위 후에 쓰는가 (안 쓰면 왕복이 2회로 돌아간다)
+- [ ] `outcomes` 갈래 번들(서술+effects)을 계약으로 넘기는가 — 굴림 후 갈래 선택은
+      core 몫이다 (dice-result 턴 없음, decisions/0013)
 - [ ] `brief`를 세션 안정 구간에 넣었는가 (안 넣으면 판정이 세계관을 모른다)
 - [ ] `issues`가 있을 때 그 조각만 mock으로 메우고 게임은 시작시키는가
 - [ ] 세이브/로드에서 `session.snapshot()/restore()`를 함께 부르는가

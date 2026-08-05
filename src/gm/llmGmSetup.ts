@@ -67,12 +67,11 @@ function makeClient(engine: PromptEngine, gameNo: number, onProgress?: GmProgres
   })
 }
 
-/** 콘솔 로그용 턴 용도 라벨 — RULES.md 10절 호출 시점 3종 + 턴 5종 */
+/** 콘솔 로그용 턴 용도 라벨 — RULES.md 10절 호출 시점 3종 + 턴 4종 (dice-result 없음, decisions/0013) */
 const TURN_PURPOSE: Record<GMTurnRequest['turnType'], string> = {
   'free-action': '자유행동 판정',
   negotiation: '교섭 판정',
   'combat-persuasion': '전투 설득 판정',
-  'dice-result': '주사위 결과 통보',
   rejudge: '재판단',
 }
 
@@ -81,8 +80,8 @@ const TURN_PURPOSE: Record<GMTurnRequest['turnType'], string> = {
  * (khai 요청 2026-08-05: 게임 로그가 아니라 콘솔 로그로).
  *
  * GmClient 계약 경계의 전문이다 — 엔진이 내부에서 쪼개는 실제 모델 호출(시작 생성은
- * 수십 회)은 ray의 prompt-engine 계층이라 여기서 보이지 않는다. dice-result가 0ms대로
- * 찍히면 판정 응답의 outcomes를 재사용한 것 (호출 0회 — [gm:turn-cached] 진행 로그와 대응)
+ * 수십 회)은 ray의 prompt-engine 계층이라 여기서 보이지 않는다. 굴림 결과는 GM 호출
+ * 없이 판정 응답의 outcomes 번들에서 core가 고르므로 여기 찍히지 않는다 (decisions/0013)
  */
 function withConsoleLogging(gm: GmClient): GmClient {
   let callSeq = 0

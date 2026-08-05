@@ -38,7 +38,17 @@ async function makeRun(): Promise<PersistedRun> {
     trapSession: null,
     // 세션 상태·로그도 저장 대상 — 대표 값을 실어 왕복을 검증 (Codex 리뷰 P1 PR #34)
     freeAction: { phase: 'awaiting-dice', usesLeft: 2, retriesLeft: 1 },
-    pendingRoll: { dc: 13, turnId: 't3', turnType: 'free-action', userInput: '바닥을 파본다' },
+    pendingRoll: {
+      dc: 13,
+      turnId: 't3',
+      turnType: 'free-action',
+      userInput: '바닥을 파본다',
+      // 갈래 번들도 세이브 대상 (decisions/0013) — 복원 후 굴림이 LLM 호출 없이 이걸 딛는다
+      outcomes: {
+        success: { narration: '흙 속에서 반짝임이 보인다.', effects: [{ type: 'items', add: ['은 조각'] }] },
+        failure: { narration: '흙먼지만 날린다.' },
+      },
+    },
     log: [{ id: 7, channel: 'player', kind: 'event', tokens: ['새로운 모험이 시작되었다.'] }],
   }
 }
@@ -82,6 +92,19 @@ describe('persistSave / loadPersistedSave', () => {
     const loaded = loadPersistedSave(storage)
     expect(loaded).not.toBeNull() // 판 자체는 살린다 — 로그 없던 세이브와 같은 경로
     expect(loaded!.log).toEqual([])
+  })
+
+  it('pendingRoll의 갈래 번들 골격이 없으면(부분 손상) 대기 굴림·자유행동만 폐기하고 판은 살린다', async () => {
+    const storage = createFakeStorage()
+    persistSave(await makeRun(), storage)
+    const key = [...storage.map.keys()][0]
+    const raw = JSON.parse(storage.map.get(key)!) as { pendingRoll: Record<string, unknown> }
+    delete raw.pendingRoll.outcomes // 복원 후 굴림이 즉시 딛는 필드 (decisions/0013)
+    storage.map.set(key, JSON.stringify(raw))
+    const loaded = loadPersistedSave(storage)
+    expect(loaded).not.toBeNull() // 판 자체는 살린다
+    expect(loaded!.pendingRoll).toBeNull()
+    expect(loaded!.freeAction).toBeNull() // awaiting-dice 모순 방지 — 재발동 규약이 재구성
   })
 
   it('스키마 버전 불일치는 조용히 폐기한다 (항목 삭제)', async () => {

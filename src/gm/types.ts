@@ -2,18 +2,35 @@
 //
 // 호출 시점 3종 (PROJECT.md 시작 시 생성 / RULES.md 3·6·9·10절 / decisions/0003):
 //   1. 시작 생성 — 페르소나·인카운터 디테일·묘사 서술·단서 텍스트·폴백 (게임 시작 시 1회)
-//   2. GM 턴 — 자유행동·교섭·전투 중 설득·주사위 결과 통보·재판단 (런타임 반복)
+//   2. GM 턴 — 자유행동·교섭·전투 중 설득·재판단 (런타임 반복. 굴림 결과는 GM에
+//      통보하지 않는다 — 판정 응답의 outcomes 양 갈래에서 core가 고른다, decisions/0013)
 //   3. 에필로그 — 플레이 이력 반영 엔딩 문구 (엔딩 시 1회)
 //
 // GMResponse는 PROJECT.md 초안을 따른다. 이 파일의 인터페이스 변경은 사전 승인 대상
 // (AGENTS.md). 미확정 항목은 [열린 결정]으로 표시.
 
 import type { BossCrack, EncounterKind, EndingInfo, FollowUpContent, Item, Persona, Stats, Verdict } from '@/core/types'
-import type { CheckKind, CheckResult } from '@/core/dice'
 import type { StateChanges } from '@/core/stateChanges'
 import type { GMEffect } from '@/core/gmEffects'
 
 // ── GMResponse (PROJECT.md 초안) ────────────────────────────────────────────
+
+/**
+ * 갈래 결과 — 서술과 정산이 한 몸이다 (khai 결정 2026-08-05, decisions/0013).
+ * GM의 판단은 원자적: "승인한다, 성공하면 이 일이(서술+정산), 실패하면 저 일이 일어난다"
+ */
+export interface GMOutcome {
+  /** 이 갈래가 확정됐을 때의 결과 서술 — 굴림 눈금과 무관해야 한다 (사전 확정) */
+  narration: string
+  /** 이 갈래가 확정됐을 때 적용될 정산 (RULES.md 10절 — core가 적용 시점 상태로 재검증) */
+  effects?: GMEffect[]
+}
+
+/** 승인 시점에 사전 확정되는 성공/실패 양 갈래 — 주사위는 갈래를 고를 뿐이다 (RULES.md 10절) */
+export interface GMOutcomes {
+  success: GMOutcome
+  failure: GMOutcome
+}
 
 export interface GMResponse {
   /** GM 설득 판정 2종 — tell_me_more 없음 (RULES.md 3절) */
@@ -27,9 +44,17 @@ export interface GMResponse {
    */
   diceRoll?: { required: boolean; stat: keyof Stats; dc: number }
   /**
+   * approve + diceRoll 응답의 양 갈래 결과 번들 (decisions/0013) — 굴림 후 GM 재호출
+   * 없이 core가 갈래를 골라 서술 출력·effects 적용한다. 누락 시 session이 폴백 번들로
+   * 보정한다 (정산 없는 중립 서술)
+   */
+  outcomes?: GMOutcomes
+  /**
    * GM 행위 목록 (RULES.md 10절, decisions/0010) — 스키마가 곧 권한.
-   * dice-result·rejudge 응답에서만 적용되고, core가 상태 기준으로 검증한다
-   * (위반 시 재판단). 흐름 제어형(spawn-encounter/teleport/ending)은 응답당 최대 1개.
+   * 정산은 갈래가 확정된 뒤에만 적용된다: 판정 응답에서는 outcomes의 갈래별 effects가
+   * 정산 통로이고, 이 최상위 effects는 **rejudge 응답**(갈래 확정 후 반려 교정)에서만
+   * 읽힌다. core가 상태 기준으로 검증한다 (위반 시 재판단). 흐름 제어형
+   * (spawn-encounter/teleport/ending)은 응답당 최대 1개.
    */
   effects?: GMEffect[]
   /**
@@ -85,8 +110,7 @@ export type GMTurnType =
   | 'free-action' // 자유행동 (모든 "내 턴" 공통 — 인카운터·묘사·탐사, RULES.md 3절)
   | 'negotiation' // 교섭 인카운터 대화
   | 'combat-persuasion' // 전투 중 설득 (페르소나에 따라 — RULES.md 4절)
-  | 'dice-result' // core가 굴린 주사위 결과 통보 → 결과 서술 (RULES.md 10절)
-  | 'rejudge' // stateChanges ±5 위반 재판단 요청 (RULES.md 10절)
+  | 'rejudge' // effects 위반 재판단 요청 (RULES.md 10절 — 갈래 확정 후 정산 교정)
 
 interface GMTurnRequestBase {
   /** 늦게 온 응답 폐기용 — 응답에 에코된다 (비동기 턴 검증, AGENTS.md 리뷰 규칙) */
@@ -130,13 +154,8 @@ export type GMTurnRequest =
       userInput: string
     })
   | (GMTurnRequestBase & {
-      turnType: 'dice-result'
-      /** core가 굴린 판정 결과 (조작 불가 보장 — 10절) */
-      diceResult: CheckResult & { checkKind: CheckKind }
-    })
-  | (GMTurnRequestBase & {
       turnType: 'rejudge'
-      /** 미승인 사유 + 직전 응답 */
+      /** 미승인 사유 + 직전 응답 (갈래 확정 후의 정산 교정 — 응답은 최상위 effects로) */
       rejudge: { reason: string; previous: GMResponse }
     })
 

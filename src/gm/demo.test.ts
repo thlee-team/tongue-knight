@@ -62,19 +62,14 @@ describe('mock GM 데모 — 전체 플로우 출력', () => {
     log(`GM(${approved.verdict}): ${approved.narration}`)
     log(`  → diceRoll 요구: ${approved.diceRoll!.stat}, DC ${approved.diceRoll!.dc}`)
 
-    // 3. core가 주사위를 굴려 결과 통보
+    // 3. core가 주사위를 굴려 갈래 선택 — GM 재호출 없음 (decisions/0013)
     log('')
-    log('══ 3. 주사위 → 결과 통보 ══')
+    log('══ 3. 주사위 → 갈래 선택 (사전 확정 번들) ══')
     const check = performCheck(rng, 'negotiation', state.player.stats, approved.diceRoll!.dc)
     log(`core 굴림: d20=${check.roll} + 수정치 ${check.modifier} = ${check.total} vs DC ${check.dc} → ${check.success ? '성공' : '실패'}`)
-    const outcome = await gm.turn({
-      ...turnBase,
-      turnId: 't3',
-      turnType: 'dice-result',
-      diceResult: { ...check, checkKind: 'negotiation' },
-    })
-    log(`GM: ${outcome.narration}`)
-    if (outcome.stateChanges) log(`  → stateChanges: ${JSON.stringify(outcome.stateChanges)}`)
+    const outcome = check.success ? approved.outcomes!.success : approved.outcomes!.failure
+    log(`GM(사전 확정 갈래): ${outcome.narration}`)
+    if (outcome.effects) log(`  → effects: ${JSON.stringify(outcome.effects)}`)
 
     // 4. 에필로그
     log('')

@@ -139,19 +139,17 @@ function wiringDriver() {
           case 'epilogue':
             return { epilogue: '광산에는 다시 곡괭이 소리가 울린다.' }
           default: {
-            // 결과 통보 턴은 서술만 받는다 (diceResultSchema)
-            const last = req.messages[req.messages.length - 1]?.content ?? ''
-            if (last.includes('"turnType": "dice-result"')) {
-              return { narration: '상대가 천천히 고개를 든다.' }
-            }
-            // 턴 판정 — approve + 굴림 + 성공/실패 서술
+            // 턴 판정 — approve + 굴림 + 갈래 번들 (effects는 JSON 문자열 — 전송 표현)
             return {
               verdict: 'approve',
               narration: '상대가 눈을 가늘게 뜬다.',
               diceRoll: { required: true, stat: 'tongue', dc: 12 },
               difficulty: 'medium',
               rationale: '말로 풀 여지가 있다',
-              outcomes: { success: '상대가 길을 비킨다.', failure: '상대가 등을 돌린다.' },
+              outcomes: {
+                success: { narration: '상대가 길을 비킨다.' },
+                failure: { narration: '상대가 등을 돌린다.', effects: [JSON.stringify({ type: 'stats', changes: { hp: -2 } })] },
+              },
             }
           }
         }
@@ -194,7 +192,7 @@ describe('긴 서술은 잘라서 내보낸다', () => {
             verdict: 'approve',
             narration,
             diceRoll: { required: true, stat: 'tongue', dc: 13 },
-            outcomes: { success: long, failure: '상대가 등을 돌린다.' },
+            outcomes: { success: { narration: long }, failure: { narration: '상대가 등을 돌린다.' } },
           }
         },
       },
@@ -432,23 +430,20 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
     expect(turnCall.schema, '구조화 출력 스키마가 실려야 한다').toBeDefined()
   })
 
-  // 실호출에서 잡힌 결함: 결과 통보 턴에 판정 스키마·검증기를 보내 매번 반려되고
-  // 폴백으로 떨어졌다. GM 서술이 게임에 도달하지 못하고 하드코딩 문구만 나왔다.
-  it('굴림 결과 통보는 GM 서술을 그대로 가져온다 — 폴백으로 새지 않는다', async () => {
+  // 갈래 번들의 어댑터 통과 검증 — effects JSON 문자열(전송 표현)이 파싱된 객체로 전달된다
+  it('갈래 번들이 계약으로 전달된다 — effects 문자열은 객체로 파싱 (decisions/0013)', async () => {
     const driver = createMockDriver({
       script: {
-        respond(req) {
-          const last = req.messages[req.messages.length - 1]?.content ?? ''
-          // 결과 통보 턴이면 verdict·diceRoll 없이 서술만 낸다 (스키마가 그것만 요구한다)
-          if (last.includes('"turnType": "dice-result"')) {
-            return { narration: '광부가 헛기침을 하며 슬쩍 비켜선다.' }
-          }
+        respond() {
           return {
             verdict: 'approve',
             narration: '광부가 눈을 가늘게 뜬다.',
             diceRoll: { required: true, stat: 'tongue', dc: 12 },
             difficulty: 'medium',
-            outcomes: { success: '길이 열린다.', failure: '등을 돌린다.' },
+            outcomes: {
+              success: { narration: '길이 열린다.', effects: [JSON.stringify({ type: 'items', add: ['소금 덩이'] })] },
+              failure: { narration: '등을 돌린다.' },
+            },
           }
         },
       },
@@ -458,34 +453,21 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
 
     const r = await gm.turn({
       turnId: 'd1',
-      turnType: 'dice-result',
-      diceResult: {
-        kind: 'negotiation',
-        roll: 15,
-        modifier: 1,
-        total: 16,
-        dc: 12,
-        success: true,
-        checkKind: 'negotiation',
-      },
+      turnType: 'negotiation',
+      userInput: '근무표를 들이민다',
       player: { stats: { vitality: 10, attack: 10, defense: 10, tongue: 12, luck: 10 }, hp: 20, inventory: [] },
       node: { id: 'n1', floor: 1, kind: 'negotiation' },
       history: [],
     })
-
-    expect(r.narration).toBe('광부가 헛기침을 하며 슬쩍 비켜선다.')
-    // 결과 통보 응답에는 굴림이 없어야 한다 — 이미 굴렸다
-    expect(r.diceRoll).toBeUndefined()
-    // 판정 스키마를 보냈다면 재요청이 돌았을 것이다
-    const resultCall = driver.calls.find((c) =>
-      c.messages.some((m) => m.content.includes('"turnType": "dice-result"')),
-    )
-    expect(resultCall?.messages.some((m) => m.content.includes('승인되지 않았다'))).toBe(false)
+    expect(r.outcomes).toEqual({
+      success: { narration: '길이 열린다.', effects: [{ type: 'items', add: ['소금 덩이'] }] },
+      failure: { narration: '등을 돌린다.' },
+    })
   })
 
-  // d20 GM은 굴리기 전에 "성공하면 A, 실패하면 B"를 정한다. 판정 응답이 그걸 담고 있으므로
-  // 결과 통보는 고르기만 하면 된다 — 호출을 한 번 아낀다 (실측 7~29초).
-  it('굴림 결과 통보는 판정 응답의 서술을 재사용한다 — 호출 0회', async () => {
+  // d20 GM은 굴리기 전에 "성공하면 A, 실패하면 B"를 정한다. 판정 응답이 그걸 번들로 담으므로
+  // 굴림은 core가 갈래를 고를 뿐이다 — GM 호출 0회 (decisions/0013).
+  it('굴림 단계는 GM을 호출하지 않는다 — 판정 응답 번들에서 갈래 선택', async () => {
     const { gm, driver } = makeClient()
     const rng = createSeededRng(31)
     const { state, narrative } = await startNewGame(gm, rng)
@@ -517,31 +499,6 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
     expect(driver.calls.length, '결과 통보에 GM을 다시 부르면 안 된다').toBe(callsAfterVerdict)
     // 굴림 결과에 맞는 쪽이 나와야 한다 (mock 드라이버가 준 outcomes)
     expect(rolled.narrations.at(-1)).toBe(rolled.success ? '상대가 길을 비킨다.' : '상대가 등을 돌린다.')
-  })
-
-  it('useOutcomes:false면 결과 통보에 GM을 다시 부른다', async () => {
-    const driver = wiringDriver()
-    const engine = createPromptEngine({ driver, stable: [], policy: { maxRetries: 1, now: () => 0 } })
-    const gm = createLlmGmClient({ engine, ruleset: TK, scenario: SCENARIO, useOutcomes: false })
-
-    const before = driver.calls.length
-    await gm.turn({
-      turnId: 'x:dice',
-      turnType: 'dice-result',
-      diceResult: {
-        kind: 'negotiation',
-        roll: 15,
-        modifier: 1,
-        total: 16,
-        dc: 12,
-        success: true,
-        checkKind: 'negotiation',
-      },
-      player: { stats: { vitality: 10, attack: 10, defense: 10, tongue: 12, luck: 10 }, hp: 20, inventory: [] },
-      node: { id: 'n1', floor: 1, kind: 'negotiation' },
-      history: [],
-    })
-    expect(driver.calls.length).toBeGreaterThan(before)
   })
 
   it('엔진이 실패하면 던진다 — session.ts의 폴백 계층이 받아야 한다', async () => {

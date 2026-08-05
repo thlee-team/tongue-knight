@@ -405,28 +405,9 @@ export function d20GmValidators(ruleset: D20Ruleset): Validator<AdjudicationLike
   ]
 }
 
-/**
- * 굴림 결과 통보(dice-result) 전용 검증기.
- *
- * 이 턴에는 판정이 없다 — 주사위는 이미 굴렸고 GM은 결과를 서술만 한다. 그래서
- * "승인했으면 굴림을 제시하라"(verdictRollConsistency)와 "성패를 확정하지 마라"
- * (doesNotResolveOutcome)를 뺀다. 두 검증기를 그대로 두면 정상 응답이 매번 반려되어
- * 재요청 → 폴백으로 떨어지고, GM 서술이 게임에 영영 도달하지 못한다(실호출로 확인).
- *
- * 남기는 것: 상태 변화 한계 · 플레이어 선택 대행 금지 · 금지 개념 · 서술 규약.
- */
-export function d20ResultValidators(ruleset: D20Ruleset): Validator<AdjudicationLike>[] {
-  return [
-    stateChangesWithinRuleset(ruleset),
-    doesNotDecideForPlayer(),
-    noForbiddenConcepts(ruleset),
-    narrationDiscipline(ruleset),
-  ]
-}
-
 // ── 확장 필드 검증 (schemas.ts의 리치 포맷) ─────────────────────────────────
 
-import { DIFFICULTY_RANGE, type DifficultyLevel } from './schemas'
+import { DIFFICULTY_RANGE, EFFECT_TYPES, type DifficultyLevel } from './schemas'
 
 interface RichAdjudication extends AdjudicationLike {
   difficulty?: unknown
@@ -434,6 +415,7 @@ interface RichAdjudication extends AdjudicationLike {
   leverageImpact?: unknown
   dcAdjustment?: unknown
   rationale?: unknown
+  effects?: unknown
 }
 
 /**
@@ -478,7 +460,9 @@ export function difficultyMatchesDc(ruleset?: D20Ruleset): Validator<RichAdjudic
 
 /**
  * 승인했으면 성공/실패 결과를 미리 정했는가.
- * d20 GM은 굴리기 전에 양쪽 결과를 정한다. 이게 있으면 결과 통보용 재호출이 필요 없다.
+ * d20 GM은 굴리기 전에 양쪽 결과를 정한다 — 굴림은 갈래를 고를 뿐이고, 굴림 결과 통보용
+ * 재호출은 없다 (decisions/0013). 갈래는 번들({narration, effects?})이 정식이고,
+ * 구형(문자열 서술)도 전환기 호환으로 받는다.
  */
 export function outcomesDeclared(): Validator<RichAdjudication> {
   return {
@@ -497,13 +481,191 @@ export function outcomesDeclared(): Validator<RichAdjudication> {
       const out: Violation[] = []
       for (const key of ['success', 'failure'] as const) {
         const v = (o as Record<string, unknown>)[key]
-        if (typeof v !== 'string' || v.trim().length === 0) {
+        const narration = typeof v === 'string' ? v : isRecord(v) && typeof v.narration === 'string' ? v.narration : ''
+        if (narration.trim().length === 0) {
           out.push({
             code: 'ROLE_NO_OUTCOMES',
             field: `outcomes.${key}`,
-            detail: `${key} 결과가 비어 있음`,
-            fix: `outcomes.${key}에 그 경우 무엇이 벌어지는지 쓰라.`,
+            detail: `${key} 결과 서술이 비어 있음`,
+            fix: `outcomes.${key}.narration에 그 경우 무엇이 벌어지는지 쓰라.`,
           })
+        }
+      }
+      return out
+    },
+  }
+}
+
+// ── effects 검증 (RULES 10절 한도표, decisions/0013) ────────────────────────
+
+const FLOW_EFFECT_TYPES = ['spawn-encounter', 'teleport', 'ending']
+const STUN_TURNS_RANGE: [number, number] = [1, 3]
+
+/** 한 effects 배열의 형태·한도 검증 — 위치 라벨(prefix)로 위반 지점을 특정한다 */
+function checkEffectsArray(
+  effects: unknown,
+  prefix: string,
+  clamp: number,
+  numericKeys: string[],
+  candidates: { monsters?: unknown; nodes?: unknown } | null,
+): Violation[] {
+  if (effects === undefined || effects === null) return []
+  const out: Violation[] = []
+  const push = (field: string, detail: string, fix: string) =>
+    out.push({ code: 'RULE_EFFECT_INVALID', field, detail, fix })
+  if (!Array.isArray(effects)) {
+    push(prefix, 'effects가 배열이 아님', 'effects는 행위 객체의 배열이어야 한다.')
+    return out
+  }
+  const monsterPool = candidates && Array.isArray(candidates.monsters) ? new Set(candidates.monsters as string[]) : null
+  const nodePool = candidates && Array.isArray(candidates.nodes) ? new Set(candidates.nodes as string[]) : null
+  const statTotals: Record<string, number> = {}
+  const monsterHpTotals: Record<string, number> = {}
+  let flowCount = 0
+
+  effects.forEach((raw, i) => {
+    const field = `${prefix}[${i}]`
+    // 전송 표현은 JSON 문자열 — 정상 항목은 normalize에서 객체로 파싱된다. 여기 남은
+    // 문자열은 JSON으로 해석되지 않은 것이다 (effectsAsStrings — schemas.ts)
+    if (typeof raw === 'string') {
+      push(field, 'JSON으로 해석되지 않는 문자열', '각 항목은 effect JSON 객체 하나를 온전한 JSON 문자열로 담는다.')
+      return
+    }
+    if (!isRecord(raw) || typeof raw.type !== 'string') {
+      push(field, '행위 객체가 아니거나 type 없음', '각 effect는 type을 가진 객체여야 한다.')
+      return
+    }
+    const type = raw.type
+    if (!(EFFECT_TYPES as readonly string[]).includes(type)) {
+      push(field, `알 수 없는 행위 유형 '${type}'`, `type은 ${EFFECT_TYPES.join(', ')} 중 하나여야 한다.`)
+      return
+    }
+    if (FLOW_EFFECT_TYPES.includes(type)) flowCount++
+    switch (type) {
+      case 'stats': {
+        if (!isRecord(raw.changes)) {
+          push(`${field}.changes`, 'stats인데 changes 객체가 없음', 'stats는 changes에 수치 변화를 담는다.')
+          break
+        }
+        for (const [key, v] of Object.entries(raw.changes)) {
+          if (!numericKeys.includes(key)) push(`${field}.changes.${key}`, `알 수 없는 수치 키`, `changes 키는 ${numericKeys.join(', ')}만 쓴다.`)
+          else if (typeof v !== 'number' || Math.abs(v) > clamp) {
+            push(`${field}.changes.${key}`, `값 ${JSON.stringify(v)} (허용 ±${clamp})`, `수치 변화는 ±${clamp} 이내의 정수여야 한다.`)
+          } else statTotals[key] = (statTotals[key] ?? 0) + v
+        }
+        break
+      }
+      case 'items': {
+        for (const side of ['add', 'remove'] as const) {
+          const list = raw[side]
+          if (list !== undefined && !(Array.isArray(list) && list.every((x) => typeof x === 'string'))) {
+            push(`${field}.${side}`, '문자열 배열이 아님', `items.${side}는 아이템 이름 문자열 배열이다.`)
+          }
+        }
+        break
+      }
+      case 'flags': {
+        const set = raw.set
+        const asRecord = isRecord(set) && Object.values(set).every((v) => typeof v === 'boolean')
+        const asPairs = Array.isArray(set) && set.every((e) => isRecord(e) && typeof e.key === 'string' && typeof e.value === 'boolean')
+        if (!asRecord && !asPairs) push(`${field}.set`, 'boolean 플래그 맵이 아님', 'flags.set은 {key, value:boolean} 목록이다.')
+        break
+      }
+      case 'note':
+        if (typeof raw.text !== 'string' || raw.text.trim().length === 0) push(`${field}.text`, '빈 문구', 'note.text에 남길 문구를 쓴다.')
+        break
+      case 'adjust-monster-hp': {
+        if (typeof raw.delta !== 'number' || Math.abs(raw.delta) > clamp) {
+          push(`${field}.delta`, `값 ${JSON.stringify(raw.delta)} (허용 ±${clamp})`, `몬스터 HP 변화는 ±${clamp} 이내의 정수여야 한다.`)
+        } else if (typeof raw.monsterId === 'string') {
+          monsterHpTotals[raw.monsterId] = (monsterHpTotals[raw.monsterId] ?? 0) + raw.delta
+        }
+        if (typeof raw.monsterId !== 'string' || (monsterPool && !monsterPool.has(raw.monsterId))) {
+          push(`${field}.monsterId`, `대상 몬스터 '${String(raw.monsterId)}'가 후보에 없음`, 'monsterId는 요청의 candidates.monsters 안에서만 고른다.')
+        }
+        break
+      }
+      case 'stun-monster': {
+        const [lo, hi] = STUN_TURNS_RANGE
+        if (typeof raw.turns !== 'number' || raw.turns < lo || raw.turns > hi) {
+          push(`${field}.turns`, `값 ${JSON.stringify(raw.turns)} (허용 ${lo}~${hi})`, `기절 턴 수는 ${lo}~${hi}의 정수여야 한다.`)
+        }
+        if (typeof raw.monsterId !== 'string' || (monsterPool && !monsterPool.has(raw.monsterId))) {
+          push(`${field}.monsterId`, `대상 몬스터 '${String(raw.monsterId)}'가 후보에 없음`, 'monsterId는 요청의 candidates.monsters 안에서만 고른다.')
+        }
+        break
+      }
+      case 'resolve-encounter':
+        break
+      case 'reveal-nodes': {
+        const ids = raw.nodeIds
+        if (!Array.isArray(ids) || ids.length === 0 || !ids.every((x) => typeof x === 'string')) {
+          push(`${field}.nodeIds`, '노드 ID 배열이 아니거나 비어 있음', 'reveal-nodes.nodeIds에 밝힐 노드 ID를 담는다.')
+        } else if (nodePool) {
+          for (const id of ids) if (!nodePool.has(id)) push(`${field}.nodeIds`, `노드 '${id}'가 후보에 없음`, 'nodeIds는 요청의 candidates.nodes 안에서만 고른다.')
+        }
+        break
+      }
+      case 'teleport':
+        if (typeof raw.nodeId !== 'string' || (nodePool && !nodePool.has(raw.nodeId))) {
+          push(`${field}.nodeId`, `노드 '${String(raw.nodeId)}'가 후보에 없음`, 'teleport.nodeId는 요청의 candidates.nodes 안에서만 고른다.')
+        }
+        break
+      case 'spawn-encounter': {
+        const persona = raw.persona
+        const personaKeys = ['name', 'role', 'personality', 'want', 'weakness', 'habit', 'flaw']
+        if (!isRecord(persona) || !personaKeys.every((k) => typeof persona[k] === 'string' && (persona[k] as string).trim().length > 0)) {
+          push(`${field}.persona`, '페르소나 7필드가 채워지지 않음', `spawn-encounter.persona는 ${personaKeys.join(', ')}를 전부 채운다.`)
+        }
+        if (typeof raw.intro !== 'string' || raw.intro.trim().length === 0) {
+          push(`${field}.intro`, '소환 돌입 서술 없음', 'spawn-encounter.intro에 소환 장면 묘사를 쓴다.')
+        }
+        break
+      }
+      case 'ending': {
+        const ending = raw.ending
+        if (!isRecord(ending) || (ending.type !== 'clear' && ending.type !== 'gameover') || typeof ending.cause !== 'string' || ending.cause.trim().length === 0) {
+          push(`${field}.ending`, 'type(clear|gameover)·cause가 채워지지 않음', 'ending은 {type, cause}를 채운다.')
+        }
+        break
+      }
+    }
+  })
+
+  for (const [key, total] of Object.entries(statTotals)) {
+    if (Math.abs(total) > clamp) push(`${prefix}`, `stats.${key} 합산 ${total} (허용 ±${clamp})`, `같은 수치를 여러 effect로 쪼개도 합산이 ±${clamp}를 넘으면 안 된다.`)
+  }
+  for (const [id, total] of Object.entries(monsterHpTotals)) {
+    if (Math.abs(total) > clamp) push(`${prefix}`, `몬스터 '${id}' HP 합산 ${total} (허용 ±${clamp})`, `같은 몬스터의 HP 정산 합산은 ±${clamp} 이내여야 한다.`)
+  }
+  if (flowCount > 1) {
+    push(prefix, `흐름 제어형 행위 ${flowCount}개`, `spawn-encounter·teleport·ending은 한 갈래에 최대 1개만 쓴다.`)
+  }
+  return out
+}
+
+/**
+ * effects가 룰셋 한도 안인가 (RULES 10절 표) — 최상위(rejudge)와 outcomes 양 갈래 전부.
+ * ID 실재는 요청 aux.candidates 목록으로 검사한다 (없으면 생략 — core가 상태 기준으로
+ * 최종 검증하므로 여기는 굴림 전에 걸러 재요청을 아끼는 1차 방어다).
+ */
+export function effectsWithinRuleset(ruleset: D20Ruleset): Validator<RichAdjudication> {
+  const clamp = ruleset.stateChange.clamp
+  const numericKeys = ruleset.stateChange.numericKeys
+  return {
+    name: 'effectsWithinRuleset',
+    check(value, ctx) {
+      const aux = ctx.aux?.candidates
+      const candidates = isRecord(aux) ? (aux as { monsters?: unknown; nodes?: unknown }) : null
+      const out: Violation[] = []
+      out.push(...checkEffectsArray(value.effects, 'effects', clamp, numericKeys, candidates))
+      const o = value.outcomes
+      if (isRecord(o)) {
+        for (const key of ['success', 'failure'] as const) {
+          const branch = o[key]
+          if (isRecord(branch)) {
+            out.push(...checkEffectsArray(branch.effects, `outcomes.${key}.effects`, clamp, numericKeys, candidates))
+          }
         }
       }
       return out
@@ -550,6 +712,7 @@ export function d20RichValidators(ruleset: D20Ruleset): Validator<RichAdjudicati
     ...(d20GmValidators(ruleset) as Validator<RichAdjudication>[]),
     difficultyMatchesDc(ruleset),
     outcomesDeclared(),
+    effectsWithinRuleset(ruleset),
     leverageSane(),
   ]
 }

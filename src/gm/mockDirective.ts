@@ -2,7 +2,8 @@
 // 문법: <롤플레이 텍스트> !<판정> [/ 성공: <정산>] [/ 실패: <정산>] [/ 멘트: <문구>]
 //   판정: 승인 [DC] | 거절 | 역제안   (역제안 = 기계적으로 reject — 재시도 입력으로 응답을 이어간다)
 //   정산: hp+3, +은 조각, +회복 물약(5), -낡은 단검   (콤마 나열, items.add의 "(N)"은 회복량)
-// 승인 응답 시점에 성공/실패 두 갈래 정산이 미리 확정되고, 주사위는 갈래를 고를 뿐이다.
+// 승인 응답 시점에 성공/실패 두 갈래 정산이 outcomes 번들로 확정되고, 주사위는 갈래를
+// 고를 뿐이다 (decisions/0013 — 실제 GM 계약과 동형).
 // 임시 테스트 도구 — 실제 GM(LLM) 연동 시 제거 예정. 상세: docs/MOCK-GM-GUIDE.md
 
 import { DC_MAX, DC_MIN } from '@/core/dice'
@@ -12,7 +13,7 @@ export interface MockDirective {
   verdict: 'approve' | 'reject' | 'counter'
   /** approve 전용 — DC_MIN~DC_MAX로 클램프됨 (생략 시 mock 기본 DC) */
   dc?: number
-  /** 주사위 성공 갈래의 정산 (dice-result 응답에 실린다) */
+  /** 주사위 성공 갈래의 정산 (승인 응답의 outcomes.success.effects로 실린다) */
   onSuccess?: StateChanges
   /** 주사위 실패 갈래의 정산 */
   onFailure?: StateChanges

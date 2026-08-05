@@ -20,7 +20,6 @@ import {
   adjudicationSchema,
   clueSchema,
   descriptionSchema,
-  diceResultSchema,
   encounterDetailSchema,
   epilogueSchema,
   personaSchema,
@@ -46,8 +45,9 @@ const CRED = cred()
 const ENABLED = process.env.LIVE === '1' && Boolean(CRED)
 
 const CASES: { name: string; schema: JsonSchema; prompt: string }[] = [
+  // 판정 스키마가 가장 크다 — effects $defs 번들 포함 (decisions/0013). 스키마 복잡도
+  // 한계("Schema is too complex" 400)는 여기서만 드러난다. 필드를 더하면 반드시 재라
   { name: 'adjudication', schema: adjudicationSchema(TK), prompt: '문을 밀어 열려고 한다. 판정하라.' },
-  { name: 'diceResult', schema: diceResultSchema(TK), prompt: '주사위 결과: 5 (DC 12) 실패. 서술하라.' },
   { name: 'scenarioBrief', schema: scenarioBriefSchema(3), prompt: '광산 이야기를 게임 구조로 옮겨라.' },
   { name: 'persona', schema: personaSchema(), prompt: 'm1의 페르소나를 만들어라. ids: ["m1"]' },
   { name: 'encounterDetail', schema: encounterDetailSchema(TK), prompt: 'n1 인카운터 디테일 1개. ids: ["n1"]' },
