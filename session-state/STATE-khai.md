@@ -3,24 +3,31 @@
 마지막 갱신: 2026-08-05
 
 ## 지금 하는 일
-**LLM GM 스토어 배선 완료** (llm-gm-wiring 브랜치, 2026-08-05) — Lambda 없이도 실플레이
-가능: vite dev 서버가 로컬 중계 `/gm-relay`로 .env 키를 주입(vite.config.ts — 브라우저
-지문 헤더 제거 포함, OAuth 토큰 자동 판별), `createGmClient()`(src/gm/gmClientFactory.ts)가
+**LLM GM 스토어 배선 머지 완료** (PR #33, 머지 커밋 44325c8, 2026-08-05) — Lambda 없이도
+실플레이 가능: vite dev 서버 로컬 중계 `/gm-relay`(키 주입·브라우저 지문 헤더 제거·
+**loopback 전용 가드**(Codex P1 — LAN 발 403)·OAuth 자동 판별), `createGmClient()`가
 mock ↔ LLM 선택(기본 mock·테스트 mock 고정·명시 선언+중계 존재 시에만 LLM),
-src/gm/llmGmSetup.ts가 ray 실호출 검증 구성으로 엔진 구동(판당 새 대화 세션).
-GM_TIMEOUT_MS 20초 상향(ray-0804l) + 시작 생성 전용 GM_WORLD_TIMEOUT_MS 180초.
-**실플레이 검증 완료**: 시작 생성 86초·33호출·정합성 0, LLM 프롤로그·판정·결과 서술 확인.
-검증 중 발견한 통합 버그 수정: 결과 통보 turnId를 판정 턴 기준으로 (PendingRoll.turnId —
-어긋나면 outcomes 재사용이 안 돼 매 턴 LLM 왕복 2회). PR 예정.
+llmGmSetup.ts가 ray 실호출 검증 구성으로 엔진 구동(판당 새 대화 세션) + **GM 호출
+콘솔 로깅**(용도·경과 ms·요청/응답 전문 — 구간별 지연 판별용).
+GM_TIMEOUT_MS 20초·GM_WORLD_TIMEOUT_MS 180초·GM_EPILOGUE_TIMEOUT_MS 60초.
+실플레이 검증: 시작 생성 86초·정합성 0, 판정 8.9초, 굴림→결과 10ms(outcomes 재사용 —
+turnId를 판정 턴 기준으로 고친 PendingRoll.turnId 수정 포함).
+다음 트랙: **localStorage 세이브 영속화** (아래 다음 할 일 1번).
 
 ## 다음 할 일
-- [ ] llm-gm-wiring PR 생성·머지
+- [ ] **localStorage 세이브 영속화** — 새로고침 생존 + 타이틀 "이어하기" 복원.
+      직렬화 대상: `game: GameState`(saves 슬롯 포함) + `narrative: WorldNarrative`
+      (GameState 밖이라 별도 — 안 넣으면 복원 판의 인트로·폴백·프롤로그가 빈다).
+      스키마 버전 키로 구버전 세이브 폐기. RULES 9절 필독 후 저장·복원 시점 제안.
+      LLM 대화 세션 스냅샷은 범위 제외(아래 항목 별도), 화면 연결은 최소 치환 + ali 전달.
+      복원 시 fxCutoffId·turnSeq 재생 규약 주의 (UI-STORE-GUIDE 4절)
 - [ ] **세이브/로드 시 LLM 대화 세션 스냅샷** — `session.snapshot()/restore()` 미배선
       (RULES 9절 — 안 되돌리면 GM이 "없던 일"을 기억). llmGmSetup.ts 알려진 한계 주석 참조
 - [ ] Lambda 중계(ray)가 서면 `VITE_GM_RELAY_URL` 경로 실검증 (클라이언트 배선은 그대로,
       브라우저 지문 헤더 제거를 Lambda도 해야 함 — khai-0805a)
 - [ ] 주의: 현재 llmGmClient는 effects 미수신(RichAdjudication·turnAux — khai-0804j)이라
-      ray 전환 전까지 GM 행위는 stateChanges 범위만 동작
+      ray 전환 전까지 GM 행위는 stateChanges 범위만 동작. **outcomes 재사용 경로는 정산이
+      아예 없음**(서술만 재사용) — 갈래별 effects 사전 수령이 ray 전환에 걸려 있음
 - [ ] ray의 stateChanges 제거 요청 대기 → 요청 오면 인터페이스·어댑터 제거로 전환 종료
       (decisions/0010 전환 절차 3)
 - [ ] mock 지시 문법의 effects 확장 검토 — 테스터가 소환·텔레포트·엔딩도 지정 가능하게
@@ -93,6 +100,8 @@ GM_TIMEOUT_MS 20초 상향(ray-0804l) + 시작 생성 전용 GM_WORLD_TIMEOUT_MS
 - khai-0803b (기존) 스토어 연결 가이드는 docs/UI-STORE-GUIDE.md — core 연동 슬라이스 때 필독 유지
 
 ## ray에게 전달
+- khai-0805b **ray-0805a 해소** — GM_TIMEOUT_MS를 20초로 상향해 머지 완료 (PR #33).
+  재요청 붙은 판정 턴 최악 ~17.9초(9.9+8)도 폴백 없이 도달한다. 항목 지워도 됨
 - khai-0805a **LLM GM 실플레이 배선 완료 — Lambda 중계 설계 참고 2건**:
   ① 브라우저발 요청은 `Origin`·`anthropic-dangerous-direct-browser-access`·`sec-*`·
   `cookie` 등 **브라우저 지문 헤더를 중계가 벗겨야** 한다 — 남기면 Anthropic이 CORS 요청으로 판정해
