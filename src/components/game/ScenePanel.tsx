@@ -173,8 +173,9 @@ export default function ScenePanel({
                   title="클릭해서 살펴본다"
                 >
                   {scene.monster.isBoss ? (
-                    // 보스 전용 일러스트 — 일반 몬스터의 2배(256), 종 배정·반전 없이 고정 (ART.md)
-                    <span className="monster-sprite-stack" aria-hidden>
+                    // 보스 전용 일러스트 — 일반 몬스터의 2배(256), 종 배정·반전 없이 고정 (ART.md).
+                    // 기본 스택은 128 고정이라 보스 모디파이어로 크기를 분리한다 (Codex 리뷰 P1)
+                    <span className="monster-sprite-stack monster-sprite-stack--boss" aria-hidden>
                       <img src={BOSS_SPRITE} alt="" width={256} height={256} draggable={false} />
                     </span>
                   ) : (
