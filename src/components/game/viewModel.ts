@@ -47,6 +47,8 @@ export interface MoveTargetVM {
   nodeId: string
   label: string
   direction: MoveDirection
+  /** 목적지 방문 여부 — 미탐색(frontier)은 랜턴 액센트 + ?로 구분 (오토맵과 같은 어휘) */
+  visited: boolean
 }
 
 /** 씬 안의 행동 버튼 — strong은 행동 실행과 같은 위계의 강조 (층 이동) */

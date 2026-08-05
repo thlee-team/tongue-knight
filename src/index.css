@@ -416,6 +416,34 @@
     color: var(--ink-pale);
   }
 
+  /* 씬 이동 버튼 — 배경 아트 위에 뜨므로 고스트보다 진한 불투명 바탕 + 밝은 본문으로
+     시인성을 확보한다. 미탐색(--new)은 랜턴 액센트 + ? 배지 — 오토맵 frontier(?)와
+     같은 어휘로 "안 가 본 곳"을 부른다 (방문한 통로는 중립 톤으로 차분하게) */
+  .btn-scene-move {
+    --px-border: oklch(0.4 0.032 110);
+    --px-fill: oklch(0.15 0.014 130 / 0.96);
+    --px-bevel: oklch(0 0 0 / 0.4);
+    color: var(--ink-pale);
+  }
+  .btn-scene-move:hover:not(:disabled) {
+    --px-border: oklch(0.52 0.04 110);
+  }
+  .btn-scene-move--new {
+    --px-border: oklch(0.58 0.09 85);
+    color: var(--lantern);
+  }
+  .btn-scene-move--new:hover:not(:disabled) {
+    --px-border: var(--lantern);
+  }
+  .btn-scene-move-badge {
+    font-family: 'Galmuri9';
+    font-size: 0.72em;
+    margin-left: 0.55em;
+    padding: 1px 5px 2px;
+    background: oklch(0.58 0.09 85 / 0.22);
+    box-shadow: inset 0 0 0 1px oklch(0.58 0.09 85 / 0.7);
+  }
+
   /* 단축키 힌트 — 키캡 박스 (픽셀 폰트에서 [I]가 세로줄처럼 읽히는 문제 방지) */
   .key-hint {
     font-family: 'Galmuri9';

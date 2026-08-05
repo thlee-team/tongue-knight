@@ -212,14 +212,27 @@ export default function ScenePanel({
           return (
             <nav key={direction} className={MOVE_SLOT_CLASS[direction]} aria-label={`이동 (${direction})`}>
               {targets.map((target) => (
+                // 아트 위에 뜨는 버튼 — 고스트 대신 불투명 고대비 변형(btn-scene-move).
+                // 미탐색 목적지는 랜턴 액센트 + ? 배지로 구분 (오토맵 frontier와 같은 어휘)
                 <button
                   key={target.nodeId}
                   type="button"
-                  className="btn-pixel btn-pixel-sm btn-pixel-ghost"
+                  className={
+                    target.visited
+                      ? 'btn-pixel btn-pixel-sm btn-scene-move'
+                      : 'btn-pixel btn-pixel-sm btn-scene-move btn-scene-move--new'
+                  }
+                  title={target.visited ? '가 본 통로' : '미탐색 통로'}
+                  aria-label={`${target.label} — ${target.visited ? '가 본 통로' : '미탐색 통로'}`}
                   onClick={() => onMove(target.nodeId)}
                 >
                   {MOVE_ARROWS[target.direction]}
                   {target.label}
+                  {!target.visited && (
+                    <span className="btn-scene-move-badge" aria-hidden>
+                      ?
+                    </span>
+                  )}
                 </button>
               ))}
             </nav>
