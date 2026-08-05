@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion'
 import { Terminal, X } from 'lucide-react'
 import { MOCK_CONTENT } from '@/gm/fixtures/mockContent'
+import { MOCK_APPROVE_MIN_LENGTH } from '@/gm/mockGm'
 
 // DEV 전용 — mock GM 지시 입력 도우미 모달 (문법·정산 표기·레시피 치트시트).
 // 정본은 docs/MOCK-GM-GUIDE.md — 여기는 테스트 중 눈으로 보는 요약본이다.
@@ -31,10 +32,17 @@ const CAPTURE_PERSONAS: { name: string; role: string }[] = MOCK_CONTENT
 
 /**
  * 캡처 판의 실제 승인 입력을 평문 레시피로 — 지시(!) 없이 넣으면 mock 판정 규칙을
- * 거쳐 캡처 DC 분포가 재생된다 (지시 입력은 이 경로를 우회하므로 별도 절로 구분)
+ * 거쳐 캡처 DC 분포가 재생된다 (지시 입력은 이 경로를 우회하므로 별도 절로 구분).
+ * 판정은 여전히 mock 규칙(길이 기준)이 내리므로, 실제 LLM은 승인했어도 mock이 거절할
+ * 짧은 입력("안녕" 등)은 레시피에서 뺀다 — 안내 문구(캡처 DC 경로)와 어긋난다 (Codex P2)
  */
 const CAPTURE_RECIPES: { label: string; text: string }[] = (MOCK_CONTENT?.judgeTurns ?? [])
-  .filter((t) => t.verdict === 'approve' && !t.userInput.includes('!'))
+  .filter(
+    (t) =>
+      t.verdict === 'approve' &&
+      !t.userInput.includes('!') &&
+      t.userInput.trim().length >= MOCK_APPROVE_MIN_LENGTH,
+  )
   .filter((t, i, all) => all.findIndex((o) => o.userInput === t.userInput) === i)
   .slice(0, 5)
   .map((t, i) => ({ label: `캡처 입력 ${i + 1}${t.dc !== undefined ? ` — 캡처 DC ${t.dc}` : ''}`, text: t.userInput }))
