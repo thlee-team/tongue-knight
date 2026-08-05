@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { useGameStore } from './gameStore'
 import { selectCanPersuade } from './selectors'
 import { plainText } from '@/core/log'
+import { stackLimit } from '@/core/itemCatalog'
 import { currentFloorMap } from '@/core/exploration'
 import type { FollowUpContent, GameState } from '@/core/types'
 
@@ -391,6 +392,26 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     const loaded = useGameStore.getState()
     expect(loaded.ending).toBeNull()
     expect(loaded.freeAction).toEqual({ phase: 'idle', usesLeft: 3, retriesLeft: null })
+  })
+
+  // Codex 리뷰 PR #41 — 상한 잔류가 무음이면 줍기 버튼이 안 먹은 것처럼 보인다
+  it('스택이 상한이면 줍기가 보물을 노드에 남기고 로그로 알린다', async () => {
+    await useGameStore.getState().newGame(42)
+    const game = structuredClone(useGameStore.getState().game!)
+    const node = game.map[0].nodes.find((n) => n.treasure.length > 0)!
+    const sample = node.treasure[0]
+    game.currentFloor = 1
+    game.currentNodeId = node.id
+    game.player.inventory.fill(null)
+    game.player.inventory[0] = { ...sample, count: stackLimit(sample) } // 상한까지 보유
+    useGameStore.setState({ game, combat: null, trapSession: null, freeAction: null, pendingRoll: null, ending: null })
+
+    useGameStore.getState().pickup()
+    const after = useGameStore.getState()
+    const nodeAfter = after.game!.map[0].nodes.find((n) => n.id === node.id)!
+    expect(nodeAfter.treasure.map((t) => t.id)).toContain(sample.id) // 보물 잔류
+    expect(after.game!.player.inventory[0]!.count).toBe(stackLimit(sample)) // 수량 불변
+    expect(after.log.some((e) => plainText(e).includes('남겨두었다'))).toBe(true)
   })
 
   it('busy(설득 응답 대기) 중에는 전투·아이템 액션이 차단된다 (경합 방지)', async () => {

@@ -609,10 +609,19 @@ export const useGameStore = create<GameStore>((set, get) => {
     pickup() {
       const game = get().game
       if (!game || get().busy || get().ending) return
-      const { state, picked } = pickupTreasure(game)
+      const { state, picked, leftBehind } = pickupTreasure(game)
       if (picked.length > 0) {
         const tokens: LogToken[] = ['주웠다: ']
         picked.forEach((item, i) => {
+          if (i > 0) tokens.push(', ')
+          tokens.push(L.item(item))
+        })
+        pushLog('event', ...tokens)
+      }
+      if (leftBehind.length > 0) {
+        // 만석·스택 상한 잔류 — 무음이면 버튼이 안 먹은 것처럼 보인다 (다시 오면 남아 있음)
+        const tokens: LogToken[] = ['가방에 자리가 없어 남겨두었다: ']
+        leftBehind.forEach((item, i) => {
           if (i > 0) tokens.push(', ')
           tokens.push(L.item(item))
         })
