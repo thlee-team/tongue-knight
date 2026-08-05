@@ -1,16 +1,18 @@
 // 노드 콘텐츠 배치 (RULES.md 0·8절)
-// - 시작/끝 제외 노드의 20~60% 묘사, 30~40% 인카운터(전투/함정/교섭), 나머지 꽝
+// - 시작/끝 제외 노드의 20~60% 묘사, 30~40% 인카운터(전투/함정 — 교섭 인카운터는
+//   폐지, khai 결정 2026-08-05. 교섭은 항시 자유행동), 나머지 꽝
 // - 배치 위치는 셔플로 결정
 // - 묘사에는 후속(묘사/이벤트/인카운터/꽝)이 반드시 붙는다. 묘사→묘사는 깊이 제한으로 유한 종결.
 // - 이벤트(확정 보상)는 묘사의 후속으로만 등장한다.
 
 import type { EncounterKind, FollowUpContent, Item, MapNode, Monster, Stats, TrapDef } from './types'
 import { randomInt, type Rng } from './rng'
+import { instantiateItem } from './itemCatalog'
 
 /** 묘사→묘사 중첩 최대 깊이 (루트 묘사 제외) — 사이클 불가·유한 종결 보장 */
 export const MAX_DESCRIPTION_DEPTH = 2
 
-const ENCOUNTER_KINDS: EncounterKind[] = ['combat', 'trap', 'negotiation']
+const ENCOUNTER_KINDS: EncounterKind[] = ['combat', 'trap']
 
 export interface PlacementSummary {
   description: number
@@ -44,7 +46,7 @@ export function placeNodeContents(rng: Rng, nodes: MapNode[]): PlacementResult {
 
   const summary: PlacementSummary = {
     description: descriptionCount,
-    encounter: { combat: 0, trap: 0, negotiation: 0 },
+    encounter: { combat: 0, trap: 0 },
     none: middle.length - descriptionCount - encounterCount,
   }
 
@@ -69,8 +71,14 @@ function generateFollowUp(rng: Rng, registries: Registries, nodeId: string, dept
     return { type: 'description', followUp: generateFollowUp(rng, registries, nodeId, depth + 1) }
   }
   if (roll < 0.5) {
-    // 이벤트 — 판정 없는 확정 보상 (디테일 서술은 GM 몫, mock 아이템)
-    const reward: Item = { id: `item-event-${nodeId}-d${depth}`, name: '이벤트 보상(mock)' }
+    // 이벤트 — 판정 없는 확정 보상 (디테일 서술은 GM 몫, mock 아이템).
+    // 카탈로그 밖 mock 품목 — 노드별 고유 ID 유지 (stackable=false, 병합 대상 아님)
+    const reward: Item = {
+      id: `item-event-${nodeId}-d${depth}`,
+      name: '이벤트 보상(mock)',
+      type: 'normal',
+      stackable: false,
+    }
     return { type: 'event', reward }
   }
   if (roll < 0.75) {
@@ -90,8 +98,6 @@ function generateEncounter(
     registries.traps[trap.id] = trap
     return { kind, trapId: trap.id }
   }
-  // 전투·교섭 모두 상대 몬스터를 배정한다 — 교섭 상대도 살펴보기·페르소나·결렬 후
-  // 전투 전환의 대상이 되는 동일한 엔티티다 (RULES.md 3절 살펴보기·6절)
   const monster = createBalancedMonster(rng, `m-${idBase}`)
   registries.monsters[monster.id] = monster
   return { kind, monsterId: monster.id }
@@ -118,7 +124,7 @@ export function createBalancedMonster(rng: Rng, id: string): Monster {
     luck: randomInt(rng, 6, 14),
   }
   // 처치 드랍 사전 생성 (RULES.md 7절 — 시작 시 절차 생성) — mock: 50% 확률 회복 물약(소)
-  const drops: Item[] = rng() < 0.5 ? [{ id: `drop-${id}`, name: '회복 물약(소)', heal: 5 }] : []
+  const drops: Item[] = rng() < 0.5 ? [instantiateItem('potion-5')] : []
   return { id, stats, hp: stats.vitality, persona: null, drops }
 }
 

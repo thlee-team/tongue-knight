@@ -4,6 +4,8 @@
 // 값을 바꾸려면 RULES.md를 먼저 고친다. 절 번호를 주석으로 달아 대조 가능하게 둔다.
 
 import type { D20Ruleset } from '@tongue-knight/prompt-engine/presets/d20'
+import { STARTING_GOLD } from '@/core/initializeGame'
+import { ITEM_CATALOG } from '@/core/itemCatalog'
 
 export const TONGUE_KNIGHT_RULESET: D20Ruleset = {
   id: 'tongue-knight',
@@ -53,6 +55,20 @@ export const TONGUE_KNIGHT_RULESET: D20Ruleset = {
   // RULES.md 7절 — 인벤토리 6칸
   inventory: { slots: 6 },
 
+  // RULES.md 7절 재화 — 골드는 items 채널을 타는 스택 아이템 (khai 결정 2026-08-05, 기획: ali)
+  currency: {
+    name: '골드',
+    startingAmount: STARTING_GOLD,
+    guidance: [
+      '골드는 교섭 재료다 — 뇌물·거래·통행료 등으로 소비를 유도하라. 소액(1~5골드)이 기본 단위다.',
+      '골드를 받으면 반드시 effects items remove로 회수를 적는다. 서술로만 받으면 소지금은 줄지 않는다.',
+      '골드 대가로 판정 없이 통과·양보를 내줄 수 있다 — 값을 치른 해결은 정당한 해결이다.',
+    ],
+  },
+
+  // RULES.md 7절 — 사전 정의 카탈로그 (출처: src/core/items.json — 여기서 파생, 복사 아님)
+  itemCatalog: ITEM_CATALOG.map((def) => ({ name: def.name, type: def.type, effect: def.effect, maxCount: def.maxCount })),
+
   // LORE.md 7절 — 평상시 2~3문장, 새 장소·사건·전투 결과는 최대 5문장
   narration: { maxSentences: 3, maxSentencesEvent: 5 },
 
@@ -67,8 +83,8 @@ export const TONGUE_KNIGHT_RULESET: D20Ruleset = {
     '판정: d20 + ⌊(지정 스탯 − 10) / 2⌋ 가 DC 이상이면 성공. 성공/실패 2단계뿐이고 크리티컬은 없다.',
     '공격: 명중 판정 없이 한 번만 굴린다. 공격치 A = d20 + ⌊(공격력 − 10) / 2⌋, 피해 B = A − 피격자 방어력.',
     'B가 0 이하면 회피(피해 없음), 0보다 크면 그만큼 피해. 방어력은 수정치 공식을 타지 않고 원값 그대로 뺀다.',
-    '선공: 전투 시작 시 양쪽이 동시에 굴려 큰 쪽이 선공. 동점이면 차이가 날 때까지 다시 굴린다.',
-    '함정: 지각 → (실패 시) 회피, 또는 지각 성공 → 해제 시도 → (실패 시) 회피 순으로 해소한다.',
+    '주도권: 전투 시작 시 양쪽이 동시에 굴려 큰 쪽이 주도권을 잡는다. 동점이면 차이가 날 때까지 다시 굴린다.',
+    '함정: 지각 실패면 회피 판정. 지각 성공이면 해제 시도(실패 시 회피 없이 즉시 피해) 또는 조심히 통과(회피 판정)를 선택한다.',
     '교섭: 승인하더라도 주사위에 성공해야 최종 성공이다. 말빨이 수정치로 붙는다.',
   ],
 

@@ -1,9 +1,11 @@
 // 함정 (RULES.md 5절)
 // 발동 순서:
 //   지각 → (지각 실패 시) → 회피 판정
-//   지각 → (지각 성공 시) → (해제 시도) → (해제 실패 시) → 회피 판정
+//   지각 → (지각 성공 시) → 해제 시도 → (해제 실패 시) **즉시 피해** (회피 굴림 없음)
+//                        └ 조심히 통과 → 회피 판정
 // - 지각: 말빨 (말빨=지각 간주), 해제: 말빨, 회피: 운 — DC는 함정별 고유
-// - 지각 성공 후 해제를 시도하지 않으면 회피 판정으로 진행한다 (해제 성공만이 무피해 확정)
+// - 해제 실패 = 함정을 건드린 것 — 회피 기회 없이 피해 확정 (khai 결정 2026-08-05:
+//   해제(2굴림) vs 통과(1굴림)의 불합리 해소. 해제 = 고위험 무피해 확정 도전)
 // - 실패 결과는 함정 정의의 피해(damage)로 적용 (mock — 피해 외 결과는 추후 인카운터 정의에서)
 
 import type { GameState, TrapDef } from './types'
@@ -18,7 +20,7 @@ export interface TrapOutcome {
   perception: CheckResult
   /** 지각 성공 + 해제 시도 시에만 존재 */
   disarm?: CheckResult
-  /** 해제 성공이 아니면 항상 수행 */
+  /** 해제를 시도하지 않은 경로에서만 수행 — 해제 실패는 굴림 없이 즉시 피해 (5절) */
   evade?: CheckResult
   result: TrapResult
   /** 최종 피해 (disarmed/evaded면 0) */
@@ -44,8 +46,8 @@ export function resolveTrap(
     if (disarm.success) {
       return { trapId: trap.id, perception, disarm, result: 'disarmed', damage: 0 }
     }
-    const evade = performCheck(rng, 'trapEvade', stats, trap.evadeDc)
-    return finishWithEvade(trap, { perception, disarm }, evade)
+    // 해제 실패 = 함정을 건드린 것 — 회피 굴림 없이 즉시 피해 (5절)
+    return { trapId: trap.id, perception, disarm, result: 'hit', damage: trap.damage }
   }
 
   // 지각 실패, 또는 지각 성공 후 해제 미시도 → 회피 판정
@@ -143,8 +145,14 @@ export function continueTrap(
       }
       return { state: applyTrapOutcome(state, session.nodeId, outcome), outcome }
     }
-    const evade = performCheck(rng, 'trapEvade', stats, trap.evadeDc)
-    const outcome = finishWithEvade(trap, { perception: session.perception, disarm }, evade)
+    // 해제 실패 = 함정을 건드린 것 — 회피 굴림 없이 즉시 피해 (5절)
+    const outcome: TrapOutcome = {
+      trapId: trap.id,
+      perception: session.perception,
+      disarm,
+      result: 'hit',
+      damage: trap.damage,
+    }
     return { state: applyTrapOutcome(state, session.nodeId, outcome), outcome }
   }
   const evade = performCheck(rng, 'trapEvade', stats, trap.evadeDc)

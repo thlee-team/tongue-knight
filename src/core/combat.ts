@@ -3,7 +3,9 @@
 // - 공격치 A = d20 + ⌊(공격자 공격력 − 10) / 2⌋
 // - 피해 B = A − 피격자 방어력 (방어력은 수정치 공식을 타지 않고 원값 감산)
 // - B ≤ 0 → 회피, B > 0 → B만큼 피해
-// - 선공: 동시 굴림, 큰 쪽 선공, 동점 재굴림
+// - 주도권: 동시 굴림, 큰 쪽이 주도권, 동점 재굴림
+// - 플레이어 턴 소비형 고정행동: 방어(다음 몬스터 공격 1회 방어력 +5)·대기(효과 없음)·
+//   아이템 사용(전투 중에만 턴 소비 — 전투 밖 무비용은 3절)
 // - 도망 등으로 한번 벗어나면 해당 인카운터는 해소 (재발동 없음)
 // 전투 중 설득(자유행동)은 GM 영역 — core는 freeAction 모듈로 별도 처리.
 
@@ -21,6 +23,11 @@ export interface CombatSession {
   monsterId: string
   turn: CombatSide
   status: CombatStatus
+  /**
+   * 방어 태세 (RULES.md 4절) — 몬스터의 다음 **실제 공격 1회**에 방어력 +DEFEND_BONUS.
+   * 공격을 받아야 소모되므로 기절 스킵 턴에는 유지된다
+   */
+  defendActive?: boolean
   /**
    * GM 소환 전투의 하위 식별자 (TriggeredEncounter.spawned.id) — 있으면 승리·도망 해소가
    * 노드가 아니라 소환 pending만 걷어낸다 (노드에 원래 배치된 조우 보존 — RULES.md 10절)
@@ -41,12 +48,17 @@ export interface AttackResult {
   roll: number
   /** A = d20 + 공격 수정치 */
   attackValue: number
+  /** 피해 계산에 실제 쓰인 피격자 방어력 — 방어 태세 보정 포함 (로그 표기용) */
+  defense: number
   /** B = A − 방어력 (0 미만은 0으로 절사) */
   damage: number
   evaded: boolean
 }
 
-/** 선공 결정 — 동시 굴림, 동점이면 차이가 날 때까지 재굴림 */
+/** 방어 태세의 방어력 보정 (RULES.md 4절) */
+export const DEFEND_BONUS = 5
+
+/** 주도권 결정 — 동시 굴림, 동점이면 차이가 날 때까지 재굴림 */
 export function rollInitiative(rng: Rng): InitiativeResult {
   let rerolls = 0
   for (;;) {
@@ -76,7 +88,7 @@ export function resolveAttack(rng: Rng, attackerAttack: number, defenderDefense:
   const roll = rollD20(rng)
   const attackValue = roll + modifier(attackerAttack)
   const damage = Math.max(0, attackValue - defenderDefense)
-  return { roll, attackValue, damage, evaded: damage === 0 }
+  return { roll, attackValue, defense: defenderDefense, damage, evaded: damage === 0 }
 }
 
 export interface AttackStep {
@@ -120,7 +132,10 @@ export function performAttack(state: GameState, combat: CombatSession, rng: Rng)
     return { state: next, combat: nextCombat, result }
   }
 
-  const result = { attacker: 'monster' as const, ...resolveAttack(rng, monster.stats.attack, next.player.stats.defense) }
+  // 방어 태세는 실제 공격 1회를 받아야 소모된다 — 회피돼도 소모 (태세가 회피를 만든 것)
+  const defense = next.player.stats.defense + (combat.defendActive ? DEFEND_BONUS : 0)
+  delete nextCombat.defendActive
+  const result = { attacker: 'monster' as const, ...resolveAttack(rng, monster.stats.attack, defense) }
   next.player.hp = Math.max(0, next.player.hp - result.damage)
   if (next.player.hp === 0) {
     nextCombat.status = 'player-dead' // 엔딩 처리는 ending 모듈 몫
@@ -128,6 +143,21 @@ export function performAttack(state: GameState, combat: CombatSession, rng: Rng)
     nextCombat.turn = 'player'
   }
   return { state: next, combat: nextCombat, result }
+}
+
+/**
+ * 플레이어 턴 소비형 고정행동의 공통 턴 전달 (RULES.md 4절 — 대기, 전투 중 아이템 사용).
+ * 상태 변화 없이 턴만 몬스터에게 넘긴다. 굴림 없음 (주사위 미소비).
+ */
+export function passPlayerTurn(combat: CombatSession): CombatSession {
+  if (combat.status !== 'ongoing') throw new Error(`종결된 전투에 턴 소비 시도: ${combat.status}`)
+  if (combat.turn !== 'player') throw new Error('플레이어 턴이 아닌데 턴 소비 시도')
+  return { ...combat, turn: 'monster' }
+}
+
+/** 방어 (RULES.md 4절) — 턴을 소비하고 다음 몬스터 공격 1회에 방어력 +DEFEND_BONUS */
+export function performDefend(combat: CombatSession): CombatSession {
+  return { ...passPlayerTurn(combat), defendActive: true }
 }
 
 /**

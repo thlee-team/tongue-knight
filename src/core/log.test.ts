@@ -27,7 +27,7 @@ describe('로그 포맷팅 모델 (태그드 세그먼트)', () => {
   it('연출용 구조화 데이터 동봉 — dice.check, damage/heal.amount (ali-0804c ①)', () => {
     const dice = L.dice({ kind: 'negotiation', roll: 12, modifier: 2, total: 14, dc: 10, success: true })
     expect(dice.check).toEqual({ kind: 'negotiation', roll: 12, modifier: 2, total: 14, dc: 10, success: true })
-    // success 미제공 시 total vs dc로 유도 (선공 굴림 등 CheckResult가 아닌 입력 방어)
+    // success 미제공 시 total vs dc로 유도 (주도권 굴림 등 CheckResult가 아닌 입력 방어)
     expect(L.dice({ roll: 3, modifier: 0, total: 3, dc: 10 }).check!.success).toBe(false)
     // 피해는 대상 필수 — 대상 없는 amount는 소비자(비네트=플레이어 피해)가 오해석한다
     expect(L.damage(7, 'player')).toMatchObject({ amount: 7, target: 'player' })

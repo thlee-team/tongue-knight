@@ -21,8 +21,12 @@ import type { DialogueEntry } from '@/gm/types'
 /**
  * 저장 구조(GameState·WorldNarrative·세션 상태)가 바뀌면 올린다 — 이전 버전 세이브는 폐기된다.
  * v2: PendingRoll에 outcomes 갈래 번들 추가 (decisions/0013 — 복원 후 굴림도 LLM 호출 0)
+ * v3: 교섭 인카운터 폐지 (decisions/0015) — 교섭 노드가 박힌 구세이브는 로드 시
+ *     처리 경로가 없어(소프트락 위험) 폐기한다
+ * v4: 아이템 모델 일반화 (RULES.md 7절 재화·중첩) — heal 필드가 type/effect로 바뀌어
+ *     구세이브의 아이템이 사용 불가(not-consumable)가 되므로 폐기한다
  */
-export const SAVE_SCHEMA_VERSION = 2
+export const SAVE_SCHEMA_VERSION = 4
 
 const STORAGE_KEY = 'tongue-knight:save'
 
@@ -32,7 +36,7 @@ export interface PersistedRun {
   game: GameState
   narrative: WorldNarrative
   // 스토어 세션 상태 — GameState 밖 진행 상태도 "마지막 상태"의 일부다 (Codex 리뷰 P1
-  // PR #34): 빼면 새로고침이 선공·지각을 다시 굴리고, 사용횟수가 이미 차감된 승인 굴림
+  // PR #34): 빼면 새로고침이 주도권·지각을 다시 굴리고, 사용횟수가 이미 차감된 승인 굴림
   // (awaiting-dice)을 잃는다. null이면 복원 측이 재발동 규약으로 재구성한다
   combat: CombatSession | null
   trapSession: TrapSession | null

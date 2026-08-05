@@ -13,6 +13,31 @@ import { abilityKeys } from './ruleset'
 
 const str = (description: string) => ({ type: 'string', description })
 const strArray = (description: string) => ({ type: 'array', items: { type: 'string' }, description })
+/**
+ * items 항목 — 이름 문자열 또는 {name, count, heal} 객체.
+ * "1 이상 정수" 제약은 description과 검증기(isItemSpec·RULE_ITEMS_SHAPE)로만 강제한다 —
+ * minimum 같은 수치 제약 키워드는 구조화 출력 스키마에서 실호출 400을 만든다
+ * (이 파일 상단 규약, Codex 리뷰 PR #41 P2)
+ */
+const itemSpecArray = (description: string) => ({
+  type: 'array',
+  description: `${description}. 항목: 이름 문자열 또는 {name, count, heal} 객체 — 수량은 count로만 (이름 뒤 괄호 숫자는 회복량). count·heal은 1 이상 정수`,
+  items: {
+    anyOf: [
+      { type: 'string' },
+      {
+        type: 'object',
+        additionalProperties: false,
+        required: ['name'],
+        properties: {
+          name: { type: 'string' },
+          count: { type: 'integer', description: '수량 (1 이상)' },
+          heal: { type: 'integer', description: '회복량 (1 이상)' },
+        },
+      },
+    ],
+  },
+})
 
 function obj(required: string[], properties: Record<string, unknown>): JsonSchema {
   return { type: 'object', additionalProperties: false, required, properties }
@@ -46,9 +71,11 @@ export function stateChangesSchema(ruleset: D20Ruleset): JsonSchema {
     additionalProperties: false,
     properties: {
       ...numeric,
+      // 항목: 이름 문자열 또는 {name, count, heal} 객체 (RULES 7절 재화·중첩 —
+      // 검증기 RULE_ITEMS_SHAPE·RULE_STACK_LIMIT와 형태 계약 일치)
       items: obj([], {
-        add: strArray('지급할 아이템 이름'),
-        remove: strArray('회수할 아이템 이름'),
+        add: itemSpecArray('지급할 아이템'),
+        remove: itemSpecArray('회수할 아이템'),
       }),
       // 임의 키 맵을 표현할 수 없어 배열로 받는다. normalizeAdjudication()이 Record로 되돌린다.
       flags: {

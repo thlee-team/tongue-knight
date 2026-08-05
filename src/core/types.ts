@@ -9,15 +9,40 @@ export interface Stats {
   luck: number
 }
 
-/** 아이템 (RULES.md 7절) — 회복 아이템만 구조화 필드(heal) 보유 */
+/** 아이템 종류 — 기계 효과의 분기 기준 (RULES.md 7절, khai 결정 2026-08-05) */
+export type ItemType = 'gold' | 'potion' | 'normal'
+
+/**
+ * 아이템 (RULES.md 7절 재화·중첩 — khai 결정 2026-08-05).
+ * 사전 정의 아이템은 카탈로그(items.json)에서 종류별 ID를 발급받고, 미정의(GM 창작)
+ * 아이템은 itemCatalog가 이름·효과 기반으로 결정적 ID를 새로 발급한다.
+ * 슬롯은 정의+count 자기완결 — 세이브에 카탈로그 참조 없이 그대로 실린다
+ */
 export interface Item {
   id: string
   name: string
+  type: ItemType
+  /** 중첩 가능 여부 — 병합 판정 근거는 "같은 id + stackable" (inventory.stacksWith) */
+  stackable: boolean
+  /** 효과 설명 템플릿 — "{n}"은 effect 값으로 치환 (itemCatalog.itemDescription) */
   description?: string
-  heal?: number
+  /** 기계 효과 값 — gold=1(개당 가치), potion=회복량. normal은 없음 */
+  effect?: number
+  /** 보유 수량 — 없으면 1. stackable=false면 항상 1 */
+  count?: number
+  /**
+   * 스택 상한 — 아이템 정의별 (khai 결정 2026-08-06: 포션 10, 골드 999).
+   * 없으면 기본 상한(itemCatalog.DEFAULT_STACK_LIMIT). 지급 검증·병합 클램프의 근거
+   */
+  maxCount?: number
 }
 
-export type EncounterKind = 'combat' | 'trap' | 'negotiation'
+/**
+ * 인카운터 2종 (khai 결정 2026-08-05 — '교섭' 인카운터 폐지).
+ * 교섭은 별도 인카운터가 아니라 **항시 가능한 자유행동(설득)**이다 — 몬스터 조우는
+ * 전부 전투로 개시되고, 대화 돌파는 전투 중 설득으로 한다 (RULES.md 3·6절)
+ */
+export type EncounterKind = 'combat' | 'trap'
 
 /** GM 판정 결과 2종 — tell_me_more는 삭제 확정 (RULES.md 3절) */
 export type Verdict = 'approve' | 'reject'

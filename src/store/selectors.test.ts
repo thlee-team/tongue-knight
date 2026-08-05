@@ -86,11 +86,11 @@ describe('selectPhase — 화면 국면 판별', () => {
     expect(selectPhase(useGameStore.getState())).toBe('trap-choice')
   })
 
-  it('미해결 함정 노드 → trap-choice, 교섭 노드 → persuasion', () => {
+  it('미해결 함정 노드 → trap-choice, 미해결 전투 노드 → combat (교섭 인카운터 폐지)', () => {
     resetStore({ game: stateAtEncounter('trap') })
     expect(selectPhase(useGameStore.getState())).toBe('trap-choice')
-    resetStore({ game: stateAtEncounter('negotiation'), freeAction: createFreeActionState() })
-    expect(selectPhase(useGameStore.getState())).toBe('persuasion')
+    resetStore({ game: stateAtEncounter('combat'), freeAction: createFreeActionState() })
+    expect(selectPhase(useGameStore.getState())).toBe('combat')
   })
 
   it('해소된 인카운터 노드 → explore', () => {
@@ -145,7 +145,7 @@ describe('셀렉터 안정 참조 (리뷰 P1 — 무한 리렌더 방지)', () =
 
 describe('selectCanPersuade — 자유행동 입력창 활성 조건', () => {
   it('자유행동 잔여·busy·엔딩을 모두 반영한다', () => {
-    const game = stateAtEncounter('negotiation')
+    const game = stateAtEncounter('combat')
     resetStore({ game, freeAction: createFreeActionState() })
     expect(selectCanPersuade(useGameStore.getState())).toBe(true)
 

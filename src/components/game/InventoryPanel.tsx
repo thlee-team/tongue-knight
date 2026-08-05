@@ -1,5 +1,6 @@
 import { Backpack } from 'lucide-react'
 import type { Item } from '@/core/types'
+import { itemDescription } from '@/core/itemCatalog'
 import { ITEM_CATEGORY_ICONS } from './gameAssets'
 import { itemCategoryOf } from './itemVisual'
 
@@ -52,13 +53,13 @@ export default function InventoryPanel({ inventory, onUse }: InventoryPanelProps
       </h2>
       <div className="grid min-h-0 flex-1 grid-cols-3 grid-rows-2 gap-2">
         {inventory.map((item, i) =>
-          item?.heal !== undefined ? (
+          item?.type === 'potion' ? (
             // 회복 아이템만 사용 가능 — 클릭 = 사용 (그 외 아이템은 표시 전용)
             <button
               key={item.id}
               type="button"
               className="inv-slot !aspect-auto cursor-pointer hover:shadow-[inset_0_0_0_2px_var(--lantern)]"
-              title={`${item.description ?? item.name} — 클릭해서 사용 (HP +${item.heal})`}
+              title={`${itemDescription(item) ?? item.name} — 클릭해서 사용 (HP +${item.effect})`}
               onClick={() => onUse(i)}
             >
               <SlotContent item={item} />

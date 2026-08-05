@@ -19,10 +19,13 @@ const phase = useGameStore(selectPhase)
 | `loading` | 로딩 | GM 시작 생성 대기 | — |
 | `explore` | 탐사 | 맵·인접 노드 | `move(id)`, `goNextFloor()`, `pickup()`, `collectClue()`, `persuade(text)`, `rollDice()` |
 | `description` | 묘사 | 서술 로그·리액션 | `advanceDescription()` (+ explore 액션) |
-| `combat` | 전투 | 몬스터·HP | `attack()`, `flee()`, `persuade(text)`, `rollDice()` |
+| `combat` | 전투 (보스 포함) | 몬스터·HP | `attack()`, `defend()`, `waitTurn()`, `flee()`, `useInventoryItem(slot)`, `persuade(text)`, `rollDice()` |
 | `trap-choice` | 함정 (지각 성공) | 해제 시도 여부 선택지 2개 | `resolveTrapHere(true/false)`, `persuade(text)`, `rollDice()` |
-| `persuasion` | 교섭 | 대화 로그·입력창·물러서기 | `persuade(text)`, `rollDice()`, `leaveEncounter()` |
 | `ending` | 엔딩 | 에필로그(`epilogue`) | 사망 시 `loadFrom(point)` 3종 |
+
+> `persuasion` 국면과 `leaveEncounter()`는 **삭제**됐다 (khai 결정 2026-08-05 —
+> 교섭 인카운터 폐지, RULES.md 6절). 몬스터 조우는 전부 전투로 개시되고,
+> 교섭은 전투 중 설득(자유행동)으로 한다.
 
 - 국면 판별을 직접 하지 말 것: `combat !== null`·`node.content.type` 조합 해석은 스토어/셀렉터 몫.
 - 세부 데이터 셀렉터: `selectCurrentNode`, `selectAdjacentNodeIds`, `selectPlayer`,
@@ -48,9 +51,16 @@ function GameScreen() {
 - **비동기 액션은 `newGame`·`persuade`·`rollDice` 셋.** 진행 중엔 `busy`가 true — 입력을 잠근다.
   늦게 온 GM 응답은 스토어가 turnSeq로 알아서 폐기하므로 UI는 신경 쓰지 않는다.
 - **전투 진행은 `attack()` 호출 단위**: 한 번 호출 = 현재 턴 주체(플레이어든 몬스터든)의
-  공격 1회. **몬스터 선공·반격 턴도 UI가 `attack()`을 호출해야 진행된다** — 연출 페이스를
+  공격 1회. **몬스터가 주도권을 잡은 턴·반격 턴도 UI가 `attack()`을 호출해야 진행된다** — 연출 페이스를
   UI가 소유하기 위한 설계다. 몬스터 턴을 자동 진행하려면 `combat.turn === 'monster'`일 때
   연출 후 이어서 호출하면 된다.
+- **전투 고정행동 3종 추가 (RULES.md 4절, khai 결정 2026-08-05)**: `defend()`(방어 —
+  다음 몬스터 공격 1회 방어력 +5, `combat.defendActive`로 태세 노출)·`waitTurn()`(대기 —
+  효과 없이 턴 넘김)·전투 중 `useInventoryItem()`(턴 소비). 셋 다 플레이어 턴 전용이고
+  호출 후 `combat.turn`이 `'monster'`가 되므로 몬스터 자동 진행 루프가 그대로 이어받는다.
+  뷰모델 액션 id는 `defend`·`combat-wait`(라벨 '방어한다'·'대기한다' — 노출·매핑 배선
+  완료). 전투 중 아이템 사용은 대기 굴림을 파기한다(턴 소비 행동 — 아래 파기 기준의
+  "무비용" 예외에서 전투 중만 제외).
 - **설득은 2단계다 (RULES.md 3절 주사위 대기 — ali 기획)**: `persuade(text)`는 GM verdict
   까지만 진행한다. approve면 `freeAction.phase === 'awaiting-dice'`로 멈추며, **주사위는
   `rollDice()`로 유저가 확정**해야 굴러간다 (판정 라인·결과 서술·정산이 이때 방출).
@@ -60,7 +70,7 @@ function GameScreen() {
   드문 경우만 재판단 호출로 수 초 걸릴 수 있다).
   굴림 버튼 활성 조건은 `selectCanRollDice`. **사용횟수는 승인 시점에 이미 차감**되어
   있고, 대기 중에도 남은 횟수가 있으면 `persuade`로 새 제안 제출 가능(기존 대기 굴림
-  파기). 장면을 진행·전환하는 행동(`leaveEncounter`·이동·공격·`advanceDescription`·
+  파기). 장면을 진행·전환하는 행동(이동·공격·방어·대기·`advanceDescription`·
   함정 해제)은 대기 굴림을 파기하고, 무비용 부가 행동(`pickup`·`collectClue`·
   `useInventoryItem`)은 유지한다 (RULES 3절 파기 기준).
 - **자유행동 입력창은 상시 노출 + 비활성화 제어** (STATE-ali 결정): 활성 조건은
@@ -76,11 +86,11 @@ function GameScreen() {
 - **함정은 2단계다 (RULES.md 5절)**: 진입 시 지각 판정이 자동으로 굴러가고, 지각 **실패면
   회피·피해까지 자동 적용**된다 (로그로만 표시 — 별도 화면 없음). 지각 **성공일 때만**
   `trap-choice` 국면이 되며 `resolveTrapHere(attemptDisarm)`를 "해제를 시도한다 /
-  조심히 지나간다" 두 버튼에 true/false로 연결한다. 자유행동(persuade)으로 우회 시도도
-  가능 — 성공하면 함정이 해소된다.
-- `leaveEncounter()`: 교섭에서 물러선다 — **결렬 종결**(해소, 재발동 없음, 전투 도망과 동형).
-  활성 조건은 `selectCanLeave`. 자유행동 3회를 소진해도 이 경로로 항상 빠져나갈 수 있다.
-  전투 이탈은 `flee()`, 보스 설득은 전투 세션 안의 `persuade`라 물러서기가 없다.
+  조심히 지나간다" 두 버튼에 true/false로 연결한다. **해제 실패는 회피 굴림 없이 즉시
+  피해다** (khai 결정 2026-08-05 — RULES.md 5절, 로그에 회피 굴림 라인이 없다).
+  자유행동(persuade)으로 우회 시도도 가능 — 성공하면 함정이 해소된다.
+- 인카운터 이탈은 `flee()` 하나다 — 교섭 인카운터·`leaveEncounter()`·`selectCanLeave`는
+  삭제됐다 (위 국면 표 참조). 보스 설득은 전투 세션 안의 `persuade`.
 - `loadFrom('encounter-entry' | 'floor-start' | 'game-start')`: 사망 엔딩 화면의
   로드 선택 3종. 로드 직후 해당 노드 인카운터는 자동 재발동된다 (별도 처리 불필요).
 - **localStorage 세이브 영속화는 자동이다** (`src/store/persistence.ts`) — 상태가 확정될
@@ -95,6 +105,26 @@ function GameScreen() {
   스냅샷으로 같은 시점의 대화로 되돌아간다 (decisions/0013 후속 — UI 추가 작업 없음).
 - 진행 텍스트는 전부 `log: LogEntry[]`에 순서대로 쌓인다 (append-only) — 대화·서술 로그는
   이것만 렌더하면 된다. GM 서술 원문을 UI에서 조립하지 않는다. 렌더 방법은 아래 4절.
+
+### 아이템 표시 가이드 — 재화·중첩 도입분 (ali 작업 대상, khai는 배선 안 함)
+
+아이템 모델이 일반화되었다 (RULES.md 7절, 2026-08-05):
+`{ id, name, type: 'gold'|'potion'|'normal', stackable, description?, effect?, count? }`.
+core·계약은 완료됐고 아래 **표시 개선은 UI 몫**으로 남긴다:
+
+- **수량 배지**: `count`(없으면 1)가 2 이상인 슬롯에 수량 표기 (예: `×10`).
+  헬퍼 `itemCount(item)` (`src/core/inventory.ts`). 시작 시 골드 10이 슬롯 0에 있다.
+  폭 주의: 골드 상한이 999라 배지가 최대 `×999`(3자리)까지 커진다.
+- **스택 상한 표기(선택)**: 정의별 상한은 `stackLimit(item)` (`src/core/itemCatalog.ts` —
+  포션 10·골드 999·미정의 10). `×N/상한` 병기나 상한 도달 시 강조 여부는 ali 재량.
+- **설명 툴팁**: `itemDescription(item)` (`src/core/itemCatalog.ts`) — description의
+  `{n}` 템플릿을 effect로 치환해 돌려준다. InventoryPanel title에 이미 기계 배선만 해둠.
+- **카테고리 아이콘**: `itemCategoryOf`가 구조화 `type` 우선으로 바뀜 (potion·gold는
+  이름 무관 확정, 키워드 매칭은 normal의 보조). gold 아이콘은 준비돼 있음.
+- **로그 수량 표기**: `L.item()`이 스택이면 "골드 ×10" 형태로 찍는다 — 렌더 쪽 추가 작업 없음.
+- **줍기 잔류 안내는 로그가 처리**: 만석이거나 스택이 상한이면 보물이 노드에 남는데
+  (Codex 리뷰 PR #41 — 상한 잔류·부분 회수), `pickup()`이 "가방에 자리가 없어
+  남겨두었다: …" 로그를 찍는다 — UI 추가 작업 없음. 남은 보물은 재방문 시 다시 주울 수 있다.
 
 ## 4. 로그 렌더링 — LogEntry 계약 (`src/core/log.ts`)
 
@@ -153,7 +183,7 @@ type LogTag = 'monster' | 'item' | 'damage' | 'heal' | 'dice' | 'node' | 'clue'
     `success === (total >= dc)` 관례가 성립한다. 판정 종류는 `kind`로 구분:
     `kind='attack'`(전투 공격)은 굴림 주체가 공격자(플레이어/몬스터 — 같은 줄의 문맥으로
     구분), `dc` = 명중 최소치(피격자 방어력 + 1 — 공격치 == 방어력은 회피), `success` =
-    명중. 그 외 kind는 굴림 주체가 항상 플레이어. check 없는 dice 토큰(선공 굴림)은
+    명중. 그 외 kind는 굴림 주체가 항상 플레이어. check 없는 dice 토큰(주도권 굴림)은
     기준값 없는 비교 굴림이다
   - `damage.amount` = 피해량, `damage.target` = **피해를 받은 쪽** ('player' | 'monster')
   - `heal.amount` = **실제 회복량** — 현재 HP 표시 토큰에는 amount가 없다 (절대 HP와

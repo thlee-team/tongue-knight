@@ -22,7 +22,7 @@ function baseContext() {
   return {
     turnId: 'turn-1',
     player: { stats: state.player.stats, hp: state.player.hp, inventory: state.player.inventory },
-    node: { id: 'f1-n1', floor: 1, kind: 'negotiation' as const },
+    node: { id: 'f1-n1', floor: 1, kind: 'combat' as const },
     history: [] as string[],
   }
 }
@@ -208,7 +208,7 @@ describe('mock GM — 지시 입력 (docs/MOCK-GM-GUIDE.md)', () => {
     expect(reject.diceRoll).toBeUndefined()
     expect(reject.narration).toBe('캉이 고개를 젓는다')
 
-    const counter = await gm.turn({ ...baseContext(), turnType: 'negotiation', userInput: '!역제안 / 멘트: 칼이면 인정하지' })
+    const counter = await gm.turn({ ...baseContext(), turnType: 'combat-persuasion', userInput: '!역제안 / 멘트: 칼이면 인정하지' })
     expect(counter.verdict).toBe('reject')
     expect(counter.narration).toBe('칼이면 인정하지')
   })

@@ -63,8 +63,27 @@ export function rulesetSection(r: D20Ruleset): PromptSection {
       ...r.resolution.map((line) => `- ${line}`),
       '',
       `상태 변화는 한 번에 ±${r.stateChange.clamp}을 넘길 수 없다. 넘기면 승인되지 않는다.`,
-      `인벤토리는 ${r.inventory.slots}칸이다.`,
+      `인벤토리는 ${r.inventory.slots}칸이다. 같은 이름·같은 회복량의 아이템은 한 칸에 수량으로 쌓인다.`,
       '',
+      ...(r.currency
+        ? [
+            '재화:',
+            `- 재화는 '${r.currency.name}' — 아이템의 하나로 인벤토리 한 칸에 수량으로 쌓인다. 시작 소지금은 ${r.currency.startingAmount}${r.currency.name}.`,
+            `- 지급·회수에는 '${r.currency.name}' 이름만 쓴다. 다른 이름(금화 등)은 별개 아이템로 취급돼 쌓이지 않는다.`,
+            ...r.currency.guidance.map((line) => `- ${line}`),
+            '',
+          ]
+        : []),
+      ...(r.itemCatalog && r.itemCatalog.length > 0
+        ? [
+            '사전 정의 아이템 (지급 시 이 이름을 그대로 쓰면 같은 종류로 쌓인다. 목록 밖 창작도 허용, 창작 스택 상한 10):',
+            ...r.itemCatalog.map(
+              (d) =>
+                `- ${d.name}${d.type === 'potion' ? ` — 회복량 ${d.effect}` : ''}${d.maxCount !== undefined ? ` (스택 상한 ${d.maxCount})` : ''}`,
+            ),
+            '',
+          ]
+        : []),
       off.length > 0
         ? `이 게임에 존재하지 않는 규칙: ${off.join(', ')}. 언급하거나 적용하지 않는다.`
         : '',
@@ -114,7 +133,7 @@ export function effectsChannelSection(r: D20Ruleset): PromptSection {
       '판정 응답에서는 outcomes의 각 갈래(success/failure) 안에 effects를 넣는다 — 굴리기 전에 양 갈래의 결과를 정산까지 확정하는 것이다. 응답 최상위 effects는 재판단(rejudge) 응답에서만 쓴다.',
       'effects의 각 항목은 아래 형태 중 하나의 JSON 객체를 **그대로 문자열로** 담는다:',
       `- {"type":"stats","changes":{"hp":-2}} — 플레이어 수치 정산. 키: ${r.stateChange.numericKeys.join('/')}, 각각·합산 ±${clamp} 이내`,
-      '- {"type":"items","add":["이름"],"remove":["이름"]} — 아이템 지급/회수. 회복 아이템은 "이름(회복량)" 표기',
+      '- {"type":"items","add":["이름", {"name":"이름","count":수량,"heal":회복량}],"remove":["이름", {"name":"이름","count":수량}]} — 아이템 지급/회수. 항목은 이름 문자열(1개) 또는 객체. 수량은 반드시 count로 적는다 — 이름 뒤 괄호 숫자("이름(N)")는 수량이 아니라 회복량으로 해석된다. 문자열 remove는 1개만 차감된다',
       '- {"type":"flags","set":{"키":true}} — 사실 기록 (이후 턴이 참고)',
       '- {"type":"note","text":"문구"} — 플레이어 노트에 한 줄',
       `- {"type":"adjust-monster-hp","monsterId":"...","delta":-3} — 몬스터 HP ±${clamp}. 처치 불가(하한 1)`,

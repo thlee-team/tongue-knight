@@ -156,7 +156,7 @@ export function qualityRoutes(
       thinking: profile.craft.thinking,
       maxTokens: 2000,
     }),
-    kindRule('d20-turn', ['turn', 'combat', 'trap', 'negotiation', 'boss'], {
+    kindRule('d20-turn', ['turn', 'combat', 'trap', 'boss'], {
       model: models.turn,
       effort: profile.turn.effort,
       thinking: profile.turn.thinking,

@@ -57,13 +57,13 @@ const SKELETON: WorldSkeleton = {
   ],
   boss: { id: 'boss-1', crackCount: 3 },
   encounters: [
-    { nodeId: 'f1-n2', floor: 1, kind: 'negotiation' },
+    { nodeId: 'f1-n2', floor: 1, kind: 'combat' },
     { nodeId: 'f1-n5', floor: 1, kind: 'combat' },
     { nodeId: 'f1-n8', floor: 1, kind: 'trap' },
-    { nodeId: 'f1-n9', floor: 1, kind: 'negotiation' },
+    { nodeId: 'f1-n9', floor: 1, kind: 'combat' },
     { nodeId: 'f2-n1', floor: 2, kind: 'combat' },
     { nodeId: 'f2-n4', floor: 2, kind: 'trap' },
-    { nodeId: 'f2-n6', floor: 2, kind: 'negotiation' },
+    { nodeId: 'f2-n6', floor: 2, kind: 'combat' },
     { nodeId: 'f3-n1', floor: 3, kind: 'boss' },
   ],
   descriptions: [

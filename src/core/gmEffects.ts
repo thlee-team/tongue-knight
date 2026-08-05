@@ -13,6 +13,9 @@ import { createBalancedMonster } from './contentPlacement'
 import {
   STATE_CHANGE_LIMIT,
   applyStateChanges,
+  isValidItemSpec,
+  itemStackViolations,
+  type ItemSpec,
   type StatChangeKey,
   type StateChanges,
 } from './stateChanges'
@@ -23,7 +26,7 @@ export const STUN_TURNS_MAX = 3
 export type GMEffect =
   // ── 정산형 ──
   | { type: 'stats'; changes: Partial<Record<StatChangeKey, number>> }
-  | { type: 'items'; add?: string[]; remove?: string[] }
+  | { type: 'items'; add?: ItemSpec[]; remove?: ItemSpec[] }
   | { type: 'flags'; set: Record<string, boolean> }
   | { type: 'note'; text: string }
   // ── 장면 조작형 ──
@@ -101,10 +104,14 @@ export function validateEffects(
         break
       }
       case 'items': {
+        // 항목: 문자열 또는 { name, count?, heal? } (RULES.md 7절 재화·중첩 — 수량 표기)
         const lists = [effect.add, effect.remove]
-        if (lists.some((l) => l !== undefined && !(Array.isArray(l) && l.every((v) => typeof v === 'string')))) {
-          violations.push('items (형태 불일치 — 문자열 배열이 아님)')
+        if (lists.some((l) => l !== undefined && !(Array.isArray(l) && l.every(isValidItemSpec)))) {
+          violations.push('items (형태 불일치 — 항목은 문자열 또는 {name, count?, heal?} 객체)')
+          break
         }
+        // 지급 수량은 종류별 스택 상한 이내 (khai 2026-08-06 — 포션 10·골드 999·미정의 10)
+        for (const message of itemStackViolations(effect.add ?? [])) violations.push(`items: ${message}`)
         break
       }
       case 'flags': {
@@ -371,9 +378,9 @@ export function effectsFromStateChanges(changes: StateChanges): GMEffect[] {
   }
   if (Object.keys(stats).length > 0) effects.push({ type: 'stats', changes: stats })
   if (changes.items !== undefined) {
-    const items = changes.items as { add?: string[]; remove?: string[] } | unknown
+    const items = changes.items as { add?: ItemSpec[]; remove?: ItemSpec[] } | unknown
     if (typeof items === 'object' && items !== null && !Array.isArray(items)) {
-      effects.push({ type: 'items', add: (items as { add?: string[] }).add, remove: (items as { remove?: string[] }).remove })
+      effects.push({ type: 'items', add: (items as { add?: ItemSpec[] }).add, remove: (items as { remove?: ItemSpec[] }).remove })
     } else {
       // 형태 불일치를 조용히 버리지 않고 검증으로 넘긴다 — add가 비배열이라 items 위반으로
       // 재판단된다 (구 validateStateChanges의 invalid-shape와 동등한 방어 유지)

@@ -283,7 +283,7 @@ describe('applyEffects (RULES.md 10절)', () => {
       kind: 'combat',
       nodeId: state.currentNodeId,
       monsterId: spawnedId,
-      spawned: { id: 'm-gm-7', intro: SPAWN_INTRO },
+      spawned: { id: spawnedId, intro: SPAWN_INTRO },
     })
     expect(next.pendingFollowUpEncounter).toEqual(triggered)
   })
@@ -318,13 +318,13 @@ describe('applyEffects (RULES.md 10절)', () => {
   })
 
   it('소환 전투 해소(처치·도망)는 노드와 분리된다 — 원래 배치 조우가 보존된다 (khai 결정 2026-08-05)', () => {
-    // 미해소 교섭 노드 위에서 소환된 전투를 구성
+    // 미해소 전투 노드 위에서 소환된 전투를 구성 (원래 배치 조우 보존 검증)
     const base = newGame()
-    const negotiationNode = base.map
+    const encounterNode = base.map
       .flatMap((f) => f.nodes)
-      .find((n) => n.content.type === 'encounter' && n.content.kind === 'negotiation')!
-    const floor = base.map.find((f) => f.nodes.some((n) => n.id === negotiationNode.id))!
-    const staged = { ...base, currentFloor: floor.floor, currentNodeId: negotiationNode.id }
+      .find((n) => n.content.type === 'encounter' && n.content.kind === 'combat')!
+    const floor = base.map.find((f) => f.nodes.some((n) => n.id === encounterNode.id))!
+    const staged = { ...base, currentFloor: floor.floor, currentNodeId: encounterNode.id }
     const { state: spawned, triggered } = applyEffects(
       staged,
       [{ type: 'spawn-encounter', persona: SPAWN_PERSONA, intro: SPAWN_INTRO }],
@@ -332,7 +332,7 @@ describe('applyEffects (RULES.md 10절)', () => {
       rng4(),
     )
     const spawnId = triggered!.kind !== 'boss' ? triggered!.spawned!.id : ''
-    const combat = { nodeId: negotiationNode.id, monsterId: triggered!.monsterId!, turn: 'player' as const, status: 'ongoing' as const, spawnId }
+    const combat = { nodeId: encounterNode.id, monsterId: triggered!.monsterId!, turn: 'player' as const, status: 'ongoing' as const, spawnId }
 
     // 처치: 소환 pending만 소멸 — 노드는 미해소 그대로 (원래 교섭이 이어진다)
     const weakened = structuredClone(spawned)
@@ -341,12 +341,12 @@ describe('applyEffects (RULES.md 10절)', () => {
     const win = performAttack(weakened, combat, createSeededRng(3))
     expect(win.combat.status).toBe('player-won')
     expect(win.state.pendingFollowUpEncounter).toBeNull() // 소환 해소 = pending 소멸
-    expect(win.state.resolvedNodeIds).not.toContain(negotiationNode.id) // 원래 조우 보존
+    expect(win.state.resolvedNodeIds).not.toContain(encounterNode.id) // 원래 배치 조우 보존
 
     // 도망: 동일 — 해당 소환만 해소 (RULES.md 4절의 전투 이탈 해소는 소환 인스턴스에 적용)
     const fled = fleeCombat(spawned, combat)
     expect(fled.state.pendingFollowUpEncounter).toBeNull()
-    expect(fled.state.resolvedNodeIds).not.toContain(negotiationNode.id)
+    expect(fled.state.resolvedNodeIds).not.toContain(encounterNode.id)
   })
 
   it('소환 pending 중에는 층 이동 불가 — pending이 층을 넘어 스냅샷에 박제되지 않는다 (셀프리뷰)', () => {
@@ -468,8 +468,50 @@ describe('applyEffects (RULES.md 10절)', () => {
       rng4(),
     )
     expect(next.notes).toContain('그르목은 장부를 못 읽는다')
-    expect(next.player.inventory.some((s) => s?.name === '회복 물약' && s.heal === 5)).toBe(true)
+    expect(next.player.inventory.some((s) => s?.name === '회복 물약' && s.effect === 5)).toBe(true)
     expect(next.flags.promisedPeace).toBe(true)
+  })
+
+  // RULES.md 7절 재화·중첩 — effects items 채널의 수량 객체 표기 (khai 결정 2026-08-05)
+  it('items 수량 객체 {name, count}가 effects 채널로 검증·적용된다 (골드 지급·회수)', () => {
+    const state = newGame()
+    const gold = () => state.player.inventory.find((s) => s?.name === '골드')
+
+    const paid = applyEffects(
+      state,
+      [{ type: 'items', add: [{ name: '골드', count: 5 }] }],
+      CTX,
+      rng4(),
+    )
+    const goldAfter = paid.state.player.inventory.find((s) => s?.name === '골드')
+    expect(goldAfter?.count).toBe((gold()?.count ?? 0) + 5)
+
+    const spent = applyEffects(
+      paid.state,
+      [{ type: 'items', remove: [{ name: '골드', count: 4 }] }],
+      CTX,
+      rng4(),
+    )
+    const goldSpent = spent.state.player.inventory.find((s) => s?.name === '골드')
+    expect(goldSpent?.count).toBe((goldAfter?.count ?? 0) - 4)
+  })
+
+  it('items 객체 표기의 형태 위반은 재판단으로 반려된다 (count 0·name 없음)', () => {
+    const state = newGame()
+    for (const bad of [[{ name: '골드', count: 0 }], [{ count: 3 }]]) {
+      const validation = validateEffects(state, [{ type: 'items', add: bad }] as never, CTX)
+      expect(validation.ok, JSON.stringify(bad)).toBe(false)
+    }
+  })
+
+  // RULES.md 7절 스택 상한 (khai 결정 2026-08-06) — effects 채널도 같은 한도를 강제
+  it('스택 상한을 넘는 지급은 effects 검증에서 반려된다 (골드 999·포션 10)', () => {
+    const state = newGame()
+    const over = validateEffects(state, [{ type: 'items', add: [{ name: '골드', count: 1000 }] }] as never, CTX)
+    expect(over.ok).toBe(false)
+    if (!over.ok) expect(over.rejudgeReason).toContain('스택 상한')
+    const fine = validateEffects(state, [{ type: 'items', add: [{ name: '골드', count: 999 }] }] as never, CTX)
+    expect(fine.ok).toBe(true)
   })
 
   it('시드 대량 주입: 어느 판이든 teleport 진입 시맨틱 불변식이 성립한다', () => {

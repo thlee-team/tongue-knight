@@ -108,8 +108,7 @@ export interface GenerateWorldResponse {
 
 export type GMTurnType =
   | 'free-action' // 자유행동 (모든 "내 턴" 공통 — 인카운터·묘사·탐사, RULES.md 3절)
-  | 'negotiation' // 교섭 인카운터 대화
-  | 'combat-persuasion' // 전투 중 설득 (페르소나에 따라 — RULES.md 4절)
+  | 'combat-persuasion' // 전투 중 설득 — 보스 포함 (페르소나에 따라 — RULES.md 4절)
   | 'rejudge' // effects 위반 재판단 요청 (RULES.md 10절 — 갈래 확정 후 정산 교정)
 
 /**
@@ -133,7 +132,7 @@ interface GMTurnRequestBase {
    * 독립 인카운터 (khai 결정 2026-08-05)
    */
   node: { id: string; floor: number; kind: EncounterKind | 'boss' | 'description' | 'start' | 'end' | 'none'; spawned?: boolean }
-  /** 대상 몬스터 (전투·교섭·보스) */
+  /** 대상 몬스터 (전투·보스) */
   monster?: { id: string; stats: Stats; persona: Persona | null }
   /** 보스전 컨텍스트 — 활성 균열 + 수집한 노트 (RULES.md 9절: DC 보정 없이 GM 참고) */
   boss?: { cracks: BossCrack[]; notes: string[] }
@@ -169,8 +168,8 @@ interface GMTurnRequestBase {
 /** turnType을 판별자로 하는 유니온 — 턴별 필수 payload를 타입으로 강제한다 */
 export type GMTurnRequest =
   | (GMTurnRequestBase & {
-      turnType: 'free-action' | 'negotiation' | 'combat-persuasion'
-      /** 자유행동·교섭 유저 입력 */
+      turnType: 'free-action' | 'combat-persuasion'
+      /** 자유행동·설득 유저 입력 */
       userInput: string
     })
   | (GMTurnRequestBase & {

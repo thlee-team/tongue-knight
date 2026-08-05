@@ -8,7 +8,10 @@ import { createSeededRng } from './rng'
 import type { FollowUpContent, GameState } from './types'
 
 function newGame(seed = 42): GameState {
-  return initializeGame({ rng: createSeededRng(seed), log: () => {} })
+  const state = initializeGame({ rng: createSeededRng(seed), log: () => {} })
+  // 시작 지급 골드를 비운다 — 보상 지급 수를 인벤토리 개수로 세는 테스트라 빈 판 전제
+  state.player.inventory.fill(null)
+  return state
 }
 
 function chainSteps(followUp: FollowUpContent): FollowUpContent[] {
@@ -59,7 +62,7 @@ describe('advanceFollowUp — 스펙 게이트 (RULES.md 0절)', () => {
 
   it('인벤토리가 가득 차면 보상이 현재 노드에 남는다 (7절 6칸 상한)', () => {
     let state = stateAtFollowUp('event')
-    for (let i = 0; i < 6; i++) state = addItem(state, { id: `fill${i}`, name: `채움${i}` }).state
+    for (let i = 0; i < 6; i++) state = addItem(state, { id: `fill${i}`, name: `채움${i}`, type: 'normal', stackable: false }).state
     const { state: after, outcomes } = drainChain(state)
     const event = outcomes.find((o) => o.type === 'event')
     expect(event).toBeDefined()

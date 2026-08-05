@@ -36,10 +36,9 @@ export interface DeriveGameScreenInput {
    * 연출이 끝난 뒤 공개된다 (결과 스포일러 방지). dev 채널은 즉시 표시 (관찰용)
    */
   revealUpToId: number
-  /** 셀렉터 결과 (selectCanMove / selectCanPersuade / selectCanLeave / selectCanAdvanceFloor / selectCanRollDice) */
+  /** 셀렉터 결과 (selectCanMove / selectCanPersuade / selectCanAdvanceFloor / selectCanRollDice) */
   canMove: boolean
   canPersuade: boolean
-  canLeave: boolean
   canAdvanceFloor: boolean
   canRollDice: boolean
   /** 대기 중인 굴림의 DC (스토어 pendingRoll.dc) — 판정 대기 카드 표기용 */
@@ -59,7 +58,7 @@ export interface DeriveGameScreenInput {
 }
 
 export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
-  const { game, phase, combat, freeAction, canMove, canPersuade, canLeave, canAdvanceFloor, canRollDice } = input
+  const { game, phase, combat, freeAction, canMove, canPersuade, canAdvanceFloor, canRollDice } = input
   const floorMap = currentFloorMap(game)
   const node = floorMap.nodes.find((n) => n.id === game.currentNodeId)!
   const floor = game.currentFloor
@@ -99,7 +98,7 @@ export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
       // 굴림 가능 판정은 셀렉터(canRollDice) 소유 — 여기서는 표시 데이터만 조립한다
       dicePrompt: canRollDice && input.pendingRollDc !== null ? { dc: input.pendingRollDc } : null,
       centerActions: deriveCenterActions(game, phase, node, canMove, canAdvanceFloor),
-      encounterActions: deriveEncounterActions(game, phase, combat, isBossFight, canLeave),
+      encounterActions: deriveEncounterActions(game, phase, combat, isBossFight),
       moveTargets: deriveMoveTargets(node, canMove, map),
     },
     log: {
@@ -178,7 +177,6 @@ function deriveSceneDescription(
     if (intro) return intro
     if (phase === 'combat') return '적의가 느껴진다. 상대가 이쪽을 노려보고 있다.'
     if (phase === 'trap-choice') return '발밑이 수상하다. 잘못 디디면 큰일이 날 것 같다.'
-    if (phase === 'persuasion') return '상대가 길을 막고 서서 말을 걸어온다.'
     return FLOOR_AMBIENT[game.currentFloor]
   }
   if (phase === 'description') return '눈길을 끄는 것이 있다. 더 살펴볼 수 있을 것 같다.'
@@ -251,7 +249,6 @@ function deriveEncounterActions(
   phase: GamePhase,
   combat: CombatSession | null,
   isBossFight: boolean,
-  canLeave: boolean,
 ): SceneActionVM[] {
   switch (phase) {
     case 'combat': {
@@ -259,11 +256,13 @@ function deriveEncounterActions(
       if (combat?.turn !== 'player') return []
       const actions: SceneActionVM[] = [
         { id: 'attack', label: '공격한다' },
+        { id: 'defend', label: '방어한다' },
+        { id: 'combat-wait', label: '대기한다' },
         // 보스전 도망은 해소 없이 직전 노드로 후퇴 (RULES.md 9절 — 재진입 시 재발동)
         { id: 'flee', label: isBossFight ? '후퇴한다' : '도망친다' },
       ]
       // 회복 아이템 보유 시 전투 행동에도 노출 — 인벤토리 패널까지 가는 동선 단축
-      if (game.player.inventory.some((item) => item?.heal !== undefined)) {
+      if (game.player.inventory.some((item) => item?.type === 'potion')) {
         actions.push({ id: 'use-heal-item', label: '회복 물약을 마신다' })
       }
       return actions
@@ -273,8 +272,6 @@ function deriveEncounterActions(
         { id: 'trap-disarm', label: '해제를 시도한다' },
         { id: 'trap-pass', label: '조심히 지나간다' },
       ]
-    case 'persuasion':
-      return canLeave ? [{ id: 'leave', label: '물러선다' }] : []
     case 'explore':
     case 'description':
     case 'title':
@@ -320,8 +317,6 @@ function freeActionPlaceholderOf(phase: GamePhase): string {
   switch (phase) {
     case 'combat':
       return '상대의 마음을 돌릴 말을 입력하세요…'
-    case 'persuasion':
-      return '교섭을 이어갈 말을 입력하세요…'
     case 'trap-choice':
       return '함정을 벗어날 꾀를 입력하세요…'
     case 'description':

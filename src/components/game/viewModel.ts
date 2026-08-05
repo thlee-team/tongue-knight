@@ -114,10 +114,11 @@ export interface LogVM {
  */
 export type GameActionId =
   | 'attack'
+  | 'defend' // 턴 소비, 다음 몬스터 공격 1회에 방어력 +5 (RULES.md 4절)
+  | 'combat-wait' // 턴 소비, 효과 없음 — 상황 관망 (RULES.md 4절)
   | 'flee'
   | 'trap-disarm'
   | 'trap-pass'
-  | 'leave'
   | 'advance-description'
   | 'pickup'
   | 'collect-clue'
