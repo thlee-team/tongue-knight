@@ -8,13 +8,22 @@ export type ScreenPreview = 'loading' | 'prologue' | 'ending-clear' | 'ending-de
 interface FxDemoBarProps {
   fx: FxController
   onPreview: (preview: ScreenPreview) => void
+  /** 패널 개폐 알림 — 열려 있는 동안 GameScreen이 씬에 데모 몬스터를 세운다
+      (피격·팝인·HP 증감 연출을 실물 스프라이트 경로로 검증) */
+  onOpenChange?: (open: boolean) => void
 }
 
 // DEV 전용 연출 데모 트리거 — 메뉴바 인라인 토글 버튼 + 위로 펼쳐지는 패널 (devtools 스타일).
 // 스토어 방출 연동 전까지 전 연출을 눈으로 검증하는 장치, 프로덕션 빌드에는
 // 포함되지 않는다 (GameScreen이 IS_DEV로 게이트, MenuBar devTools 슬롯에 배치)
-export default function FxDemoBar({ fx, onPreview }: FxDemoBarProps) {
+export default function FxDemoBar({ fx, onPreview, onOpenChange }: FxDemoBarProps) {
   const [open, setOpen] = useState(false)
+
+  const toggleOpen = () => {
+    const next = !open
+    setOpen(next)
+    onOpenChange?.(next)
+  }
 
   // 데모는 큐를 무시하고 마지막 클릭을 즉시 재생한다 (playNow — 실게임 방출은 play로 순차 큐)
   const demos: [string, () => void][] = [
@@ -22,7 +31,7 @@ export default function FxDemoBar({ fx, onPreview }: FxDemoBarProps) {
     ['주사위 실패', () => fx.playNow({ type: 'dice-roll', label: '운', roll: 4, modifier: -1, dc: 10, success: false, variant: 'full', roller: 'player' })],
     ['압축 굴림 (상대)', () => fx.playNow({ type: 'dice-roll', label: '상대의 공격', roll: 11, modifier: 1, dc: 9, success: true, variant: 'quick', roller: 'monster' })],
     ['주도권 굴림', () => fx.playNow({ type: 'initiative-roll', playerRoll: 14, monsterRoll: 9, first: 'player', monsterName: '고블린' })],
-    ['몬스터 피격', () => fx.playNow({ type: 'monster-hit', amount: 7 })],
+    ['몬스터 피격', () => fx.playNow({ type: 'monster-hit', amount: 7, monsterId: 'demo-goblin' })],
     ['몬스터 처치', () => fx.playNow({ type: 'monster-defeat', monsterId: 'demo-goblin', monsterName: '고블린', amount: 12 })],
     ['전투 팝인', () => fx.playNow({ type: 'encounter-start', kind: 'combat', monsterId: 'demo-goblin', monsterName: '고블린' })],
     ['함정 떨림', () => fx.playNow({ type: 'encounter-start', kind: 'trap' })],
@@ -64,7 +73,7 @@ export default function FxDemoBar({ fx, onPreview }: FxDemoBarProps) {
         type="button"
         className="btn-pixel btn-pixel-sm btn-pixel-ghost"
         aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
+        onClick={toggleOpen}
       >
         {open ? (
           <X size={13} className="mr-1.5 inline-block align-[-2px]" aria-hidden />

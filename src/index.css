@@ -1028,6 +1028,19 @@
   }
   .fx-spark--lantern { background: var(--lantern); }
   .fx-spark--heal { background: oklch(0.78 0.15 140); }
+  /* 판정 성공 톤 — 성공 스탬프(녹색)와 같은 계열 (승인의 랜턴 톤과 구분) */
+  .fx-spark--success { background: oklch(0.8 0.16 130); }
+  .fx-light-burst--success {
+    background: radial-gradient(closest-side, oklch(0.8 0.16 130 / 0.5), transparent 70%);
+  }
+
+  /* HP 증감 숫자 칩 — 몬스터 스프라이트 등과 겹쳐도 읽히는 어두운 플레이트
+     (인카운터 중 피격·피해·회복 숫자 시인성 — ali 피드백) */
+  .fx-amount {
+    padding: 2px 10px;
+    background: oklch(0.13 0.012 125 / 0.88);
+    box-shadow: 0 0 0 2px oklch(0.3 0.025 110 / 0.9);
+  }
 
   /* 낙담 줄기 — 거절 등 부정 FX 공용: 길이가 제각각인 세로 직선들이 넓은 산개에서
      흘러내린다 (만화적 낙담 연출 차용 — ali 레퍼런스). 색은 실패 스탬프보다 채도를

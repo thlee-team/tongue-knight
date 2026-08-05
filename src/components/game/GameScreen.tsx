@@ -19,7 +19,17 @@ import EndingScreen from './screens/EndingScreen'
 import LoadingScreen from './screens/LoadingScreen'
 import PrologueScreen from './screens/PrologueScreen'
 import { IS_DEV } from '@/lib/dev'
-import type { GameActionId, GameScreenVM } from './viewModel'
+import type { GameActionId, GameScreenVM, MonsterSpriteVM } from './viewModel'
+
+// DEV — FX 데모 패널이 열려 있는 동안 씬에 세우는 데모 몬스터 (실물 스프라이트 경로로
+// 피격 플래시·팝인·HP 증감 시인성을 검증하기 위한 대상 — 데모 이벤트의 demo-goblin과 동일 id)
+const DEMO_MONSTER: MonsterSpriteVM = {
+  monsterId: 'demo-goblin',
+  name: '고블린',
+  isBoss: false,
+  hp: 14,
+  maxHp: 20,
+}
 
 /** 화면 → 스토어 액션 브리지 — 매핑은 GameScreenContainer가 소유한다 */
 export interface GameScreenActions {
@@ -46,6 +56,7 @@ interface GameScreenProps {
 export default function GameScreen({ vm, fx, actions, onBack }: GameScreenProps) {
   const [overlay, setOverlay] = useState<OverlayKind | null>(null)
   const [preview, setPreview] = useState<ScreenPreview | null>(null)
+  const [fxDemoOpen, setFxDemoOpen] = useState(false)
   // DEV — mock GM 지시 도우미 모달 + 레시피 → 자유행동 입력창 채움 (MOCK-GM-GUIDE 요약본)
   const [gmGuideOpen, setGmGuideOpen] = useState(false)
   const [directivePreset, setDirectivePreset] = useState<{ text: string; seq: number } | null>(null)
@@ -62,6 +73,14 @@ export default function GameScreen({ vm, fx, actions, onBack }: GameScreenProps)
     fxEvent?.type === 'encounter-start' && fxEvent.kind !== 'trap' ? fxSeq : null
   // 몬스터 피격 = 스프라이트 플래시+떨림 (피해 숫자는 SceneFxLayer가 같은 이벤트로 재생)
   const monsterHitSeq = fxEvent?.type === 'monster-hit' ? fxSeq : null
+
+  // DEV — FX 데모 패널이 열려 있으면 씬에 데모 몬스터를 세워 실물 스프라이트 경로
+  // (ScenePanel 팝인·피격, HP 증감 겹침)로 연출을 검증한다. 처치 재생 중에는 실게임처럼
+  // 비운다 (처치는 대역 붕괴가 재생되므로 실물이 남아 있으면 둘이 겹친다)
+  const scene =
+    IS_DEV && fxDemoOpen && vm.scene.monster === null && fxEvent?.type !== 'monster-defeat'
+      ? { ...vm.scene, monster: DEMO_MONSTER }
+      : vm.scene
 
   const toggleOverlay = (kind: OverlayKind) =>
     setOverlay((prev) => (prev === kind ? null : kind))
@@ -94,7 +113,7 @@ export default function GameScreen({ vm, fx, actions, onBack }: GameScreenProps)
         <InventoryPanel inventory={vm.inventory} onUse={actions.onUseItem} />
       </div>
       <ScenePanel
-        scene={vm.scene}
+        scene={scene}
         fxShake={sceneShake}
         monsterPopInSeq={monsterPopInSeq}
         monsterHitSeq={monsterHitSeq}
@@ -106,7 +125,7 @@ export default function GameScreen({ vm, fx, actions, onBack }: GameScreenProps)
         onExamineMonster={() => vm.monsterDetail && setOverlay('examine')}
         overlay={
           <>
-            <SceneFxLayer event={fxEvent} seq={fxSeq} sceneHasMonster={vm.scene.monster !== null} />
+            <SceneFxLayer event={fxEvent} seq={fxSeq} sceneHasMonster={scene.monster !== null} />
             <AnimatePresence>
               {anyModalOpen && (
                 <motion.div
@@ -171,7 +190,7 @@ export default function GameScreen({ vm, fx, actions, onBack }: GameScreenProps)
                 <Terminal size={13} className="mr-1.5 inline-block align-[-2px]" aria-hidden />
                 GM 지시
               </button>
-              <FxDemoBar fx={fx} onPreview={setPreview} />
+              <FxDemoBar fx={fx} onPreview={setPreview} onOpenChange={setFxDemoOpen} />
             </>
           ) : undefined
         }

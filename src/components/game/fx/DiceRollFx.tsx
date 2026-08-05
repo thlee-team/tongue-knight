@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import D20Canvas from './D20Canvas'
+import { StampGlowFx, StampTearsFx } from './stampDecorFx'
 import type { FxEvent } from './fxEvents'
 
 type DiceEvent = Extract<FxEvent, { type: 'dice-roll' }>
@@ -91,7 +92,12 @@ export default function DiceRollFx({ event }: DiceRollFxProps) {
             </motion.span>
           )}
         </div>
-        <div className="flex h-12 items-center">
+        <div className="relative flex h-12 items-center">
+          {/* 스탬프 장식 — verdict와 같은 공용 어휘를 스탬프 위치 기준으로 산개:
+              성공=녹색(성공 스탬프 계열) 글로우+스파클 / 실패=낙담 줄기
+              (full·quick 공통 — 압축 롤도 같은 스탬프 단계를 지난다) */}
+          {stage === 'stamp' &&
+            (event.success ? <StampGlowFx tone="success" /> : <StampTearsFx />)}
           {stage === 'stamp' && (
             <motion.span
               className={event.success ? 'fx-stamp fx-stamp--success' : 'fx-stamp fx-stamp--fail'}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import D20Canvas from './D20Canvas'
+import { StampGlowFx, StampTearsFx } from './stampDecorFx'
 import type { FxEvent } from './fxEvents'
 
 type InitiativeEvent = Extract<FxEvent, { type: 'initiative-roll' }>
@@ -77,7 +78,10 @@ export default function InitiativeRollFx({ event }: InitiativeRollFxProps) {
             </div>
           ))}
         </div>
-        <div className="flex h-12 items-center">
+        <div className="relative flex h-12 items-center">
+          {/* 스탬프 장식 — 주사위 판정과 동일: 획득=녹색 글로우+스파클 / 상실=낙담 줄기,
+              스탬프 위치 기준 산개 */}
+          {stamp && (event.first === 'player' ? <StampGlowFx tone="success" /> : <StampTearsFx />)}
           {stamp && (
             <motion.span
               className={event.first === 'player' ? 'fx-stamp fx-stamp--success' : 'fx-stamp fx-stamp--fail'}

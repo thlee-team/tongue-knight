@@ -28,8 +28,9 @@ export type FxEvent =
   /** 주도권 대결 굴림 — 양쪽 d20 동시 롤 → 눈금 확정 → 주도권 스탬프 (RULES.md 4절 턴 순서.
       표기는 '주도권' — '선공'은 전투를 강제하는 어감이라 설득 컨셉과 안 맞음, ali 결정) */
   | { type: 'initiative-roll'; playerRoll: number; monsterRoll: number; first: 'player' | 'monster'; monsterName?: string }
-  /** 몬스터 피격 — 스프라이트 플래시+떨림, 피해 숫자 팝 (타격감 — ali 기획) */
-  | { type: 'monster-hit'; amount: number }
+  /** 몬스터 피격 — 스프라이트 플래시+떨림, 피해 숫자 팝 (타격감 — ali 기획).
+      monsterId는 씬에 실물 스프라이트가 없는 경로(FX 데모)의 피격 대역 외형 근거 */
+  | { type: 'monster-hit'; amount: number; monsterId?: string }
   /** 몬스터 처치 — 스프라이트 플래시 → 붕괴 + 파편 (막타의 monster-hit을 승격 — 전투 종결감).
       씬의 실제 스프라이트는 처치 즉시 사라지므로 연출 레이어가 대역 스프라이트로 재생한다.
       monsterId는 대기 중 잔류 표시(lingering)의 근거 — 큐가 곧 "누가 쓰러지는 중인가"의 소스.
