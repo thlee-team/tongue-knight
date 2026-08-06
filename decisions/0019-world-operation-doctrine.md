@@ -59,6 +59,19 @@ candidates.nodes는 전 층 평평한 id 목록이라 GM이 "연결된"을 판�
 없다. 이번 라운드는 프롬프트 취지 전달까지만 (khai 지시 — "추후 재설계").
 옵션: candidates에 인접 노드 구분 동봉(gm 배선) / core 적용기의 연결성 확장·필터.
 
+## 셀프리뷰 (브랜치 전체, P0·P1 없음 — P2 4건 조치)
+
+전부 같은 뿌리: 앵커링 회피 원칙(이 결정)보다 **먼저 쓴** 텍스트가 원칙을 어기고
+있었다 — 원칙은 상주 텍스트 전체(안정 구간 + 스킬 본문)에 적용된다:
+- effectsChannelSection flags 예시 키 "깽-경고받음" → "상대이름-경고받음" (I2 낙진)
+- negotiation 스킬 예시 "깽-빚-인정" → "상대이름-빚-인정" (I3 낙진)
+- bossPersuasion 예시 "보스-균열-외로움-드러남"('외로움'은 특정 판의 균열) →
+  "보스-균열이름-드러남" 식 (I3 낙진)
+- combat 스킬 "광차를 굴린다" → "무거운 것을 굴린다" (pre-existing — 이 브랜치
+  이전부터 있던 광산 고유명사, 원칙 적용 범위라 함께 조치)
+- 게이트 확장: 고유명사 부재 검사를 worldOperationSection 한정 →
+  effectsChannelSection + 전체 스킬 본문으로, 금지 목록에 광차·깽 추가
+
 ## 결과 (실호출 게이트 live-world-operation.test.ts, sonnet-5 전건 통과)
 
 - C1 조달: 미소지 곡괭이 줍기 approve — 동적 props 앵커링 작동

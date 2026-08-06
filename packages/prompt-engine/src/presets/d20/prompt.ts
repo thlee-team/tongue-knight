@@ -166,7 +166,7 @@ export function effectsChannelSection(r: D20Ruleset): PromptSection {
       'effects의 각 항목은 아래 형태 중 하나의 JSON 객체를 **그대로 문자열로** 담는다:',
       `- {"type":"stats","changes":{"hp":-2}} — 플레이어 수치 정산. 키: ${r.stateChange.numericKeys.join('/')}, 각각·합산 ±${clamp} 이내`,
       '- {"type":"items","add":["이름", {"name":"이름","count":수량,"heal":회복량}],"remove":["이름", {"name":"이름","count":수량}]} — 아이템 지급/회수. 항목은 이름 문자열(1개) 또는 객체. 수량은 반드시 count로 적는다 — 이름 뒤 괄호 숫자("이름(N)")는 수량이 아니라 회복량으로 해석된다. 문자열 remove는 1개만 차감된다. 자유행동에서 쓴 아이템의 소모도 여기로 정산한다',
-      '- {"type":"flags","set":{"깽-경고받음":true}} — 사실 기록. 판정이 남긴 흔적(경고, 약점 노출, 거래 성립, 태도 변화)을 새긴다. 키는 "대상-사실" 형태의 세계 안 서술로 짓는다. 기록은 다음 턴 요청에 그대로 동봉되어 네 기억이 된다',
+      '- {"type":"flags","set":{"상대이름-경고받음":true}} — 사실 기록. 판정이 남긴 흔적(경고, 약점 노출, 거래 성립, 태도 변화)을 새긴다. 키는 "대상-사실" 형태의 세계 안 서술로 짓는다. 기록은 다음 턴 요청에 그대로 동봉되어 네 기억이 된다',
       '- {"type":"note","text":"문구"} — 플레이어 노트에 한 줄',
       `- {"type":"adjust-monster-hp","monsterId":"...","delta":-3} — 몬스터 HP ±${clamp}. 처치 불가(하한 1)`,
       '- {"type":"stun-monster","monsterId":"...","turns":2} — 기절 1~3턴',

@@ -10,6 +10,7 @@ import {
   narrationSection,
   worldOperationSection,
 } from './prompt'
+import { d20Skills } from './skills'
 import type { D20Ruleset } from './ruleset'
 
 function rulesetWith(narration: D20Ruleset['narration']): D20Ruleset {
@@ -103,9 +104,24 @@ describe('worldOperationSection — 권한 운용 잣대', () => {
     expect(body, '대가 팔레트는 사례 둘이 아니라 권한 전체').toContain('effects 목록 전부')
   })
 
-  it('세계 고유명사 예시가 없다 — 커스텀 시나리오 오염 방지', () => {
-    for (const noun of ['곡괭이', '광산', '소금', '계산기', '인어']) {
-      expect(body, `안정 구간에 "${noun}" 고정 예시 금지`).not.toContain(noun)
+  it('세계 고유명사 예시가 없다 — 커스텀 시나리오 오염 방지 (effects 규약·스킬 포함)', () => {
+    // 셀프리뷰 확장: 원칙(K1)보다 먼저 쓴 기억 독트린(I2·I3)의 예시 키가 '깽'을
+    // 쓰고 있었다 — 잣대는 상주 텍스트 전체(안정 구간 + 스킬 본문)에 적용된다
+    const surfaces: [string, string][] = [
+      ['worldOperationSection', body],
+      [
+        'effectsChannelSection',
+        effectsChannelSection(rulesetWith({ maxSentences: 4, maxSentencesEvent: 4, maxLines: 4, maxLineChars: 30 }))
+          .body,
+      ],
+      ...d20Skills(rulesetWith({ maxSentences: 4, maxSentencesEvent: 4, maxLines: 4, maxLineChars: 30 })).map(
+        (s): [string, string] => [`skill:${s.id}`, s.body],
+      ),
+    ]
+    for (const [where, text] of surfaces) {
+      for (const noun of ['곡괭이', '광산', '광차', '소금', '계산기', '인어', '깽']) {
+        expect(text, `${where}에 "${noun}" 고정 예시 금지`).not.toContain(noun)
+      }
     }
   })
 
