@@ -51,6 +51,11 @@ export interface AskResult<T> {
   turnId: string
   /** 최종 응답에 남은 위반. ok:true면 빈 배열 */
   violations: Violation[]
+  /**
+   * 재요청을 유발했으나 결국 해결된 위반. 성공 응답에서도 남는다 —
+   * 통과한 뒤에는 사유가 사라져, 어떤 규정이 실전에서 새는지 관측할 길이 없어진다.
+   */
+  retried?: Violation[]
   /** 드라이버 호출 횟수 (1 = 재요청 없음) */
   attempts: number
   usage: DriverUsage

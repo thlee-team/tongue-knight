@@ -265,6 +265,9 @@ export class Conversation {
           sessionId: this.id,
           turnId,
           violations: [],
+          // 재요청으로 해결된 위반은 여기 남긴다 — 성공하면 사유가 사라져 "왜 8초를
+          // 더 썼는지"도, "어떤 규정이 실전에서 새는지"도 알 수 없다 (호출자 진단용)
+          retried: lastViolations.length > 0 ? lastViolations : undefined,
           attempts,
           usage,
           elapsedMs: this.policy.now() - started,
