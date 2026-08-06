@@ -26,6 +26,8 @@ const MESSAGE_CYCLE_MS = 2000
 /** 승인 확정 후 굴림 결정 상태의 표시·행동 (ali UI 폴리싱 ⑧ — verdict 재생이 끝난 뒤 노출) */
 export interface RollDecision {
   dc: number
+  /** 전투 중 굴림의 AP 비용 (RULES.md 4절 개정 — 차감은 굴림 시점, 파기는 무비용). 전투 밖은 undefined */
+  apCost?: number
   onRoll: () => void
   onDecline: () => void
 }
@@ -104,6 +106,12 @@ export default function GmPendingCard({ verdict = null, decision = null }: GmPen
             >
               <Dices size={13} className="mr-1.5 inline-block align-[-2px]" aria-hidden />
               주사위를 굴린다
+              {/* 전투 행동 버튼과 같은 비용 어휘 — 굴림이 곧 3 AP 행동임을 버튼에서 읽게 한다 */}
+              {decision.apCost !== undefined && (
+                <span className="ap-cost-badge" aria-label={`행동력 ${decision.apCost} 소모`}>
+                  {decision.apCost}
+                </span>
+              )}
             </button>
             <button
               type="button"
@@ -113,7 +121,9 @@ export default function GmPendingCard({ verdict = null, decision = null }: GmPen
               굴리지 않는다
             </button>
             <span className="font-pixel text-[11px] text-[--ink-dim]">
-              다른 제안을 입력해도 이 굴림은 파기된다
+              {decision.apCost !== undefined
+                ? '다른 행동을 하면 이 굴림은 파기된다 — 파기는 행동력을 쓰지 않는다'
+                : '다른 제안을 입력해도 이 굴림은 파기된다'}
             </span>
           </>
         ) : (

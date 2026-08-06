@@ -494,8 +494,8 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (!canAttempt(freeAction) && freeAction.phase !== 'rejected') return
 
       const combat = get().combat
-      // 전투 중 설득은 3 AP (RULES.md 4절) — 플레이어 턴 + AP 3 전부 필요. 차감은 approve
-      // 시점(아래) — reject·재시도는 무비용
+      // 전투 중 설득은 3 AP (RULES.md 4절 개정) — 플레이어 턴 + AP 3 전부 필요. 차감은
+      // 굴림 확정(rollDice) 시점 — approve·reject·재시도·파기는 AP 무비용
       const inCombat = combat !== null && combat.status === 'ongoing'
       if (inCombat && (combat.turn !== 'player' || !canAfford(combat, 'free-action'))) return
       // 턴 유형·대상 판정은 session 계층 소유 — pending 후속 인카운터가 노드 유형보다 우선
@@ -518,11 +518,9 @@ export const useGameStore = create<GameStore>((set, get) => {
         monsterId,
       })
       if (get().turnSeq !== seq) return // 늦게 온 응답 — 지나간 턴을 덮어쓰지 않는다
-      // approve면 주사위 대기 — 기존 대기 굴림이 있었다면 새 pendingRoll로 교체(파기)
+      // approve면 주사위 대기 — 기존 대기 굴림이 있었다면 새 pendingRoll로 교체(파기).
+      // AP는 여기서 건드리지 않는다 — 3 AP 차감은 굴림 확정(rollDice) 시점 (RULES.md 4절 개정)
       set({ busy: false, freeAction: result.freeAction, pendingRoll: result.pendingRoll ?? null })
-      // 전투 중 approve = 3 AP 차감 (RULES.md 4절 — 사용횟수와 같은 approve 시점).
-      // AP 0이어도 주사위 대기 동안 턴 종료는 유예된다 — 굴림 해소(rollDice) 후 넘긴다
-      if (result.pendingRoll && inCombat) set({ combat: spendAp(combat, 'free-action') })
       pushLog('input', `> ${userInput}`)
       // 이 단계의 verdict가 곧 GM 최초 판정 — cue로 동봉 (재판단 뒤집힘은 rollDice 단계 소관)
       pushCued('narration', { type: 'verdict', verdict: result.verdict }, ...result.narrations)
@@ -541,6 +539,16 @@ export const useGameStore = create<GameStore>((set, get) => {
       const pendingRoll = get().pendingRoll
       if (!game || !freeAction || !pendingRoll || get().busy || get().ending) return
       if (freeAction.phase !== 'awaiting-dice') return
+      // 전투 중 굴림 확정 = 3 AP 행동 (RULES.md 4절 개정 — 차감은 굴림 시점). 파기 규약상
+      // 전투 pendingRoll은 플레이어 턴·AP 3에서만 존재하지만 제출 가드와 대칭인 이중 가드
+      const combatAtRoll = get().combat
+      if (
+        combatAtRoll &&
+        combatAtRoll.status === 'ongoing' &&
+        (combatAtRoll.turn !== 'player' || !canAfford(combatAtRoll, 'free-action'))
+      ) {
+        return
+      }
 
       const seq = get().turnSeq + 1
       set({ busy: true, turnSeq: seq })
@@ -557,6 +565,11 @@ export const useGameStore = create<GameStore>((set, get) => {
       })
       if (get().turnSeq !== seq) return // 늦게 온 응답 — 지나간 턴을 덮어쓰지 않는다
       set({ busy: false, freeAction: result.freeAction, pendingRoll: null })
+      // 굴림 실행 = 3 AP 소진 (RULES.md 4절 개정) — busy 동안 전투 액션이 전부 차단되므로
+      // 응답 대기 사이 combat은 불변, 진입 시점 세션에 그대로 차감한다
+      if (combatAtRoll && combatAtRoll.status === 'ongoing') {
+        set({ combat: spendAp(combatAtRoll, 'free-action') })
+      }
       // 갈래 서술도 컨텍스트 대화에 축적 — 굴림 전 상태의 키로 기록 (소환 해소·이동 시 새 키.
       // 노드 해소는 키 불변 — 해소 후 같은 노드의 대화가 이어진다, 의도된 연속성)
       appendDialogue(game, ...result.narrations.map((text) => ({ role: 'gm' as const, text })))
@@ -628,8 +641,8 @@ export const useGameStore = create<GameStore>((set, get) => {
       commit(result.state, '설득 실패의 대가')
       // spawn-encounter·teleport가 발동시킨 인카운터 — 엔딩이 아니면 세션 시작
       if (result.triggered && !get().ending) onTriggered(result.triggered)
-      // 전투 중 설득의 턴 종료 유예 해소 (RULES.md 4절) — approve가 3 AP를 소진했고
-      // 전투가 아직 진행 중이면 이제 턴을 넘긴다 (성공 해소·엔딩이면 무대상)
+      // 굴림 실행이 3 AP를 소진했으므로 (RULES.md 4절 개정) 전투가 아직 진행 중이면
+      // 턴을 넘긴다 (성공 해소·엔딩이면 무대상)
       const combatAfterRoll = get().combat
       if (
         combatAfterRoll &&
@@ -724,11 +737,12 @@ export const useGameStore = create<GameStore>((set, get) => {
         // 스택이라도 사용은 1개 — L.item에 잔량(×N)이 붙지 않게 count를 벗긴다 (셀프리뷰 P2)
         pushLog('event', item ? L.item({ ...item, count: undefined }) : '아이템', ' 사용 — ', L.heal(result.healed ?? 0), ' (', L.hp(result.state.player.hp), ')')
         if (inCombat) {
+          // 전투 중 아이템은 1 AP 행동 — 대기 굴림 파기 (RULES.md 4절 개정: 소비 후
+          // 잔여 AP로는 굴림 3 AP가 불가해 죽은 대기 상태가 되므로. 전투 밖 유지 규약과 구분)
+          discardPendingRoll()
           const spent = spendAp(combat, 'item')
           if (spent.ap === 0) {
-            // AP 소진 — 자동 대기로 턴 종료 (RULES.md 4절). 대기 굴림 파기는 불필요 —
-            // 전투 중 pendingRoll은 approve(3 AP 소진)로만 생기므로 아이템 사용과
-            // 공존할 수 없다 (셀프리뷰 P2 — 도달 불가 discardPendingRoll 제거)
+            // AP 소진 — 자동 대기로 턴 종료 (RULES.md 4절)
             set({ combat: passPlayerTurn(spent) })
             pushLog('event', '아이템을 꺼내 쓰는 사이 틈이 생겼다 — 상대의 차례.')
           } else {

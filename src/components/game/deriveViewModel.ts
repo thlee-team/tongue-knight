@@ -95,8 +95,17 @@ export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
       description: deriveSceneDescription(input, node, encounterNodeId),
       backgroundHint: backgroundHintOf(floor),
       monster: deriveMonsterSprite(monster, isBossFight, input.monsterHpAdjust, combat),
-      // 굴림 가능 판정은 셀렉터(canRollDice) 소유 — 여기서는 표시 데이터만 조립한다
-      dicePrompt: canRollDice && input.pendingRollDc !== null ? { dc: input.pendingRollDc } : null,
+      // 굴림 가능 판정은 셀렉터(canRollDice) 소유 — 여기서는 표시 데이터만 조립한다.
+      // 전투 중에는 굴림 = 3 AP 행동 (RULES.md 4절 개정) — 비용 배지 데이터를 동봉한다
+      dicePrompt:
+        canRollDice && input.pendingRollDc !== null
+          ? {
+              dc: input.pendingRollDc,
+              ...(combat?.status === 'ongoing' && combat.turn === 'player'
+                ? { apCost: AP_COST['free-action'] }
+                : {}),
+            }
+          : null,
       // 잔여 AP 게이지 — 플레이어 턴에만 (몬스터 턴·비전투는 null, UI-STORE-GUIDE AP 절)
       combatAp:
         phase === 'combat' && combat?.status === 'ongoing' && combat.turn === 'player'

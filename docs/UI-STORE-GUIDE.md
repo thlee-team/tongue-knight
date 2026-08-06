@@ -73,11 +73,14 @@ function GameScreen() {
   있고, 대기 중에도 남은 횟수가 있으면 `persuade`로 새 제안 제출 가능(기존 대기 굴림
   파기). 장면을 진행·전환하는 행동(이동·공격·방어·대기·`advanceDescription`·
   함정 해제)은 대기 굴림을 파기하고, 무비용 부가 행동(`pickup`·`collectClue`·
-  `useInventoryItem`)은 유지한다 (RULES 3절 파기 기준).
-  **전투 중 설득은 3 AP다 (RULES 4절, decisions/0017)**: 잔여 AP < 3이면 `persuade`가
-  무시되므로 입력창 비활성 조건에 반영할 것(아래 AP 가이드). approve 시점에 3 AP가
-  차감되고, 주사위 대기 동안 턴 종료가 유예됐다가 `rollDice` 해소 후 전투가 지속
-  중이면 스토어가 턴을 넘긴다 ("설득에 혼신을 쏟았다" 로그) — UI 추가 작업 없음.
+  `useInventoryItem`)은 유지한다 (RULES 3절 파기 기준 — 단 전투 중 `useInventoryItem`은
+  1 AP 행동이라 예외로 파기한다, RULES 4절 개정).
+  **전투 중 설득은 3 AP다 (RULES 4절, decisions/0017 개정 1)**: 잔여 AP < 3이면
+  `persuade`가 무시되므로 입력창 비활성 조건에 반영할 것(아래 AP 가이드). **3 AP 차감은
+  `rollDice`(굴림 확정) 시점**이다 — approve·굴림 파기는 AP 무비용이라 승인 후 굴리지
+  않으면 턴이 그대로 유지된다. 굴림 해소 후 전투가 지속 중이면 스토어가 턴을 넘긴다
+  ("설득에 혼신을 쏟았다" 로그). 판정 카드 굴림 버튼의 AP 비용 배지는
+  `scene.dicePrompt.apCost`(전투 중에만 3)로 동봉된다 — 그 외 UI 추가 작업 없음.
 - **자유행동 입력창은 상시 노출 + 비활성화 제어** (STATE-ali 결정): 활성 조건은
   `selectCanPersuade` 하나만 본다 (사용 3회·재시도 소진·busy·국면을 모두 반영 —
   주사위 대기 중 재제안 가능도 포함).

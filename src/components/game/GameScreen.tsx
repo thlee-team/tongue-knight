@@ -278,6 +278,7 @@ export default function GameScreen({ vm, fx, awaitingVerdict = false, narrationT
             <GmPendingCard
               decision={{
                 dc: rollDecision.dc,
+                apCost: rollDecision.apCost,
                 onRoll: actions.onRollDice,
                 onDecline: actions.onDeclineRoll,
               }}

@@ -221,6 +221,9 @@ describe('deriveViewModel — 전투 국면 (RULES.md 4절)', () => {
     const lowAp = deriveGameScreenVM({ ...input, combat: { ...input.combat!, ap: 1 } })
     expect(lowAp.scene.combatAp).toBe(1)
     expect(lowAp.scene.encounterActions.map((a) => a.id)).toEqual(['combat-wait'])
+    // 전투 중 대기 굴림 — 굴림 버튼에도 비용 배지 데이터 동봉 (RULES.md 4절 개정: 굴림 시점 차감)
+    const withRoll = deriveGameScreenVM({ ...input, canRollDice: true, pendingRollDc: 12 })
+    expect(withRoll.scene.dicePrompt).toEqual({ dc: 12, apCost: 3 })
   })
 
   it('전투 중 AP 부족으로 입력이 잠기면 사유 문구를 안내한다 (UI-STORE-GUIDE AP 절)', () => {
