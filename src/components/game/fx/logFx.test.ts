@@ -144,6 +144,14 @@ describe('fxEventsFromEntry — cue·채널', () => {
     ).toEqual([])
   })
 
+  it('teleport cue → 위치 전환 — 원인 판정 로그 순서에서 재생 (Codex 리뷰 PR #45 선공개 방지)', () => {
+    const events = fxEventsFromEntry(
+      entry({ cue: { type: 'teleport' }, tokens: ['시야가 뒤틀리더니, 발밑이 낯선 땅이다.'] }),
+      CTX,
+    )
+    expect(events).toEqual([{ type: 'move-transition' }])
+  })
+
   it('dev 채널은 연출 계기가 아니다 (채널 게이트)', () => {
     const events = fxEventsFromEntry(
       entry({ channel: 'dev', cue: { type: 'verdict', verdict: 'approve' }, tokens: [L.damage(9, 'player')] }),

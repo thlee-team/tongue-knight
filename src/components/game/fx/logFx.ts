@@ -33,6 +33,9 @@ export function fxEventsFromEntry(entry: LogEntry, ctx: LogFxContext): FxEvent[]
   if (entry.cue?.type === 'boss-intro') {
     events.push({ type: 'boss-intro', monsterName: ctx.bossName, line: plainText(entry) })
   }
+  // teleport cue — 위치 전환을 이 줄의 순서(원인 판정·서술 뒤)에서 재생한다. 상태 diff의
+  // 선두 전환 큐잉은 useLiveFx가 이 cue를 보고 양보한다 (Codex 리뷰 PR #45 — 결과 선공개 방지)
+  if (entry.cue?.type === 'teleport') events.push({ type: 'move-transition' })
 
   const tagged = entry.tokens.filter((t): t is TaggedToken => typeof t !== 'string')
   // 획득 cue — 같은 줄의 item 토큰 표기가 곧 연출 데이터 (스택 ×N 표기 포함, UI 폴리싱 ⑦)

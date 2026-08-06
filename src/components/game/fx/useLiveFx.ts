@@ -71,15 +71,20 @@ export function useLiveFx(
     }
 
     const items: FxItem[] = []
+    // 텔레포트(GM 효과) — 위치 변경이 판정 로그와 한 배치로 도착한다. 전환을 선두에 큐잉하면
+    // 원인 굴림·서술보다 암전·목적지가 먼저 재생되어 결과가 선공개되므로, 이 배치의 로그에
+    // teleport cue가 있으면 상태 diff 전환은 양보하고 cue의 로그 순서 재생(logFx)에 맡긴다
+    // (Codex 리뷰 PR #45. 층 teleport도 동일 — 층 배너 대신 왜곡 전환 한 문법으로 재생)
+    const teleportQueued = log.some((e) => e.id > pointerRef.current && e.cue?.type === 'teleport')
     // 층 전환 — 로그가 아니라 상태 diff로 유도한다 (가이드 4절: 텍스트 패턴 매칭 금지)
     const floorChanged = floor !== null && floorRef.current !== null && floor !== floorRef.current
-    if (floorChanged) {
+    if (floorChanged && !teleportQueued) {
       items.push({ event: { type: 'floor-transition', floor, floorName } })
     }
     floorRef.current = floor
-    // 노드 이동 — 같은 층 내 위치 변화만 (층 전환에는 전용 연출이 이미 붙는다). 이동 사유
-    // (이동 버튼·teleport·되감기 없는 이동)는 구분하지 않는다 — 장소가 바뀌면 걸음 전환
-    if (!floorChanged && nodeId !== null && nodeRef.current !== null && nodeId !== nodeRef.current) {
+    // 노드 이동 — 같은 층 내 위치 변화만 (층 전환에는 전용 연출이 이미 붙는다). 이동 버튼·
+    // 되감기 없는 이동은 사유 구분 없이 걸음 전환 — teleport만 cue가 순서를 잡는다 (위)
+    if (!floorChanged && !teleportQueued && nodeId !== null && nodeRef.current !== null && nodeId !== nodeRef.current) {
       items.push({ event: { type: 'move-transition' } })
     }
     nodeRef.current = nodeId

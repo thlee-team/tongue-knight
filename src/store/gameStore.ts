@@ -640,7 +640,9 @@ export const useGameStore = create<GameStore>((set, get) => {
         set({ trapSession: null, freeAction: createFreeActionStateFor(result.state) })
         // core teleportToNode도 lastNodeEntry를 찍는다 — 같은 노드 재진입 포함 (셀프리뷰 P2)
         captureEntrySlots({})
-        pushLog('event', '시야가 뒤틀리더니, 발밑이 낯선 땅이다.')
+        // teleport cue — 전환 연출을 이 줄의 로그 순서(판정·서술 뒤)에 태운다. 상태 diff
+        // 선두 큐잉은 굴림 전에 암전·목적지를 선공개한다 (Codex 리뷰 PR #45)
+        pushCued('event', { type: 'teleport' }, '시야가 뒤틀리더니, 발밑이 낯선 땅이다.')
       }
       commit(result.state, '설득 실패의 대가')
       // spawn-encounter·teleport가 발동시킨 인카운터 — 엔딩이 아니면 세션 시작
