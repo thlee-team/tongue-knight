@@ -12,6 +12,7 @@ import {
   selectCanRollDice,
   selectPhase,
 } from '@/store/selectors'
+import { plainText, type LogEntry } from '@/core/log'
 import { deriveGameScreenVM } from './deriveViewModel'
 import { isNarrationGatedFx, pendingHpAdjust, type FxEvent } from './fx/fxEvents'
 import { useFxQueue } from './fx/useFxQueue'
@@ -121,12 +122,34 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
     [game, phase, narrative, combat, freeAction, log, fx.revealedLogId, fxCutoffId, canMove, canPersuade, canAdvanceFloor, canRollDice, pendingRollDc, hpAdjust, lingeringMonsterId],
   )
 
+  // ── 나레이션 패널 = 최근 GM 서술 (ali 확정 2026-08-06 — 교체안) ──────────
+  // 마지막 행동이 방출한 narration 로그 묶음을 씬 묘사 **대신** 표시한다 — 행동 결과
+  // 서술(살펴보기 '별다른 것은 없었다'·자유행동 판정 서술)이 기록에만 남는 문제의 해소.
+  // 경계는 행동 디스패치 시점의 마지막 로그 id (아래 markNarrationBurst). vm.log.entries는
+  // 이미 공개 게이트(revealUpToId)를 지난 라인만이라 스포일러 차단이 유지된다.
+  // 묶음이 비면 기존 씬 묘사로 폴백 (도착·인카운터 인트로 등)
+  const [burstStartId, setBurstStartId] = useState(Number.MAX_SAFE_INTEGER)
+  // 몬스터 활동 라인(공격·방어·우물쭈물·기절)도 패널에 오른다 (ali 요청 2026-08-06) —
+  // 전부 몬스터 태그 토큰이 첫 토큰이라 구조로 선별한다 (텍스트 패턴 매칭 금지 규약 준수)
+  const isMonsterActivity = (e: LogEntry) => {
+    const first = e.tokens[0]
+    return first !== undefined && typeof first !== 'string' && first.tag === 'monster'
+  }
+  const resultNarration = vm
+    ? vm.log.entries
+        .filter(
+          (e) => e.channel === 'player' && (e.kind === 'narration' || isMonsterActivity(e)) && e.id > burstStartId,
+        )
+        .map(plainText)
+        .join('\n')
+    : ''
+
   // ── 나레이션 표시 동기화 (ali 피드백 ④) ─────────────────────────────────
   // 씬 서술을 상태 즉시 반영하면 연출(굴림 등)이 끝나기 전에 결과 이후의 서술로 바뀌어
   // 스포일러가 된다. 로그 공개(revealUpTo)와 같은 원칙: FX 큐가 소진될 때까지 이전
   // 서술을 유지한다. 예외 — 큐 선두가 나레이션 게이트 대상이면 즉시 갱신한다 (그 연출이
   // 반대로 새 서술의 타이핑 완료를 기다리는 중이다 — 상호 대기 방지)
-  const vmText = vm ? formatNarration(vm.scene.description) : null
+  const vmText = vm ? formatNarration(resultNarration !== '' ? resultNarration : vm.scene.description) : null
   const queueBusy = fx.current !== null || fx.pendingEvents.length > 0
   const headGatedWaiting =
     fx.current === null && fx.pendingEvents.length > 0 && isNarrationGatedFx(fx.pendingEvents[0])
@@ -203,9 +226,15 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
 
   if (!vm) return null
 
+  // 결과 서술 경계 — 이 시점 이후 방출된 narration만 "마지막 행동의 결과"로 패널에 오른다.
+  // 모든 플레이어 행동 디스패치 직전에 찍는다 (몬스터 턴 자동 진행은 플레이어 행동의 후속
+  // 서술로 간주 — 경계를 안 찍어 같은 묶음에 이어진다)
+  const markNarrationBurst = () => setBurstStartId(log.length > 0 ? log[log.length - 1].id : -1)
+
   // 뷰모델 행동 식별자 → 스토어 액션 (가능 여부 판정은 스토어/셀렉터가 이미 끝냈다)
   const onAction = (id: GameActionId) => {
     setInstantArmed(false) // 이동 외 행동의 서술 변경은 일반 타이핑 (무장 해제)
+    markNarrationBurst()
     switch (id) {
       case 'attack':
         return attack()
@@ -252,15 +281,23 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
         // 근거(moveTargets.visited)로 판정한다
         onMove: (nodeId) => {
           setInstantArmed(vm.scene.moveTargets.some((t) => t.nodeId === nodeId && t.visited))
+          markNarrationBurst() // 이동 후 서술은 새 묶음 — 이전 노드의 결과 서술을 걷어낸다
           move(nodeId)
         },
         onFreeAction: (text) => {
           setInstantArmed(false) // 자유행동 결과 서술도 일반 타이핑
+          markNarrationBurst()
           setAwaitingVerdict(true)
           void persuade(text).finally(() => setAwaitingVerdict(false))
         },
-        onRollDice: () => void rollDice(),
-        onDeclineRoll: declinePendingRoll,
+        onRollDice: () => {
+          markNarrationBurst() // 굴림 확정이 결과 서술·정산을 방출한다 (decisions/0013)
+          void rollDice()
+        },
+        onDeclineRoll: () => {
+          markNarrationBurst()
+          declinePendingRoll()
+        },
         onUseItem: applyInventoryItem,
       }}
       onBack={onBackToTitle}
