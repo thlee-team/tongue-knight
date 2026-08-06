@@ -8,7 +8,7 @@ import { DC_MAX, DC_MIN } from '@/core/dice'
 import { effectsFromStateChanges } from '@/core/gmEffects'
 import type { StateChanges } from '@/core/stateChanges'
 import { ALLOW_MOCK_GM_DIRECTIVES } from '@/lib/dev'
-import { FALLBACK_PROLOGUE } from './fallbackContent'
+import { FALLBACK_AMBIENT, FALLBACK_PROLOGUE } from './fallbackContent'
 import { parseMockDirective, type MockDirective } from './mockDirective'
 import type {
   EpilogueRequest,
@@ -133,7 +133,15 @@ export function createMockGm(): GmClient {
       }
 
       // 프롤로그는 당분간 하드코딩 — 실제 GM은 이번 판 세계에 맞춰 생성한다 (ali-0803d)
-      return Promise.resolve({ personas, encounterDetails, descriptionDetails, clueTexts, prologue: structuredClone(FALLBACK_PROLOGUE) })
+      return Promise.resolve({
+        personas,
+        encounterDetails,
+        descriptionDetails,
+        clueTexts,
+        // 특징 없는 자리의 3줄 (decisions/0022) — 실제 GM은 이번 판 세계에 맞춰 만든다
+        ambientTexts: [...FALLBACK_AMBIENT],
+        prologue: structuredClone(FALLBACK_PROLOGUE),
+      })
     },
 
     turn(request: GMTurnRequest): Promise<GMTurnResponse> {

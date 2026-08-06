@@ -57,10 +57,11 @@ const CORE = {
   },
   forbidden: ['마법'],
   props: ['곡괭이'],
+  ambient: ['먼지가 쌓여 있다.', '눈에 걸리는 것이 없다.', '발소리만 울린다.'],
 }
 
 /** 무대만 — 해석이 무대·보스로 쪼개져 나가므로 응답도 나뉜다 */
-const STAGE = { floors: CORE.floors, forbidden: CORE.forbidden, props: CORE.props }
+const STAGE = { floors: CORE.floors, forbidden: CORE.forbidden, props: CORE.props, ambient: CORE.ambient }
 
 const FLAVOR = {
   title: '테스트 광산',

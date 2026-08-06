@@ -15,6 +15,7 @@ import {
   sceneBackgroundKindOf,
   type DeriveGameScreenInput,
 } from './deriveViewModel'
+import { FLOOR_AMBIENT } from './gameText'
 import { computeAutoMapVM } from './mapLayout'
 
 const SEEDS = Array.from({ length: 20 }, (_, i) => i * 7 + 1)
@@ -379,9 +380,41 @@ describe('deriveViewModel — 묘사 진행 (살펴보기 ⑤·⑥)', () => {
       encounterDetails: {},
       descriptionDetails,
       clueTexts: {},
+      ambientTexts: [],
       prologue: { title: '테스트', paragraphs: [], objective: '테스트 목표' },
     }
   }
+
+  // 특징 없는 노드의 씬 묘사 (decisions/0022) — 이 자리는 원래 층당 고정 문구 하나여서
+  // 빈 칸마다 같은 문장이 반복됐다 (khai 실플레이 지적 2026-08-06)
+  it('빈 노드는 GM이 만든 3줄 중 하나를 쓰고, 재방문해도 같은 줄이 나온다', () => {
+    const { game } = descriptionFixture()
+    game.followUpProgress = {}
+    const ambient = ['먼지 쌓인 갱도가 이어진다.', '눈에 걸리는 것이 없다.', '발소리만 낮게 울린다.']
+    const narrative = { ...narrativeWith({}), ambientTexts: ambient }
+    const at = (nodeId: string) => {
+      const g = { ...game, currentNodeId: nodeId }
+      return deriveGameScreenVM({ ...baseInput(g), phase: 'explore', narrative }).scene.description
+    }
+    const nodeIds = currentFloorMap(game).nodes.map((n) => n.id)
+    for (const id of nodeIds) {
+      const first = at(id)
+      // 인카운터·시작·계단 노드는 자기 서술을 쓴다 — ambient가 나온 노드만 본다
+      if (!ambient.includes(first)) continue
+      expect(at(id), `${id} 재방문 시 다른 줄이 나오면 안 된다`).toBe(first)
+    }
+  })
+
+  it('GM 생성이 비면 층별 고정 문구로 되돌아간다 — 구세이브·mock 실패 경로', () => {
+    const { game } = descriptionFixture()
+    game.followUpProgress = {}
+    const vm = deriveGameScreenVM({
+      ...baseInput(game),
+      phase: 'explore',
+      narrative: narrativeWith({}), // ambientTexts: []
+    })
+    expect(vm.scene.description).toBe(FLOOR_AMBIENT[game.currentFloor as 1 | 2 | 3])
+  })
 
   it('살펴보기 전에는 유도 문구 + "살펴본다" 라벨', () => {
     const { game, nodeId } = descriptionFixture()
