@@ -37,20 +37,51 @@ export type FxEvent =
       amount = 막타 원시 피해(팝 표시, 로그와 일치) / hpLoss = 실제 HP 감소(미터 역적용 —
       오버킬이면 amount보다 작다) */
   | { type: 'monster-defeat'; monsterId?: string; monsterName?: string; amount?: number; hpLoss?: number }
+  /** 조우 경고 — 팝인 직전의 예고 박자: 씬 어둠 펄스 + 중앙 '!' (인지 먼저, 등장은 다음 —
+      ali UI 폴리싱 ②). useLiveFx가 전투 encounter-start 앞에 자동 큐잉한다 */
+  | { type: 'encounter-alert' }
+  /** 함정 발견 — 지각 성공의 예고 어휘: 발밑 위험 글로우 + 하단 '!' (ali UI 폴리싱 ④).
+      발동(지각 실패·해제 실패)은 encounter-start kind='trap'의 떨림+플래시가 맡는다 */
+  | { type: 'trap-alert' }
   /** 인카운터 돌입 — 전투/교섭·보스는 몬스터 팝인, 함정은 씬 떨림 (ART.md).
       팝인은 씬의 실제 스프라이트가 재생한다(ScenePanel) — 씬에 몬스터가 없는 경로(FX
       데모)만 SceneFxLayer가 대역 스프라이트로 재생하며, monsterId는 그 대역의 외형 근거 */
   | { type: 'encounter-start'; kind: EncounterKind | 'boss'; monsterId?: string; monsterName?: string }
+  /** 아이템 획득 — 씬에 아이콘·이름 칩 팝 + 인벤토리 슬롯 글로우 (ali UI 폴리싱 ⑦).
+      names는 획득 라인의 item 토큰 표기 그대로 (스택이면 '골드 ×10' — 로그와 일치) */
+  | { type: 'item-gain'; names: string[] }
   /** GM verdict 리액션 — approve: 초상화 만족 / reject: 셰이크 + 당황 + 입력창 포커스 복귀 */
   | { type: 'verdict'; verdict: Verdict }
   /** 플레이어 피해 — 붉은 비네트 플래시 */
   | { type: 'damage'; amount: number }
   /** 회복 — HP 바 녹색 글로우 */
   | { type: 'heal'; amount: number }
+  /** 노드 이동 — 씬 짧은 암전 스텝 + 걸음 줌 (즉시 전환 체감 보완 — ali UI 폴리싱 ③).
+      층 전환(floor-transition)의 경량판: 같은 층 내 이동에만 붙는다 */
+  | { type: 'move-transition' }
   /** 층 전환 — 암전 → 층 타이틀 카드 → 페이드인 */
   | { type: 'floor-transition'; floor: 1 | 2 | 3; floorName: string }
   /** 보스 등장 — 화면 진동 + 일러스트 줌인 + 보스 대사 단독 출력 */
   | { type: 'boss-intro'; monsterName: string; line: string }
+
+/**
+ * 나레이션 게이트 대상 — 씬 서술이 빌드업이고 이 연출이 그 결말인 이벤트들 (ali 기획:
+ * 서술이 긴장을 깔고 → 타이핑이 끝나면 → 경고·팝인·획득이 터진다. 인트로 서술에
+ * 등장·발견이 포함되어 있어 연출이 먼저 나가면 서사가 스포일러된다).
+ * 판정·피해·이동/층 전환은 게이트 대상이 아니다 — 이동은 반대로 "도착 후 서술"이 맞다
+ */
+export function isNarrationGatedFx(event: FxEvent): boolean {
+  switch (event.type) {
+    case 'encounter-alert':
+    case 'encounter-start':
+    case 'trap-alert':
+    case 'boss-intro':
+    case 'item-gain':
+      return true
+    default:
+      return false
+  }
+}
 
 /**
  * 대기 중(미재생) 이벤트가 나를 HP 변화량의 역적용 값 — 미터 표시를 연출 시점에
@@ -111,14 +142,27 @@ export function fxDuration(event: FxEvent, reducedMotion: boolean): number {
     case 'monster-defeat':
       // 플래시 → 붕괴 → 파편 소산까지
       return reducedMotion ? 500 : 1300
+    case 'encounter-alert':
+      // 경고 배너("몬스터와 만났다!!")가 박히고 어둠 펄스가 도는 한 박자 — 문구를 읽을
+      // 시간을 확보하고 팝인(다음 이벤트)이 이어받는다
+      return reducedMotion ? 300 : 900
+    case 'trap-alert':
+      // 발밑 글로우가 고동치고 경고 배너("함정 발견!")에서 선택지(trap-choice)로 시선 이동
+      return reducedMotion ? 300 : 900
     case 'encounter-start':
       return reducedMotion ? 400 : 800
+    case 'item-gain':
+      // 칩 팝 + 슬롯 글로우가 한 번 고동칠 시간 — 탐사 페이스를 막지 않는 길이
+      return reducedMotion ? 400 : 1000
     case 'verdict':
       return reducedMotion ? 500 : 1100
     case 'damage':
       return reducedMotion ? 300 : 600
     case 'heal':
       return reducedMotion ? 300 : 900
+    case 'move-transition':
+      // 암전 유지 → 걸음 줌과 함께 새 장소 공개 (탐사 페이스를 해치지 않는 길이)
+      return reducedMotion ? 250 : 700
     case 'floor-transition':
       return reducedMotion ? 900 : 2000
     case 'boss-intro':

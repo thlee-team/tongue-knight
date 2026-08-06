@@ -1197,6 +1197,199 @@
     background: oklch(0.05 0.005 130);
   }
 
+  /* 노드 이동 걸음 줌 — 암전(SceneFxLayer)이 걷히는 동안 살짝 다가서는 한 걸음
+     (UI 폴리싱 ③). 스테이지 영역 전체에 걸어 배경·스프라이트·오버레이가 함께 움직인다 */
+  .fx-move-scene {
+    animation: fx-move-step 0.6s ease-out;
+  }
+
+  /* 경고 배너 — 씬을 가로지르는 시네마 밴드에 경고 문구 스탬프 (조우·함정 공용,
+     UI 폴리싱 ②·④ 문구 강화). 좌우가 투명으로 사그라드는 밴드 + 상하 액센트 라인.
+     모디파이어가 밴드·라인·문구 색을 정한다 (--danger 적색 / --trap 앰버) */
+  .fx-alert-banner {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 11px 0 13px;
+    background: linear-gradient(to right, transparent, var(--alert-band) 16%, var(--alert-band) 84%, transparent);
+  }
+  .fx-alert-banner::before,
+  .fx-alert-banner::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: linear-gradient(to right, transparent, var(--alert-line) 16%, var(--alert-line) 84%, transparent);
+  }
+  .fx-alert-banner::before {
+    top: 0;
+  }
+  .fx-alert-banner::after {
+    bottom: 0;
+  }
+  .fx-alert-banner-text {
+    font-size: 30px;
+    line-height: 1;
+    letter-spacing: 0.05em;
+    color: var(--alert-ink);
+    text-shadow:
+      0 3px 0 var(--alert-ink-shadow),
+      0 0 18px var(--alert-ink-glow);
+  }
+  .fx-alert-banner--danger {
+    --alert-band: oklch(0.14 0.05 25 / 0.92);
+    --alert-line: oklch(0.55 0.18 25 / 0.85);
+    --alert-ink: oklch(0.7 0.2 25);
+    --alert-ink-shadow: oklch(0.22 0.06 25);
+    --alert-ink-glow: oklch(0.55 0.2 25 / 0.7);
+  }
+  .fx-alert-banner--trap {
+    --alert-band: oklch(0.16 0.04 85 / 0.9);
+    --alert-line: oklch(0.62 0.13 85 / 0.85);
+    --alert-ink: oklch(0.8 0.15 85);
+    --alert-ink-shadow: oklch(0.26 0.06 85);
+    --alert-ink-glow: oklch(0.72 0.15 85 / 0.7);
+  }
+
+  /* 아이템 획득 카드 — 큰 아이콘(64px 원본 1×) + 이름 플레이트 세로 진열 (UI 폴리싱 ⑦,
+     ali 피드백: 아이콘 강조). 아이콘은 씬 위에서 분리되도록 그림자를 깐다 */
+  .fx-item-gain-card {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+  }
+  .fx-item-gain-card > img {
+    filter: drop-shadow(0 4px 6px oklch(0 0 0 / 0.55));
+  }
+  .fx-item-gain-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 12px;
+    font-size: 13px;
+    color: oklch(0.87 0.09 95);
+    background: oklch(0.13 0.012 125 / 0.9);
+    box-shadow: 0 0 0 2px oklch(0.62 0.11 95 / 0.85);
+  }
+
+  /* 획득 슬롯 글로우 — 새로 들어온 아이템 슬롯이 랜턴색으로 한 번 고동친다 (⑦) */
+  .fx-slot-gain {
+    animation: fx-slot-gain 1s ease-out;
+  }
+
+  /* 잔여 AP 점 게이지 — 전투 행동 패널 (RULES.md 4절, decisions/0017) */
+  .ap-gauge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding-bottom: 2px;
+  }
+  .ap-dot {
+    width: 9px;
+    height: 9px;
+    background: oklch(0.82 0.13 85);
+    box-shadow:
+      inset 0 0 0 1px oklch(0.35 0.06 85),
+      0 1px 0 oklch(0.2 0.02 120);
+  }
+  .ap-dot--spent {
+    background: oklch(0.3 0.02 110);
+    box-shadow: inset 0 0 0 1px oklch(0.22 0.015 110);
+  }
+
+  /* 행동 버튼 AP 비용 배지 */
+  .ap-cost-badge {
+    display: inline-block;
+    margin-left: 7px;
+    min-width: 14px;
+    padding: 0 3px;
+    font-size: 10px;
+    line-height: 14px;
+    text-align: center;
+    color: oklch(0.85 0.11 85);
+    background: oklch(0.18 0.015 110);
+    box-shadow: inset 0 0 0 1px oklch(0.45 0.08 85 / 0.7);
+    vertical-align: 1px;
+  }
+
+  /* 몬스터 방어 태세 — 스프라이트 왼쪽 픽셀 방패 (monsterDefendActive) */
+  .monster-shield {
+    position: absolute;
+    left: -22px;
+    top: 34%;
+    z-index: 2;
+    filter: drop-shadow(0 2px 3px oklch(0 0 0 / 0.5));
+  }
+
+  /* 플레이어 방어 태세 — 상태 초상 로켓 우상단 픽셀 방패 (combat.defendActive,
+     몬스터 씬 방패와 같은 어휘. 로켓 프레임에 살짝 걸치게 띄운다) */
+  .hero-shield {
+    position: absolute;
+    right: -9px;
+    top: -7px;
+    z-index: 2;
+    filter: drop-shadow(0 2px 3px oklch(0 0 0 / 0.55));
+  }
+
+  /* 몬스터 우물쭈물 — 우측 상단 땀방울 루프 (monsterIdleStreak 유지 동안 infinite,
+     상태 해제 시 요소 제거로 종료). reduced-motion에서는 정지 표시 */
+  .monster-sweat {
+    position: absolute;
+    top: -10px;
+    right: -14px;
+    z-index: 2;
+    width: 24px;
+    height: 30px;
+    pointer-events: none;
+  }
+  .monster-sweat > span {
+    position: absolute;
+    width: 5px;
+    height: 7px;
+    background: oklch(0.82 0.06 230);
+    box-shadow: inset -1px -1px 0 oklch(0.62 0.09 230);
+    clip-path: polygon(50% 0, 100% 45%, 100% 100%, 0 100%, 0 45%);
+    opacity: 0.9;
+    animation: monster-sweat-drop 1.15s ease-in infinite;
+  }
+  .monster-sweat > span:nth-child(1) {
+    right: 2px;
+    top: 2px;
+  }
+  .monster-sweat > span:nth-child(2) {
+    right: 13px;
+    top: 7px;
+    animation-delay: 0.4s;
+  }
+  .monster-sweat > span:nth-child(3) {
+    right: 7px;
+    top: 0;
+    width: 4px;
+    height: 6px;
+    animation-delay: 0.75s;
+  }
+
+  /* 함정 발견 — 발밑 위험 글로우 (UI 폴리싱 ④, 앰버 = 발동 전 위험). 문구는 경고 배너 공용 */
+  .fx-trap-alert-glow {
+    background: linear-gradient(to top, oklch(0.68 0.15 85 / 0.5), transparent 42%);
+  }
+
+  /* 함정 상주 글로우 — trap-choice 국면 동안 저강도 펄스로 위험 유지 (경고 글로우와 같은
+     앰버 어휘, ali 승인 ①). 함정 마커 에셋 팝인이 들어오면 그 발밑 받침이 된다 */
+  .fx-trap-resident-glow {
+    background: linear-gradient(to top, oklch(0.68 0.15 85 / 0.38), transparent 36%);
+    animation: fx-trap-resident-pulse 2.6s ease-in-out infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .fx-trap-resident-glow {
+      animation: none;
+      opacity: 0.6;
+    }
+  }
+
+
   /* 씬 떨림 (함정 돌입) · 화면 짧은 셰이크 (reject) — GameScreen이 클래스 토글 */
   .fx-shake-scene {
     animation: fx-shake 0.4s steps(2, end);
@@ -1236,6 +1429,25 @@
   60% { transform: translate(-4px, -2px); }
   80% { transform: translate(3px, 2px); }
 }
+@keyframes fx-move-step {
+  0% { transform: scale(1.045); }
+  100% { transform: scale(1); }
+}
+@keyframes fx-trap-resident-pulse {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 0.95; }
+}
+@keyframes fx-slot-gain {
+  0%, 100% { box-shadow: inset 0 0 0 0 transparent; }
+  30% { box-shadow: inset 0 0 0 3px oklch(0.82 0.13 85 / 0.9); }
+  70% { box-shadow: inset 0 0 0 2px oklch(0.82 0.13 85 / 0.5); }
+}
+@keyframes monster-sweat-drop {
+  0% { transform: translateY(0); opacity: 0; }
+  18% { opacity: 0.9; }
+  72% { opacity: 0.9; }
+  100% { transform: translateY(13px); opacity: 0; }
+}
 @keyframes fx-monster-hit {
   0% { transform: translate(0, 0); filter: brightness(1); }
   12% { transform: translate(-5px, 1px); filter: brightness(2.8) saturate(0.3); }
@@ -1266,7 +1478,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .fx-shake-scene, .fx-shake-screen, .fx-heal-glow, .fx-input-pulse,
-  .fx-portrait-approve, .fx-portrait-reject, .fx-monster-hit { animation: none; }
+  .fx-portrait-approve, .fx-portrait-reject, .fx-monster-hit, .fx-move-scene,
+  .fx-slot-gain { animation: none; }
+  /* 땀방울은 정지 표시 — 우물쭈물 상태 정보는 유지하되 움직임만 제거 */
+  .monster-sweat > span { animation: none; }
   .gm-pending-bar-runner, .gm-pending-message::after { animation: none; }
 }
 

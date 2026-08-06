@@ -33,8 +33,16 @@ export function fxEventsFromEntry(entry: LogEntry, ctx: LogFxContext): FxEvent[]
   if (entry.cue?.type === 'boss-intro') {
     events.push({ type: 'boss-intro', monsterName: ctx.bossName, line: plainText(entry) })
   }
+  // teleport cue — 위치 전환을 이 줄의 순서(원인 판정·서술 뒤)에서 재생한다. 상태 diff의
+  // 선두 전환 큐잉은 useLiveFx가 이 cue를 보고 양보한다 (Codex 리뷰 PR #45 — 결과 선공개 방지)
+  if (entry.cue?.type === 'teleport') events.push({ type: 'move-transition' })
 
   const tagged = entry.tokens.filter((t): t is TaggedToken => typeof t !== 'string')
+  // 획득 cue — 같은 줄의 item 토큰 표기가 곧 연출 데이터 (스택 ×N 표기 포함, UI 폴리싱 ⑦)
+  if (entry.cue?.type === 'item-gain') {
+    const names = tagged.filter((t) => t.tag === 'item').map((t) => t.text)
+    if (names.length > 0) events.push({ type: 'item-gain', names })
+  }
   // 몬스터 토큰이 같은 줄에 있으면 공격 굴림의 주체는 몬스터다 (전투 라인은 공격자 표기가
   // 플레이어=평문/몬스터=토큰 — UI-STORE-GUIDE 4절 "같은 줄의 문맥으로 구분")
   const hasMonsterToken = tagged.some((t) => t.tag === 'monster')
@@ -55,9 +63,12 @@ export function fxEventsFromEntry(entry: LogEntry, ctx: LogFxContext): FxEvent[]
 
   for (const token of tagged) {
     if (token.check) {
-      // 지각 판정 = 함정 발동 사실 → 굴림 전에 씬 떨림 (ART.md: 함정은 팝인 대신 떨림).
-      // 지각 실패 자동 해소 경로에는 국면 진입이 없어 로그가 유일한 돌입 신호다
-      if (token.check.kind === 'perception') events.push({ type: 'encounter-start', kind: 'trap' })
+      // 지각 판정 = 함정 신호 (로그가 유일한 돌입 신호 — 지각 실패 자동 해소 경로에는
+      // 국면 진입이 없다). 성공 = 발견 예고(발밑 경고 — 떨림 없이 인지 먼저, UI 폴리싱 ④),
+      // 실패 = 못 본 채 발동(떨림+플래시 — ART.md: 함정은 팝인 대신 떨림)
+      if (token.check.kind === 'perception') {
+        events.push(token.check.success ? { type: 'trap-alert' } : { type: 'encounter-start', kind: 'trap' })
+      }
       const fx = DICE_FX[token.check.kind]
       if (fx) {
         const { roll, modifier, dc, success } = token.check
@@ -74,6 +85,11 @@ export function fxEventsFromEntry(entry: LogEntry, ctx: LogFxContext): FxEvent[]
           variant: fx.variant,
           roller: isMonsterRoll ? 'monster' : 'player',
         })
+        // 해제 실패 = 발견해 둔 함정이 이 순간 발동한다 (RULES.md 5절 즉시 피해) —
+        // 발동 어휘(떨림+플래시)를 굴림 뒤·피해 비네트 앞에 재생
+        if (token.check.kind === 'trapDisarm' && !success) {
+          events.push({ type: 'encounter-start', kind: 'trap' })
+        }
       }
     }
     if (token.tag === 'damage' && token.amount !== undefined) {

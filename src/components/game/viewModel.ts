@@ -56,6 +56,8 @@ export interface SceneActionVM {
   id: GameActionId
   label: string
   strong?: boolean
+  /** AP 비용 배지 (전투 행동 전용 — RULES.md 4절 비용표). 없으면 배지 미표시 */
+  cost?: number
 }
 
 export interface MonsterSpriteVM {
@@ -66,6 +68,10 @@ export interface MonsterSpriteVM {
   /** 생명력은 공개 정보 (RULES.md 3절 살펴보기 공개 범위) — 스프라이트 위 체력바 표기 */
   hp: number
   maxHp: number
+  /** 방어 태세 (combat.monsterDefendActive) — 실드 아이콘 표시 근거 (decisions/0017) */
+  defending: boolean
+  /** 우물쭈물 중 (combat.monsterIdleStreak > 0) — 땀 애니메이션 루프, 해제 시 클래스 제거 */
+  fidgeting: boolean
 }
 
 /**
@@ -88,10 +94,14 @@ export interface SceneVM {
   backgroundHint: string
   monster: MonsterSpriteVM | null
   /**
-   * 승인된 설득의 주사위 대기 카드 — 씬 중앙에 굴림 버튼 + DC + 재제안 파기 안내를
-   * 노출한다 (RULES.md 3절: 굴림 확정은 유저의 결정 — 굴린다/재제안 선택을 화면에 명시)
+   * 승인된 설득의 주사위 대기 — 판정 대기 카드(GmPendingCard)의 결정 상태로 노출된다:
+   * 굴림 버튼 + DC + 굴리지 않는다(파기) (RULES.md 3절: 굴림 확정은 유저의 결정,
+   * ali UI 폴리싱 ⑧ — 대기→결과→굴림이 같은 카드·같은 위치).
+   * apCost는 전투 중에만 동봉 (RULES.md 4절 개정 — 3 AP 차감은 굴림 시점, 파기는 무비용)
    */
-  dicePrompt: { dc: number } | null
+  dicePrompt: { dc: number; apCost?: number } | null
+  /** 플레이어 턴 잔여 AP (0~3) — 전투 행동 패널의 점 게이지 표기. 전투 외·몬스터 턴은 null */
+  combatAp: number | null
   /** 씬 중앙 액션 — 층 이동(strong)·조사·획득. 겹치지 않게 세로 스택으로 렌더 */
   centerActions: SceneActionVM[]
   /** 인카운터 행동 — 씬 우하단 패널 (공격/도망/함정 선택/물러서기, RULES.md 3절 선택지) */
@@ -158,6 +168,8 @@ export interface StatusVM {
   tongue: number
   /** 초상화 표정 — verdict 리액션 3종 (ART.md) */
   portrait: 'neutral' | 'pleased' | 'flustered'
+  /** 플레이어 방어 태세 (combat.defendActive) — 초상 로켓의 픽셀 방패 표시 근거 (RULES.md 4절) */
+  defending: boolean
   freeAction: FreeActionVM
 }
 

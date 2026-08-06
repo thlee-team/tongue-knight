@@ -28,12 +28,22 @@ export interface FxQueueState {
 
 export const EMPTY_FX_QUEUE: FxQueueState = { current: null, pending: [], seq: 0, revealedLogId: -1 }
 
-/** 선두의 공개 마커(event: null)를 즉시 소화하고 첫 실제 이벤트를 승격한다 */
-function promote(queue: FxQueueState): FxQueueState {
+/**
+ * 승격 게이트 — false를 돌려주면 그 이벤트는 승격을 보류하고 대기열에 남는다.
+ * 나레이션 게이트(씬 서술 타이핑이 끝나야 경고·팝인이 터진다 — ali 기획)의 접점.
+ * 게이트가 열리면 resumeFx로 재개한다
+ */
+export type FxGate = (event: FxEvent) => boolean
+
+const OPEN_GATE: FxGate = () => true
+
+/** 선두의 공개 마커(event: null)를 즉시 소화하고 첫 실제 이벤트를 승격한다 (게이트 통과 시) */
+function promote(queue: FxQueueState, gate: FxGate): FxQueueState {
   let { pending, seq, revealedLogId } = queue
   let current = queue.current
   while (current === null && pending.length > 0) {
     const [next, ...rest] = pending
+    if (next.event !== null && !gate(next.event)) break // 보류 — 대기열 선두에 남긴다
     pending = rest
     if (next.event === null) {
       // 공개 마커 — 재생 없이 즉시 공개만 적용
@@ -47,19 +57,26 @@ function promote(queue: FxQueueState): FxQueueState {
 }
 
 /** 아이템 추가 — 재생 중이 없으면 첫 실제 이벤트를 즉시 승격 (선두 마커는 즉시 소화) */
-export function enqueueFx(queue: FxQueueState, items: FxItem[]): FxQueueState {
+export function enqueueFx(queue: FxQueueState, items: FxItem[], gate: FxGate = OPEN_GATE): FxQueueState {
   if (items.length === 0) return queue
-  return promote({ ...queue, pending: [...queue.pending, ...items] })
+  return promote({ ...queue, pending: [...queue.pending, ...items] }, gate)
 }
 
 /** 현재 이벤트 종료 — 공개 적용 후 다음 이벤트 승격 */
-export function advanceFx(queue: FxQueueState): FxQueueState {
+export function advanceFx(queue: FxQueueState, gate: FxGate = OPEN_GATE): FxQueueState {
   const finished = queue.current
   const revealedLogId =
     finished?.revealUpTo !== undefined
       ? Math.max(queue.revealedLogId, finished.revealUpTo)
       : queue.revealedLogId
-  return promote({ ...queue, current: null, revealedLogId })
+  return promote({ ...queue, current: null, revealedLogId }, gate)
+}
+
+/** 게이트가 열렸을 때 보류된 선두 이벤트의 승격 재시도 — 상태 변화가 없으면 원본 반환 */
+export function resumeFx(queue: FxQueueState, gate: FxGate = OPEN_GATE): FxQueueState {
+  if (queue.current !== null || queue.pending.length === 0) return queue
+  const next = promote(queue, gate)
+  return next.current === null && next.revealedLogId === queue.revealedLogId ? queue : next
 }
 
 /**
@@ -74,9 +91,10 @@ export function clearFx(queue: FxQueueState): FxQueueState {
   return { current: null, pending: [], seq: queue.seq, revealedLogId }
 }
 
-/** 즉시 교체 재생 — 재생 중·대기 전부 버리고 새 이벤트를 바로 재생 (데모 트리거용) */
+/** 즉시 교체 재생 — 재생 중·대기 전부 버리고 새 이벤트를 바로 재생 (데모 트리거용).
+    게이트를 타지 않는다 — 데모는 단독 검증 장치라 나레이션 상태와 무관하게 즉시 재생 */
 export function replaceFx(queue: FxQueueState, items: FxItem[]): FxQueueState {
   const cleared = clearFx(queue) // 버려지는 공개 마커 적용 (로그 숨김 방지)
   if (items.length === 0) return cleared
-  return promote({ ...cleared, pending: items })
+  return promote({ ...cleared, pending: items }, OPEN_GATE)
 }

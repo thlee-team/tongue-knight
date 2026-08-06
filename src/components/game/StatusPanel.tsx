@@ -1,4 +1,6 @@
+import { AnimatePresence, motion } from 'framer-motion'
 import { HERO_PORTRAITS } from './gameAssets'
+import PixelShield from './PixelShield'
 import type { StatusVM } from './viewModel'
 
 interface StatusPanelProps {
@@ -24,7 +26,7 @@ export default function StatusPanel({ status, portraitOverride, healGlow, fxSeq 
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2">
         <div
           key={portraitOverride ? `verdict-${fxSeq}` : 'portrait'}
-          className={`portrait-locket shrink-0 ${
+          className={`portrait-locket relative shrink-0 ${
             portraitOverride === 'pleased'
               ? 'fx-portrait-approve'
               : portraitOverride === 'flustered'
@@ -42,6 +44,24 @@ export default function StatusPanel({ status, portraitOverride, healGlow, fxSeq 
             draggable={false}
             className="[image-rendering:pixelated]"
           />
+          {/* 방어 태세 — 초상 로켓 우상단 픽셀 방패 (몬스터 씬 방패와 같은 어휘, RULES.md 4절.
+              1인칭이라 씬에 플레이어가 없으므로 "플레이어의 몸"인 초상이 태세를 입는다) */}
+          <AnimatePresence>
+            {status.defending && (
+              <motion.span
+                key="hero-shield"
+                className="hero-shield"
+                initial={{ scale: 0.3, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.6, opacity: 0, transition: { duration: 0.18 } }}
+                transition={{ type: 'spring', stiffness: 420, damping: 16 }}
+                aria-label="방어 태세"
+                role="img"
+              >
+                <PixelShield size={26} />
+              </motion.span>
+            )}
+          </AnimatePresence>
         </div>
 
         <div className="flex w-[108px] shrink-0 flex-col gap-1.5">

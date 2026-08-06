@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import type { WorldPrologue } from '@/gm/types'
 import { useTypewriter } from './useTypewriter'
@@ -28,6 +28,24 @@ export default function PrologueScreen({ prologue, onStart }: PrologueScreenProp
     }
     if (!isLast) setParagraphIndex((i) => i + 1)
   }
+
+  // Space = 스킵/다음 (화면 클릭과 동일). 리스너는 1회 등록, 최신 advance는 ref로 참조
+  // (타이핑 틱마다 재렌더되므로 deps 재구독 금지). 버튼에 포커스가 있으면 네이티브
+  // Space 활성화가 이미 클릭을 만든다 — 중복 진행 방지로 버튼 타깃은 건너뛴다
+  const advanceRef = useRef(advance)
+  useEffect(() => {
+    advanceRef.current = advance
+  })
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' && e.key !== ' ') return
+      if (e.target instanceof HTMLElement && e.target.closest('button, input, textarea')) return
+      e.preventDefault() // 페이지 스크롤 방지
+      advanceRef.current()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   return (
     <main
@@ -78,6 +96,7 @@ export default function PrologueScreen({ prologue, onStart }: PrologueScreenProp
             }}
           >
             {done ? '다음' : '스킵'}
+            <span className="key-hint">Space</span>
           </button>
         )}
       </div>

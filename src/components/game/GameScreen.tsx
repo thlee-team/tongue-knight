@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Terminal } from 'lucide-react'
 import AutoMapPanel from './AutoMapPanel'
@@ -21,7 +21,23 @@ import EndingScreen from './screens/EndingScreen'
 import LoadingScreen from './screens/LoadingScreen'
 import PrologueScreen from './screens/PrologueScreen'
 import { IS_DEV } from '@/lib/dev'
-import type { GameActionId, GameScreenVM, MonsterSpriteVM } from './viewModel'
+import type { GameActionId, GameScreenVM, MonsterSpriteVM, MoveDirection } from './viewModel'
+
+/** 씬 이동 단축키 — 물리 키(e.code) → 방위. 한글 IME 상태에서도 자판 위치가 불변이다 */
+const MOVE_KEY_CODES: Record<string, MoveDirection> = {
+  KeyW: 'up',
+  KeyA: 'left',
+  KeyS: 'down',
+  KeyD: 'right',
+}
+
+/** e.code가 빈 합성 이벤트(자동화 도구 등) 폴백 — 실키보드에선 위 code 매핑이 먼저 잡는다 */
+const MOVE_KEY_FALLBACK: Record<string, MoveDirection> = {
+  w: 'up',
+  a: 'left',
+  s: 'down',
+  d: 'right',
+}
 
 // DEV — FX 데모 패널이 열려 있는 동안 씬에 세우는 데모 몬스터 (실물 스프라이트 경로로
 // 피격 플래시·팝인·HP 증감 시인성을 검증하기 위한 대상 — 데모 이벤트의 demo-goblin과 동일 id)
@@ -31,6 +47,9 @@ const DEMO_MONSTER: MonsterSpriteVM = {
   isBoss: false,
   hp: 14,
   maxHp: 20,
+  // 태세·우물쭈물 데모 — FX 데모가 열려 있는 동안 상시 노출해 방패·땀 연출을 확인한다
+  defending: true,
+  fidgeting: true,
 }
 
 /** 화면 → 스토어 액션 브리지 — 매핑은 GameScreenContainer가 소유한다 */
@@ -40,6 +59,8 @@ export interface GameScreenActions {
   onFreeAction: (text: string) => void
   /** 승인된 설득의 주사위 굴림 확정 (RULES.md 3절 — awaitingDice일 때만 유효) */
   onRollDice: () => void
+  /** 대기 굴림을 굴리지 않고 파기 — 판정 대기 카드 '굴리지 않는다' (ali UI 폴리싱 ⑧) */
+  onDeclineRoll: () => void
   onUseItem: (slot: number) => void
 }
 
@@ -49,6 +70,14 @@ interface GameScreenProps {
   fx: FxController
   /** GM verdict 응답 대기 중 — 판정 대기 카드(전체 차단)를 띄운다 (컨테이너가 추적) */
   awaitingVerdict?: boolean
+  /** 표시할 나레이션 (포맷 완료본) — FX 진행에 동기화된 텍스트 (컨테이너 소유, 피드백 ④) */
+  narrationText: string
+  /** 이동 암전 베일 — 페이드아웃 → 암전 중 나레이션 → 페이드인 (컨테이너 소유, 피드백 ①) */
+  moveVeil?: boolean
+  /** 나레이션 타이핑 완료 통지 — 컨테이너의 FX 나레이션 게이트가 소비한다 */
+  onNarrationDone?: (text: string) => void
+  /** 이번 나레이션 타이핑 생략 — 재방문 노드 도착 (컨테이너가 판정) */
+  narrationInstant?: boolean
   actions: GameScreenActions
   onBack: () => void
 }
@@ -57,8 +86,10 @@ interface GameScreenProps {
 // 행동 UI의 위상을 보장한다. 씬 비주얼은 가로 풀블리드 연속 스케일 (ScenePanel). 최하단 메뉴바.
 // FX는 로그 스트림·상태 diff에서 구동된다 (ali-0804c 합의 — 매핑은 fx/logFx).
 // DEV 데모 트리거(FxDemoBar)는 연출 단독 검증용으로 유지한다
-export default function GameScreen({ vm, fx, awaitingVerdict = false, actions, onBack }: GameScreenProps) {
+export default function GameScreen({ vm, fx, awaitingVerdict = false, narrationText, moveVeil = false, onNarrationDone, narrationInstant = false, actions, onBack }: GameScreenProps) {
   const [overlay, setOverlay] = useState<OverlayKind | null>(null)
+  // 나레이션 스킵 신호 (Space) — 증가할 때마다 TypewriterText가 클릭 스킵과 동일하게 완료
+  const [narrationSkipSeq, setNarrationSkipSeq] = useState(0)
   const [preview, setPreview] = useState<ScreenPreview | null>(null)
   const [fxDemoOpen, setFxDemoOpen] = useState(false)
   // DEV — GM 판정 대기 카드 데모 토글 (비동기 verdict 대기 인터페이스 미구현 —
@@ -84,14 +115,27 @@ export default function GameScreen({ vm, fx, awaitingVerdict = false, actions, o
   // DEV — FX 데모 패널이 열려 있으면 씬에 데모 몬스터를 세워 실물 스프라이트 경로
   // (ScenePanel 팝인·피격, HP 증감 겹침)로 연출을 검증한다. 처치 재생 중에는 실게임처럼
   // 비운다 (처치는 대역 붕괴가 재생되므로 실물이 남아 있으면 둘이 겹친다)
-  const scene =
+  let scene =
     IS_DEV && fxDemoOpen && vm.scene.monster === null && fxEvent?.type !== 'monster-defeat'
       ? { ...vm.scene, monster: DEMO_MONSTER }
       : vm.scene
+  // 조우 예고 동안 몬스터를 숨긴다 (UI 폴리싱 ② — 인지 먼저, 등장은 팝인). 경고 재생 중
+  // 뿐 아니라 팝인이 큐에 대기 중인 동안(선행 이동 전환 등)도 미리 서 있으면 안 된다
+  const popInQueued = fx.pendingEvents.some((e) => e.type === 'encounter-start' && e.kind !== 'trap')
+  if ((fxEvent?.type === 'encounter-alert' || popInQueued) && scene.monster !== null) {
+    scene = { ...scene, monster: null }
+  }
+  // 함정 팻말도 같은 문법 — 경고(trap-alert) 재생·대기 동안 숨기고 종료 후 팝인 (ScenePanel)
+  const trapSignHidden =
+    fxEvent?.type === 'trap-alert' || fx.pendingEvents.some((e) => e.type === 'trap-alert')
 
   // 판정 대기 카드 — 실연동(persuade 왕복)·verdict 결과 재생·DEV 데모 토글이 한 카드를
-  // 공유한다: 대기(awaitingVerdict) → 결과(verdictFx — 큐가 이어받아 표정·스탬프 전환) → 닫힘
+  // 공유한다: 대기(awaitingVerdict) → 결과(verdictFx — 큐가 이어받아 표정·스탬프 전환) →
+  // 승인이면 같은 카드가 결정 상태(굴린다/굴리지 않는다)로 이어진다 (ali UI 폴리싱 ⑧)
   const verdictCardOpen = awaitingVerdict || verdictFx !== null || verdictPendingDemo
+  // 굴림 결정 카드 — 승인 스탬프 등 연출이 전부 끝난 뒤 등장 (대기 굴림이 있는 동안 상시.
+  // 이어하기 복원(awaiting-dice 상태)도 이 조건 하나로 같은 카드가 뜬다)
+  const rollDecision = !verdictCardOpen && fxEvent === null ? vm.scene.dicePrompt : null
 
   const toggleOverlay = (kind: OverlayKind) =>
     setOverlay((prev) => (prev === kind ? null : kind))
@@ -99,6 +143,24 @@ export default function GameScreen({ vm, fx, awaitingVerdict = false, actions, o
   // 몬스터가 사라지면(처치·해소) 살펴보기 근거도 사라진다 — useEffect 동기화 대신 렌더 중 무효화
   const activeOverlay = overlay === 'examine' && vm.monsterDetail === null ? null : overlay
   const anyModalOpen = activeOverlay !== null || gmGuideOpen
+
+  // 씬 단축키 대상 — 리스너는 안정 유지하고 값만 ref로 최신화 (매 렌더 재구독 방지).
+  // 노출 여부는 뷰모델이 이미 판정했다 (버튼과 같은 근거 — 빈 배열이면 자연히 no-op).
+  // 갱신은 effect에서 — 렌더 중 ref 쓰기 금지(react-compiler), keydown은 렌더 후에만 온다
+  const sceneKeys = {
+    moveTargets: vm.scene.moveTargets,
+    centerActions: vm.scene.centerActions,
+    onMove: actions.onMove,
+    onAction: actions.onAction,
+    blocked: anyModalOpen,
+    // 연출 재생 중(FX 큐 진행·이동 암전)에는 이동·행동 키를 잠근다 (ali 버그 리포트 —
+    // 걷기 연출 중 연타 이동 방지). Space 스킵은 예외 — 타이핑 빨리 감기가 목적이다
+    fxBusy: moveVeil || fx.current !== null || fx.pendingEvents.length > 0,
+  }
+  const sceneKeysRef = useRef(sceneKeys)
+  useEffect(() => {
+    sceneKeysRef.current = sceneKeys
+  })
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -109,11 +171,38 @@ export default function GameScreen({ vm, fx, awaitingVerdict = false, actions, o
         return
       }
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return // 자유행동 입력 중에는 단축키 무시
-      if (e.key === 'n' || e.key === 'N') toggleOverlay('note')
+      if (e.key === 'n' || e.key === 'N') {
+        toggleOverlay('note')
+        return
+      }
       // Esc는 모달 닫기 전용 — 타이틀 복귀까지 겸하면 연타로 게임을 이탈하게 된다
-      else if (e.key === 'Escape') {
+      if (e.key === 'Escape') {
         setOverlay(null)
         setGmGuideOpen(false)
+        return
+      }
+      // 씬 행동 단축키 — WASD = 방위 이동, 숫자 1~n = 중앙 액션 노출 순서 (물리 키 e.code
+      // 기준 — 한글 IME여도 동작). 모달 열림 동안은 잠금 (백드롭이 포인터를 삼키는 것과 대칭)
+      const keys = sceneKeysRef.current
+      if (keys.blocked || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
+      const direction = MOVE_KEY_CODES[e.code] ?? MOVE_KEY_FALLBACK[e.key.toLowerCase()]
+      if (direction) {
+        if (keys.fxBusy) return // 연출 중 이동 금지 — 버튼과 달리 키는 연타가 쉽다
+        const target = keys.moveTargets.find((t) => t.direction === direction)
+        if (target) keys.onMove(target.nodeId)
+        return
+      }
+      const digit = /^Digit([1-9])$/.exec(e.code) ?? /^([1-9])$/.exec(e.key)
+      if (digit) {
+        if (keys.fxBusy) return
+        const action = keys.centerActions[Number(digit[1]) - 1]
+        if (action) keys.onAction(action.id)
+        return
+      }
+      // Space = 나레이션 타이핑 스킵 (클릭 스킵과 동일 — 게이트 빨리 감기). 스크롤 방지
+      if (e.code === 'Space' || e.key === ' ') {
+        e.preventDefault()
+        setNarrationSkipSeq((s) => s + 1)
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -127,19 +216,27 @@ export default function GameScreen({ vm, fx, awaitingVerdict = false, actions, o
       {/* 좌측 열 — 지도(남는 높이) + 상시 인벤토리 (모달에서 승격, 회복 물약 즉시 사용 동선) */}
       <div className="area-map flex min-h-0 flex-col gap-[6px]">
         <AutoMapPanel map={vm.map} />
-        <InventoryPanel inventory={vm.inventory} onUse={actions.onUseItem} />
+        <InventoryPanel
+          inventory={vm.inventory}
+          onUse={actions.onUseItem}
+          // 획득 연출과 동기화된 슬롯 글로우 — 씬 칩 팝(SceneFxLayer)과 같은 이벤트 (⑦)
+          gainNames={fxEvent?.type === 'item-gain' ? fxEvent.names : null}
+        />
       </div>
       <ScenePanel
         scene={scene}
         fxShake={sceneShake}
+        narrationText={narrationText}
+        moveVeil={moveVeil}
+        onNarrationDone={onNarrationDone}
+        narrationSkipSeq={narrationSkipSeq}
+        narrationInstant={narrationInstant}
         monsterPopInSeq={monsterPopInSeq}
         monsterHitSeq={monsterHitSeq}
-        // 판정 대기 카드는 승인 스탬프 등 연출이 끝난 뒤 등장 (재생 중에는 숨김)
-        dicePrompt={fxEvent === null ? vm.scene.dicePrompt : null}
-        onRollDice={actions.onRollDice}
         onMove={actions.onMove}
         onAction={actions.onAction}
         onExamineMonster={() => vm.monsterDetail && setOverlay('examine')}
+        trapSignHidden={trapSignHidden}
         overlay={
           <>
             <SceneFxLayer event={fxEvent} seq={fxSeq} sceneHasMonster={scene.monster !== null} />
@@ -240,6 +337,24 @@ export default function GameScreen({ vm, fx, awaitingVerdict = false, actions, o
               {verdictFx === 'approve' ? <StampGlowFx /> : <StampTearsFx />}
             </div>
           )}
+        </div>
+      )}
+
+      {/* 굴림 결정 — 승인 재생이 끝난 같은 카드·같은 자리에서 굴림/파기를 받는다 (⑧ 시각
+          흐름 고정). 비차단: 백드롭 없이 카드만 포인터를 받아, 대기 유지가 허용된 부가
+          행동(줍기·단서·아이템 사용)과 재제안 입력(파기 경고 플레이스홀더)이 살아 있다 */}
+      {rollDecision !== null && (
+        <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center">
+          <div className="pointer-events-auto">
+            <GmPendingCard
+              decision={{
+                dc: rollDecision.dc,
+                apCost: rollDecision.apCost,
+                onRoll: actions.onRollDice,
+                onDecline: actions.onDeclineRoll,
+              }}
+            />
+          </div>
         </div>
       )}
 

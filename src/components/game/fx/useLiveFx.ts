@@ -18,6 +18,8 @@ export interface LiveFxInput {
   fxCutoffId: number
   floor: 1 | 2 | 3 | null
   floorName: string
+  /** 현재 노드 — 같은 층 내 변화가 이동 전환 연출의 신호다 (UI 폴리싱 ③) */
+  nodeId: string | null
   /**
    * 활성 인카운터 식별자 (kind:monsterId) — 값이 바뀌는 순간 돌입 연출을 재생한다.
    * 보스는 제외: 보스 등장은 로그 boss-intro cue의 전용 연출로 차별화 (ART.md)
@@ -47,10 +49,11 @@ export function useLiveFx(
   clear: () => void,
   input: LiveFxInput,
 ) {
-  const { log, fxCutoffId, floor, floorName, encounterKey, encounterKind, monsterId, monsterName, bossName, monsterHpById } = input
+  const { log, fxCutoffId, floor, floorName, nodeId, encounterKey, encounterKind, monsterId, monsterName, bossName, monsterHpById } = input
   const boundaryRef = useRef(fxCutoffId)
   const pointerRef = useRef(fxCutoffId) // 구독 시작 시 포인터 = fxCutoffId (가이드 4절)
   const floorRef = useRef(floor)
+  const nodeRef = useRef(nodeId)
   const encounterRef = useRef<ActiveEncounter | null>(null)
 
   // paint 전에 큐잉한다 (layout effect) — 처치 큐잉이 같은 프레임에 잔류 몬스터 표시로
@@ -62,19 +65,34 @@ export function useLiveFx(
       boundaryRef.current = fxCutoffId
       pointerRef.current = fxCutoffId
       floorRef.current = floor
+      nodeRef.current = nodeId
       encounterRef.current = null
       clear()
     }
 
     const items: FxItem[] = []
+    // 텔레포트(GM 효과) — 위치 변경이 판정 로그와 한 배치로 도착한다. 전환을 선두에 큐잉하면
+    // 원인 굴림·서술보다 암전·목적지가 먼저 재생되어 결과가 선공개되므로, 이 배치의 로그에
+    // teleport cue가 있으면 상태 diff 전환은 양보하고 cue의 로그 순서 재생(logFx)에 맡긴다
+    // (Codex 리뷰 PR #45. 층 teleport도 동일 — 층 배너 대신 왜곡 전환 한 문법으로 재생)
+    const teleportQueued = log.some((e) => e.id > pointerRef.current && e.cue?.type === 'teleport')
     // 층 전환 — 로그가 아니라 상태 diff로 유도한다 (가이드 4절: 텍스트 패턴 매칭 금지)
-    if (floor !== null && floorRef.current !== null && floor !== floorRef.current) {
+    const floorChanged = floor !== null && floorRef.current !== null && floor !== floorRef.current
+    if (floorChanged && !teleportQueued) {
       items.push({ event: { type: 'floor-transition', floor, floorName } })
     }
     floorRef.current = floor
-    // 인카운터 돌입 — 전투 몬스터 팝인 (함정 떨림은 지각 판정 로그가 신호 — logFx)
+    // 노드 이동 — 같은 층 내 위치 변화만 (층 전환에는 전용 연출이 이미 붙는다). 이동 버튼·
+    // 되감기 없는 이동은 사유 구분 없이 걸음 전환 — teleport만 cue가 순서를 잡는다 (위)
+    if (!floorChanged && !teleportQueued && nodeId !== null && nodeRef.current !== null && nodeId !== nodeRef.current) {
+      items.push({ event: { type: 'move-transition' } })
+    }
+    nodeRef.current = nodeId
+    // 인카운터 돌입 — 조우 경고(예고 박자) → 전투 몬스터 팝인 (함정 떨림은 지각 판정
+    // 로그가 신호 — logFx). 경고가 먼저 인지를 만들고 팝인이 등장을 맡는다 (UI 폴리싱 ②)
     const prevEncounter = encounterRef.current
     if (encounterKey !== null && encounterKey !== prevEncounter?.key && encounterKind !== null) {
+      items.push({ event: { type: 'encounter-alert' } })
       items.push({ event: { type: 'encounter-start', kind: encounterKind, monsterName: monsterName ?? undefined } })
     }
     encounterRef.current =
@@ -135,5 +153,5 @@ export function useLiveFx(
       }
     }
     if (items.length > 0) play(...items)
-  }, [play, clear, log, fxCutoffId, floor, floorName, encounterKey, encounterKind, monsterId, monsterName, bossName, monsterHpById])
+  }, [play, clear, log, fxCutoffId, floor, floorName, nodeId, encounterKey, encounterKind, monsterId, monsterName, bossName, monsterHpById])
 }

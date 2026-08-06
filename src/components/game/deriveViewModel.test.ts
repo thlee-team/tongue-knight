@@ -204,6 +204,80 @@ describe('deriveViewModel — 전투 국면 (RULES.md 4절)', () => {
     expect(vm.scene.encounterActions).toEqual([])
   })
 
+  it('AP 표시 — 잔여 AP는 플레이어 턴에만, 행동에는 비용 배지 동봉 (RULES.md 4절 비용표)', () => {
+    const { input } = combatInput(1)
+    const vm = deriveGameScreenVM(input)
+    expect(vm.scene.combatAp).toBe(3)
+    expect(vm.scene.encounterActions.map((a) => [a.id, a.cost])).toEqual([
+      ['attack', 3],
+      ['defend', 2],
+      ['combat-wait', 0],
+      ['flee', 2],
+    ])
+    // 몬스터 턴·비전투에는 게이지 없음
+    expect(deriveGameScreenVM({ ...input, combat: { ...input.combat!, turn: 'monster' } }).scene.combatAp).toBeNull()
+    expect(deriveGameScreenVM({ ...baseInput(input.game), phase: 'explore' }).scene.combatAp).toBeNull()
+    // 잔여 1 AP — 아이템(1)·대기(0)만 남는 예산이 게이지에 그대로 표시된다
+    const lowAp = deriveGameScreenVM({ ...input, combat: { ...input.combat!, ap: 1 } })
+    expect(lowAp.scene.combatAp).toBe(1)
+    expect(lowAp.scene.encounterActions.map((a) => a.id)).toEqual(['combat-wait'])
+    // 전투 중 대기 굴림 — 굴림 버튼에도 비용 배지 데이터 동봉 (RULES.md 4절 개정: 굴림 시점 차감)
+    const withRoll = deriveGameScreenVM({ ...input, canRollDice: true, pendingRollDc: 12 })
+    expect(withRoll.scene.dicePrompt).toEqual({ dc: 12, apCost: 3 })
+  })
+
+  it('전투 중 AP 부족으로 입력이 잠기면 사유 문구를 안내한다 (UI-STORE-GUIDE AP 절)', () => {
+    const { input } = combatInput(1)
+    const freeAction = { phase: 'idle' as const, usesLeft: 2, retriesLeft: null }
+    // 잔여 2 AP < 설득 3 — 셀렉터가 canPersuade=false를 준 상황의 사유 표기
+    const lowAp = deriveGameScreenVM({
+      ...input,
+      freeAction,
+      canPersuade: false,
+      combat: { ...input.combat!, ap: 2 },
+    })
+    expect(lowAp.status.freeAction.placeholder).toContain('행동력이 부족')
+    // 몬스터 턴 사유
+    const monsterTurn = deriveGameScreenVM({
+      ...input,
+      freeAction,
+      canPersuade: false,
+      combat: { ...input.combat!, turn: 'monster' },
+    })
+    expect(monsterTurn.status.freeAction.placeholder).toContain('상대의 턴')
+    // 사용횟수 소진이 원인일 때는 기본 문구 유지 (잔여 횟수 표기가 이미 설명)
+    const exhausted = deriveGameScreenVM({
+      ...input,
+      freeAction: { phase: 'idle' as const, usesLeft: 0, retriesLeft: null },
+      canPersuade: false,
+    })
+    expect(exhausted.status.freeAction.placeholder).toBe('상대의 마음을 돌릴 말을 입력하세요…')
+  })
+
+  it('몬스터 태세·우물쭈물 표시 — 진행 중 전투의 그 몬스터에만 (decisions/0017)', () => {
+    const { input, monsterId } = combatInput(1)
+    const base = deriveGameScreenVM(input)
+    expect(base.scene.monster).toMatchObject({ defending: false, fidgeting: false })
+    // 플레이어 방어 태세는 상태(초상 로켓 방패) 쪽 — 몬스터 방패와 대칭 어휘
+    expect(base.status.defending).toBe(false)
+    expect(
+      deriveGameScreenVM({ ...input, combat: { ...input.combat!, defendActive: true } }).status.defending,
+    ).toBe(true)
+    const flagged = deriveGameScreenVM({
+      ...input,
+      combat: { ...input.combat!, monsterDefendActive: true, monsterIdleStreak: 1 },
+    })
+    expect(flagged.scene.monster).toMatchObject({ defending: true, fidgeting: true })
+    // 잔류 표시(전투 종료 후 막타 연출) 몬스터는 항상 false — 태세는 세션의 사실이다
+    const game = structuredClone(input.game)
+    game.monsters[monsterId].hp = 0
+    const lingering = deriveGameScreenVM({
+      ...baseInput(game),
+      lingeringMonsterId: monsterId,
+    })
+    expect(lingering.scene.monster).toMatchObject({ defending: false, fidgeting: false })
+  })
+
   it('HP 미터 표시 보정 — 대기 연출 변화량 역적용 + [0, 최대] 클램프 (스포일러 방지)', () => {
     const { input, monsterId } = combatInput(1)
     const monster = input.game.monsters[monsterId]
@@ -279,6 +353,76 @@ describe('deriveViewModel — 함정·교섭 국면', () => {
     expect(idle.status.freeAction.awaitingDice).toBe(false)
     expect(idle.status.freeAction.placeholder).not.toContain('파기')
     expect(idle.scene.dicePrompt).toBeNull()
+  })
+})
+
+describe('deriveViewModel — 묘사 진행 (살펴보기 ⑤·⑥)', () => {
+  /** 묘사 노드에 서 있는 상태 픽스처 — 시드를 훑어 묘사 노드가 배치된 판을 찾는다 */
+  function descriptionFixture() {
+    for (const seed of SEEDS) {
+      const game = makeState(seed)
+      for (const floorMap of game.map) {
+        const node = floorMap.nodes.find((n) => n.content.type === 'description')
+        if (!node) continue
+        const at = structuredClone(game)
+        at.currentFloor = floorMap.floor
+        at.currentNodeId = node.id
+        at.discoveredNodeIds = [...at.discoveredNodeIds, node.id]
+        return { game: at, nodeId: node.id }
+      }
+    }
+    throw new Error('묘사 노드가 배치된 시드를 찾지 못했다')
+  }
+
+  function narrativeWith(descriptionDetails: Record<string, string[]>) {
+    return {
+      encounterDetails: {},
+      descriptionDetails,
+      clueTexts: {},
+      prologue: { title: '테스트', paragraphs: [], objective: '테스트 목표' },
+    }
+  }
+
+  it('살펴보기 전에는 유도 문구 + "살펴본다" 라벨', () => {
+    const { game, nodeId } = descriptionFixture()
+    const vm = deriveGameScreenVM({
+      ...baseInput(game),
+      phase: 'description',
+      narrative: narrativeWith({ [nodeId]: ['첫 장면 서술.'] }),
+    })
+    expect(vm.scene.description).toContain('눈길을 끄는 것')
+    expect(vm.scene.centerActions.find((a) => a.id === 'advance-description')?.label).toBe('살펴본다')
+  })
+
+  it('진행 후에는 마지막 공개 서술이 나레이션에 노출 + "더 살펴본다" 라벨 (심층 탐색)', () => {
+    const { game, nodeId } = descriptionFixture()
+    game.followUpProgress[nodeId] = 1
+    const vm = deriveGameScreenVM({
+      ...baseInput(game),
+      phase: 'description',
+      narrative: narrativeWith({ [nodeId]: ['첫 장면 서술.', '둘째 장면 서술.'] }),
+    })
+    expect(vm.scene.description).toBe('첫 장면 서술.')
+    expect(vm.scene.centerActions.find((a) => a.id === 'advance-description')?.label).toBe('더 살펴본다')
+  })
+
+  it('체인 소진 후(explore 복귀)에도 노드에 있는 동안 마지막 서술이 유지된다', () => {
+    const { game, nodeId } = descriptionFixture()
+    game.followUpProgress[nodeId] = 2
+    const vm = deriveGameScreenVM({
+      ...baseInput(game),
+      phase: 'explore',
+      narrative: narrativeWith({ [nodeId]: ['첫 장면 서술.', '마지막 장면 서술.'] }),
+    })
+    expect(vm.scene.description).toBe('마지막 장면 서술.')
+    expect(vm.scene.centerActions.some((a) => a.id === 'advance-description')).toBe(false)
+  })
+
+  it('서사 데이터가 없으면(폴백 세계) 유도 문구로 폴백한다', () => {
+    const { game, nodeId } = descriptionFixture()
+    game.followUpProgress[nodeId] = 1
+    const vm = deriveGameScreenVM({ ...baseInput(game), phase: 'description', narrative: null })
+    expect(vm.scene.description).toContain('눈길을 끄는 것')
   })
 })
 

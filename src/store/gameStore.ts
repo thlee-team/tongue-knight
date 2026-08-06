@@ -15,7 +15,7 @@ import { collectClueAtCurrentNode } from '@/core/notes'
 import { pickupTreasure, consumeItem } from '@/core/inventory'
 import { loadSave, type LoadPoint } from '@/core/snapshot'
 import { clearPersistedSave, hasPersistedSave, loadPersistedSave, persistSave, type GmConversationSaves } from './persistence'
-import { L, recentPlayerText, type LogCue, type LogEntry, type LogEntryKind, type LogToken } from '@/core/log'
+import { josa, L, recentPlayerText, type LogCue, type LogEntry, type LogEntryKind, type LogToken } from '@/core/log'
 import { checkEnding, type EndingInfo } from '@/core/ending'
 import { createGmClient } from '@/gm/gmClientFactory'
 import {
@@ -94,6 +94,11 @@ export interface GameStore {
   persuade(userInput: string): Promise<void>
   /** 승인된 설득의 주사위 굴림 확정 (RULES.md 3절 — 굴림은 유저의 결정) */
   rollDice(): Promise<void>
+  /**
+   * 대기 중 굴림을 굴리지 않고 파기 — 판정 대기 카드의 명시적 이탈 (ali UI 폴리싱 ⑧).
+   * 사용횟수는 승인 시점에 이미 차감 — 환불 없음 (RULES.md 3절 파기 기준과 동일 전이)
+   */
+  declinePendingRoll(): void
   advanceDescription(): void
   collectClue(): void
   pickup(): void
@@ -207,6 +212,10 @@ export const useGameStore = create<GameStore>((set, get) => {
   }
 
   /** 공격 해소 로그 — 플레이어·몬스터 공용. 줄 톤은 플레이어 기준(내 공격 적중·적 공격 회피가 성공) */
+  /** 몬스터 표시명 뒤 조사 — L.monster의 표시 텍스트(이름 폴백 포함)와 같은 기준으로 받침 판정 */
+  const monsterJosa = (monster: Parameters<typeof L.monster>[0], withBatchim: string, withoutBatchim: string) =>
+    josa(L.monster(monster).text, withBatchim, withoutBatchim)
+
   const logAttack = (result: AttackResult, monster: Parameters<typeof L.monster>[0]) => {
     const isPlayerAttack = result.attacker === 'player'
     const attackerToken: LogToken = isPlayerAttack ? '플레이어' : L.monster(monster)
@@ -400,7 +409,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const monster = game.monsters[combat.monsterId]
       logAttack(step.result, monster)
       if (step.combat.status === 'player-won') {
-        pushLog('event', L.monster(monster), '을(를) 쓰러뜨렸다!')
+        pushLog('event', L.monster(monster), `${monsterJosa(monster, '을', '를')} 쓰러뜨렸다!`)
         // 종결된 전투 세션은 즉시 정리 — 잔존 세션이 설득 제출·교섭 이탈 차단을 일으키지 않도록.
         // 해소된 노드도 "내 턴" — 같은 노드 컨텍스트의 잔여 횟수로 재초기화 (RULES.md 3절)
         set({ combat: null, freeAction: createFreeActionStateFor(step.state), pendingRoll: null })
@@ -417,7 +426,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const monster = game.monsters[combat.monsterId]
       if (step.stunSkipped) {
         // 기절 스킵 — 행동 추첨 없음, 몬스터 턴이 그대로 넘어간다 (GM stun-monster, RULES.md 10절)
-        pushLog('event', L.monster(monster), '이(가) 혼란에 빠져 움직이지 못한다.')
+        pushLog('event', L.monster(monster), `${monsterJosa(monster, '이', '가')} 혼란에 빠져 움직이지 못한다.`)
         commit(step.state)
         return
       }
@@ -426,11 +435,11 @@ export const useGameStore = create<GameStore>((set, get) => {
           logAttack(step.result!, monster)
           break
         case 'defend':
-          pushLog('event', L.monster(monster), `이(가) 방어 태세를 취한다 — 다음 공격에 방어력 +${DEFEND_BONUS}`)
+          pushLog('event', L.monster(monster), `${monsterJosa(monster, '이', '가')} 방어 태세를 취한다 — 다음 공격에 방어력 +${DEFEND_BONUS}`)
           break
         case 'idle':
           // 기본 문구 하나만 — 성격별 변주("뒤를 돌아본다" 등)·연출 매핑은 UI·GM 영역 (decisions/0017)
-          pushLog('event', L.monster(monster), '이(가) 우물쭈물하며 딴청을 피운다.')
+          pushLog('event', L.monster(monster), `${monsterJosa(monster, '이', '가')} 우물쭈물하며 딴청을 피운다.`)
           break
       }
       commit(step.state, '전투')
@@ -489,8 +498,8 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (!canAttempt(freeAction) && freeAction.phase !== 'rejected') return
 
       const combat = get().combat
-      // 전투 중 설득은 3 AP (RULES.md 4절) — 플레이어 턴 + AP 3 전부 필요. 차감은 approve
-      // 시점(아래) — reject·재시도는 무비용
+      // 전투 중 설득은 3 AP (RULES.md 4절 개정) — 플레이어 턴 + AP 3 전부 필요. 차감은
+      // 굴림 확정(rollDice) 시점 — approve·reject·재시도·파기는 AP 무비용
       const inCombat = combat !== null && combat.status === 'ongoing'
       if (inCombat && (combat.turn !== 'player' || !canAfford(combat, 'free-action'))) return
       // 턴 유형·대상 판정은 session 계층 소유 — pending 후속 인카운터가 노드 유형보다 우선
@@ -513,11 +522,9 @@ export const useGameStore = create<GameStore>((set, get) => {
         monsterId,
       })
       if (get().turnSeq !== seq) return // 늦게 온 응답 — 지나간 턴을 덮어쓰지 않는다
-      // approve면 주사위 대기 — 기존 대기 굴림이 있었다면 새 pendingRoll로 교체(파기)
+      // approve면 주사위 대기 — 기존 대기 굴림이 있었다면 새 pendingRoll로 교체(파기).
+      // AP는 여기서 건드리지 않는다 — 3 AP 차감은 굴림 확정(rollDice) 시점 (RULES.md 4절 개정)
       set({ busy: false, freeAction: result.freeAction, pendingRoll: result.pendingRoll ?? null })
-      // 전투 중 approve = 3 AP 차감 (RULES.md 4절 — 사용횟수와 같은 approve 시점).
-      // AP 0이어도 주사위 대기 동안 턴 종료는 유예된다 — 굴림 해소(rollDice) 후 넘긴다
-      if (result.pendingRoll && inCombat) set({ combat: spendAp(combat, 'free-action') })
       pushLog('input', `> ${userInput}`)
       // 이 단계의 verdict가 곧 GM 최초 판정 — cue로 동봉 (재판단 뒤집힘은 rollDice 단계 소관)
       pushCued('narration', { type: 'verdict', verdict: result.verdict }, ...result.narrations)
@@ -536,6 +543,16 @@ export const useGameStore = create<GameStore>((set, get) => {
       const pendingRoll = get().pendingRoll
       if (!game || !freeAction || !pendingRoll || get().busy || get().ending) return
       if (freeAction.phase !== 'awaiting-dice') return
+      // 전투 중 굴림 확정 = 3 AP 행동 (RULES.md 4절 개정 — 차감은 굴림 시점). 파기 규약상
+      // 전투 pendingRoll은 플레이어 턴·AP 3에서만 존재하지만 제출 가드와 대칭인 이중 가드
+      const combatAtRoll = get().combat
+      if (
+        combatAtRoll &&
+        combatAtRoll.status === 'ongoing' &&
+        (combatAtRoll.turn !== 'player' || !canAfford(combatAtRoll, 'free-action'))
+      ) {
+        return
+      }
 
       const seq = get().turnSeq + 1
       set({ busy: true, turnSeq: seq })
@@ -552,6 +569,11 @@ export const useGameStore = create<GameStore>((set, get) => {
       })
       if (get().turnSeq !== seq) return // 늦게 온 응답 — 지나간 턴을 덮어쓰지 않는다
       set({ busy: false, freeAction: result.freeAction, pendingRoll: null })
+      // 굴림 실행 = 3 AP 소진 (RULES.md 4절 개정) — busy 동안 전투 액션이 전부 차단되므로
+      // 응답 대기 사이 combat은 불변, 진입 시점 세션에 그대로 차감한다
+      if (combatAtRoll && combatAtRoll.status === 'ongoing') {
+        set({ combat: spendAp(combatAtRoll, 'free-action') })
+      }
       // 갈래 서술도 컨텍스트 대화에 축적 — 굴림 전 상태의 키로 기록 (소환 해소·이동 시 새 키.
       // 노드 해소는 키 불변 — 해소 후 같은 노드의 대화가 이어진다, 의도된 연속성)
       appendDialogue(game, ...result.narrations.map((text) => ({ role: 'gm' as const, text })))
@@ -580,7 +602,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         if (monsterDelta < 0) pushLog('event', L.monster(after), ' — ', L.damage(-monsterDelta, 'monster'))
         if (monsterDelta > 0) pushLog('event', L.monster(after), ' — ', L.heal(monsterDelta))
         if ((after.stunnedTurns ?? 0) > (before.stunnedTurns ?? 0)) {
-          pushLog('event', L.monster(after), '이(가) 혼란에 빠졌다.')
+          pushLog('event', L.monster(after), `${monsterJosa(after, '이', '가')} 혼란에 빠졌다.`)
         }
       }
       if (result.success && pendingRoll.turnType !== 'free-action') {
@@ -618,13 +640,15 @@ export const useGameStore = create<GameStore>((set, get) => {
         set({ trapSession: null, freeAction: createFreeActionStateFor(result.state) })
         // core teleportToNode도 lastNodeEntry를 찍는다 — 같은 노드 재진입 포함 (셀프리뷰 P2)
         captureEntrySlots({})
-        pushLog('event', '시야가 뒤틀리더니, 발밑이 낯선 땅이다.')
+        // teleport cue — 전환 연출을 이 줄의 로그 순서(판정·서술 뒤)에 태운다. 상태 diff
+        // 선두 큐잉은 굴림 전에 암전·목적지를 선공개한다 (Codex 리뷰 PR #45)
+        pushCued('event', { type: 'teleport' }, '시야가 뒤틀리더니, 발밑이 낯선 땅이다.')
       }
       commit(result.state, '설득 실패의 대가')
       // spawn-encounter·teleport가 발동시킨 인카운터 — 엔딩이 아니면 세션 시작
       if (result.triggered && !get().ending) onTriggered(result.triggered)
-      // 전투 중 설득의 턴 종료 유예 해소 (RULES.md 4절) — approve가 3 AP를 소진했고
-      // 전투가 아직 진행 중이면 이제 턴을 넘긴다 (성공 해소·엔딩이면 무대상)
+      // 굴림 실행이 3 AP를 소진했으므로 (RULES.md 4절 개정) 전투가 아직 진행 중이면
+      // 턴을 넘긴다 (성공 해소·엔딩이면 무대상)
       const combatAfterRoll = get().combat
       if (
         combatAfterRoll &&
@@ -636,6 +660,15 @@ export const useGameStore = create<GameStore>((set, get) => {
         set({ combat: passPlayerTurn(combatAfterRoll) })
         pushLog('event', '설득에 혼신을 쏟았다 — 상대의 차례.')
       }
+    },
+
+    declinePendingRoll() {
+      if (get().busy || get().ending) return
+      if (get().freeAction?.phase !== 'awaiting-dice') return
+      discardPendingRoll()
+      // 명시적 이탈은 로그에 흔적을 남긴다 — 암묵 파기(이동·공격 등)와 달리 이 행동은
+      // 파기 자체가 유저의 선택이다 (판정 대기 카드 '굴리지 않는다')
+      pushLog('event', '주사위를 굴리지 않기로 했다.')
     },
 
     advanceDescription() {
@@ -652,7 +685,9 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (outcome.type === 'event') {
         const tokens: LogToken[] = ['획득: ', L.item(outcome.reward)]
         if (outcome.delivered === 'node') tokens.push(' (인벤토리가 가득 — 바닥에 남김)')
-        pushLog('event', ...tokens)
+        // 인벤토리에 실제로 들어온 획득만 연출 계기 — 바닥 잔류는 아직 획득이 아니다
+        if (outcome.delivered === 'inventory') pushCued('event', { type: 'item-gain' }, ...tokens)
+        else pushLog('event', ...tokens)
       }
       if (outcome.type === 'none') pushLog('narration', '별다른 것은 없었다.')
       commit(state)
@@ -662,7 +697,8 @@ export const useGameStore = create<GameStore>((set, get) => {
     collectClue() {
       const game = get().game
       if (!game || get().busy || get().ending) return
-      const { state, collected } = collectClueAtCurrentNode(game)
+      // 노트에도 GM 서술이 기록되게 clueTexts를 전달한다 (식별자 노출 방지 — ali 피드백)
+      const { state, collected } = collectClueAtCurrentNode(game, get().narrative?.clueTexts)
       if (!collected) return
       const text = get().narrative?.clueTexts[collected.id]
       pushLog('event', '단서 획득 — ', L.clue(text ?? '보스의 균열에 대한 흔적', collected.id))
@@ -679,7 +715,7 @@ export const useGameStore = create<GameStore>((set, get) => {
           if (i > 0) tokens.push(', ')
           tokens.push(L.item(item))
         })
-        pushLog('event', ...tokens)
+        pushCued('event', { type: 'item-gain' }, ...tokens) // 획득 연출 계기 (UI 폴리싱 ⑦)
       }
       if (leftBehind.length > 0) {
         // 만석·스택 상한 잔류 — 무음이면 버튼이 안 먹은 것처럼 보인다 (다시 오면 남아 있음)
@@ -707,11 +743,12 @@ export const useGameStore = create<GameStore>((set, get) => {
         // 스택이라도 사용은 1개 — L.item에 잔량(×N)이 붙지 않게 count를 벗긴다 (셀프리뷰 P2)
         pushLog('event', item ? L.item({ ...item, count: undefined }) : '아이템', ' 사용 — ', L.heal(result.healed ?? 0), ' (', L.hp(result.state.player.hp), ')')
         if (inCombat) {
+          // 전투 중 아이템은 1 AP 행동 — 대기 굴림 파기 (RULES.md 4절 개정: 소비 후
+          // 잔여 AP로는 굴림 3 AP가 불가해 죽은 대기 상태가 되므로. 전투 밖 유지 규약과 구분)
+          discardPendingRoll()
           const spent = spendAp(combat, 'item')
           if (spent.ap === 0) {
-            // AP 소진 — 자동 대기로 턴 종료 (RULES.md 4절). 대기 굴림 파기는 불필요 —
-            // 전투 중 pendingRoll은 approve(3 AP 소진)로만 생기므로 아이템 사용과
-            // 공존할 수 없다 (셀프리뷰 P2 — 도달 불가 discardPendingRoll 제거)
+            // AP 소진 — 자동 대기로 턴 종료 (RULES.md 4절)
             set({ combat: passPlayerTurn(spent) })
             pushLog('event', '아이템을 꺼내 쓰는 사이 틈이 생겼다 — 상대의 차례.')
           } else {

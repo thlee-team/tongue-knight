@@ -2,7 +2,7 @@
 // 국면·가능 액션 같은 게임 규칙 판단은 셀렉터 결과를 입력으로 받는다 — 여기서 재판정하지
 // 않는다 (docs/UI-STORE-GUIDE.md). core는 읽기 전용 유틸만 사용한다.
 
-import { canAfford, type CombatSession } from '@/core/combat'
+import { AP_COST, canAfford, type CombatSession } from '@/core/combat'
 import { currentFloorMap } from '@/core/exploration'
 import type { FreeActionState } from '@/core/freeAction'
 import type { LogEntry } from '@/core/log'
@@ -94,9 +94,23 @@ export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
       background: { floor, kind: sceneBackgroundKindOf(node, floorMap.nodes) },
       description: deriveSceneDescription(input, node, encounterNodeId),
       backgroundHint: backgroundHintOf(floor),
-      monster: deriveMonsterSprite(monster, isBossFight, input.monsterHpAdjust),
-      // 굴림 가능 판정은 셀렉터(canRollDice) 소유 — 여기서는 표시 데이터만 조립한다
-      dicePrompt: canRollDice && input.pendingRollDc !== null ? { dc: input.pendingRollDc } : null,
+      monster: deriveMonsterSprite(monster, isBossFight, input.monsterHpAdjust, combat),
+      // 굴림 가능 판정은 셀렉터(canRollDice) 소유 — 여기서는 표시 데이터만 조립한다.
+      // 전투 중에는 굴림 = 3 AP 행동 (RULES.md 4절 개정) — 비용 배지 데이터를 동봉한다
+      dicePrompt:
+        canRollDice && input.pendingRollDc !== null
+          ? {
+              dc: input.pendingRollDc,
+              ...(combat?.status === 'ongoing' && combat.turn === 'player'
+                ? { apCost: AP_COST['free-action'] }
+                : {}),
+            }
+          : null,
+      // 잔여 AP 게이지 — 플레이어 턴에만 (몬스터 턴·비전투는 null, UI-STORE-GUIDE AP 절)
+      combatAp:
+        phase === 'combat' && combat?.status === 'ongoing' && combat.turn === 'player'
+          ? combat.ap
+          : null,
       centerActions: deriveCenterActions(game, phase, node, canMove, canAdvanceFloor),
       encounterActions: deriveEncounterActions(game, phase, combat, isBossFight),
       moveTargets: deriveMoveTargets(node, canMove, map),
@@ -115,6 +129,8 @@ export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
       maxHp: game.player.stats.vitality,
       tongue: game.player.stats.tongue,
       portrait: 'neutral', // verdict 리액션 표정은 FX가 덮어쓴다 (StatusPanel portraitOverride)
+      // 방어 태세 — 몬스터(씬 방패)와 대칭. 진행 중 전투에만 성립한다
+      defending: phase === 'combat' && combat?.status === 'ongoing' && combat.defendActive === true,
       freeAction: {
         enabled: canPersuade,
         remainingUses: freeAction?.usesLeft ?? 0,
@@ -123,7 +139,7 @@ export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
         // 대기 중 재제안은 기존 굴림을 파기한다 — 입력 전에 경고 (RULES.md 3절 파기 기준)
         placeholder: canRollDice && canPersuade
           ? '다른 제안을 입력하면 대기 중인 굴림은 파기된다…'
-          : freeActionPlaceholderOf(phase),
+          : freeActionPlaceholderOf(phase, combat, canPersuade, freeAction),
       },
     },
     monsterDetail: deriveMonsterDetail(monster, input.monsterHpAdjust),
@@ -179,7 +195,14 @@ function deriveSceneDescription(
     if (phase === 'trap-choice') return '발밑이 수상하다. 잘못 디디면 큰일이 날 것 같다.'
     return FLOOR_AMBIENT[game.currentFloor]
   }
-  if (phase === 'description') return '눈길을 끄는 것이 있다. 더 살펴볼 수 있을 것 같다.'
+  if (node.content.type === 'description') {
+    // 살펴보기 결과는 로그만이 아니라 나레이션이 읽어준다 (ali UI 폴리싱 ⑤) —
+    // 마지막으로 공개된 스텝 서술을 표시하고, 체인 소진 후에도 노드에 있는 동안 유지한다
+    const progress = game.followUpProgress[node.id] ?? 0
+    const revealed = progress > 0 ? narrative?.descriptionDetails[node.id]?.[progress - 1] : undefined
+    if (revealed) return revealed
+    if (phase === 'description') return '눈길을 끄는 것이 있다. 더 살펴볼 수 있을 것 같다.'
+  }
   if (node.content.type === 'start' && game.currentFloor === 1)
     return '광산 입구다. 갱도가 어둠 속으로 이어진다.'
   if (node.content.type === 'end' && input.canAdvanceFloor)
@@ -191,14 +214,19 @@ function deriveMonsterSprite(
   monster: Monster | null,
   isBoss: boolean,
   hpAdjust: number,
+  combat: CombatSession | null,
 ): MonsterSpriteVM | null {
   if (!monster) return null
+  // 태세·우물쭈물은 진행 중 전투의 그 몬스터에만 성립 (잔류 표시 몬스터는 항상 false)
+  const inCombat = combat !== null && combat.status === 'ongoing' && combat.monsterId === monster.id
   return {
     monsterId: monster.id,
     name: monster.persona?.name ?? '정체불명의 몬스터',
     isBoss,
     hp: clampHp(monster.hp + hpAdjust, monster.stats.vitality),
     maxHp: monster.stats.vitality,
+    defending: inCombat && combat.monsterDefendActive === true,
+    fidgeting: inCombat && (combat.monsterIdleStreak ?? 0) > 0,
   }
 }
 
@@ -235,7 +263,11 @@ function deriveCenterActions(
   if (!canMove) return []
   const actions: SceneActionVM[] = []
   if (canAdvanceFloor) actions.push({ id: 'next-floor', label: '아래층으로 내려간다', strong: true })
-  if (phase === 'description') actions.push({ id: 'advance-description', label: '살펴본다' })
+  if (phase === 'description') {
+    // 진행된 노드의 재살펴보기는 심층 탐색 어감으로 (ali UI 폴리싱 ⑥)
+    const progress = game.followUpProgress[node.id] ?? 0
+    actions.push({ id: 'advance-description', label: progress > 0 ? '더 살펴본다' : '살펴본다' })
+  }
   if (node.clueId && !game.clues.find((c) => c.id === node.clueId)?.collected) {
     actions.push({ id: 'collect-clue', label: '단서를 살핀다' })
   }
@@ -256,15 +288,16 @@ function deriveEncounterActions(
       // 잔여 AP 미달 행동은 목록에서 뺀다 (RULES.md 4절 비용표 — 죽은 버튼 방지.
       // 잔여 AP 수치 표시는 ali 몫 — UI-STORE-GUIDE 전투 AP 절)
       if (combat?.turn !== 'player') return []
+      // cost = AP 비용 배지 (RULES.md 4절 비용표 — 버튼에 병기해 예산 조합을 읽게 한다)
       const actions: SceneActionVM[] = []
-      if (canAfford(combat, 'attack')) actions.push({ id: 'attack', label: '공격한다' })
-      if (canAfford(combat, 'defend')) actions.push({ id: 'defend', label: '방어한다' })
-      actions.push({ id: 'combat-wait', label: '대기한다' }) // 대기 0 AP — 항상 가능
+      if (canAfford(combat, 'attack')) actions.push({ id: 'attack', label: '공격한다', cost: AP_COST.attack })
+      if (canAfford(combat, 'defend')) actions.push({ id: 'defend', label: '방어한다', cost: AP_COST.defend })
+      actions.push({ id: 'combat-wait', label: '대기한다', cost: AP_COST.wait }) // 대기 0 AP — 항상 가능
       // 보스전 도망은 해소 없이 직전 노드로 후퇴 (RULES.md 9절 — 재진입 시 재발동)
-      if (canAfford(combat, 'flee')) actions.push({ id: 'flee', label: isBossFight ? '후퇴한다' : '도망친다' })
+      if (canAfford(combat, 'flee')) actions.push({ id: 'flee', label: isBossFight ? '후퇴한다' : '도망친다', cost: AP_COST.flee })
       // 회복 아이템 보유 시 전투 행동에도 노출 — 인벤토리 패널까지 가는 동선 단축
       if (canAfford(combat, 'item') && game.player.inventory.some((item) => item?.type === 'potion')) {
-        actions.push({ id: 'use-heal-item', label: '회복 물약을 마신다' })
+        actions.push({ id: 'use-heal-item', label: '회복 물약을 마신다', cost: AP_COST.item })
       }
       return actions
     }
@@ -314,7 +347,18 @@ function directionOf(dc: number, dr: number): MoveDirection {
   return dc > 0 ? 'right' : 'left'
 }
 
-function freeActionPlaceholderOf(phase: GamePhase): string {
+function freeActionPlaceholderOf(
+  phase: GamePhase,
+  combat: CombatSession | null,
+  canPersuade: boolean,
+  freeAction: FreeActionState | null,
+): string {
+  // 전투 중 비활성 사유 안내 (UI-STORE-GUIDE AP 절) — 사용횟수가 남았는데 잠긴 경우만
+  // (소진은 기존 잔여 횟수 표기가 이미 설명한다)
+  if (phase === 'combat' && !canPersuade && combat?.status === 'ongoing' && (freeAction?.usesLeft ?? 0) > 0) {
+    if (combat.turn !== 'player') return '상대의 턴이다 — 끼어들 틈이 없다…'
+    if (combat.ap < AP_COST['free-action']) return `행동력이 부족해 혀를 놀릴 수 없다 (설득 ${AP_COST['free-action']} AP)`
+  }
   switch (phase) {
     case 'combat':
       return '상대의 마음을 돌릴 말을 입력하세요…'

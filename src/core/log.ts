@@ -41,6 +41,8 @@ export type LogToken = string | TaggedToken
 export type LogCue =
   | { type: 'verdict'; verdict: Verdict } // 이 줄이 GM 판정 서술이라는 사실 + 판정 값
   | { type: 'boss-intro' } // 이 줄이 보스 등장 서술이라는 사실
+  | { type: 'item-gain' } // 이 줄의 item 토큰들이 인벤토리에 실제로 들어온 획득이라는 사실
+  | { type: 'teleport' } // 이 줄이 GM teleport의 위치 변경 서술이라는 사실 (같은 노드 재진입 포함)
 
 /** 줄 수준 톤 — 토큰 태그와 독립적으로 줄 전체의 색/스타일을 정한다 */
 export type LogEntryKind =
@@ -136,6 +138,17 @@ export const L = {
   clue(text: string, clueId?: string): TaggedToken {
     return { text, tag: 'clue', ref: clueId }
   },
+}
+
+/**
+ * 받침 유무로 조사 선택 — 몬스터 이름 등 동적 텍스트 뒤에 붙는 조사용
+ * (예: josa('뽈뽈이', '이', '가') === '가' → "뽈뽈이가").
+ * 마지막 글자가 한글 음절이 아니면(라틴·숫자 등) 판정 불가 — 병기 "이(가)" 폴백
+ */
+export function josa(word: string, withBatchim: string, withoutBatchim: string): string {
+  const code = word.charCodeAt(word.length - 1)
+  if (Number.isNaN(code) || code < 0xac00 || code > 0xd7a3) return `${withBatchim}(${withoutBatchim})`
+  return (code - 0xac00) % 28 > 0 ? withBatchim : withoutBatchim
 }
 
 /** 토큰을 평문으로 합친다 — GM history 전달·테스트 어설션·접근성 텍스트용 */

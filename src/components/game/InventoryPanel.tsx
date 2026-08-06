@@ -45,12 +45,18 @@ interface InventoryPanelProps {
   inventory: (Item | null)[]
   /** 회복 아이템 슬롯 클릭 → 즉시 사용 (RULES.md 7절 — 회복량은 core가 기계 적용) */
   onUse: (slot: number) => void
+  /** 획득 연출 재생 중인 아이템 이름 목록 (item-gain FX — 일치 슬롯에 글로우, UI 폴리싱 ⑦).
+      표기는 로그 그대로라 스택은 '골드 ×10' — 이름 비교 전에 ×N 꼬리를 벗긴다 */
+  gainNames?: string[] | null
 }
 
 // 좌측 하단 상시 인벤토리 — 모달에서 승격 (UI 폴리싱 결정: 회복 물약을 창 열지 않고
 // 즉시 쓰기 위한 배치. 지도 열 하단, 기존 상태창 자리보다 크게). 6칸 고정, 3×2 큰 슬롯
-export default function InventoryPanel({ inventory, onUse }: InventoryPanelProps) {
+export default function InventoryPanel({ inventory, onUse, gainNames = null }: InventoryPanelProps) {
   const itemCount = inventory.filter((item) => item !== null).length
+  const gaining = new Set((gainNames ?? []).map((name) => name.replace(/ ×\d+$/, '')))
+  const slotClass = (item: Item, base: string) =>
+    gaining.has(item.name) ? `${base} fx-slot-gain` : base
 
   return (
     <section className="panel-game inventory-panel" aria-label="인벤토리">
@@ -65,7 +71,7 @@ export default function InventoryPanel({ inventory, onUse }: InventoryPanelProps
             <button
               key={item.id}
               type="button"
-              className="inv-slot !aspect-auto cursor-pointer hover:shadow-[inset_0_0_0_2px_var(--lantern)]"
+              className={slotClass(item, 'inv-slot !aspect-auto cursor-pointer hover:shadow-[inset_0_0_0_2px_var(--lantern)]')}
               title={`${itemDescription(item) ?? item.name} — 클릭해서 사용 (HP +${item.effect})`}
               onClick={() => onUse(i)}
             >
@@ -74,7 +80,7 @@ export default function InventoryPanel({ inventory, onUse }: InventoryPanelProps
           ) : (
             <div
               key={item ? item.id : `empty-${i}`}
-              className={item ? 'inv-slot !aspect-auto' : 'inv-slot inv-slot--empty !aspect-auto'}
+              className={item ? slotClass(item, 'inv-slot !aspect-auto') : 'inv-slot inv-slot--empty !aspect-auto'}
               title={item ? (itemDescription(item) ?? item.name) : undefined}
             >
               {item && <SlotContent item={item} />}
