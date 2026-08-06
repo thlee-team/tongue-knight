@@ -41,6 +41,7 @@ function baseInput(game: GameState): DeriveGameScreenInput {
     canPersuade: false,
     canAdvanceFloor: false,
     canRollDice: false,
+    hasUnseenNotes: false,
     pendingRollDc: null,
   }
 }

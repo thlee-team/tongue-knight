@@ -42,6 +42,8 @@ export interface DeriveGameScreenInput {
   canPersuade: boolean
   canAdvanceFloor: boolean
   canRollDice: boolean
+  /** 셀렉터 결과 (selectHasUnseenNotes) — 노트 버튼 레드닷 */
+  hasUnseenNotes: boolean
   /** 대기 중인 굴림의 DC (스토어 pendingRoll.dc) — 판정 대기 카드 표기용 */
   pendingRollDc: number | null
   /**
@@ -145,6 +147,7 @@ export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
     },
     monsterDetail: deriveMonsterDetail(monster, input.monsterHpAdjust),
     notes: game.notes,
+    hasUnseenNotes: input.hasUnseenNotes,
     inventory: game.player.inventory,
   }
 }

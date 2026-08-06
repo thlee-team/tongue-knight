@@ -62,6 +62,8 @@ export interface GameScreenActions {
   /** 대기 굴림을 굴리지 않고 파기 — 판정 대기 카드 '굴리지 않는다' (ali UI 폴리싱 ⑧) */
   onDeclineRoll: () => void
   onUseItem: (slot: number) => void
+  /** 노트 확인 통지 — 노트 오버레이가 열려 있는 동안 호출 (레드닷 소등, markNotesSeen) */
+  onNotesSeen: () => void
 }
 
 interface GameScreenProps {
@@ -143,6 +145,14 @@ export default function GameScreen({ vm, fx, awaitingVerdict = false, narrationT
   // 몬스터가 사라지면(처치·해소) 살펴보기 근거도 사라진다 — useEffect 동기화 대신 렌더 중 무효화
   const activeOverlay = overlay === 'examine' && vm.monsterDetail === null ? null : overlay
   const anyModalOpen = activeOverlay !== null || gmGuideOpen
+
+  // 노트 확인 — 오버레이가 열려 있는 동안은 새 기록도 즉시 확인된 것으로 (레드닷 소등).
+  // 파생 상태 동기화가 아니라 "봤다"는 이벤트 통지다 — 스토어 액션이 중복 호출을 걸러낸다
+  const { onNotesSeen } = actions
+  const noteCount = vm.notes.length
+  useEffect(() => {
+    if (activeOverlay === 'note') onNotesSeen()
+  }, [activeOverlay, noteCount, onNotesSeen])
 
   // 씬 단축키 대상 — 리스너는 안정 유지하고 값만 ref로 최신화 (매 렌더 재구독 방지).
   // 노출 여부는 뷰모델이 이미 판정했다 (버튼과 같은 근거 — 빈 배열이면 자연히 no-op).
@@ -292,6 +302,9 @@ export default function GameScreen({ vm, fx, awaitingVerdict = false, narrationT
         activeOverlay={activeOverlay}
         onToggleOverlay={toggleOverlay}
         onBack={onBack}
+        hasUnseenNotes={vm.hasUnseenNotes}
+        // 획득 연출과 동기화된 노트 버튼 글로우 — 씬 카드 팝(SceneFxLayer)과 같은 이벤트
+        noteGainFx={fxEvent?.type === 'note-gain'}
         devTools={
           IS_DEV && preview === null ? (
             <>

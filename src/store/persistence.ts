@@ -61,6 +61,11 @@ export interface PersistedRun {
    * 빼면 되감은 판에서 GM이 "없던 일"(취소된 대화)을 기억한다
    */
   gmSaves: GmConversationSaves | null
+  /**
+   * 노트 확인 지점 (노트 버튼 레드닷) — 없으면(구세이브) 복원 측이 전량 확인으로 간주.
+   * 선택 필드라 버전 범프 없음 — 손상돼도 판에 영향 없는 표시 전용 값
+   */
+  notesSeenCount?: number
 }
 
 /** core saves 슬롯 3종의 대화 거울 — 기록 시점은 스토어 subscriber가 노드 진입 감지로 맞춘다 */
@@ -112,6 +117,7 @@ export function loadPersistedSave(storage: SaveStorage | null = defaultStorage()
         gmConversation = null,
         dialogue = null,
         gmSaves = null,
+        notesSeenCount,
       } = parsed as PersistedRun
       if (game?.player && game.saves?.lastNodeEntry && narrative?.encounterDetails) {
         // pendingRoll은 복원 후 굴림이 즉시 딛는 필드 — 갈래 번들 골격이 없으면(부분 손상)
@@ -136,6 +142,8 @@ export function loadPersistedSave(storage: SaveStorage | null = defaultStorage()
           // 대화 이력은 요청에 그대로 순회 동봉되는 필드 — 골격 불량이면 버린다 (판은 살림)
           dialogue: dialogue && typeof dialogue.key === 'string' && Array.isArray(dialogue.entries) ? dialogue : null,
           gmSaves: gmSaves && typeof gmSaves.floorStart === 'object' && gmSaves.floorStart !== null ? gmSaves : null,
+          // 표시 전용 값 — 형태 불량이면 버린다 (복원 측이 전량 확인으로 폴백)
+          ...(typeof notesSeenCount === 'number' && notesSeenCount >= 0 ? { notesSeenCount } : {}),
         }
       }
     }

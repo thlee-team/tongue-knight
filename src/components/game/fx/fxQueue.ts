@@ -30,10 +30,13 @@ export const EMPTY_FX_QUEUE: FxQueueState = { current: null, pending: [], seq: 0
 
 /**
  * 승격 게이트 — false를 돌려주면 그 이벤트는 승격을 보류하고 대기열에 남는다.
- * 나레이션 게이트(씬 서술 타이핑이 끝나야 경고·팝인이 터진다 — ali 기획)의 접점.
- * 게이트가 열리면 resumeFx로 재개한다
+ * 나레이션 게이트(서술 타이핑이 끝나야 경고·팝인이 터진다 — ali 기획)의 접점.
+ * revealedLogId = **이 검사 시점**의 공개 상한 (선두 마커 소화분 반영) — 게이트가
+ * "방금 공개된 서술까지 타이핑됐는가"를 판단할 근거다. 화면 표시 상태와 비교하면
+ * 마커 소화와 React 적용 사이의 같은 틱에서 이전 서술 기준으로 열려버린다
+ * (ali 리포트 2026-08-06 — 함정 도착 서술 중 판정 선행). 게이트가 열리면 resumeFx로 재개
  */
-export type FxGate = (event: FxEvent) => boolean
+export type FxGate = (event: FxEvent, revealedLogId: number) => boolean
 
 const OPEN_GATE: FxGate = () => true
 
@@ -43,7 +46,7 @@ function promote(queue: FxQueueState, gate: FxGate): FxQueueState {
   let current = queue.current
   while (current === null && pending.length > 0) {
     const [next, ...rest] = pending
-    if (next.event !== null && !gate(next.event)) break // 보류 — 대기열 선두에 남긴다
+    if (next.event !== null && !gate(next.event, revealedLogId)) break // 보류 — 대기열 선두에 남긴다
     pending = rest
     if (next.event === null) {
       // 공개 마커 — 재생 없이 즉시 공개만 적용

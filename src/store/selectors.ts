@@ -83,6 +83,11 @@ export function selectCanMove(s: GameStore): boolean {
   return (phase === 'explore' || phase === 'description') && !s.busy
 }
 
+/** 확인하지 않은 노트 기록 존재 여부 — 노트 버튼 레드닷 (markNotesSeen이 소등) */
+export function selectHasUnseenNotes(s: GameStore): boolean {
+  return (s.game?.notes.length ?? 0) > s.notesSeenCount
+}
+
 /** 다음 층 이동 가능 여부 — goNextFloor 액션의 허용 조건과 대칭 (판정은 core 소유) */
 export function selectCanAdvanceFloor(s: GameStore): boolean {
   if (!s.game || s.busy || s.ending !== null) return false
