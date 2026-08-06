@@ -123,6 +123,20 @@ describe('fxQueue — 나레이션 게이트 (서술 타이핑 후 연출 — al
     expect(q.pending).toEqual([item(alert)])
   })
 
+  it('게이트는 검사 시점의 공개 상한을 받는다 — 선두 마커 소화분 반영 (ali 리포트: 도착 서술 타이핑 중 연출 선행 레이스)', () => {
+    // 마커(도착 서술 공개)와 게이트 검사가 같은 틱에 일어난다 — 게이트가 화면 표시가
+    // 아니라 이 값으로 기대 서술을 계산해야 방금 공개된 서술을 기다릴 수 있다
+    const seen: number[] = []
+    const recording = (_event: FxEvent, revealedLogId: number) => {
+      seen.push(revealedLogId)
+      return false
+    }
+    const q = enqueueFx(EMPTY_FX_QUEUE, [{ event: null, revealUpTo: 7 }, item(alert)], recording)
+    expect(seen).toEqual([7]) // 직전 마커가 공개한 7이 반영된 값으로 검사된다
+    expect(q.revealedLogId).toBe(7) // 보류되어도 마커 공개는 적용
+    expect(q.pending).toEqual([item(alert)])
+  })
+
   it('게이트 대상은 서술이 빌드업인 이벤트뿐 — 판정·피해·이동은 통과한다', () => {
     expect(isNarrationGatedFx(alert)).toBe(true)
     expect(isNarrationGatedFx(popIn)).toBe(true)

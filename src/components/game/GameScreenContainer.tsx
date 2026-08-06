@@ -13,7 +13,7 @@ import {
   selectHasUnseenNotes,
   selectPhase,
 } from '@/store/selectors'
-import { plainText } from '@/core/log'
+import { plainText, type LogEntry } from '@/core/log'
 import { deriveGameScreenVM } from './deriveViewModel'
 import { isNarrationGatedFx, pendingHpAdjust, type FxEvent } from './fx/fxEvents'
 import { useFxQueue } from './fx/useFxQueue'
@@ -32,6 +32,13 @@ interface GameScreenContainerProps {
   onEndingFxDone: () => void
 }
 
+/**
+ * 나레이션 패널 대상 라인 (표시 룰 R1~R3의 묶음 재료 — decisions/0022).
+ * player 채널 전 kind 전수, 예외 둘: 입력 에코 · 승인 서술(그 박자는 판정 카드 소유)
+ */
+const isPanelLine = (e: LogEntry) =>
+  e.channel === 'player' && e.kind !== 'input' && !(e.cue?.type === 'verdict' && e.cue.verdict === 'approve')
+
 export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: GameScreenContainerProps) {
   const phase = useGameStore(selectPhase)
   const game = useGameStore((s) => s.game)
@@ -47,16 +54,30 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
   const hasUnseenNotes = useGameStore(selectHasUnseenNotes)
   const pendingRollDc = useGameStore((s) => s.pendingRoll?.dc ?? null) // 판정 대기 카드 DC 표기
 
-  // 나레이션 게이트 (ali 기획: 서술이 빌드업 — 경고·팝인·획득은 씬 서술 타이핑이 끝나야
-  // 터진다). 완료 텍스트는 state(게이트 개폐 신호), 현재 표시 텍스트는 latest ref —
-  // 게이트 판정 시점(타이머·enqueue)에 최신 서술과 비교한다. ref는 vm 계산 뒤 렌더에서 갱신
+  // ── 나레이션 게이트 (ali 원칙 2026-08-06: 이동 → 암전 → 나레이션 전부 출력 → 씬 렌더
+  // → 후속 행동) ──────────────────────────────────────────────────────────────
+  // 게이트는 "**검사 시점까지 공개된** 서술의 기대 텍스트"가 타이핑 완료됐는지를 본다.
+  // 화면 표시 텍스트와 비교하면 안 된다 — 큐가 공개 마커를 소화하고 같은 틱에 다음
+  // 이벤트를 검사하므로, React가 새 서술을 패널에 적용하기 전이라 이전 서술(이미 완료)
+  // 기준으로 게이트가 열려 도착 서술 타이핑 중에 함정·판정 연출이 선행했다 (ali 리포트).
+  // 기대 텍스트 계산은 표시 룰 R1과 같은 식 — 공개 라인이 없으면 씬 빌드업(이동 도착
+  // 인트로 등, 아래 sceneBuildupRef) 또는 현재 표시 목표(panelTargetRef)를 기다린다
   const [narrationDone, setNarrationDone] = useState<string | null>(null)
-  const narrationRef = useRef<string | null>(null)
+  const logRef = useRef(log)
+  const burstIdRef = useRef(Number.MAX_SAFE_INTEGER)
+  const panelTargetRef = useRef<string | null>(null)
+  const sceneBuildupRef = useRef<string | null>(null)
   const fxGate = useCallback(
-    (event: FxEvent) => {
+    (event: FxEvent, revealedLogId: number) => {
       if (!isNarrationGatedFx(event)) return true
-      const text = narrationRef.current
-      return text === null || text === narrationDone
+      const lines = logRef.current.filter(
+        (e) => isPanelLine(e) && e.id > burstIdRef.current && e.id <= revealedLogId,
+      )
+      const expected =
+        lines.length > 0
+          ? formatNarration(lines.map(plainText).join('\n'))
+          : (sceneBuildupRef.current ?? panelTargetRef.current)
+      return expected === null || expected === narrationDone
     },
     [narrationDone], // 완료 시점마다 식별자 갱신 → 큐가 보류 이벤트 승격을 재시도한다
   )
@@ -126,84 +147,85 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
     [game, phase, narrative, combat, freeAction, log, fx.revealedLogId, fxCutoffId, canMove, canPersuade, canAdvanceFloor, canRollDice, hasUnseenNotes, pendingRollDc, hpAdjust, lingeringMonsterId],
   )
 
-  // ── 나레이션 패널 = 최근 GM 서술 (ali 확정 2026-08-06 — 교체안) ──────────
-  // 마지막 행동이 방출한 narration 로그 묶음을 씬 묘사 **대신** 표시한다 — 행동 결과
-  // 서술(살펴보기 '별다른 것은 없었다'·자유행동 판정 서술)이 기록에만 남는 문제의 해소.
-  // 경계는 행동 디스패치 시점의 마지막 로그 id (아래 markNarrationBurst). vm.log.entries는
-  // 이미 공개 게이트(revealUpToId)를 지난 라인만이라 스포일러 차단이 유지된다
+  // ── 나레이션 패널 표시 룰 (ali 지시 2026-08-06 — 명시 룰로 재정리, decisions/0022) ──
+  // 패널 = "마지막 행동의 서술". 상태 캐시(revealGroup) 대신 매 렌더 로그에서 파생한다 —
+  // 캐시·지연 소비가 얽혀 "묵은 씬 묘사가 새 묘사로 오인되는" 창이 열리던 것이
+  // 이동 폴백 깜빡임·굴림 시 인트로 재타이핑의 공통 원인이었다.
+  //
+  //   R1. 묶음-내 공개 라인이 있으면 그것을 표시한다 — 공개가 진행될수록 이어 붙는다
+  //       (이어 타이핑). 공개 게이트(revealUpTo)가 곧 연출 동기화라 별도 홀드 없음
+  //   R2. 묶음-내 라인이 전부 공개 대기면 직전 표시를 유지한다 — 씬 묘사로 후퇴 금지
+  //       (도착·판정 서술이 오는 중에 폴백이 끼어드는 깜빡임의 구조적 차단).
+  //       예외: 큐 선두가 나레이션 게이트 대상이면 R3로 — 그 연출은 씬 묘사(인트로)
+  //       타이핑이 빌드업이다 (상호 대기 방지, 공개 라인이 같은 텍스트로 이어받는다)
+  //   R3. 묶음이 비면 씬 묘사를 표시한다 — 단 씬 리셋 무장(이동·층 이동) 또는 같은
+  //       렌더의 묘사 변경 때만 적용하고, 그 외에는 직전 표시를 유지한다 (무변화 행동이
+  //       직전 서술을 지우거나 인트로를 재타이핑하지 않게)
+  //
+  // 묶음(batch) = 행동 디스패치 시점 경계(burstStartId) 이후의 패널 대상 라인.
+  // 패널 대상 = player 채널 전 kind 전수 — 예외 둘: 입력 에코(kind input), 승인 서술
+  // (verdict approve cue — 주사위 대기 동안 패널은 판정 카드 뒤라 승격이 무의미하고,
+  // 반응 묘사가 굴림 전에 결과처럼 읽힌다. 그 박자는 판정 카드 소유 — 굴림 후 결과
+  // 서술이 이어받는다. 거절 서술은 카드가 닫힌 뒤 읽는 결과라 표시)
   const [burstStartId, setBurstStartId] = useState(Number.MAX_SAFE_INTEGER)
-  // 표시 그룹 = 같은 공개(reveal) 배치로 드러난 묶음-내 라인들. kind는 전부 담되(input
-  // 에코 제외 — ali 전수 지시: 함정 해제 판정·정산·전투 개시도 패널에), 새 배치가 오면
-  // 이전 그룹을 **교체**한다 (ali 리포트: 인트로에 개시 라인이 누적 합쳐짐 — 기대는
-  // "기록의 마지막 서술 단위"). 함께 공개된 라인(판정+결과)은 한 그룹으로 함께 표시된다.
-  // 인카운터 인트로 배치는 씬 묘사와 동일 텍스트라 교체 전까지 표시가 이어진다
-  const [revealGroup, setRevealGroup] = useState({ upTo: -1, text: '' })
   const revealUpTo = Math.max(fx.revealedLogId, fxCutoffId)
-  if (revealUpTo > revealGroup.upTo) {
-    // 렌더 중 파생 조정 — 이번에 새로 공개된 묶음-내 라인들로 그룹 교체 (없으면 유지)
-    const fresh = log.filter(
-      (e) =>
-        e.channel === 'player' && e.kind !== 'input' && e.id > burstStartId && e.id > revealGroup.upTo && e.id <= revealUpTo,
-    )
-    setRevealGroup({ upTo: revealUpTo, text: fresh.length > 0 ? fresh.map(plainText).join('\n') : revealGroup.text })
-  }
-  const resultNarration = revealGroup.text
+  const batch = log.filter((e) => isPanelLine(e) && e.id > burstStartId)
+  const revealedBatch = batch.filter((e) => e.id <= revealUpTo)
+  const batchPending = batch.length > revealedBatch.length
 
-  // ── 나레이션 표시 동기화 (ali 피드백 ④) ─────────────────────────────────
-  // 씬 서술을 상태 즉시 반영하면 연출(굴림 등)이 끝나기 전에 결과 이후의 서술로 바뀌어
-  // 스포일러가 된다. 로그 공개(revealUpTo)와 같은 원칙: FX 큐가 소진될 때까지 이전
-  // 서술을 유지한다. 예외 — 큐 선두가 나레이션 게이트 대상이면 즉시 갱신한다 (그 연출이
-  // 반대로 새 서술의 타이핑 완료를 기다리는 중이다 — 상호 대기 방지).
-  // 표시 우선순위: 결과 묶음 > 씬 묘사 **변경분** > 직전 표시 유지 — 묶음이 비었다고
-  // 그대로인 씬 묘사(전투 중 인트로 등)로 되돌리면 긴 인트로가 행동마다 재타이핑된다
-  // (ali 버그 리포트 2026-08-06)
   const sceneText = vm ? formatNarration(vm.scene.description) : null
   const [prevSceneText, setPrevSceneText] = useState(sceneText)
   const [shownNarration, setShownNarration] = useState<string | null>(null)
-  // 노드 이동은 텍스트가 같아도 씬 리셋이다 — 빈 노드끼리는 층 분위기 문구가 동일해
-  // 텍스트 비교로는 변경이 안 잡히고 직전 결과 서술이 눌러앉는다 (ali 리포트 2026-08-06).
-  // 이동·층 이동 핸들러가 무장하고, 도착 표시가 적용되면 해제한다
+  // 씬 리셋 무장 — 노드 이동은 텍스트가 같아도 도착 표시다 (빈 노드끼리 층 분위기 문구가
+  // 동일해 텍스트 비교로는 안 잡힌다). 이동·층 이동 핸들러가 무장, 도착 표시 적용 시 해제
   const [sceneResetArmed, setSceneResetArmed] = useState(false)
-  const vmText =
-    resultNarration !== ''
-      ? formatNarration(resultNarration)
-      : sceneResetArmed || sceneText !== prevSceneText || shownNarration === null
-        ? sceneText
-        : shownNarration
-  // 씬 묘사 변경의 소비는 **적용 시점**(아래 블록)에 — 표시 홀드 중 소비하면 홀드 해제 후
-  // 새 묘사가 영영 반영되지 않는다. 이미 표시 중인 텍스트와 같아진 변경만 즉시 소비
-  if (prevSceneText !== sceneText && sceneText === shownNarration) setPrevSceneText(sceneText)
-  const queueBusy = fx.current !== null || fx.pendingEvents.length > 0
-  const headGatedWaiting =
-    fx.current === null && fx.pendingEvents.length > 0 && isNarrationGatedFx(fx.pendingEvents[0])
-  const holdNarration = queueBusy && !headGatedWaiting
-  // 재방문 도착 나레이션은 타이핑 생략 (ali 요청 2026-08-06) — 이동 시점에 목적지 방문
-  // 여부로 무장(armed)하고, 다음 나레이션 텍스트 변경 1회에만 적용 후 해제한다.
-  // 이동 외 서술 변경(살펴보기 등)은 액션 핸들러가 무장을 풀어 일반 타이핑을 유지한다
+  // 재방문 도착 나레이션 타이핑 생략 — 이동 시점에 방문 여부로 무장, 다음 표시 변경
+  // 1회에만 적용 후 해제. 이동 외 행동은 핸들러가 무장을 풀어 일반 타이핑 유지
   const [instantArmed, setInstantArmed] = useState(false)
   const [narrationInstant, setNarrationInstant] = useState(false)
-  if (!holdNarration && vmText !== shownNarration) {
-    // 렌더 중 파생 조정 (effect+setState 동기화 금지 규칙 — 기존 shownNarration 패턴)
-    setShownNarration(vmText)
-    if (prevSceneText !== sceneText) setPrevSceneText(sceneText) // 씬 묘사 변경 소비
+
+  const headGatedWaiting =
+    fx.current === null && fx.pendingEvents.length > 0 && isNarrationGatedFx(fx.pendingEvents[0])
+  let nextNarration = shownNarration
+  if (revealedBatch.length > 0) {
+    // R1 — 공개 라인 표시 (추가 공개는 prefix 연장이라 TypewriterText가 이어 타이핑한다)
+    nextNarration = formatNarration(revealedBatch.map(plainText).join('\n'))
+  } else if (!batchPending || headGatedWaiting) {
+    // R3 (R2의 게이트 예외 포함) — 씬 묘사는 무장·같은 렌더의 변경 때만 적용
+    if (sceneResetArmed || shownNarration === null || sceneText !== prevSceneText) nextNarration = sceneText
+  } // else R2 — 묶음 공개 대기: 직전 표시 유지
+  if (nextNarration !== shownNarration) {
+    // 렌더 중 파생 조정 (effect+setState 동기화 금지 규칙)
+    setShownNarration(nextNarration)
     if (narrationInstant !== instantArmed) setNarrationInstant(instantArmed)
     if (instantArmed) setInstantArmed(false)
   }
-  // 씬 리셋 무장 해제 — 표시 홀드가 걷혀 도착 표시가 반영됐거나(위 블록) 이미 같은
-  // 텍스트가 표시 중일 때. 홀드(이동 베일·연출) 동안은 유지해야 도착 시점에 적용된다
-  if (sceneResetArmed && !holdNarration) setSceneResetArmed(false)
-  // 게이트가 읽는 최신 표시 텍스트 — paint 전 갱신 (아래 useLiveFx의 enqueue보다 먼저
-  // 선언되어 같은 커밋에서 항상 앞서 실행된다)
+  // 씬 묘사 변경은 항상 같은 렌더에서 소비한다 — R1 표시 중의 변경은 배경 변화일 뿐,
+  // 나중에 "새 묘사"로 오인되면 안 된다 (묵은 변경의 뒤늦은 적용 = 인트로 재타이핑 원천)
+  if (prevSceneText !== sceneText) setPrevSceneText(sceneText)
+  // 씬 빌드업 = 아직 적용되지 않은 씬 묘사 (게이트가 공개 라인 없이 기다릴 대상 —
+  // 이동 도착 인트로 등). 적용 후에는 panelTarget이 이어받는다
+  const sceneBuildup =
+    sceneResetArmed || shownNarration === null || sceneText !== prevSceneText ? sceneText : null
+  if (sceneResetArmed && nextNarration === sceneText) setSceneResetArmed(false)
+  // 게이트가 읽는 최신 값 — paint 전 갱신 (아래 useLiveFx의 enqueue보다 먼저 선언되어
+  // 같은 커밋에서 항상 앞서 실행된다). 게이트 호출은 커밋 밖(타이머)에서도 일어나므로
+  // 로그·경계·표시 목표를 latest ref로 노출한다
   useLayoutEffect(() => {
-    narrationRef.current = shownNarration
-  }, [shownNarration])
+    logRef.current = log
+    burstIdRef.current = burstStartId
+    panelTargetRef.current = nextNarration
+    sceneBuildupRef.current = sceneBuildup
+  })
 
   // ── 이동 암전 베일 (ali 피드백 ①) ────────────────────────────────────────
   // 페이드아웃 → 암전 상태에서 새 장소 나레이션 타이핑 → 완료(또는 스킵) 시 페이드인.
   // move-transition 이벤트로 켜지고 새 서술 타이핑이 끝날 때까지 유지 — 전이는 전부
-  // 파생 조건이라 렌더 중 조정한다 (effect+setState 동기화 금지 규칙)
+  // 파생 조건이라 렌더 중 조정한다 (effect+setState 동기화 금지 규칙).
+  // 대기 판정은 표시 목표(nextNarration) 기준 — 공개 직후의 같은 커밋에서도 베일이
+  // 유지되어야 "나레이션 전부 출력 후 씬 렌더" 원칙이 지켜진다 (ali 원칙 2026-08-06)
   const moveActive = fx.current?.type === 'move-transition'
-  const narrationPending = shownNarration !== null && shownNarration !== narrationDone
+  const narrationPending = nextNarration !== null && nextNarration !== narrationDone
   const [veilLatch, setVeilLatch] = useState(false)
   if (moveActive && !veilLatch) setVeilLatch(true)
   else if (veilLatch && !moveActive && !narrationPending) setVeilLatch(false)
@@ -260,12 +282,11 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
 
   if (!vm) return null
 
-  // 결과 서술 경계 — 이 시점 이후 방출·공개된 라인만 "마지막 행동의 결과"로 패널에 오른다.
-  // 모든 플레이어 행동 디스패치 직전에 찍고, 직전 결과 표시는 물러난다 (씬 묘사·직전 표시
-  // 유지는 아래 vmText 우선순위가 처리). 몬스터 턴 자동 진행은 위 effect가 자기 경계를 찍는다
+  // 결과 서술 경계 — 이 시점 이후의 패널 대상 라인만 "마지막 행동의 묶음"이다 (표시 룰
+  // R1~R3의 batch 경계). 모든 플레이어 행동 디스패치 직전에 찍는다. 직전 표시는 새 묶음이
+  // 공개될 때까지 유지된다 (R2). 몬스터 턴 자동 진행은 위 effect가 자기 경계를 찍는다
   const markNarrationBurst = () => {
     setBurstStartId(log.length > 0 ? log[log.length - 1].id : -1)
-    setRevealGroup((g) => ({ ...g, text: '' }))
   }
 
   // 뷰모델 행동 식별자 → 스토어 액션 (가능 여부 판정은 스토어/셀렉터가 이미 끝냈다)
