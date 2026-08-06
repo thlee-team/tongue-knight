@@ -75,7 +75,7 @@ async function autoPlay(seed: number): Promise<boolean> {
       continue
     }
 
-    // 1.5 함정 해제 선택 대기 (지각 성공) — 해제 시도
+    // 1.5 함정 해제 선택 대기 (진입 = 발견) — 해제 시도
     if (s.trapSession) {
       s.resolveTrapHere(true)
       continue
@@ -1058,7 +1058,7 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     useGameStore.setState({ combat: null, trapSession: null, freeAction: null }) // 재발동 세션 정리 (테스트 오염 방지)
   })
 
-  it('해제 선택 경로에서 지각 굴림의 dice 데이터는 한 번만 방출된다 (한 굴림 = 한 토큰)', async () => {
+  it('함정 진입은 굴림 없이 선택 국면으로 간다 — 발견 cue 1건, dice 토큰 0건 (RULES.md 5절)', async () => {
     for (let seed = 0; seed < 40; seed++) {
       await useGameStore.getState().newGame(seed)
       const game = useGameStore.getState().game!
@@ -1078,18 +1078,29 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
       useGameStore.setState({ game: staged, combat: null, trapSession: null, freeAction: null, ending: null })
       const logStart = useGameStore.getState().log.length
       useGameStore.getState().move(found.nodeId)
-      if (!useGameStore.getState().trapSession) continue // 지각 실패(자동 처리) — 선택 경로 시드를 찾는다
+      // 발견 실패 경로가 없다 — 진입하면 반드시 선택 국면이다
+      expect(useGameStore.getState().trapSession, `seed=${seed}`).not.toBeNull()
 
+      const entered = useGameStore.getState().log.slice(logStart)
+      expect(entered.filter((e) => e.cue?.type === 'trap-found').length, `seed=${seed}`).toBe(1)
+      expect(
+        entered.flatMap((e) => e.tokens).filter((t) => typeof t !== 'string' && t.check),
+        `seed=${seed}`,
+      ).toEqual([])
+
+      // 선택 뒤에야 굴림이 하나 나온다 (조심히 통과 → 회피)
+      const afterChoice = useGameStore.getState().log.length
       useGameStore.getState().resolveTrapHere(false)
-      const perceptionTokens = useGameStore
+      const rolls = useGameStore
         .getState()
-        .log.slice(logStart)
+        .log.slice(afterChoice)
         .flatMap((e) => e.tokens)
-        .filter((t) => typeof t !== 'string' && t.check?.kind === 'perception')
-      expect(perceptionTokens.length, `seed=${seed}`).toBe(1)
+        .filter((t) => typeof t !== 'string' && t.check)
+      expect(rolls.length, `seed=${seed}`).toBe(1)
+      expect(rolls[0], `seed=${seed}`).toMatchObject({ check: { kind: 'trapEvade' } })
       return
     }
-    throw new Error('지각 성공(해제 선택) 시드를 찾지 못함')
+    throw new Error('함정 노드 시드를 찾지 못함')
   })
 
   it('함정 사망 시 deathContext(원인·층)가 에필로그에 반영된다', async () => {
@@ -1108,11 +1119,12 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     staged.currentFloor = found.floor
     staged.currentNodeId = found.neighbor
     staged.resolvedNodeIds.push(found.neighbor)
-    // 치명 함정으로 조작 — 지각·회피 불가, 즉사 피해
-    staged.traps[found.trapId] = { ...staged.traps[found.trapId], perceptionDc: 30, evadeDc: 30, damage: 99 }
+    // 치명 함정으로 조작 — 회피 불가, 즉사 피해
+    staged.traps[found.trapId] = { ...staged.traps[found.trapId], evadeDc: 30, damage: 99 }
     useGameStore.setState({ game: staged, combat: null, trapSession: null, freeAction: null, ending: null })
 
-    useGameStore.getState().move(found.nodeId) // 진입 → 지각 실패 → 회피 실패 → 사망
+    useGameStore.getState().move(found.nodeId) // 진입 = 발견 → 선택 국면
+    useGameStore.getState().resolveTrapHere(false) // 조심히 통과 → 회피 실패 → 사망
     expect(useGameStore.getState().ending).toEqual({ type: 'gameover', cause: 'player-death' })
     for (let i = 0; i < 10 && !useGameStore.getState().epilogue; i++) await flush()
     expect(useGameStore.getState().epilogue).toContain('함정') // cause 전달 확인

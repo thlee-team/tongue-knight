@@ -107,7 +107,6 @@ function generateEncounter(
 export function createBalancedTrap(rng: Rng, id: string): TrapDef {
   return {
     id,
-    perceptionDc: randomInt(rng, 8, 15),
     disarmDc: randomInt(rng, 8, 15),
     evadeDc: randomInt(rng, 8, 15),
     damage: randomInt(rng, 3, 8),
