@@ -2,7 +2,13 @@
 // 줄당 30자·최대 4줄). 값은 룰셋에서 파생되므로 여기서도 주입해 확인한다.
 
 import { describe, expect, it } from 'vitest'
-import { d20StableSections, gmIdentitySection, narrationSection } from './prompt'
+import {
+  adjudicationProcedureSection,
+  d20StableSections,
+  effectsChannelSection,
+  gmIdentitySection,
+  narrationSection,
+} from './prompt'
 import type { D20Ruleset } from './ruleset'
 
 function rulesetWith(narration: D20Ruleset['narration']): D20Ruleset {
@@ -40,6 +46,30 @@ describe('gmIdentitySection — 역할 선언', () => {
       rulesetWith({ maxSentences: 4, maxSentencesEvent: 4, maxLines: 4, maxLineChars: 30 }),
     )
     expect(sections[0].id).toBe('gm-identity')
+  })
+})
+
+// 기억 독트린 — 회로(aux.flags·aux.dialogue)는 배선돼 있었지만 쓰라는 지침이 없었다.
+// 판정은 과거를 읽고(2단계) 흔적을 남긴다(3단계) — "판정이 흔적을 남기지 않는 GM은
+// GM이 아니다" (GM 역할 분석 인수, khai 2026-08-06)
+describe('기억 독트린 — 판정 절차·flags 지침', () => {
+  it('판정 절차가 dialogue·flags 읽기를 지시한다', () => {
+    const body = adjudicationProcedureSection().body
+    expect(body).toContain('dialogue')
+    expect(body).toContain('flags')
+    expect(body, '누적 반영 — 백지 재시작 금지').toContain('백지에서 시작하지 마라')
+  })
+
+  it('판정 절차가 갈래 effects에 흔적 기록을 지시한다', () => {
+    expect(adjudicationProcedureSection().body).toContain('flags로 새겨라')
+  })
+
+  it('flags 지침에 키 규약과 기억 회로가 실린다', () => {
+    const body = effectsChannelSection(
+      rulesetWith({ maxSentences: 4, maxSentencesEvent: 4, maxLines: 4, maxLineChars: 30 }),
+    ).body
+    expect(body, '키 규약 — 다음 턴 GM이 읽을 수 있는 형태').toContain('"대상-사실" 형태')
+    expect(body, '생략 문구가 사회적 흔적 기록을 막지 않는다').toContain('관계·상황이 변했다면 flags는 남긴다')
   })
 })
 
