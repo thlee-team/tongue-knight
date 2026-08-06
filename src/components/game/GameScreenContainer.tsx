@@ -156,10 +156,14 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
   const sceneText = vm ? formatNarration(vm.scene.description) : null
   const [prevSceneText, setPrevSceneText] = useState(sceneText)
   const [shownNarration, setShownNarration] = useState<string | null>(null)
+  // 노드 이동은 텍스트가 같아도 씬 리셋이다 — 빈 노드끼리는 층 분위기 문구가 동일해
+  // 텍스트 비교로는 변경이 안 잡히고 직전 결과 서술이 눌러앉는다 (ali 리포트 2026-08-06).
+  // 이동·층 이동 핸들러가 무장하고, 도착 표시가 적용되면 해제한다
+  const [sceneResetArmed, setSceneResetArmed] = useState(false)
   const vmText =
     resultNarration !== ''
       ? formatNarration(resultNarration)
-      : sceneText !== prevSceneText || shownNarration === null
+      : sceneResetArmed || sceneText !== prevSceneText || shownNarration === null
         ? sceneText
         : shownNarration
   // 씬 묘사 변경의 소비는 **적용 시점**(아래 블록)에 — 표시 홀드 중 소비하면 홀드 해제 후
@@ -181,6 +185,9 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
     if (narrationInstant !== instantArmed) setNarrationInstant(instantArmed)
     if (instantArmed) setInstantArmed(false)
   }
+  // 씬 리셋 무장 해제 — 표시 홀드가 걷혀 도착 표시가 반영됐거나(위 블록) 이미 같은
+  // 텍스트가 표시 중일 때. 홀드(이동 베일·연출) 동안은 유지해야 도착 시점에 적용된다
+  if (sceneResetArmed && !holdNarration) setSceneResetArmed(false)
   // 게이트가 읽는 최신 표시 텍스트 — paint 전 갱신 (아래 useLiveFx의 enqueue보다 먼저
   // 선언되어 같은 커밋에서 항상 앞서 실행된다)
   useLayoutEffect(() => {
@@ -281,6 +288,7 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
       case 'collect-clue':
         return collectClue()
       case 'next-floor': {
+        setSceneResetArmed(true) // 이동과 같은 씬 리셋 — 도착 표시는 새 층 씬 묘사로
         goNextFloor()
         // 층 이동 로그는 묶음 제외 — 새 층 도착 묘사는 씬 묘사 경로(FLOOR_AMBIENT)가 맡는다
         const logNow = useGameStore.getState().log
@@ -312,6 +320,7 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
         // 근거(moveTargets.visited)로 판정한다
         onMove: (nodeId) => {
           setInstantArmed(vm.scene.moveTargets.some((t) => t.nodeId === nodeId && t.visited))
+          setSceneResetArmed(true) // 같은 문구의 빈 노드로 가도 도착 표시는 씬 묘사로
           // 경계는 이동 **전** — 이동이 방출하는 도착 결과(함정 자동 지각·인트로·전투 개시)도
           // 이번 묶음이다 (ali 전수 지시). 인트로는 씬 묘사와 동일 텍스트라 이어쓰기
           // prefix로 자연 합류하고, 빈 노드 이동은 로그가 없어 씬 묘사 경로 그대로다
