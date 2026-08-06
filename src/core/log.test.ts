@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { L, plainText, recentPlayerText, type LogEntry } from './log'
+import { josa, L, plainText, recentPlayerText, type LogEntry } from './log'
 import type { Monster } from './types'
 
 function entry(overrides: Partial<LogEntry>): LogEntry {
@@ -65,5 +65,15 @@ describe('로그 포맷팅 모델 (태그드 세그먼트)', () => {
     expect(recentPlayerText(log, 2)).toEqual(['둘째 줄', '셋째 줄'])
     expect(recentPlayerText(log, 10)).toEqual(['첫 줄', '둘째 줄', '셋째 줄'])
     expect(recentPlayerText(log, 10).some((line) => line.includes('[init]'))).toBe(false)
+  })
+
+  it('josa: 받침 유무로 조사 선택 — 한글 음절이 아니면 병기 폴백 (몬스터 이름 뒤 조사)', () => {
+    expect(josa('반장', '이', '가')).toBe('이') // 받침 있음
+    expect(josa('뽈뽈이', '이', '가')).toBe('가') // 받침 없음 — "뽈뽈이이(가)" 방지 (ali 발견)
+    expect(josa('골골이', '을', '를')).toBe('를')
+    expect(josa('몬스터', '이', '가')).toBe('가') // 페르소나 없는 폴백 이름
+    expect(josa('슬라임', '은', '는')).toBe('은')
+    expect(josa('Goblin', '이', '가')).toBe('이(가)') // 라틴 문자 — 판정 불가 병기
+    expect(josa('', '이', '가')).toBe('이(가)') // 빈 문자열 방어
   })
 })

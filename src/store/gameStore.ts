@@ -15,7 +15,7 @@ import { collectClueAtCurrentNode } from '@/core/notes'
 import { pickupTreasure, consumeItem } from '@/core/inventory'
 import { loadSave, type LoadPoint } from '@/core/snapshot'
 import { clearPersistedSave, hasPersistedSave, loadPersistedSave, persistSave, type GmConversationSaves } from './persistence'
-import { L, recentPlayerText, type LogCue, type LogEntry, type LogEntryKind, type LogToken } from '@/core/log'
+import { josa, L, recentPlayerText, type LogCue, type LogEntry, type LogEntryKind, type LogToken } from '@/core/log'
 import { checkEnding, type EndingInfo } from '@/core/ending'
 import { createGmClient } from '@/gm/gmClientFactory'
 import {
@@ -212,6 +212,10 @@ export const useGameStore = create<GameStore>((set, get) => {
   }
 
   /** 공격 해소 로그 — 플레이어·몬스터 공용. 줄 톤은 플레이어 기준(내 공격 적중·적 공격 회피가 성공) */
+  /** 몬스터 표시명 뒤 조사 — L.monster의 표시 텍스트(이름 폴백 포함)와 같은 기준으로 받침 판정 */
+  const monsterJosa = (monster: Parameters<typeof L.monster>[0], withBatchim: string, withoutBatchim: string) =>
+    josa(L.monster(monster).text, withBatchim, withoutBatchim)
+
   const logAttack = (result: AttackResult, monster: Parameters<typeof L.monster>[0]) => {
     const isPlayerAttack = result.attacker === 'player'
     const attackerToken: LogToken = isPlayerAttack ? '플레이어' : L.monster(monster)
@@ -405,7 +409,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const monster = game.monsters[combat.monsterId]
       logAttack(step.result, monster)
       if (step.combat.status === 'player-won') {
-        pushLog('event', L.monster(monster), '을(를) 쓰러뜨렸다!')
+        pushLog('event', L.monster(monster), `${monsterJosa(monster, '을', '를')} 쓰러뜨렸다!`)
         // 종결된 전투 세션은 즉시 정리 — 잔존 세션이 설득 제출·교섭 이탈 차단을 일으키지 않도록.
         // 해소된 노드도 "내 턴" — 같은 노드 컨텍스트의 잔여 횟수로 재초기화 (RULES.md 3절)
         set({ combat: null, freeAction: createFreeActionStateFor(step.state), pendingRoll: null })
@@ -422,7 +426,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const monster = game.monsters[combat.monsterId]
       if (step.stunSkipped) {
         // 기절 스킵 — 행동 추첨 없음, 몬스터 턴이 그대로 넘어간다 (GM stun-monster, RULES.md 10절)
-        pushLog('event', L.monster(monster), '이(가) 혼란에 빠져 움직이지 못한다.')
+        pushLog('event', L.monster(monster), `${monsterJosa(monster, '이', '가')} 혼란에 빠져 움직이지 못한다.`)
         commit(step.state)
         return
       }
@@ -431,11 +435,11 @@ export const useGameStore = create<GameStore>((set, get) => {
           logAttack(step.result!, monster)
           break
         case 'defend':
-          pushLog('event', L.monster(monster), `이(가) 방어 태세를 취한다 — 다음 공격에 방어력 +${DEFEND_BONUS}`)
+          pushLog('event', L.monster(monster), `${monsterJosa(monster, '이', '가')} 방어 태세를 취한다 — 다음 공격에 방어력 +${DEFEND_BONUS}`)
           break
         case 'idle':
           // 기본 문구 하나만 — 성격별 변주("뒤를 돌아본다" 등)·연출 매핑은 UI·GM 영역 (decisions/0017)
-          pushLog('event', L.monster(monster), '이(가) 우물쭈물하며 딴청을 피운다.')
+          pushLog('event', L.monster(monster), `${monsterJosa(monster, '이', '가')} 우물쭈물하며 딴청을 피운다.`)
           break
       }
       commit(step.state, '전투')
@@ -585,7 +589,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         if (monsterDelta < 0) pushLog('event', L.monster(after), ' — ', L.damage(-monsterDelta, 'monster'))
         if (monsterDelta > 0) pushLog('event', L.monster(after), ' — ', L.heal(monsterDelta))
         if ((after.stunnedTurns ?? 0) > (before.stunnedTurns ?? 0)) {
-          pushLog('event', L.monster(after), '이(가) 혼란에 빠졌다.')
+          pushLog('event', L.monster(after), `${monsterJosa(after, '이', '가')} 혼란에 빠졌다.`)
         }
       }
       if (result.success && pendingRoll.turnType !== 'free-action') {
