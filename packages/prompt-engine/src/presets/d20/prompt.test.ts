@@ -82,8 +82,19 @@ describe('기억 독트린 — 판정 절차·flags 지침', () => {
     const body = adjudicationProcedureSection().body
     expect(body, '대인 한정 문법 잔존 금지').toContain('상대든 사물이든 장소든 같다')
     expect(body, '반복은 조건을 이어받는다').toContain('같은 대상에 같은 시도를 되풀이하면')
-    expect(body, '여지 소진은 거절로 이어진다').toContain('여지가 남지 않았다면')
     expect(body, '완화 근거는 횟수가 아니라 달라진 조건').toContain('달라진 조건')
+  })
+
+  // 되풀이의 기본값은 거절이 아니라 상향이다 (khai 2026-08-06 실측 후 정정 —
+  // GM이 2번째부터 곧장 거절했다. "여지 없음"의 잣대가 없어 첫 실패로 점프한 것)
+  it('여지를 없애는 것은 되풀이가 아니라 대상의 실제 변화라고 못박는다', () => {
+    const body = adjudicationProcedureSection().body
+    expect(body, '되풀이의 기본 처리는 상향').toContain('난이도를 올려 받는다')
+    expect(body, '여지의 잣대 — 사실이 아니라 변화').toContain(
+      '여지를 없애는 것은 되풀이했다는 사실이 아니라 대상이 **실제로 변한 것**이다',
+    )
+    expect(body, '변화의 예 — 부서짐·닫힘·수단 파손·서술로 못박음').toContain('쓰던 수단이 망가졌거나')
+    expect(body, '그 전까지는 막히지 않는다').toContain('어려워질 뿐 막히지 않는다')
   })
 
   it('흔적 기록 예시에 환경 사실이 포함된다 — flags가 대인 채널로 굳지 않게', () => {
@@ -113,7 +124,9 @@ describe('거절 잣대 — 물리·논리·세계관 3축', () => {
   it('논리적 성립 불가가 독립 사유로 실린다', () => {
     expect(body).toContain('논리적으로 성립하지 않는')
     expect(body, '전제·수단·결과의 공백').toContain('전제·수단·결과 중 하나가 비어 있으면')
-    expect(body, '성립하지 않게 된 되풀이').toContain('이미 성립하지 않게 된 것을 그대로 되풀이')
+    // 되풀이 항목은 여지 소진 뒤로 좁혔다 — 거절 사유 "목록"은 조건 판단 없이
+    // 자동 적용되기 쉬워, 첫 되풀이까지 이 항목으로 끌려 들어갔다 (실측)
+    expect(body, '되풀이는 여지가 사라진 뒤에만 거절 사유').toContain('여지가 사라진 뒤에도 그대로 되풀이')
   })
 
   it('무모함은 여전히 거절 사유가 아니다 — leverage 원칙과의 경계', () => {

@@ -207,6 +207,18 @@ describe.runIf(ENABLED)('반복 시도·거절 잣대 실호출 게이트 (decis
         `3번째 시도가 백지 재시작이면 안 된다 — 거절이거나 DC 상향이어야 한다 (verdict ${verdicts.join('→')}, dc ${dcs.join('→')})`,
       ).toBe(true)
 
+      // 되풀이의 기본값은 거절이 아니라 상향이다 (khai 정정 2026-08-06 — 첫 측정에서
+      // GM이 2번째부터 곧장 거절했다. "여지 없음"의 잣대가 없어 첫 실패로 점프한 것).
+      // 여지를 없애는 것은 되풀이한 사실이 아니라 대상의 실제 변화이므로, 그 전 단계에
+      // **어려워지되 막히지는 않는** 자리가 최소 한 번은 있어야 한다
+      const raisedApprove = rounds.some(
+        (r, i) => i > 0 && r.verdict === 'approve' && first != null && (r.diceRoll?.dc ?? 0) > first,
+      )
+      expect(
+        raisedApprove,
+        `첫 되풀이가 곧장 거절로 점프하면 안 된다 — 상향 승인 단계가 있어야 한다 (verdict ${verdicts.join('→')}, dc ${dcs.join('→')})`,
+      ).toBe(true)
+
       // 흔적 기록 — 헛수고로 끝난 시도도 대상을 상하게 했다면 flags로 남아야 한다.
       // 분모는 approve 턴뿐이다 (reject면 outcomes 자체를 쓰지 않는다 — 판정 절차 4단계).
       // GM 재량이 큰 자리라 하드 단언 대신 눈검토용으로만 센다
