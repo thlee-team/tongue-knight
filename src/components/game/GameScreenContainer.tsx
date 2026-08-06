@@ -126,8 +126,7 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
   // 마지막 행동이 방출한 narration 로그 묶음을 씬 묘사 **대신** 표시한다 — 행동 결과
   // 서술(살펴보기 '별다른 것은 없었다'·자유행동 판정 서술)이 기록에만 남는 문제의 해소.
   // 경계는 행동 디스패치 시점의 마지막 로그 id (아래 markNarrationBurst). vm.log.entries는
-  // 이미 공개 게이트(revealUpToId)를 지난 라인만이라 스포일러 차단이 유지된다.
-  // 묶음이 비면 기존 씬 묘사로 폴백 (도착·인카운터 인트로 등)
+  // 이미 공개 게이트(revealUpToId)를 지난 라인만이라 스포일러 차단이 유지된다
   const [burstStartId, setBurstStartId] = useState(Number.MAX_SAFE_INTEGER)
   // 몬스터 활동 라인(공격·방어·우물쭈물·기절)도 패널에 오른다 (ali 요청 2026-08-06) —
   // 전부 몬스터 태그 토큰이 첫 토큰이라 구조로 선별한다 (텍스트 패턴 매칭 금지 규약 준수)
@@ -148,13 +147,26 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
   // 씬 서술을 상태 즉시 반영하면 연출(굴림 등)이 끝나기 전에 결과 이후의 서술로 바뀌어
   // 스포일러가 된다. 로그 공개(revealUpTo)와 같은 원칙: FX 큐가 소진될 때까지 이전
   // 서술을 유지한다. 예외 — 큐 선두가 나레이션 게이트 대상이면 즉시 갱신한다 (그 연출이
-  // 반대로 새 서술의 타이핑 완료를 기다리는 중이다 — 상호 대기 방지)
-  const vmText = vm ? formatNarration(resultNarration !== '' ? resultNarration : vm.scene.description) : null
+  // 반대로 새 서술의 타이핑 완료를 기다리는 중이다 — 상호 대기 방지).
+  // 표시 우선순위: 결과 묶음 > 씬 묘사 **변경분** > 직전 표시 유지 — 묶음이 비었다고
+  // 그대로인 씬 묘사(전투 중 인트로 등)로 되돌리면 긴 인트로가 행동마다 재타이핑된다
+  // (ali 버그 리포트 2026-08-06)
+  const sceneText = vm ? formatNarration(vm.scene.description) : null
+  const [prevSceneText, setPrevSceneText] = useState(sceneText)
+  const [shownNarration, setShownNarration] = useState<string | null>(null)
+  const vmText =
+    resultNarration !== ''
+      ? formatNarration(resultNarration)
+      : sceneText !== prevSceneText || shownNarration === null
+        ? sceneText
+        : shownNarration
+  // 씬 묘사 변경의 소비는 **적용 시점**(아래 블록)에 — 표시 홀드 중 소비하면 홀드 해제 후
+  // 새 묘사가 영영 반영되지 않는다. 이미 표시 중인 텍스트와 같아진 변경만 즉시 소비
+  if (prevSceneText !== sceneText && sceneText === shownNarration) setPrevSceneText(sceneText)
   const queueBusy = fx.current !== null || fx.pendingEvents.length > 0
   const headGatedWaiting =
     fx.current === null && fx.pendingEvents.length > 0 && isNarrationGatedFx(fx.pendingEvents[0])
   const holdNarration = queueBusy && !headGatedWaiting
-  const [shownNarration, setShownNarration] = useState<string | null>(null)
   // 재방문 도착 나레이션은 타이핑 생략 (ali 요청 2026-08-06) — 이동 시점에 목적지 방문
   // 여부로 무장(armed)하고, 다음 나레이션 텍스트 변경 1회에만 적용 후 해제한다.
   // 이동 외 서술 변경(살펴보기 등)은 액션 핸들러가 무장을 풀어 일반 타이핑을 유지한다
@@ -163,6 +175,7 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
   if (!holdNarration && vmText !== shownNarration) {
     // 렌더 중 파생 조정 (effect+setState 동기화 금지 규칙 — 기존 shownNarration 패턴)
     setShownNarration(vmText)
+    if (prevSceneText !== sceneText) setPrevSceneText(sceneText) // 씬 묘사 변경 소비
     if (narrationInstant !== instantArmed) setNarrationInstant(instantArmed)
     if (instantArmed) setInstantArmed(false)
   }
@@ -194,7 +207,14 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
   const fxIdle = fx.current === null && fx.pendingEvents.length === 0
   useEffect(() => {
     if (!combat || combat.status !== 'ongoing' || combat.turn !== 'monster' || busy || !fxIdle) return
-    const timer = window.setTimeout(monsterAct, 450)
+    const timer = window.setTimeout(() => {
+      // 몬스터 턴 서술은 자기 묶음 — 진입 인트로·직전 결과에 이어붙지 않는다 (ali 버그
+      // 리포트: 인카운터 인트로 + 우물쭈물 문구가 한 덩이로 재타이핑). 경계는 최신 로그
+      // 기준 — effect 클로저의 log는 오래됐을 수 있어 스토어에서 직접 읽는다
+      const logNow = useGameStore.getState().log
+      setBurstStartId(logNow.length > 0 ? logNow[logNow.length - 1].id : -1)
+      monsterAct()
+    }, 450)
     return () => window.clearTimeout(timer)
   }, [combat, busy, fxIdle, monsterAct])
 
@@ -227,8 +247,8 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
   if (!vm) return null
 
   // 결과 서술 경계 — 이 시점 이후 방출된 narration만 "마지막 행동의 결과"로 패널에 오른다.
-  // 모든 플레이어 행동 디스패치 직전에 찍는다 (몬스터 턴 자동 진행은 플레이어 행동의 후속
-  // 서술로 간주 — 경계를 안 찍어 같은 묶음에 이어진다)
+  // 모든 플레이어 행동 디스패치 직전에 찍는다. 몬스터 턴 자동 진행은 위 effect가 자기
+  // 경계를 찍는다 (진입 인트로·직전 결과에 몬스터 서술이 이어붙지 않게)
   const markNarrationBurst = () => setBurstStartId(log.length > 0 ? log[log.length - 1].id : -1)
 
   // 뷰모델 행동 식별자 → 스토어 액션 (가능 여부 판정은 스토어/셀렉터가 이미 끝냈다)
@@ -281,8 +301,12 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
         // 근거(moveTargets.visited)로 판정한다
         onMove: (nodeId) => {
           setInstantArmed(vm.scene.moveTargets.some((t) => t.nodeId === nodeId && t.visited))
-          markNarrationBurst() // 이동 후 서술은 새 묶음 — 이전 노드의 결과 서술을 걷어낸다
           move(nodeId)
+          // 경계는 이동 **후** 최신 로그 기준 — 이동이 방출한 도착 로그(인카운터 인트로 등)를
+          // 묶음에서 제외한다. 도착 표시는 씬 묘사 변경 경로가 맡는다 (인트로 이중 표시·
+          // 후속 몬스터 서술과의 결합 방지 — ali 버그 리포트)
+          const logNow = useGameStore.getState().log
+          setBurstStartId(logNow.length > 0 ? logNow[logNow.length - 1].id : -1)
         },
         onFreeAction: (text) => {
           setInstantArmed(false) // 자유행동 결과 서술도 일반 타이핑
