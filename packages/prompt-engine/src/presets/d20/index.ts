@@ -32,6 +32,7 @@ export {
   d20StableSections,
   difficultyBandSection,
   effectsChannelSection,
+  gmIdentitySection,
   narrationSection,
   outputContractSection,
   rulesetSection,

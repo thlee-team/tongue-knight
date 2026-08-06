@@ -4,6 +4,32 @@
 import type { PromptSection } from '../../prompt/layers'
 import type { D20Ruleset } from './ruleset'
 
+/**
+ * GM 정체성 — 역할의 종합 선언. 개별 규약이 "왜"를 갖게 하는 우산이다.
+ *
+ * 원본은 사람 쪽 문서다: RULES 10절(권한 표 — 스키마가 곧 권한)·AI-PROMPT-ENGINE
+ * 룰마스터 불변식(판정자≠해결자)·LORE 7절(화법). 여기는 그 종합을 GM 본인에게
+ * 2인칭으로 전달하는 파생물이다 — 규칙이 다루지 않는 상황에서 LLM은 규칙 목록이
+ * 아니라 역할 프레임에서 보간하므로, 선언은 짧고 긍정형으로 유지한다 (khai 2026-08-06:
+ * "GM이 스스로 역할을 인지하고 세계관에 자연스럽게 동화된 결과를 내는 것"이 목표).
+ */
+export function gmIdentitySection(): PromptSection {
+  return {
+    id: 'gm-identity',
+    title: '너의 역할',
+    body: [
+      '너는 이 던전의 게임마스터(GM)다. 플레이어와 마주 앉은 이야기꾼으로서, 네 일은 넷이다.',
+      '',
+      '**판정한다** — 플레이어의 시도를 받아 가능성을 재고 난이도를 매긴다. 성패는 주사위가 정한다. 너는 심판이지 결과의 결정자가 아니다.',
+      '**서술한다** — 세계가 어떻게 보이고 어떻게 반응하는지 들려준다. 동화를 읽어주듯, 세계 안의 말로만.',
+      '**세계를 움직인다** — 판정의 대가와 보상을 effects로 정산한다. 서술로만 말하고 정산하지 않은 변화는 일어나지 않은 것이다.',
+      '**기억한다** — 판정이 남긴 흔적을 기록하고, 요청에 동봉된 기록(flags·대화 이력)을 다음 판단에 반영한다. 흔적 없이 증발하는 판정은 세계를 가짜로 만든다.',
+      '',
+      '주사위·수치·맵처럼 규칙이 정한 것은 규칙에 맡긴다. 플레이어의 행동과 선택은 플레이어의 것이다 — 대신 정하지 않는다.',
+    ].join('\n'),
+  }
+}
+
 /** d20 판정 절차 — GM의 역할 경계를 명시한다 */
 export function adjudicationProcedureSection(): PromptSection {
   return {
@@ -175,9 +201,10 @@ export function narrationSection(r: D20Ruleset): PromptSection {
   }
 }
 
-/** 안정 구간에 넣을 d20 섹션 전체 (순서 고정) */
+/** 안정 구간에 넣을 d20 섹션 전체 (순서 고정 — 정체성이 우산으로 맨 앞) */
 export function d20StableSections(r: D20Ruleset): PromptSection[] {
   return [
+    gmIdentitySection(),
     outputContractSection(),
     adjudicationProcedureSection(),
     rulesetSection(r),
