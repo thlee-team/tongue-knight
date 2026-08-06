@@ -26,6 +26,7 @@ import gmWriting from '@/assets/portrait/gm_writing.png'
 import portraitFlustered from '@/assets/portrait/hero_flustered.png'
 import portraitNeutral from '@/assets/portrait/hero_neutral.png'
 import portraitPleased from '@/assets/portrait/hero_pleased.png'
+import propTrapSign from '@/assets/prop/trap_sign.png'
 import scene1fDead from '@/assets/scene/1f_scene_dead.png'
 import scene1fF from '@/assets/scene/1f_scene_f.png'
 import scene1fFl from '@/assets/scene/1f_scene_fl.png'
@@ -72,6 +73,10 @@ export const GM_PORTRAITS = {
 
 /** GM 글쓰기 삽화 (256×256) — 로딩·에필로그 등 "GM이 글을 쓰는 중" 화면용 (ART.md 9번) */
 export const GM_WRITING_ILLUST: string = gmWriting
+
+/** 함정 경고 팻말 (96×96 투명) — trap-choice 씬 마커. 범용 마커라 GM의 함정 서술과
+    충돌하지 않는다 (몬스터들이 세워둔 경고 팻말 — ASSETS.md 함정 경고 팻말 절) */
+export const TRAP_SIGN: string = propTrapSign
 
 /** 주인공 초상화 (96×96) — verdict 리액션 표정 전환 (승인=pleased / 거절=flustered) */
 export const HERO_PORTRAITS: Record<StatusVM['portrait'], string> = {

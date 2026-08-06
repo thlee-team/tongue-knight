@@ -67,6 +67,7 @@ OpenAI의 권리·이익이 사용자(생성자)에게 양도된다 — 본 프�
 | `src/assets/portrait/gm_writing.png` | ChatGPT (GPT 이미지 생성) | 아래 "글쓰기 삽화 (gm_writing)" 전문 (neutral 레퍼런스 첨부) | 2026-08-06 | 원본 1254 → 최근접 이웃 256×256. 로딩·에필로그 화면용 (GM 초상 5종 세트 완성) |
 | `src/assets/ending_clear.png` | ChatGPT (GPT 이미지 생성) | 아래 "엔딩 삽화 프롬프트" ending_clear 전문 (사유 중립 개정판) | 2026-08-05 | 원본 1672×941 → 1664×936 중앙 크롭 → 최근접 이웃 640×360 (엔딩 2종 공통) |
 | `src/assets/ending_gameover.png` | ChatGPT (GPT 이미지 생성) | 상동 ending_gameover 전문 | 2026-08-05 | |
+| `src/assets/prop/trap_sign.png` | ChatGPT (GPT 이미지 생성) | 아래 "함정 경고 팻말 프롬프트" 전문 | 2026-08-06 | 원본 1024 → 최근접 이웃 96×96, 투명 배경 유지 (씬 소품 `prop/` 디렉토리 신설). trap-choice 씬 마커 — 경고 연출 후 몬스터 팝인과 같은 스프링 물리로 등장, 상주 앰버 글로우가 발밑 받침 |
 
 ### 타이틀 삽화 프롬프트
 
@@ -343,6 +344,35 @@ no text, no watermark, no background elements
 - **lantern (등불 — 횃불·랜턴 등 빛 도구)**: `a small hand lantern with a warm amber flame inside a worn metal frame` — 카테고리명은 그려진 사물 기준 (tool은 추상 분류라 개명, 2026-08-05 ali). 밧줄·곡괭이 등 그 외 도구류는 misc로
 - **gold (골드 — 재화)**: `a short neat stack of shiny gold coins with two loose coins lying beside it, warm yellow glint, coins only, no pouch, no bag, no sack, no container` — 재화 표시 겸용 (교섭 재료 기획 제안 — ali-0805a). 주머니 배제 지시는 misc(주머니 아이콘)와의 시각 구분 목적 — 1차 생성에서 주머니가 함께 나와 개정 (2026-08-05)
 - **misc (잡동사니 — 기본값)**: `a small tied burlap pouch with a rope knot and patched fabric` — 무기류·일반 도구류 이름도 여기로 흡수
+
+### 함정 경고 팻말 프롬프트
+
+함정 발견(trap-choice) 국면의 씬 마커 — 행동 패널 외에 함정임을 보여주는 시각 단서가
+없다는 지적(ali 2026-08-06)의 후속. GM이 함정을 매번 다르게 서술하므로 구체적 함정
+기물 대신 **몬스터들이 세워둔 삐뚤빼뚤한 경고 팻말**(범용 마커)로 서술 충돌을 피한다 —
+'함정 점검: 담당자 없음' 낙서 같은 근무규정 세계관의 유머 톤과 정합. 몬스터 팝인과
+같은 스프링 물리로 등장하되 크기는 한 단계 작게(96), 상주 앰버 글로우(구현 완료)가
+발밑 받침이 된다. 파일명: `src/assets/prop/trap_sign.png` (씬 소품 디렉토리 신설),
+후처리: 투명 배경 유지, 96×96 최근접 이웃 리사이즈.
+
+```
+cute chibi pixel art, 96x96 sprite, dark fantasy abandoned mine setting,
+a crooked handmade wooden warning sign planted in the ground,
+roughly nailed weathered planks on a tilted wooden stake,
+a big clumsy amber exclamation mark painted on the plank with dripping paint,
+as if a goofy monster scribbled it in a hurry,
+a frayed rope loosely tied around the stake, a few pebbles at the base,
+humorous but slightly ominous mood,
+thick dark outline, limited palette, flat shading, transparent background,
+saturated amber accent over a dark wood-toned base, simple 2-3 step shading,
+avoid large pure black or pure white areas except the outline,
+full object visible, centered, base near the bottom edge,
+no words, no letters, no watermark, no background elements
+```
+
+> 문구 금지 지시(no words, no letters)와 페인트 느낌표는 공존한다 — 느낌표는 기호라
+> 글자 왜곡 리스크가 없고, 씬 경고 배너·발견 '!' 어휘와 통일된다. 팻말 안에 글씨가
+> 생성되면 반려하고 재생성한다 (AI 글씨는 뭉개진다).
 
 ### 씬 배경 프롬프트 — 1층 입구 갱도
 

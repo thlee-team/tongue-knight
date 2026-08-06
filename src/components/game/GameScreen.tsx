@@ -125,6 +125,9 @@ export default function GameScreen({ vm, fx, awaitingVerdict = false, narrationT
   if ((fxEvent?.type === 'encounter-alert' || popInQueued) && scene.monster !== null) {
     scene = { ...scene, monster: null }
   }
+  // 함정 팻말도 같은 문법 — 경고(trap-alert) 재생·대기 동안 숨기고 종료 후 팝인 (ScenePanel)
+  const trapSignHidden =
+    fxEvent?.type === 'trap-alert' || fx.pendingEvents.some((e) => e.type === 'trap-alert')
 
   // 판정 대기 카드 — 실연동(persuade 왕복)·verdict 결과 재생·DEV 데모 토글이 한 카드를
   // 공유한다: 대기(awaitingVerdict) → 결과(verdictFx — 큐가 이어받아 표정·스탬프 전환) →
@@ -233,6 +236,7 @@ export default function GameScreen({ vm, fx, awaitingVerdict = false, narrationT
         onMove={actions.onMove}
         onAction={actions.onAction}
         onExamineMonster={() => vm.monsterDetail && setOverlay('examine')}
+        trapSignHidden={trapSignHidden}
         overlay={
           <>
             <SceneFxLayer event={fxEvent} seq={fxSeq} sceneHasMonster={scene.monster !== null} />

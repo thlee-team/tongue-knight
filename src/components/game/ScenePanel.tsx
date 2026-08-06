@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from 'lucide-react'
-import { BOSS_SPRITE, GM_PORTRAITS, sceneBackgroundOf } from './gameAssets'
+import { BOSS_SPRITE, GM_PORTRAITS, sceneBackgroundOf, TRAP_SIGN } from './gameAssets'
 import MonsterSprite from './MonsterSprite'
 import PixelShield from './PixelShield'
 import TypewriterText from './TypewriterText'
@@ -31,6 +31,8 @@ interface ScenePanelProps {
   onAction: (id: GameActionId) => void
   /** 씬 몬스터 클릭 — 개체 살펴보기 (RULES.md 3절: 무제한 무료, 턴 소비 없음) */
   onExamineMonster: () => void
+  /** 함정 팻말 숨김 — 경고(trap-alert) 재생·대기 동안 (인지 먼저, 등장은 팝인 — 몬스터와 동일 문법) */
+  trapSignHidden?: boolean
 }
 
 /** 이동 방위별 씬 가장자리 배치 — 전진=상단, 후퇴=하단, 좌우=수직 중앙의 양끝 (UI 폴리싱 결정) */
@@ -90,6 +92,7 @@ export default function ScenePanel({
   onMove,
   onAction,
   onExamineMonster,
+  trapSignHidden = false,
 }: ScenePanelProps) {
   const stageAreaRef = useRef<HTMLDivElement>(null)
   const [fit, setFit] = useState({ scale: 1, cropVertical: false, stageBottom: 0 })
@@ -263,6 +266,24 @@ export default function ScenePanel({
                   </span>
                 )}
               </div>
+            </div>
+          )}
+
+          {/* 함정 경고 팻말 — trap-choice 씬 마커 (몬스터 팝인과 같은 스프링 물리, 한 단계
+              작은 96px). 경고(trap-alert) 재생 후 등장한다 — 상주 글로우가 발밑 받침 */}
+          {encounterKind === 'trap' && !trapSignHidden && (
+            <div className="absolute inset-x-0 bottom-8 flex justify-center">
+              <motion.img
+                src={TRAP_SIGN}
+                alt=""
+                width={96}
+                height={96}
+                draggable={false}
+                className="[image-rendering:pixelated] drop-shadow-[0_5px_0_oklch(0_0_0/0.4)]"
+                initial={{ y: -140, opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                transition={{ type: 'spring', stiffness: 300, damping: 13 }}
+              />
             </div>
           )}
         </div>
