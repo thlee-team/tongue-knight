@@ -56,6 +56,8 @@ export interface SceneActionVM {
   id: GameActionId
   label: string
   strong?: boolean
+  /** AP 비용 배지 (전투 행동 전용 — RULES.md 4절 비용표). 없으면 배지 미표시 */
+  cost?: number
 }
 
 export interface MonsterSpriteVM {
@@ -66,6 +68,10 @@ export interface MonsterSpriteVM {
   /** 생명력은 공개 정보 (RULES.md 3절 살펴보기 공개 범위) — 스프라이트 위 체력바 표기 */
   hp: number
   maxHp: number
+  /** 방어 태세 (combat.monsterDefendActive) — 실드 아이콘 표시 근거 (decisions/0017) */
+  defending: boolean
+  /** 우물쭈물 중 (combat.monsterIdleStreak > 0) — 땀 애니메이션 루프, 해제 시 클래스 제거 */
+  fidgeting: boolean
 }
 
 /**
@@ -93,6 +99,8 @@ export interface SceneVM {
    * ali UI 폴리싱 ⑧ — 대기→결과→굴림이 같은 카드·같은 위치)
    */
   dicePrompt: { dc: number } | null
+  /** 플레이어 턴 잔여 AP (0~3) — 전투 행동 패널의 점 게이지 표기. 전투 외·몬스터 턴은 null */
+  combatAp: number | null
   /** 씬 중앙 액션 — 층 이동(strong)·조사·획득. 겹치지 않게 세로 스택으로 렌더 */
   centerActions: SceneActionVM[]
   /** 인카운터 행동 — 씬 우하단 패널 (공격/도망/함정 선택/물러서기, RULES.md 3절 선택지) */

@@ -31,6 +31,9 @@ const DEMO_MONSTER: MonsterSpriteVM = {
   isBoss: false,
   hp: 14,
   maxHp: 20,
+  // 태세·우물쭈물 데모 — FX 데모가 열려 있는 동안 상시 노출해 방패·땀 연출을 확인한다
+  defending: true,
+  fidgeting: true,
 }
 
 /** 화면 → 스토어 액션 브리지 — 매핑은 GameScreenContainer가 소유한다 */

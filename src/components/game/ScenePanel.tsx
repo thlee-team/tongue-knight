@@ -58,6 +58,44 @@ function encounterPanelKindOf(actionIds: GameActionId[]): EncounterPanelKind {
   return 'combat'
 }
 
+/**
+ * 픽셀아트 방패 — 몬스터 방어 태세 아이콘 (decisions/0017 monsterDefendActive).
+ * 강철 몸체 + 랜턴색 십자 문장, 10×12 픽셀 격자를 SVG rect로 그린다 (crispEdges)
+ */
+const SHIELD_ROWS = [
+  '.oooooooo.',
+  'ollllllllo',
+  'olllgglllo',
+  'olllgglllo',
+  'olgggggglo',
+  'olgggggglo',
+  'olllgglllo',
+  'ommmggmmmo',
+  '.ommggmmo.',
+  '.ommmmmmo.',
+  '..ommmmo..',
+  '...oooo...',
+]
+
+const SHIELD_COLORS: Record<string, string> = {
+  o: 'oklch(0.28 0.03 250)', // 테두리 — 어두운 강철
+  l: 'oklch(0.72 0.04 250)', // 상판 — 밝은 강철
+  m: 'oklch(0.5 0.05 250)', // 하판 — 그늘
+  g: 'oklch(0.82 0.13 85)', // 십자 문장 — 랜턴 앰버
+}
+
+function PixelShield() {
+  return (
+    <svg viewBox="0 0 10 12" width={30} height={36} shapeRendering="crispEdges" aria-hidden>
+      {SHIELD_ROWS.flatMap((row, y) =>
+        [...row].map((ch, x) =>
+          ch === '.' ? null : <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={SHIELD_COLORS[ch]} />,
+        ),
+      )}
+    </svg>
+  )
+}
+
 // 중앙 씬 패널 — 헤더(장소) / 640×360 풀블리드 스테이지 / GM 묘사 텍스트.
 // 씬이 곧 행동 무대다: 이동은 방위에 맞는 가장자리, 층 이동·조사·획득은 중앙 스택,
 // 인카운터 행동은 우하단 패널 (행동 선택 패널 제거 — UI 폴리싱 결정).
@@ -193,7 +231,7 @@ export default function ScenePanel({
                   클릭 = 개체 살펴보기 (RULES.md 3절) */}
               <div
                 key={monsterHitSeq !== null ? `hit-${monsterHitSeq}` : 'no-hit'}
-                className={monsterHitSeq !== null ? 'fx-monster-hit' : undefined}
+                className={monsterHitSeq !== null ? 'fx-monster-hit relative' : 'relative'}
               >
                 <motion.button
                   type="button"
@@ -216,6 +254,32 @@ export default function ScenePanel({
                     <MonsterSprite monsterId={scene.monster.monsterId} />
                   )}
                 </motion.button>
+                {/* 방어 태세 — 스프라이트 왼쪽에 픽셀 방패 (monsterDefendActive, decisions/0017) */}
+                <AnimatePresence>
+                  {scene.monster.defending && (
+                    <motion.span
+                      key="shield"
+                      className="monster-shield"
+                      initial={{ scale: 0.3, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      exit={{ scale: 0.6, opacity: 0, transition: { duration: 0.18 } }}
+                      transition={{ type: 'spring', stiffness: 420, damping: 16 }}
+                      aria-label="방어 태세"
+                      role="img"
+                    >
+                      <PixelShield />
+                    </motion.span>
+                  )}
+                </AnimatePresence>
+                {/* 우물쭈물 — 우측 상단 땀방울 루프 (monsterIdleStreak > 0 동안 infinite,
+                    상태 해제로 요소 제거 = 애니메이션 종료 — ali 지정 방식) */}
+                {scene.monster.fidgeting && (
+                  <span className="monster-sweat" aria-label="우물쭈물하는 중" role="img">
+                    <span />
+                    <span />
+                    <span />
+                  </span>
+                )}
               </div>
             </div>
           )}
@@ -287,6 +351,22 @@ export default function ScenePanel({
               aria-label={`인카운터 행동 (${ENCOUNTER_PANEL_TITLES[kind]})`}
             >
               <span className="scene-action-title">— {ENCOUNTER_PANEL_TITLES[kind]} —</span>
+              {/* 잔여 AP 점 게이지 — 플레이어 턴 예산 (RULES.md 4절, "왜 아직 내 턴이지?"의 답) */}
+              {scene.combatAp !== null && (
+                <span
+                  className="ap-gauge"
+                  role="meter"
+                  aria-label="잔여 행동력"
+                  aria-valuenow={scene.combatAp}
+                  aria-valuemin={0}
+                  aria-valuemax={3}
+                >
+                  <span className="font-pixel text-[10px] tracking-wider text-[--ink-dim]">AP</span>
+                  {[0, 1, 2].map((i) => (
+                    <span key={i} className={i < scene.combatAp! ? 'ap-dot' : 'ap-dot ap-dot--spent'} />
+                  ))}
+                </span>
+              )}
               {scene.encounterActions.map((action) => (
                 <button
                   key={action.id}
@@ -295,6 +375,12 @@ export default function ScenePanel({
                   onClick={() => onAction(action.id)}
                 >
                   {action.label}
+                  {/* AP 비용 배지 — 예산 조합을 버튼에서 바로 읽는다 (0 포함 전 행동 표기) */}
+                  {action.cost !== undefined && (
+                    <span className="ap-cost-badge" aria-label={`행동력 ${action.cost} 소모`}>
+                      {action.cost}
+                    </span>
+                  )}
                 </button>
               ))}
             </div>

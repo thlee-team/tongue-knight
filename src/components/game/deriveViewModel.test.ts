@@ -204,6 +204,72 @@ describe('deriveViewModel — 전투 국면 (RULES.md 4절)', () => {
     expect(vm.scene.encounterActions).toEqual([])
   })
 
+  it('AP 표시 — 잔여 AP는 플레이어 턴에만, 행동에는 비용 배지 동봉 (RULES.md 4절 비용표)', () => {
+    const { input } = combatInput(1)
+    const vm = deriveGameScreenVM(input)
+    expect(vm.scene.combatAp).toBe(3)
+    expect(vm.scene.encounterActions.map((a) => [a.id, a.cost])).toEqual([
+      ['attack', 3],
+      ['defend', 2],
+      ['combat-wait', 0],
+      ['flee', 2],
+    ])
+    // 몬스터 턴·비전투에는 게이지 없음
+    expect(deriveGameScreenVM({ ...input, combat: { ...input.combat!, turn: 'monster' } }).scene.combatAp).toBeNull()
+    expect(deriveGameScreenVM({ ...baseInput(input.game), phase: 'explore' }).scene.combatAp).toBeNull()
+    // 잔여 1 AP — 아이템(1)·대기(0)만 남는 예산이 게이지에 그대로 표시된다
+    const lowAp = deriveGameScreenVM({ ...input, combat: { ...input.combat!, ap: 1 } })
+    expect(lowAp.scene.combatAp).toBe(1)
+    expect(lowAp.scene.encounterActions.map((a) => a.id)).toEqual(['combat-wait'])
+  })
+
+  it('전투 중 AP 부족으로 입력이 잠기면 사유 문구를 안내한다 (UI-STORE-GUIDE AP 절)', () => {
+    const { input } = combatInput(1)
+    const freeAction = { phase: 'idle' as const, usesLeft: 2, retriesLeft: null }
+    // 잔여 2 AP < 설득 3 — 셀렉터가 canPersuade=false를 준 상황의 사유 표기
+    const lowAp = deriveGameScreenVM({
+      ...input,
+      freeAction,
+      canPersuade: false,
+      combat: { ...input.combat!, ap: 2 },
+    })
+    expect(lowAp.status.freeAction.placeholder).toContain('행동력이 부족')
+    // 몬스터 턴 사유
+    const monsterTurn = deriveGameScreenVM({
+      ...input,
+      freeAction,
+      canPersuade: false,
+      combat: { ...input.combat!, turn: 'monster' },
+    })
+    expect(monsterTurn.status.freeAction.placeholder).toContain('상대의 턴')
+    // 사용횟수 소진이 원인일 때는 기본 문구 유지 (잔여 횟수 표기가 이미 설명)
+    const exhausted = deriveGameScreenVM({
+      ...input,
+      freeAction: { phase: 'idle' as const, usesLeft: 0, retriesLeft: null },
+      canPersuade: false,
+    })
+    expect(exhausted.status.freeAction.placeholder).toBe('상대의 마음을 돌릴 말을 입력하세요…')
+  })
+
+  it('몬스터 태세·우물쭈물 표시 — 진행 중 전투의 그 몬스터에만 (decisions/0017)', () => {
+    const { input, monsterId } = combatInput(1)
+    const base = deriveGameScreenVM(input)
+    expect(base.scene.monster).toMatchObject({ defending: false, fidgeting: false })
+    const flagged = deriveGameScreenVM({
+      ...input,
+      combat: { ...input.combat!, monsterDefendActive: true, monsterIdleStreak: 1 },
+    })
+    expect(flagged.scene.monster).toMatchObject({ defending: true, fidgeting: true })
+    // 잔류 표시(전투 종료 후 막타 연출) 몬스터는 항상 false — 태세는 세션의 사실이다
+    const game = structuredClone(input.game)
+    game.monsters[monsterId].hp = 0
+    const lingering = deriveGameScreenVM({
+      ...baseInput(game),
+      lingeringMonsterId: monsterId,
+    })
+    expect(lingering.scene.monster).toMatchObject({ defending: false, fidgeting: false })
+  })
+
   it('HP 미터 표시 보정 — 대기 연출 변화량 역적용 + [0, 최대] 클램프 (스포일러 방지)', () => {
     const { input, monsterId } = combatInput(1)
     const monster = input.game.monsters[monsterId]
