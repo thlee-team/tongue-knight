@@ -56,8 +56,9 @@ export default function SceneFxLayer({ event, seq, sceneHasMonster = false }: Sc
       )}
 
       {event?.type === 'encounter-alert' && (
-        // 조우 경고 — 씬이 위험색으로 어두워지며 중앙에 '!'가 박힌다 (팝인 직전 예고,
-        // UI 폴리싱 ②). 몬스터 스프라이트는 이 동안 숨겨진다 (GameScreen이 게이팅)
+        // 조우 경고 — 씬이 위험색으로 어두워지며 중앙 밴드에 경고 문구가 스탬프처럼 박힌다
+        // (팝인 직전 예고, UI 폴리싱 ② — 문구 배너로 강화: ali 요청 2026-08-06).
+        // 몬스터 스프라이트는 이 동안 숨겨진다 (GameScreen이 게이팅)
         <motion.div
           key={`alert-${seq}`}
           className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center"
@@ -70,14 +71,21 @@ export default function SceneFxLayer({ event, seq, sceneHasMonster = false }: Sc
             animate={{ opacity: [0, 0.6, 0.4, 0.6, 0.3] }}
             transition={{ duration: 0.7, times: [0, 0.2, 0.45, 0.7, 1] }}
           />
-          <motion.span
-            className="fx-encounter-alert font-pixel-display"
-            initial={{ scale: 2.6, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 15 }}
+          <motion.div
+            className="fx-alert-banner fx-alert-banner--danger absolute inset-x-0"
+            initial={{ opacity: 0, scaleY: 0.4 }}
+            animate={{ opacity: 1, scaleY: 1 }}
+            transition={{ duration: 0.14, ease: 'easeOut' }}
           >
-            !
-          </motion.span>
+            <motion.span
+              className="fx-alert-banner-text font-pixel-display"
+              initial={{ scale: 2.2, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 15 }}
+            >
+              몬스터와 만났다!!
+            </motion.span>
+          </motion.div>
         </motion.div>
       )}
 
@@ -117,8 +125,9 @@ export default function SceneFxLayer({ event, seq, sceneHasMonster = false }: Sc
       )}
 
       {event?.type === 'trap-alert' && (
-        // 함정 발견 — 발밑에서 위험 글로우가 고동치고 하단에 '!' (지각 성공의 예고 어휘,
-        // UI 폴리싱 ④). 발동 떨림+플래시와 달리 "아직 밟지 않았다"는 정지된 긴장감
+        // 함정 발견 — 발밑에서 위험 글로우가 고동치고 하단 밴드에 경고 문구 (지각 성공의
+        // 예고 어휘, UI 폴리싱 ④ — 문구 배너로 강화: ali 요청 2026-08-06).
+        // 발동 떨림+플래시와 달리 "아직 밟지 않았다"는 정지된 긴장감
         <motion.div
           key={`trap-alert-${seq}`}
           className="pointer-events-none absolute inset-0 z-30"
@@ -131,14 +140,21 @@ export default function SceneFxLayer({ event, seq, sceneHasMonster = false }: Sc
             animate={{ opacity: [0, 1, 0.5, 1, 0.7] }}
             transition={{ duration: 0.75, times: [0, 0.18, 0.42, 0.66, 1] }}
           />
-          <motion.span
-            className="fx-trap-alert-mark font-pixel-display absolute inset-x-0 bottom-[24%] text-center"
-            initial={{ scale: 2.2, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 15 }}
+          <motion.div
+            className="fx-alert-banner fx-alert-banner--trap absolute inset-x-0 bottom-[22%]"
+            initial={{ opacity: 0, scaleY: 0.4 }}
+            animate={{ opacity: 1, scaleY: 1 }}
+            transition={{ duration: 0.14, ease: 'easeOut' }}
           >
-            !
-          </motion.span>
+            <motion.span
+              className="fx-alert-banner-text font-pixel-display"
+              initial={{ scale: 2.2, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 15 }}
+            >
+              함정 발견!
+            </motion.span>
+          </motion.div>
         </motion.div>
       )}
 
