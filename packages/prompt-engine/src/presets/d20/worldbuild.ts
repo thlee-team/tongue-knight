@@ -30,6 +30,7 @@ import {
   countSentences,
   d20RichValidators,
   diceRollWithinRuleset,
+  personaTraitsValid,
   trimSentences,
   verdictRollConsistency,
 } from './validators'
@@ -103,6 +104,8 @@ export interface PersonaOut {
   quirk: string
   flaw: string
   talkable: boolean
+  /** 성격 수치 3축 0~10 정수 (decisions/0017) — 검증기 통과 후에도 게임 어댑터가 클램프 */
+  traits?: { aggression?: number; caution?: number; whimsy?: number }
 }
 
 export interface EncounterOut {
@@ -356,11 +359,14 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
       prompt: [
         `아래 ${group.length}명의 페르소나를 만들어라. personas 배열은 정확히 ${group.length}개이고,`,
         'monsterId는 아래 목록의 값만 쓴다.',
+        'traits(성격 수치 0~10 정수 3축)는 성격 묘사와 정합해야 한다 — 겁 많은 개체가 공격성 9일 수 없다.',
+        '수치는 전투 중 행동(공격/방어/딴짓)을 코드가 추첨하는 데 쓰이고 플레이어에게는 보이지 않는다 —',
+        '플레이어는 성격 묘사로만 유추하므로, 묘사에 수치의 근거가 읽혀야 한다.',
         ...group.map((m) => `- ${m.id} (${m.floor}층${m.id === skeleton.boss.id ? ', 보스' : ''})`),
       ].join('\n'),
       schema: personaSchema(),
       aux: { task: 'persona', ids: group.map((m) => m.id) },
-      validators: [completeCoverage('personas', 'monsterId')],
+      validators: [completeCoverage('personas', 'monsterId'), personaTraitsValid()],
       remember: false,
       transform: (v) => ({
         personas: keepRequested((v as { personas?: PersonaOut[] }).personas, 'monsterId', group.map((m) => m.id)),

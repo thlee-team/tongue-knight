@@ -25,6 +25,7 @@ import {
   type WorldSkeleton,
 } from '@tongue-knight/prompt-engine/presets/d20'
 import type { Persona, Stats } from '@/core/types'
+import { sanitizeTraits } from '@/core/monsterAi'
 import { DC_MAX, DC_MIN } from '@/core/dice'
 import type { GMEffect } from '@/core/gmEffects'
 import type {
@@ -314,6 +315,7 @@ function toPersona(p: {
   weakness: string
   quirk: string
   flaw: string
+  traits?: { aggression?: number; caution?: number; whimsy?: number }
 }): Persona {
   return {
     name: p.name,
@@ -323,6 +325,8 @@ function toPersona(p: {
     weakness: p.weakness,
     habit: p.quirk,
     flaw: p.flaw,
+    // GM 생성 수치의 유일한 진입 보정 지점 — 누락 기본값 5·0~10 클램프 (decisions/0017)
+    traits: sanitizeTraits(p.traits),
   }
 }
 

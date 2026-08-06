@@ -140,7 +140,7 @@ export function effectsChannelSection(r: D20Ruleset): PromptSection {
       '- {"type":"stun-monster","monsterId":"...","turns":2} — 기절 1~3턴',
       '- {"type":"resolve-encounter"} — 현재 조우를 해소 (보스는 불가)',
       '- {"type":"reveal-nodes","nodeIds":["..."]} — 지도 노드 공개',
-      '- {"type":"spawn-encounter","persona":{"name":"...","role":"...","personality":"...","want":"...","weakness":"...","habit":"...","flaw":"..."},"intro":"돌입 서술"} — 몬스터 소환. 페르소나 7필드 전부 필수, 스탯은 규칙이 정한다',
+      '- {"type":"spawn-encounter","persona":{"name":"...","role":"...","personality":"...","want":"...","weakness":"...","habit":"...","flaw":"...","traits":{"aggression":5,"caution":5,"whimsy":5}},"intro":"돌입 서술"} — 몬스터 소환. 페르소나 7필드 전부 필수, traits는 성격 수치(0~10 정수 3축 — 성격 묘사와 정합하게), 스탯은 규칙이 정한다',
       '- {"type":"teleport","nodeId":"..."} — 강제 이동',
       '- {"type":"ending","ending":{"type":"clear|gameover","cause":"사유"}} — 게임 강제 종료',
       'monsterId·nodeId·nodeIds는 요청에 동봉된 candidates 목록 안에서만 고른다 — 목록에 없는 ID는 반려된다.',

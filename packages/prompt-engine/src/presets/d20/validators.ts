@@ -872,3 +872,47 @@ export function completeCoverage(listKey: string, idKey: string, auxKey = 'ids')
     },
   }
 }
+
+/** traits 3축 키 — core MonsterTraits와 자구 일치 (decisions/0017) */
+const TRAIT_KEYS = ['aggression', 'caution', 'whimsy'] as const
+
+/**
+ * 페르소나 성격 수치 검증 (decisions/0017) — 각 페르소나의 traits가 0~10 정수 3축인지.
+ * 스키마는 minimum 키워드를 못 쓰므로(실호출 400) 범위 강제는 여기서 한다.
+ * 게임 어댑터에 클램프 안전망이 있지만, 범위 밖 수치는 성격 묘사와의 정합도 의심되므로
+ * 재요청으로 잡는 편이 품질에 낫다
+ */
+export function personaTraitsValid(): Validator<unknown> {
+  return {
+    name: 'personaTraitsValid',
+    check(value) {
+      if (!isRecord(value) || !Array.isArray(value.personas)) return []
+      const out: Violation[] = []
+      value.personas.forEach((p, i) => {
+        if (!isRecord(p)) return
+        const label = typeof p.monsterId === 'string' ? p.monsterId : `personas[${i}]`
+        if (!isRecord(p.traits)) {
+          out.push({
+            code: 'RULE_TRAITS_SHAPE',
+            field: `${label}.traits`,
+            detail: 'traits 누락 또는 객체가 아님',
+            fix: 'traits에 aggression·caution·whimsy를 0~10 정수로 전부 채워라. 성격 묘사와 맞는 값이어야 한다.',
+          })
+          return
+        }
+        for (const key of TRAIT_KEYS) {
+          const v = p.traits[key]
+          if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > 10) {
+            out.push({
+              code: 'RULE_TRAITS_RANGE',
+              field: `${label}.traits.${key}`,
+              detail: `${key}=${String(v)}`,
+              fix: `traits.${key}는 0 이상 10 이하의 정수만 허용된다.`,
+            })
+          }
+        }
+      })
+      return out
+    },
+  }
+}

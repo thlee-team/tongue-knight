@@ -68,7 +68,7 @@ describe('selectPhase — 화면 국면 판별', () => {
     const game = stateAtEncounter('combat')
     resetStore({
       game,
-      combat: { nodeId: game.currentNodeId, monsterId: 'boss', turn: 'player', status: 'ongoing' },
+      combat: { nodeId: game.currentNodeId, monsterId: 'boss', turn: 'player', ap: 3, status: 'ongoing' },
     })
     expect(selectPhase(useGameStore.getState())).toBe('combat')
   })

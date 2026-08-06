@@ -11,7 +11,7 @@
 // 종속이라 재생하지 않는다 — 턴에서 소비하는 건 여전히 DC뿐이고, 준비 폴백의
 // outcomes(입력 무관 사전 생성물)만 서술 한정으로 보존한다.
 
-import type { EncounterKind, Persona, Verdict } from '@/core/types'
+import type { EncounterKind, MonsterTraits, Persona, Verdict } from '@/core/types'
 import type {
   EpilogueRequest,
   EpilogueResponse,
@@ -59,11 +59,17 @@ export interface EpilogueSample {
   epilogue: string
 }
 
+/**
+ * 캡처된 페르소나 — traits 도입(decisions/0017) 이전 캡처에는 수치가 없으므로 선택
+ * 필드로 둔다. 재생 시 fixtureGm이 sanitizeTraits로 보정해 core Persona로 만든다
+ */
+export type CapturedPersona = Omit<Persona, 'traits'> & { traits?: Partial<MonsterTraits> }
+
 export interface MockContentPack {
   meta: { model: string; capturedAt: string; scenario: string }
   /** 보스 제외 페르소나 풀 — 재생 시 몬스터 id 해시로 결정적 배정 */
-  personas: Persona[]
-  bossPersona: Persona | null
+  personas: CapturedPersona[]
+  bossPersona: CapturedPersona | null
   encounterIntros: Partial<Record<EncounterKind, string[]>>
   /**
    * 인카운터 준비 폴백 — verdict·narration·diceRoll·outcomes 서술만 보존

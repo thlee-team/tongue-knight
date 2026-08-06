@@ -838,6 +838,7 @@ describe('GM effects 채널 (RULES.md 10절, decisions/0010)', () => {
       weakness: '자장가 비슷한 소리에 약하다',
       habit: '턱뼈를 딱딱 부딪친다',
       flaw: '자기 갈비뼈 개수를 세다 만다',
+      traits: { aggression: 6, caution: 2, whimsy: 6 },
     }
     const gm = stubGm({
       'free-action': approveWithOutcomes({

@@ -68,9 +68,10 @@ async function autoPlay(seed: number): Promise<boolean> {
       continue
     }
 
-    // 1. 전투 중 — 공격 반복
+    // 1. 전투 중 — 플레이어는 공격 반복, 몬스터 턴은 monsterAct (컨테이너 타이머 대역)
     if (s.combat && s.combat.status === 'ongoing') {
-      s.attack()
+      if (s.combat.turn === 'player') s.attack()
+      else s.monsterAct()
       continue
     }
 
@@ -253,6 +254,7 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
         weakness: '자장가 비슷한 소리에 약하다',
         habit: '턱뼈를 딱딱 부딪친다',
         flaw: '자기 갈비뼈 개수를 세다 만다',
+        traits: { aggression: 6, caution: 2, whimsy: 6 },
       }
       useGameStore.setState({
         gm: {
@@ -419,7 +421,7 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     const before = useGameStore.getState().game!
     useGameStore.setState({
       busy: true,
-      combat: { nodeId: before.currentNodeId, monsterId: before.boss.monsterId, turn: 'player', status: 'ongoing' },
+      combat: { nodeId: before.currentNodeId, monsterId: before.boss.monsterId, turn: 'player', ap: 3, status: 'ongoing' },
     })
     useGameStore.getState().attack()
     useGameStore.getState().flee()
@@ -486,32 +488,120 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     game.player.hp = Math.max(1, game.player.hp - 5) // 회복 여지 확보
     game.player.inventory[0] = { id: 'potion-test', name: '시험용 물약', type: 'potion', stackable: true, effect: 3 }
     const monsterId = Object.keys(game.monsters)[0]
-    const combat = { nodeId: game.currentNodeId, monsterId, turn: 'player' as const, status: 'ongoing' as const }
+    const combat = { nodeId: game.currentNodeId, monsterId, turn: 'player' as const, ap: 3, status: 'ongoing' as const }
     useGameStore.setState({ game, combat, freeAction: null, trapSession: null, pendingRoll: null, ending: null })
 
-    // 방어 — 턴 소비 + 태세 표시
-    useGameStore.getState().defend()
-    expect(useGameStore.getState().combat).toMatchObject({ turn: 'monster', defendActive: true })
-
-    // 몬스터 턴에는 아이템 사용이 차단된다 (플레이어 턴 전용 고정행동)
+    // 몬스터 턴에는 아이템 사용이 차단된다 (플레이어 턴 전용)
+    useGameStore.setState({ combat: { ...combat, turn: 'monster' } })
     useGameStore.getState().useInventoryItem(0)
     expect(useGameStore.getState().game!.player.inventory[0]).not.toBeNull()
 
-    // 대기 — 효과 없이 턴만 넘긴다 (방어 태세는 세션 값 그대로)
-    useGameStore.setState({ combat: { ...useGameStore.getState().combat!, turn: 'player' } })
-    useGameStore.getState().waitTurn()
-    expect(useGameStore.getState().combat!.turn).toBe('monster')
+    // 방어(2 AP) — 태세 표시 + 턴 유지 (잔여 1 AP — RULES.md 4절)
+    useGameStore.setState({ combat })
+    useGameStore.getState().defend()
+    expect(useGameStore.getState().combat).toMatchObject({ turn: 'player', ap: 1, defendActive: true })
 
-    // 전투 중 아이템 사용 — 소비 + 턴 소비 (전투 밖 무비용과 구분 — RULES.md 3·4절)
-    useGameStore.setState({ combat: { ...useGameStore.getState().combat!, turn: 'player' } })
+    // 잔여 1 AP — 공격(3 AP)은 무시된다 (AP 부족)
+    useGameStore.getState().attack()
+    expect(useGameStore.getState().combat).toMatchObject({ turn: 'player', ap: 1 })
+
+    // 아이템 사용(1 AP) — 소비 + AP 소진 → 자동 대기로 턴 종료, AP 리셋 (RULES.md 4절)
     const hpBefore = useGameStore.getState().game!.player.hp
     useGameStore.getState().useInventoryItem(0)
     const s = useGameStore.getState()
     expect(s.game!.player.inventory[0]).toBeNull()
     expect(s.game!.player.hp).toBe(hpBefore + 3)
-    expect(s.combat!.turn).toBe('monster')
+    expect(s.combat).toMatchObject({ turn: 'monster', ap: 3, defendActive: true })
+
+    // 대기(0 AP) — 선언 즉시 턴 종료
+    useGameStore.setState({ combat: { ...s.combat!, turn: 'player', ap: 3 } })
+    useGameStore.getState().waitTurn()
+    expect(useGameStore.getState().combat!.turn).toBe('monster')
 
     useGameStore.setState({ combat: null, freeAction: null }) // 다음 테스트 오염 방지
+  })
+
+  it('아이템(1)→방어(2) 조합은 AP 소진으로 자동 턴 종료된다 (RULES.md 4절, 셀프리뷰 P1)', async () => {
+    await useGameStore.getState().newGame(9)
+    const game = structuredClone(useGameStore.getState().game!)
+    game.player.hp = Math.max(1, game.player.hp - 5)
+    game.player.inventory[0] = { id: 'potion-test', name: '시험용 물약', type: 'potion', stackable: true, effect: 3 }
+    const monsterId = Object.keys(game.monsters)[0]
+    const combat = { nodeId: game.currentNodeId, monsterId, turn: 'player' as const, ap: 3, status: 'ongoing' as const }
+    useGameStore.setState({ game, combat, freeAction: null, trapSession: null, pendingRoll: null, ending: null })
+
+    useGameStore.getState().useInventoryItem(0) // 1 AP — 잔여 2, 턴 유지
+    expect(useGameStore.getState().combat).toMatchObject({ turn: 'player', ap: 2 })
+    useGameStore.getState().defend() // 2 AP — 소진 → 자동 대기 (방어가 첫 행동일 때만 턴 유지)
+    const s = useGameStore.getState()
+    expect(s.combat).toMatchObject({ turn: 'monster', ap: 3, defendActive: true })
+    expect(s.log.some((e) => plainText(e).includes('남은 힘을 다 썼다'))).toBe(true)
+    useGameStore.setState({ combat: null, freeAction: null }) // 오염 방지
+  })
+
+  it('전투 중 설득 — approve가 3 AP를 차감하고, 굴림 해소 후 턴이 넘어간다 (RULES.md 4절 유예)', async () => {
+    await useGameStore.getState().newGame(9)
+    const original = useGameStore.getState().gm
+    try {
+      const game = useGameStore.getState().game!
+      const monsterId = Object.keys(game.monsters)[0]
+      useGameStore.setState({
+        combat: { nodeId: game.currentNodeId, monsterId, turn: 'player', ap: 3, status: 'ongoing' },
+        freeAction: { phase: 'idle', usesLeft: 3, retriesLeft: null },
+        pendingRoll: null,
+        gm: {
+          ...original,
+          turn: (req) =>
+            Promise.resolve({
+              turnId: req.turnId, verdict: 'approve' as const, narration: '해보아라.',
+              diceRoll: { required: true, stat: 'tongue' as const, dc: 30 }, // 확정 실패 — 전투 지속
+              outcomes: { success: { narration: '물러난다.' }, failure: { narration: '먹히지 않았다.' } },
+            }),
+        },
+      })
+      await useGameStore.getState().persuade('무기를 내려놓으라 한다')
+      // approve 시점 3 AP 차감 — 주사위 대기 동안 턴 종료는 유예된다
+      expect(useGameStore.getState().combat).toMatchObject({ turn: 'player', ap: 0 })
+      expect(useGameStore.getState().pendingRoll).not.toBeNull()
+      await useGameStore.getState().rollDice() // 굴림 실패 — 전투 지속 → 유예 해소, 몬스터 턴
+      const s = useGameStore.getState()
+      expect(s.combat).toMatchObject({ turn: 'monster', ap: 3 })
+      expect(s.log.some((e) => plainText(e).includes('설득에 혼신을 쏟았다'))).toBe(true)
+    } finally {
+      useGameStore.setState({ gm: original, combat: null, freeAction: null, pendingRoll: null })
+    }
+  })
+
+  it('AP 0 대기는 승인된 대기 굴림을 파기한다 — 전투 중 유일한 실도달 파기 경로 (셀프리뷰 P2)', async () => {
+    await useGameStore.getState().newGame(9)
+    const original = useGameStore.getState().gm
+    try {
+      const game = useGameStore.getState().game!
+      const monsterId = Object.keys(game.monsters)[0]
+      useGameStore.setState({
+        combat: { nodeId: game.currentNodeId, monsterId, turn: 'player', ap: 3, status: 'ongoing' },
+        freeAction: { phase: 'idle', usesLeft: 3, retriesLeft: null },
+        pendingRoll: null,
+        gm: {
+          ...original,
+          turn: (req) =>
+            Promise.resolve({
+              turnId: req.turnId, verdict: 'approve' as const, narration: '해보아라.',
+              diceRoll: { required: true, stat: 'tongue' as const, dc: 30 },
+              outcomes: { success: { narration: '물러난다.' }, failure: { narration: '먹히지 않았다.' } },
+            }),
+        },
+      })
+      await useGameStore.getState().persuade('겁을 준다')
+      expect(useGameStore.getState().pendingRoll).not.toBeNull()
+      useGameStore.getState().waitTurn() // 굴리지 않고 물러선다 — 파기 (AP 환불 없음)
+      const s = useGameStore.getState()
+      expect(s.pendingRoll).toBeNull()
+      expect(s.combat).toMatchObject({ turn: 'monster', ap: 3 })
+      expect(s.freeAction?.phase).not.toBe('awaiting-dice')
+    } finally {
+      useGameStore.setState({ gm: original, combat: null, freeAction: null, pendingRoll: null })
+    }
   })
 
   it('몬스터 턴 자동 공격은 승인된 대기 굴림을 파기하지 않는다 — 파기는 플레이어의 행동 선택만 (셀프리뷰 P2)', async () => {
@@ -534,14 +624,14 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
       ending: null,
     }
 
-    // 몬스터 턴(자동 진행 타이머의 attack 호출) — 승인 직후의 굴림이 유저 결정 없이 사라지면 안 된다
-    useGameStore.setState({ ...staged, combat: { nodeId: game.currentNodeId, monsterId, turn: 'monster', status: 'ongoing' } })
-    useGameStore.getState().attack()
+    // 몬스터 턴(자동 진행 타이머의 monsterAct 호출) — 승인 직후의 굴림이 유저 결정 없이 사라지면 안 된다
+    useGameStore.setState({ ...staged, combat: { nodeId: game.currentNodeId, monsterId, turn: 'monster', ap: 3, status: 'ongoing' } })
+    useGameStore.getState().monsterAct()
     expect(useGameStore.getState().pendingRoll).toEqual(pendingRoll)
     expect(useGameStore.getState().freeAction?.phase).toBe('awaiting-dice')
 
     // 플레이어 턴의 공격 = 다른 행동 선택 — 기존 규약대로 파기 (RULES.md 3절)
-    useGameStore.setState({ ...staged, combat: { nodeId: game.currentNodeId, monsterId, turn: 'player', status: 'ongoing' } })
+    useGameStore.setState({ ...staged, combat: { nodeId: game.currentNodeId, monsterId, turn: 'player', ap: 3, status: 'ongoing' } })
     useGameStore.getState().attack()
     expect(useGameStore.getState().pendingRoll).toBeNull()
 

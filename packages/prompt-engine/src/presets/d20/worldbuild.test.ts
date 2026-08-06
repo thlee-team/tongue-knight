@@ -13,7 +13,7 @@ import { createMockDriver } from '../../provider/mock'
 import type { DriverRequest } from '../../provider/driver'
 import type { D20Ruleset } from './ruleset'
 import { encounterDetailSchema } from './schemas'
-import { countSentences } from './validators'
+import { countSentences, personaTraitsValid } from './validators'
 import { buildWorld, type WorldSkeleton } from './worldbuild'
 
 const RULESET: D20Ruleset = {
@@ -80,6 +80,7 @@ const PERSONAS = {
       quirk: '헛기침',
       flaw: '겁많음',
       talkable: true,
+      traits: { aggression: 3, caution: 7, whimsy: 2 },
     },
   ],
 }
@@ -430,5 +431,36 @@ describe('난이도 밴드는 주입된 룰셋을 따른다', () => {
 
     expect(withDefault.map((v) => v.code)).not.toContain('ROLE_DIFFICULTY_MISMATCH')
     expect(withInjected.map((v) => v.code)).toContain('ROLE_DIFFICULTY_MISMATCH')
+  })
+})
+
+describe('personaTraitsValid — 성격 수치 거부 경로 (decisions/0017, 셀프리뷰 P2)', () => {
+  const CTX = { sessionId: 's', turnId: 't' }
+  const persona = (traits?: unknown) => ({
+    monsterId: 'm1', name: 'n', role: 'r', personality: 'p', want: 'w',
+    weakness: 'wk', quirk: 'q', flaw: 'f', talkable: true,
+    ...(traits !== undefined ? { traits } : {}),
+  })
+
+  it('유효 수치(0~10 정수 3축)는 통과한다', () => {
+    const ok = personaTraitsValid().check({ personas: [persona({ aggression: 0, caution: 10, whimsy: 5 })] }, CTX)
+    expect(ok).toEqual([])
+  })
+
+  it('traits 누락·비객체는 RULE_TRAITS_SHAPE로 반려한다', () => {
+    const missing = personaTraitsValid().check({ personas: [persona()] }, CTX)
+    expect(missing.map((v) => v.code)).toContain('RULE_TRAITS_SHAPE')
+    const nonObject = personaTraitsValid().check({ personas: [persona(7)] }, CTX)
+    expect(nonObject.map((v) => v.code)).toContain('RULE_TRAITS_SHAPE')
+  })
+
+  it('범위 밖·소수·비수치 축은 RULE_TRAITS_RANGE로 반려한다 (스키마 minimum 공백을 메운다)', () => {
+    const bad = personaTraitsValid().check(
+      { personas: [persona({ aggression: 15, caution: -3, whimsy: 7.5 })] },
+      CTX,
+    )
+    expect(bad.map((v) => v.code)).toEqual(['RULE_TRAITS_RANGE', 'RULE_TRAITS_RANGE', 'RULE_TRAITS_RANGE'])
+    const nonNumeric = personaTraitsValid().check({ personas: [persona({ aggression: '7', caution: 5, whimsy: 5 })] }, CTX)
+    expect(nonNumeric.map((v) => v.code)).toContain('RULE_TRAITS_RANGE')
   })
 })
