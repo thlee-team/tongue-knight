@@ -533,6 +533,7 @@ export function outcomesDeclared(): Validator<RichAdjudication> {
         }]
       }
       const out: Violation[] = []
+      const top = narrationOf(value).trim()
       for (const key of ['success', 'failure'] as const) {
         const v = (o as Record<string, unknown>)[key]
         const narration = typeof v === 'string' ? v : isRecord(v) && typeof v.narration === 'string' ? v.narration : ''
@@ -543,11 +544,100 @@ export function outcomesDeclared(): Validator<RichAdjudication> {
             detail: `${key} 결과 서술이 비어 있음`,
             fix: `outcomes.${key}.narration에 그 경우 무엇이 벌어지는지 쓰라.`,
           })
+          continue
+        }
+        // 비어 있지 않다고 채운 것은 아니다 — 스키마 required를 문자열 하나로 때우는
+        // 응답이 실제로 나온다 (실플레이: failure.narration = "placeholder")
+        const dummy = placeholderKind(narration)
+        if (dummy) {
+          out.push({
+            code: 'ROLE_OUTCOME_PLACEHOLDER',
+            field: `outcomes.${key}`,
+            detail: `${key} 결과 서술이 자리표시 문구임: "${narration.trim().slice(0, 20)}" (${dummy})`,
+            fix: `outcomes.${key}.narration에 실제로 무엇이 벌어지는지 세계 안의 말로 쓰라. 자리표시 문구는 화면에 그대로 노출된다.`,
+          })
+        } else if (top.length > 0 && narration.trim() === top) {
+          out.push({
+            code: 'ROLE_OUTCOME_PLACEHOLDER',
+            field: `outcomes.${key}`,
+            detail: `${key} 결과 서술이 판정 서술과 같음 — 결과를 쓰지 않고 복사함`,
+            fix: `outcomes.${key}.narration은 그 갈래가 확정됐을 때 벌어지는 일이다. 판정 서술을 그대로 옮기지 마라.`,
+          })
         }
       }
       return out
     },
   }
+}
+
+/** 자리표시로 볼 문구인지 — 맞으면 사유를 돌려준다 */
+function placeholderKind(text: string): string | null {
+  const t = text.trim().toLowerCase()
+  if (/^(placeholder|todo|tbd|n\/a|null|미정|없음|생략|\.{2,}|-+|_+)$/.test(t)) return '자리표시 상용구'
+  if (/\b(placeholder|todo|tbd)\b/.test(t)) return '자리표시 단어 포함'
+  // 한 글자·기호만 남은 서술 — 서술이라 부를 수 없다
+  if (t.replace(/[\s.,!?…·]/g, '').length <= 1) return '내용 없음'
+  return null
+}
+
+/**
+ * 대가를 내걸었으면 그 대가의 행방이 정산됐는가.
+ *
+ * 실플레이 사례(khai 2026-08-06): "골드를 줄 테니 길을 비켜줄래?"가 승인되고 성공 갈래가
+ * "두치가 슬쩍 골드를 챙긴다"인데 effects가 비어 있었다 — 굴림 결과 통보 턴이 없으므로
+ * (decisions/0013) 이 판정은 성공해도 골드가 줄지 않고 세계도 그대로다. 판정 한 번이
+ * 통째로 증발한다.
+ *
+ * 자연어 판단이 아니라 **데이터 대조**로만 잡는다: 소지품(aux.inventory)에 실제로 있는
+ * 이름이 갈래 서술에 등장하는데 그 갈래 effects의 items에 같은 이름이 없으면 위반이다.
+ * add도 통과로 친다 — 받는 쪽 서술("금화를 더 받는다")도 정산이면 성립한다.
+ * 소지하지 않은 물건 이름은 대조 대상이 아니다(조달·창작의 여지를 막지 않는다).
+ */
+export function stakesSettled(): Validator<RichAdjudication> {
+  return {
+    name: 'stakesSettled',
+    check(value, ctx) {
+      if (value.verdict !== 'approve') return []
+      const o = value.outcomes
+      if (!isRecord(o)) return []
+
+      const names = inventoryNames(ctx.aux?.inventory)
+      if (names.length === 0) return []
+
+      const out: Violation[] = []
+      for (const key of ['success', 'failure'] as const) {
+        const branch = (o as Record<string, unknown>)[key]
+        if (!isRecord(branch)) continue
+        const narration = typeof branch.narration === 'string' ? branch.narration : ''
+        if (narration.length === 0) continue
+        const settled = JSON.stringify(branch.effects ?? [])
+        for (const name of names) {
+          if (!narration.includes(name)) continue
+          if (settled.includes(name)) continue
+          out.push({
+            code: 'ROLE_STAKES_UNSETTLED',
+            field: `outcomes.${key}.effects`,
+            detail: `${key} 서술은 소지품 "${name}"이 오간다고 하는데 정산이 없음`,
+            fix: `"${name}"이 실제로 오갔다면 outcomes.${key}.effects에 items로 적어라 — 내주면 remove, 받으면 add. 굴림 뒤에 정산할 기회는 없다.`,
+          })
+          break // 갈래당 한 건이면 충분하다 — 재요청 사유는 짧을수록 잘 고쳐진다
+        }
+      }
+      return out
+    },
+  }
+}
+
+/** aux.inventory에서 대조할 만한 이름만 — 1글자 이름은 오탐이 커서 제외한다 */
+function inventoryNames(inventory: unknown): string[] {
+  if (!Array.isArray(inventory)) return []
+  const names: string[] = []
+  for (const item of inventory) {
+    if (!isRecord(item)) continue
+    const name = item.name
+    if (typeof name === 'string' && name.trim().length >= 2) names.push(name.trim())
+  }
+  return names
 }
 
 // ── effects 검증 (RULES 10절 한도표, decisions/0013) ────────────────────────
@@ -797,6 +887,7 @@ export function d20RichValidators(ruleset: D20Ruleset): Validator<RichAdjudicati
     ...(d20GmValidators(ruleset) as Validator<RichAdjudication>[]),
     difficultyMatchesDc(ruleset),
     outcomesDeclared(),
+    stakesSettled(),
     effectsWithinRuleset(ruleset),
     leverageSane(),
   ]

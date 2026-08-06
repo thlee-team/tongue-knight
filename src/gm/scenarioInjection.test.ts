@@ -50,6 +50,9 @@ const OTHER_RULESET: D20Ruleset = {
 }
 
 const SAFE = '코볼트가 곡괭이를 고쳐 쥔다. 갱도가 조용해진다.'
+// 갈래 서술은 판정 서술과 달라야 한다 — 복붙은 결과를 정하지 않은 것으로 본다
+// (outcomesDeclared ROLE_OUTCOME_PLACEHOLDER, decisions/0021)
+const SAFE_OUT = '갱도의 먼지가 가라앉는다.'
 
 // ── 1. 룰셋 주입이 판정 기준을 바꾼다 ───────────────────────────────────────
 
@@ -220,6 +223,18 @@ describe('룰셋 주입 — 구조화 출력 스키마에 반영된다', () => {
     expect(at(branch, 'properties', 'effects', 'items', 'type')).toBe('string')
   })
 
+  // 정산 공백 (decisions/0021) — 선택 필드일 때 모델은 아예 판단하지 않는다.
+  // required면 빈 배열이라도 "정산 없음"을 능동적으로 결정해야 한다
+  it('갈래 effects가 required다 — 정산을 생각 없이 건너뛸 수 없게', () => {
+    for (const key of ['success', 'failure']) {
+      const branch = at(adjudicationSchema(TK), 'properties', 'outcomes', 'properties', key) as {
+        required?: string[]
+      }
+      expect(branch.required, `outcomes.${key}`).toContain('effects')
+      expect(branch.required, `outcomes.${key}`).toContain('narration')
+    }
+  })
+
   it('스키마 전체에 구조화 출력 미지원 키워드가 없다', () => {
     const json = JSON.stringify(adjudicationSchema(TK))
     for (const banned of ['minimum', 'maximum', 'multipleOf', 'minLength', 'maxLength']) {
@@ -345,14 +360,14 @@ describe('주입한 룰 위반 → 사유를 붙여 재요청 → 통과', () =>
       verdict: 'approve',
       narration: SAFE,
       diceRoll: { required: true, stat: 'tongue', dc: 12 },
-      outcomes: { success: { narration: SAFE }, failure: { narration: SAFE } },
+      outcomes: { success: { narration: SAFE_OUT, effects: [] }, failure: { narration: SAFE_OUT, effects: [] } },
     }
     const driver = createMockDriver({
       script: sequenceScript([
         // 정산을 rejudge 전용 자리(최상위)에 잘못 실은 응답 — 통과시키면 조용히 버려진다
         { ...base, effects: [JSON.stringify({ type: 'stats', changes: { hp: -2 } })] },
         // 교정: 갈래 안으로 이동
-        { ...base, outcomes: { success: { narration: SAFE, effects: [JSON.stringify({ type: 'stats', changes: { hp: -2 } })] }, failure: { narration: SAFE } } },
+        { ...base, outcomes: { success: { narration: SAFE_OUT, effects: [JSON.stringify({ type: 'stats', changes: { hp: -2 } })] }, failure: { narration: SAFE_OUT, effects: [] } } },
       ]),
     })
     const e = createPromptEngine({ driver, stable: d20StableSections(TK), policy: { now: () => 0 } })
@@ -375,8 +390,8 @@ describe('주입한 룰 위반 → 사유를 붙여 재요청 → 통과', () =>
       diceRoll: { required: true, stat: 'tongue', dc: 12 },
       outcomes: {
         // effects 전송 표현은 JSON 문자열 배열이다 (schemas.ts effectsAsStrings)
-        success: { narration: SAFE, effects: [JSON.stringify({ type: 'stats', changes: { hp } })] },
-        failure: { narration: SAFE },
+        success: { narration: SAFE_OUT, effects: [JSON.stringify({ type: 'stats', changes: { hp } })] },
+        failure: { narration: SAFE_OUT, effects: [] },
       },
     })
     const driver = createMockDriver({

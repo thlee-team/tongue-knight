@@ -116,11 +116,13 @@ export const EFFECT_TYPES = [
  * ② effectsWithinRuleset 검증기가 형태·한도 검사(위반 시 재요청) → ③ core가 상태 기준
  * 최종 검증(위반 시 rejudge). 어차피 "모델을 믿지 않는" 원칙이라 강제 지점만 옮긴 것이다.
  */
-function effectsAsStrings(purpose: string): JsonSchema {
+function effectsAsStrings(purpose: string, required = false): JsonSchema {
   return {
     type: 'array',
     items: { type: 'string' },
-    description: `${purpose}. 각 항목은 effect JSON 객체 하나를 그대로 문자열로 담는다 ("GM 행위" 절의 형태). 변화가 없으면 생략`,
+    description:
+      `${purpose}. 각 항목은 effect JSON 객체 하나를 그대로 문자열로 담는다 ("GM 행위" 절의 형태). ` +
+      (required ? '정말 아무 변화도 없으면 빈 배열' : '변화가 없으면 생략'),
   }
 }
 
@@ -142,10 +144,15 @@ function effectsAsStrings(purpose: string): JsonSchema {
  * 필드를 더할 때는 실호출로 다시 재라. 통과 여부는 오프라인 테스트로 알 수 없다.
  */
 export function adjudicationSchema(ruleset: D20Ruleset): JsonSchema {
+  // effects를 required로 두는 이유: 선택 필드일 때 모델은 아예 생각하지 않는다.
+  // 실플레이에서 골드를 대가로 건 교섭이 승인됐는데 양 갈래 모두 effects가 없고 실패
+  // 서술이 "placeholder"인 응답이 검증을 그대로 통과했다 (khai 2026-08-06, decisions/0021).
+  // 굴림 결과 통보 턴이 없으므로(0013) 이 자리의 공백은 곧 "판정이 아무 일도 일으키지
+  // 않음"이다. 빈 배열은 여전히 허용 — 다만 그것을 **능동적으로 결정**하게 만든다
   const outcome = (label: string) =>
-    obj(['narration'], {
+    obj(['narration', 'effects'], {
       narration: str(`${label} 결과 서술`),
-      effects: effectsAsStrings(`${label} 확정 시 적용될 정산·행위`),
+      effects: effectsAsStrings(`${label} 확정 시 적용될 정산·행위`, true),
     })
   return obj(['verdict', 'narration'], {
     verdict: {

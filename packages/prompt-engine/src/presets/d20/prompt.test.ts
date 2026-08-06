@@ -66,6 +66,16 @@ describe('기억 독트린 — 판정 절차·flags 지침', () => {
     expect(adjudicationProcedureSection().body).toContain('flags로 새겨라')
   })
 
+  // 정산 공백 (decisions/0021) — 굴림 결과 통보 턴이 없으므로 갈래에 비워 둔 정산은
+  // 영영 일어나지 않는다. 실플레이: 골드 거래가 승인됐는데 양 갈래 모두 effects 없음
+  it('판정 절차가 갈래 정산을 서술과 함께 확정하라고 지시한다', () => {
+    const body = adjudicationProcedureSection().body
+    expect(body, '굴림 뒤 정정 기회 없음').toContain('이 자리에서 비워 둔 것은 영영 일어나지 않는다')
+    expect(body, '판정에는 걸린 것이 있다').toContain('성공 갈래가 서술만 있고 세계는 그대로라면')
+    expect(body, '대가는 양 갈래 모두 행방 확정').toContain('그 대가의 행방을 확정한다')
+    expect(body, '무엇을 정할지는 재량, 정하는 것은 의무').toContain('아무것도 정하지 않는 것은 재량이 아니다')
+  })
+
   // 실플레이 관찰(khai 2026-08-06): 같은 자유행동 3연속에 세 번 다 DC 10 승인.
   // 누적 반영 지시가 전부 대인 문법이라 사물·장소 반복에는 참조할 문장이 없었다
   it('누적 반영의 대상이 상대가 아니라 대상 일반이다 — 사물·장소 포함', () => {
