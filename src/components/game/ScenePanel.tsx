@@ -19,6 +19,8 @@ interface ScenePanelProps {
   moveVeil?: boolean
   /** 나레이션 타이핑 완료 통지 — FX 나레이션 게이트 해제 신호 (GameScreenContainer 소유) */
   onNarrationDone?: (text: string) => void
+  /** 나레이션 스킵 신호 (Space — GameScreen 키바인딩). 클릭 스킵과 동일 효과 */
+  narrationSkipSeq?: number
   /** 전투·보스 돌입 팝인 — 재생 시퀀스 (null=평상시). 값이 바뀔 때마다 낙하 재생 */
   monsterPopInSeq?: number | null
   /** 몬스터 피격 — 스프라이트 플래시+떨림 재생 시퀀스 (피해 숫자는 SceneFxLayer) */
@@ -46,6 +48,14 @@ const MOVE_ARROWS: Record<MoveDirection, React.ReactNode> = {
 
 const DIRECTIONS: MoveDirection[] = ['up', 'down', 'left', 'right']
 
+/** 이동 단축키 힌트 — GameScreen의 WASD 바인딩(MOVE_KEY_CODES)과 방위 일치 */
+const MOVE_KEY_HINTS: Record<MoveDirection, string> = {
+  up: 'W',
+  down: 'S',
+  left: 'A',
+  right: 'D',
+}
+
 /** 인카운터 패널의 종류별 액센트·타이틀 — 행동 id에서 유도하는 표시용 매핑 (교섭 인카운터 폐지) */
 type EncounterPanelKind = 'combat' | 'trap'
 
@@ -71,6 +81,7 @@ export default function ScenePanel({
   narrationText,
   moveVeil = false,
   onNarrationDone,
+  narrationSkipSeq = 0,
   monsterPopInSeq = null,
   monsterHitSeq = null,
   onMove,
@@ -271,6 +282,9 @@ export default function ScenePanel({
                 >
                   {MOVE_ARROWS[target.direction]}
                   {target.label}
+                  <span className="key-hint" aria-hidden>
+                    {MOVE_KEY_HINTS[target.direction]}
+                  </span>
                   {!target.visited && (
                     <span className="btn-scene-move-badge" aria-hidden>
                       ?
@@ -286,7 +300,7 @@ export default function ScenePanel({
             화면 레벨에서 담당한다 — ali UI 폴리싱 ⑧: 대기→결과→굴림이 한 위치) */}
         {scene.centerActions.length > 0 && (
           <div className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2">
-            {scene.centerActions.map((action) => (
+            {scene.centerActions.map((action, index) => (
               <button
                 key={action.id}
                 type="button"
@@ -298,6 +312,12 @@ export default function ScenePanel({
                 onClick={() => onAction(action.id)}
               >
                 {action.label}
+                {/* 숫자 단축키 힌트 — 노출 순서 그대로 1부터 (GameScreen Digit 바인딩과 일치) */}
+                {index < 9 && (
+                  <span className="key-hint" aria-hidden>
+                    {index + 1}
+                  </span>
+                )}
               </button>
             ))}
           </div>
@@ -376,7 +396,12 @@ export default function ScenePanel({
         <span className="gm-portrait-slot" aria-hidden>
           <img src={GM_PORTRAITS.neutral} alt="" width={128} height={128} draggable={false} />
         </span>
-        <TypewriterText className="scene-description-text" text={narrationText} onDone={onNarrationDone} />
+        <TypewriterText
+          className="scene-description-text"
+          text={narrationText}
+          onDone={onNarrationDone}
+          skipSeq={narrationSkipSeq}
+        />
       </div>
     </section>
   )

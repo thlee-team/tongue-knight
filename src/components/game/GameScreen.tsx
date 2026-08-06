@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Terminal } from 'lucide-react'
 import AutoMapPanel from './AutoMapPanel'
@@ -21,7 +21,23 @@ import EndingScreen from './screens/EndingScreen'
 import LoadingScreen from './screens/LoadingScreen'
 import PrologueScreen from './screens/PrologueScreen'
 import { IS_DEV } from '@/lib/dev'
-import type { GameActionId, GameScreenVM, MonsterSpriteVM } from './viewModel'
+import type { GameActionId, GameScreenVM, MonsterSpriteVM, MoveDirection } from './viewModel'
+
+/** 씬 이동 단축키 — 물리 키(e.code) → 방위. 한글 IME 상태에서도 자판 위치가 불변이다 */
+const MOVE_KEY_CODES: Record<string, MoveDirection> = {
+  KeyW: 'up',
+  KeyA: 'left',
+  KeyS: 'down',
+  KeyD: 'right',
+}
+
+/** e.code가 빈 합성 이벤트(자동화 도구 등) 폴백 — 실키보드에선 위 code 매핑이 먼저 잡는다 */
+const MOVE_KEY_FALLBACK: Record<string, MoveDirection> = {
+  w: 'up',
+  a: 'left',
+  s: 'down',
+  d: 'right',
+}
 
 // DEV — FX 데모 패널이 열려 있는 동안 씬에 세우는 데모 몬스터 (실물 스프라이트 경로로
 // 피격 플래시·팝인·HP 증감 시인성을 검증하기 위한 대상 — 데모 이벤트의 demo-goblin과 동일 id)
@@ -70,6 +86,8 @@ interface GameScreenProps {
 // DEV 데모 트리거(FxDemoBar)는 연출 단독 검증용으로 유지한다
 export default function GameScreen({ vm, fx, awaitingVerdict = false, narrationText, moveVeil = false, onNarrationDone, actions, onBack }: GameScreenProps) {
   const [overlay, setOverlay] = useState<OverlayKind | null>(null)
+  // 나레이션 스킵 신호 (Space) — 증가할 때마다 TypewriterText가 클릭 스킵과 동일하게 완료
+  const [narrationSkipSeq, setNarrationSkipSeq] = useState(0)
   const [preview, setPreview] = useState<ScreenPreview | null>(null)
   const [fxDemoOpen, setFxDemoOpen] = useState(false)
   // DEV — GM 판정 대기 카드 데모 토글 (비동기 verdict 대기 인터페이스 미구현 —
@@ -121,6 +139,24 @@ export default function GameScreen({ vm, fx, awaitingVerdict = false, narrationT
   const activeOverlay = overlay === 'examine' && vm.monsterDetail === null ? null : overlay
   const anyModalOpen = activeOverlay !== null || gmGuideOpen
 
+  // 씬 단축키 대상 — 리스너는 안정 유지하고 값만 ref로 최신화 (매 렌더 재구독 방지).
+  // 노출 여부는 뷰모델이 이미 판정했다 (버튼과 같은 근거 — 빈 배열이면 자연히 no-op).
+  // 갱신은 effect에서 — 렌더 중 ref 쓰기 금지(react-compiler), keydown은 렌더 후에만 온다
+  const sceneKeys = {
+    moveTargets: vm.scene.moveTargets,
+    centerActions: vm.scene.centerActions,
+    onMove: actions.onMove,
+    onAction: actions.onAction,
+    blocked: anyModalOpen,
+    // 연출 재생 중(FX 큐 진행·이동 암전)에는 이동·행동 키를 잠근다 (ali 버그 리포트 —
+    // 걷기 연출 중 연타 이동 방지). Space 스킵은 예외 — 타이핑 빨리 감기가 목적이다
+    fxBusy: moveVeil || fx.current !== null || fx.pendingEvents.length > 0,
+  }
+  const sceneKeysRef = useRef(sceneKeys)
+  useEffect(() => {
+    sceneKeysRef.current = sceneKeys
+  })
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (verdictCardOpen) {
@@ -130,11 +166,38 @@ export default function GameScreen({ vm, fx, awaitingVerdict = false, narrationT
         return
       }
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return // 자유행동 입력 중에는 단축키 무시
-      if (e.key === 'n' || e.key === 'N') toggleOverlay('note')
+      if (e.key === 'n' || e.key === 'N') {
+        toggleOverlay('note')
+        return
+      }
       // Esc는 모달 닫기 전용 — 타이틀 복귀까지 겸하면 연타로 게임을 이탈하게 된다
-      else if (e.key === 'Escape') {
+      if (e.key === 'Escape') {
         setOverlay(null)
         setGmGuideOpen(false)
+        return
+      }
+      // 씬 행동 단축키 — WASD = 방위 이동, 숫자 1~n = 중앙 액션 노출 순서 (물리 키 e.code
+      // 기준 — 한글 IME여도 동작). 모달 열림 동안은 잠금 (백드롭이 포인터를 삼키는 것과 대칭)
+      const keys = sceneKeysRef.current
+      if (keys.blocked || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
+      const direction = MOVE_KEY_CODES[e.code] ?? MOVE_KEY_FALLBACK[e.key.toLowerCase()]
+      if (direction) {
+        if (keys.fxBusy) return // 연출 중 이동 금지 — 버튼과 달리 키는 연타가 쉽다
+        const target = keys.moveTargets.find((t) => t.direction === direction)
+        if (target) keys.onMove(target.nodeId)
+        return
+      }
+      const digit = /^Digit([1-9])$/.exec(e.code) ?? /^([1-9])$/.exec(e.key)
+      if (digit) {
+        if (keys.fxBusy) return
+        const action = keys.centerActions[Number(digit[1]) - 1]
+        if (action) keys.onAction(action.id)
+        return
+      }
+      // Space = 나레이션 타이핑 스킵 (클릭 스킵과 동일 — 게이트 빨리 감기). 스크롤 방지
+      if (e.code === 'Space' || e.key === ' ') {
+        e.preventDefault()
+        setNarrationSkipSeq((s) => s + 1)
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -161,6 +224,7 @@ export default function GameScreen({ vm, fx, awaitingVerdict = false, narrationT
         narrationText={narrationText}
         moveVeil={moveVeil}
         onNarrationDone={onNarrationDone}
+        narrationSkipSeq={narrationSkipSeq}
         monsterPopInSeq={monsterPopInSeq}
         monsterHitSeq={monsterHitSeq}
         onMove={actions.onMove}

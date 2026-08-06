@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
 import type { EndingInfo } from '@/core/ending'
 import type { LoadPoint } from '@/core/snapshot'
@@ -37,6 +38,23 @@ export default function EndingScreen({ ending, epilogue, summary, onTitle, onLoa
   const ready = epilogue !== null && done
   // 스킵은 도착한 텍스트의 타이핑에만 적용 — GM 대기(null)는 스킵 대상이 아니다 (프롤로그와 동일 문법)
   const typing = epilogue !== null && !done
+
+  // Space = 타이핑 스킵 (화면 클릭과 동일 문법 — PrologueScreen과 같은 바인딩).
+  // ready 후 로드 선택 버튼(autoFocus)의 네이티브 Space 활성화와 겹치지 않게 버튼 타깃 제외
+  const skipRef = useRef({ typing, skip })
+  useEffect(() => {
+    skipRef.current = { typing, skip }
+  })
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' && e.key !== ' ') return
+      if (e.target instanceof HTMLElement && e.target.closest('button, input, textarea')) return
+      e.preventDefault() // 페이지 스크롤 방지
+      if (skipRef.current.typing) skipRef.current.skip()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   return (
     <main
@@ -80,6 +98,7 @@ export default function EndingScreen({ ending, epilogue, summary, onTitle, onLoa
           }}
         >
           스킵
+          <span className="key-hint">Space</span>
         </button>
       )}
 
