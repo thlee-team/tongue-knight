@@ -9,6 +9,7 @@ import { effectsFromStateChanges } from '@/core/gmEffects'
 import type { StateChanges } from '@/core/stateChanges'
 import { ALLOW_MOCK_GM_DIRECTIVES } from '@/lib/dev'
 import { FALLBACK_AMBIENT, FALLBACK_PROLOGUE } from './fallbackContent'
+import { buildMapBrief } from './mapBrief'
 import { parseMockDirective, type MockDirective } from './mockDirective'
 import type {
   EpilogueRequest,
@@ -320,6 +321,8 @@ export function buildGenerateWorldRequest(state: GameState): GenerateWorldReques
     }),
     encounters,
     descriptions,
+    // 지도는 생성 입력이 아니라 **판정 턴이 세계를 알기 위한** 통로다 (decisions/0024)
+    map: buildMapBrief(state),
   }
 }
 

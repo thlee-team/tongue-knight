@@ -27,6 +27,8 @@ function baseContext() {
     player: { stats: state.player.stats, hp: state.player.hp, inventory: state.player.inventory },
     node: { id: 'f1-n1', floor: 1, kind: 'combat' as const },
     monster: { id: 'm1', stats: state.player.stats, persona: null },
+    discoveredNodeIds: state.discoveredNodeIds,
+    resolvedNodeIds: state.resolvedNodeIds,
     history: [] as string[],
   }
 }

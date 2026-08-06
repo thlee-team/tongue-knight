@@ -23,6 +23,8 @@ function baseContext() {
     turnId: 'turn-1',
     player: { stats: state.player.stats, hp: state.player.hp, inventory: state.player.inventory },
     node: { id: 'f1-n1', floor: 1, kind: 'combat' as const },
+    discoveredNodeIds: state.discoveredNodeIds,
+    resolvedNodeIds: state.resolvedNodeIds,
     history: [] as string[],
   }
 }

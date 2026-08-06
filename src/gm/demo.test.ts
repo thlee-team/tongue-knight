@@ -45,6 +45,8 @@ describe('mock GM 데모 — 전체 플로우 출력', () => {
       node: { id: combatNode?.nodeId ?? 'f1-n1', floor: 1, kind: 'combat' as const },
       monster: { id: monsterId, stats: state.monsters[monsterId].stats, persona: state.monsters[monsterId].persona },
       freeAction: { usesLeft: 3, retriesLeft: null },
+      discoveredNodeIds: state.discoveredNodeIds,
+      resolvedNodeIds: state.resolvedNodeIds,
       history: [],
     }
 

@@ -220,6 +220,8 @@ describe('긴 서술은 잘라서 내보낸다', () => {
       userInput: '말을 건다',
       player: PLAYER,
       node: { id: 'f1-n1', floor: 1, kind: 'none' },
+      discoveredNodeIds: ['f1-n1'],
+      resolvedNodeIds: [],
       history: [],
     })
 
@@ -241,6 +243,8 @@ describe('긴 서술은 잘라서 내보낸다', () => {
       userInput: '말을 건다',
       player: PLAYER,
       node: { id: 'f1-n1', floor: 1, kind: 'none' },
+      discoveredNodeIds: ['f1-n1'],
+      resolvedNodeIds: [],
       history: [],
     })
     expect(v.narration).toBe('짧다. 그뿐이다.')
@@ -280,6 +284,8 @@ describe('턴 요청 aux — 인벤토리 수량 동봉', () => {
         ],
       },
       node: { id: 'f1-n1', floor: 1, kind: 'none' },
+      discoveredNodeIds: ['f1-n1'],
+      resolvedNodeIds: [],
       history: [],
     })
     const sent = driver.calls.flatMap((c) => c.messages).map((m) => m.content).join('\n')
@@ -471,6 +477,15 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
     expect(body, '자유행동 잔여가 실려야 한다').toContain('usesLeft')
     expect(turnCall.system, '룰·세계관이 안정 구간에 실려야 한다').toContain('수정 광산')
     expect(turnCall.schema, '구조화 출력 스키마가 실려야 한다').toBeDefined()
+
+    // 지도는 판 내내 불변이라 **안정 구간**에 (캐시 프리픽스), 발견 여부는 매 턴 바뀌므로
+    // **변동 구간**에 (decisions/0024). 뒤바뀌면 캐시가 매 턴 깨지거나 규율이 굳는다
+    expect(turnCall.system, '지도가 안정 구간에 실려야 한다').toContain('던전 지도')
+    for (const node of state.map.flatMap((f) => f.nodes)) {
+      expect(turnCall.system, `${node.id}가 지도에 없다`).toContain(node.id)
+    }
+    expect(body, '발견 목록은 변동 구간에 실려야 한다').toContain('discoveredNodeIds')
+    expect(body, '해소 목록도 변동 구간에 — 비어 있어도 싣는다').toContain('resolvedNodeIds')
   })
 
   // 갈래 번들의 어댑터 통과 검증 — effects JSON 문자열(전송 표현)이 파싱된 객체로 전달된다
@@ -500,6 +515,8 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
       userInput: '근무표를 들이민다',
       player: { stats: { vitality: 10, attack: 10, defense: 10, tongue: 12, luck: 10 }, hp: 20, inventory: [] },
       node: { id: 'n1', floor: 1, kind: 'boss' },
+      discoveredNodeIds: ['f1-n1'],
+      resolvedNodeIds: [],
       history: [],
     })
     expect(r.outcomes).toEqual({
@@ -571,6 +588,8 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
       },
       player: { stats: { vitality: 10, attack: 10, defense: 10, tongue: 12, luck: 10 }, hp: 20, inventory: [] },
       node: { id: 'n1', floor: 1, kind: 'boss' },
+      discoveredNodeIds: ['f1-n1'],
+      resolvedNodeIds: [],
       history: [],
     })
     // 어댑터가 최상위 effects를 계약으로 옮겨야 session이 교정 정산을 적용할 수 있다
@@ -585,6 +604,8 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
       userInput: '근무표를 들이민다',
       player: { stats: { vitality: 10, attack: 10, defense: 10, tongue: 12, luck: 10 }, hp: 20, inventory: [] },
       node: { id: 'n1', floor: 1, kind: 'boss' },
+      discoveredNodeIds: ['f1-n1'],
+      resolvedNodeIds: [],
       history: [],
     })
     const snap = first.gm.snapshotConversation!()
@@ -599,6 +620,8 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
       userInput: '아까 하던 근무표 이야기를 이어간다',
       player: { stats: { vitality: 10, attack: 10, defense: 10, tongue: 12, luck: 10 }, hp: 20, inventory: [] },
       node: { id: 'n1', floor: 1, kind: 'boss' },
+      discoveredNodeIds: ['f1-n1'],
+      resolvedNodeIds: [],
       history: [],
     })
     // 이전 판의 대화(유저 입력)가 새 클라이언트의 프롬프트에 이력으로 실린다
@@ -607,6 +630,31 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
       .messages.map((m) => m.content)
       .join('\n')
     expect(body).toContain('근무표를 들이민다')
+  })
+
+  // 이어하기는 generateWorld 없이 턴부터 시작한다 — 지도를 스냅샷에 안 실으면 그 판은
+  // GM이 끝까지 지도를 모른 채 판정한다 (decisions/0024). 세계 해석(brief)과 같은 함정이다
+  it('스냅샷이 지도까지 나른다 — 새로고침으로 이어한 판도 지도를 안다 (decisions/0024)', async () => {
+    const first = makeClient()
+    const { state } = await startNewGame(first.gm, createSeededRng(9))
+    const snap = first.gm.snapshotConversation!()
+
+    const second = makeClient()
+    second.gm.restoreConversation!(snap)
+    const before = second.driver.calls.length
+    await second.gm.turn({
+      turnId: 'r1',
+      turnType: 'free-action',
+      userInput: '주위를 둘러본다',
+      player: { stats: { vitality: 10, attack: 10, defense: 10, tongue: 12, luck: 10 }, hp: 20, inventory: [] },
+      node: { id: state.currentNodeId, floor: 1, kind: 'none' },
+      discoveredNodeIds: state.discoveredNodeIds,
+      resolvedNodeIds: [],
+      history: [],
+    })
+    const system = second.driver.calls[before].system ?? ''
+    expect(system, '복원한 판에 지도가 없다').toContain('던전 지도')
+    expect(system).toContain(state.map[0].endNodeId)
   })
 
   it('엔진이 실패하면 던진다 — session.ts의 폴백 계층이 받아야 한다', async () => {
@@ -627,6 +675,8 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
         userInput: '문을 민다',
         player: { stats: { vitality: 10, attack: 10, defense: 10, tongue: 10, luck: 10 }, hp: 20, inventory: [] },
         node: { id: 'n1', floor: 1, kind: 'boss' },
+        discoveredNodeIds: ['f1-n1'],
+        resolvedNodeIds: [],
         history: [],
       }),
     ).rejects.toThrow()

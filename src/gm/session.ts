@@ -473,6 +473,10 @@ function buildTurnBase(state: GameState, args: Pick<PersuasionArgs, 'monsterId' 
         .map((m) => m.id),
       nodes: state.map.flatMap((f) => f.nodes.map((n) => n.id)),
     },
+    // 지도(안정 구간)에 대응하는 변동 구간 — 어디까지 밝혀졌고 무엇이 끝났는지
+    // (decisions/0024). 지도는 판 내내 고정이라 캐시에 남고, 이 둘만 매 턴 바뀐다
+    discoveredNodeIds: state.discoveredNodeIds,
+    resolvedNodeIds: state.resolvedNodeIds,
     history: args.history ?? [],
     // 컨텍스트 내 대화 이력 (khai-0804a) — 역제안 후 재시도가 흐름을 잇는 근거.
     // 재판단(rejudge) 요청에도 base로 함께 실린다

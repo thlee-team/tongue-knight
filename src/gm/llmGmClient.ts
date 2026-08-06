@@ -42,6 +42,7 @@ import type {
   EncounterDetail,
 } from './types'
 import { FALLBACK_PROLOGUE } from './fallbackContent'
+import { mapSections, type WorldMapBrief } from './mapBrief'
 import { createMockGm } from './mockGm'
 
 export interface LlmGmClientOptions {
@@ -87,15 +88,23 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
   /** 시작 생성이 해석한 이번 판의 세계 — 판정 턴의 안정 구간에 얹는다 */
   let worldBrief: ScenarioBrief | null = null
 
+  /**
+   * 이번 판의 던전 지도 (decisions/0024) — 절차 생성 결과라 판 내내 불변이다.
+   * worldBrief와 같은 자리에 붙들었다가 턴 세션의 안정 구간에 함께 얹는다
+   */
+  let worldMap: WorldMapBrief | null = null
+
   /** 세션마다 붙는 시나리오 원문 — 이 게임이 어느 세계인지 */
   const scenarioSection = { id: 'scenario-raw', title: '시나리오', body: scenario.trim() }
 
   /**
    * 턴 세션은 게임 한 판 내내 유지된다 — 맥락 연속성이 여기에 쌓인다.
    *
-   * 안정 구간에 **시나리오와 해석 결과를 얹는다.** 안 얹으면 GM이 세계를 모른 채
-   * 판정한다 — 마법이 없는 세계에서 "손끝에 불꽃을 피운다"를 승인하고 불꽃이 피어오르는
-   * 서술까지 붙였다(전 구간 품질 체크로 확인). 층 테마·보스·소품도 여기서 온다.
+   * 안정 구간에 **시나리오와 해석 결과, 그리고 던전 지도를 얹는다.** 안 얹으면 GM이
+   * 세계를 모른 채 판정한다 — 마법이 없는 세계에서 "손끝에 불꽃을 피운다"를 승인하고
+   * 불꽃이 피어오르는 서술까지 붙였다(전 구간 품질 체크로 확인). 층 테마·보스·소품도
+   * 여기서 온다. 지도는 노드 연결과 배치를 준다 (decisions/0024) — 셋 다 판 내내
+   * 불변이므로 캐시 프리픽스가 유지된다. 현재 위치·발견 여부는 변동 구간(aux) 몫이다.
    *
    * 첫 턴에 만든다. 정상 플로우에서는 그 전에 generateWorld가 끝나 있다 — 그래서
    * 해석 결과가 들어간다. 세이브 로드처럼 생성 없이 턴부터 시작하면 원문만 들어가고,
@@ -104,7 +113,11 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
   const turnSession = (): PromptSession =>
     (session ??= engine.session({
       sessionId: `${sessionId}-turn`,
-      stable: [scenarioSection, ...(worldBrief ? scenarioSections(worldBrief) : [])],
+      stable: [
+        scenarioSection,
+        ...(worldBrief ? scenarioSections(worldBrief) : []),
+        ...(worldMap ? mapSections(worldMap) : []),
+      ],
     }))
 
   return {
@@ -121,6 +134,8 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
 
       // 판정 턴이 이 세계를 알고 판정하도록 붙들어 둔다 (turnSession 참고)
       worldBrief = world.brief
+      // 지도도 같은 자리에 — 요청에 실려 온 절차 생성 결과 그대로다 (decisions/0024)
+      worldMap = request.map
 
       const generated: GenerateWorldResponse = {
         personas: Object.fromEntries(world.personas.map((p) => [p.monsterId, toPersona(p)])),
@@ -224,17 +239,18 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
 
     /** 대화 맥락 스냅샷 — 세이브에 실려 새로고침 복원 시 GM 기억을 되살린다 (0013 후속) */
     snapshotConversation(): unknown {
-      // worldBrief도 함께 싣는다 — 복원 판은 generateWorld 없이 턴부터 시작하므로,
-      // 안 실으면 GM이 세계 해석 없이 판정한다 (turnSession 안정 구간 주석 참고)
-      return { brief: worldBrief, conversation: session ? session.snapshot() : null }
+      // worldBrief·지도도 함께 싣는다 — 복원 판은 generateWorld 없이 턴부터 시작하므로,
+      // 안 실으면 GM이 세계 해석도 지도도 없이 판정한다 (turnSession 안정 구간 주석 참고)
+      return { brief: worldBrief, map: worldMap, conversation: session ? session.snapshot() : null }
     },
 
     restoreConversation(snapshot: unknown): void {
       if (typeof snapshot !== 'object' || snapshot === null) return
-      const snap = snapshot as { brief?: ScenarioBrief | null; conversation?: unknown }
-      // brief는 세션 생성 **전에** 되살린다 — turnSession의 안정 구간이 저장 당시와 같은
+      const snap = snapshot as { brief?: ScenarioBrief | null; map?: WorldMapBrief | null; conversation?: unknown }
+      // brief·지도는 세션 생성 **전에** 되살린다 — turnSession의 안정 구간이 저장 당시와 같은
       // 바이트로 구성되어야 스냅샷 지문이 일치한다 (conversation.restore 경고 방지)
       if (snap.brief && !worldBrief) worldBrief = snap.brief
+      if (snap.map && !worldMap) worldMap = snap.map
       if (typeof snap.conversation === 'object' && snap.conversation !== null) {
         const warning = turnSession().restore(snap.conversation as Parameters<PromptSession['restore']>[0])
         if (warning) options.onProgress?.('restore-warn', warning)
@@ -462,5 +478,11 @@ function turnAux(request: GMTurnRequest): Record<string, unknown> {
   // effects 대상 후보 (RULES.md 10절) — GM은 이 안에서만 ID를 고른다. 안 실으면
   // 프롬프트가 effects를 내도 ID가 환각이라 core 검증에서 전부 반려된다
   if (request.candidates) aux.candidates = request.candidates
+  // 지도의 변동 구간 (decisions/0024) — 안정 구간의 배치표를 어디까지 말해도 되는지
+  // 가르는 기준이다. 규율 문구가 이 **키 이름을 그대로 지목**하므로 이름을 바꾸면
+  // mapSections도 함께 고쳐야 한다. 빈 배열도 싣는다 — 키가 없으면 "해소된 것이 없다"와
+  // "모른다"를 GM이 구분할 수 없고, 아끼는 것은 스무 자 남짓이다
+  aux.discoveredNodeIds = request.discoveredNodeIds
+  aux.resolvedNodeIds = request.resolvedNodeIds
   return aux
 }

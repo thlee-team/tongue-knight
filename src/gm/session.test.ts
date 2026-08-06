@@ -770,6 +770,28 @@ describe('GM effects 채널 (RULES.md 10절, decisions/0010)', () => {
     expect(seen!.candidates!.monsters).toContain(state.boss.monsterId)
   })
 
+  it('판정 요청에 발견·해소 노드 목록이 동봉된다 — 지도 열람 범위의 기준선 (decisions/0024)', async () => {
+    const state = newGame()
+    // 한 곳을 해소한 판 — 끝난 인카운터를 GM이 아직 있는 것처럼 쓰지 않게 하는 통로다
+    state.resolvedNodeIds = [state.map[0].nodes[1].id]
+    let seen: GMTurnRequest | null = null
+    const gm = stubGm({
+      'free-action': (req) => {
+        seen = req
+        return APPROVE_DC1(req)
+      },
+    })
+    await runPersuasion({
+      gm, rng: createSeededRng(1), state, narrative: null,
+      freeAction: createFreeActionState(), turnType: 'free-action',
+      userInput: '주위를 살핀다', turnId: 't1',
+    })
+    // 시작 노드는 언제나 발견 상태다 (initializeGame) — 목록이 비면 규율의 기준선이 사라진다
+    expect(seen!.discoveredNodeIds).toEqual(state.discoveredNodeIds)
+    expect(seen!.discoveredNodeIds.length).toBeGreaterThan(0)
+    expect(seen!.resolvedNodeIds).toEqual(state.resolvedNodeIds)
+  })
+
   it('기록된 flags·노트가 다음 판정 요청에 동봉된다 — 기억 읽기 통로 (decisions/0013 후속)', async () => {
     const state = newGame()
     // GM이 앞선 턴에 effects(flags·note)로 새겨 둔 상태를 재현
