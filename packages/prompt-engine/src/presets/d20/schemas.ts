@@ -175,7 +175,10 @@ export function adjudicationSchema(ruleset: D20Ruleset): JsonSchema {
       success: outcome('주사위가 성공했을 때의'),
       failure: outcome('실패했을 때의 — 막다른 길이 아니라 상황이 달라지게'),
     }),
-    attitudeDelta: { type: 'integer', description: '상대의 태도 변화. -3~+3 정도' },
+    // attitudeDelta는 두지 않는다 — 갈래 번들(decisions/0013)에서 태도 변화는 성공/실패
+    // 갈래마다 다르므로 최상위 필드로는 표현할 수 없고, 어댑터도 읽지 않던 고아 필드였다
+    // (생성-후-폐기: 출력 토큰 낭비 + "태도를 전달했다"는 착각으로 flags 기록을 막는다).
+    // 수치 태도는 갈래 내 adjust-attitude effect로 도입 예정 (후속 트랙 — khai 2026-08-06)
     effects: effectsAsStrings('재판단(rejudge) 응답 전용 — 교정된 정산. 판정 턴에서는 outcomes 갈래에 넣는다'),
   })
 }

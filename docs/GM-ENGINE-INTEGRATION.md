@@ -217,8 +217,7 @@ const r = await session.ask({
       "narration": "코웃음 치며 곡괭이를 고쳐 쥔다. 다만 눈길이 통로 안쪽을 한 번 훑는다.",
       "effects": ["{\"type\":\"stats\",\"changes\":{\"hp\":-2}}"]
     }
-  },
-  "attitudeDelta": 1
+  }
 }
 ```
 
@@ -244,7 +243,9 @@ const r = await session.ask({
 
 **`GMTurnResponse`로 축약** — `{ turnId, verdict, narration, diceRoll, outcomes }`.
 outcomes 갈래의 effects 문자열은 어댑터를 거치며 파싱된 객체로 전달된다.
-`difficulty`·`rationale`·`leverageImpact`·`attitudeDelta`는 계약 밖이므로 버린다.
+`difficulty`·`rationale`·`leverageImpact`는 계약 밖이므로 버린다.
+(구 `attitudeDelta`는 스키마에서 제거 — 갈래 번들에서 태도 변화는 갈래마다 달라
+최상위 필드로 표현 불가. 수치 태도는 갈래 내 adjust-attitude effect로 도입 예정)
 
 **이후 플로우 — 여기가 핵심이다 (decisions/0013)**
 
