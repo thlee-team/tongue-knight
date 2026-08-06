@@ -11,12 +11,15 @@
 // 종속이라 재생하지 않는다 — 턴에서 소비하는 건 여전히 DC뿐이고, 준비 폴백의
 // outcomes(입력 무관 사전 생성물)만 서술 한정으로 보존한다.
 
+import { extractEmbeddedEffects } from '@tongue-knight/prompt-engine/presets/d20'
 import type { EncounterKind, MonsterTraits, Persona, Verdict } from '@/core/types'
+import type { GMEffect } from '@/core/gmEffects'
 import type {
   EpilogueRequest,
   EpilogueResponse,
   GenerateWorldRequest,
   GenerateWorldResponse,
+  GMOutcome,
   GMResponse,
   GMTurnRequest,
   GMTurnResponse,
@@ -88,17 +91,33 @@ export interface MockContentPack {
 
 // ── 증류 ─────────────────────────────────────────────────────────────────────
 
+/** 재생 맵에서도 유효한 정산형 effect — id를 참조하지 않는 부류 (그 외는 캡처 시드 종속) */
+const REPLAY_SAFE_EFFECTS = new Set(['stats', 'items', 'flags', 'note'])
+
 /**
- * effects·stateChanges를 벗겨낸 안전한 GMResponse — 폴백 보존용.
- * outcomes는 갈래 서술만 남긴다 (갈래 effects의 id 참조는 재생 맵에서 무효)
+ * id 참조 effects·stateChanges를 벗겨낸 안전한 GMResponse — 폴백 보존용.
+ *
+ * - 갈래 effects 중 **정산형(stats/items/flags/note)은 보존**한다 — id를 참조하지
+ *   않아 어떤 재생 맵에서도 유효하고, 버리면 함정 폴백의 피해 정산이 사라진다
+ *   (Codex 리뷰 P1 PR #44). id 참조형(몬스터·노드 대상)은 캡처 시드 종속이라 버린다
+ * - narration에 박힌 effect JSON도 같은 리뷰에서 실증된 오염이다 — 회수해서
+ *   위와 같은 잣대로 보존한다 (extractEmbeddedEffects). 정제 없이 재생하면
+ *   원시 JSON이 화면 서술로 노출된다
  */
-function sanitizeResponse(response: GMResponse): GMResponse {
-  const safe: GMResponse = { verdict: response.verdict, narration: response.narration }
+export function sanitizeResponse(response: GMResponse): GMResponse {
+  const branch = (o: GMOutcome): GMOutcome => {
+    const cut = extractEmbeddedEffects(o.narration)
+    const effects = [...(o.effects ?? []), ...(cut.effects as GMEffect[])].filter((e) =>
+      REPLAY_SAFE_EFFECTS.has(e.type),
+    )
+    return effects.length > 0 ? { narration: cut.text, effects } : { narration: cut.text }
+  }
+  const safe: GMResponse = { verdict: response.verdict, narration: extractEmbeddedEffects(response.narration).text }
   if (response.diceRoll) safe.diceRoll = { ...response.diceRoll }
   if (response.outcomes) {
     safe.outcomes = {
-      success: { narration: response.outcomes.success.narration },
-      failure: { narration: response.outcomes.failure.narration },
+      success: branch(response.outcomes.success),
+      failure: branch(response.outcomes.failure),
     }
   }
   return safe

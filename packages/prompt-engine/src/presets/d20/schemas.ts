@@ -227,9 +227,54 @@ function normalizeEffects(effects: unknown): unknown {
  * `flags`는 스키마 제약 때문에 `[{key,value}]`로 받지만 게임은 Record를 기대한다 —
  * 구 stateChanges.flags와 effects(최상위·outcomes 갈래)의 flags.set 모두 해당한다.
  */
+/**
+ * narration 문자열에 박힌 effect JSON 회수 (Codex 리뷰 P1 PR #44).
+ *
+ * 모델이 "effects는 JSON 객체를 문자열로 담는다"는 규약을 서술 필드로 오해석해,
+ * 실캡처에서 두 형태가 확인됐다: `[[EFFECTS]][{...}]` 자작 마커, 생 JSON 한 줄.
+ * 걸러내지 않으면 원시 JSON이 화면 서술로 나가고 의도한 정산은 사라진다.
+ * 판정은 줄 단위 — 줄 전체가 effect 형태({"type":...} 객체 또는 그 배열)로 파싱될
+ * 때만 서술에서 정산으로 옮긴다. 산문 줄이 통째로 effect JSON인 경우는 없다.
+ */
+export function extractEmbeddedEffects(text: string): { text: string; effects: unknown[] } {
+  const effects: unknown[] = []
+  const kept: string[] = []
+  for (const line of text.split('\n')) {
+    const candidate = line.trim().replace(/^\[\[\s*EFFECTS\s*\]\]/i, '').trim()
+    if (candidate.startsWith('{') || candidate.startsWith('[')) {
+      try {
+        const parsed: unknown = JSON.parse(candidate)
+        const items = Array.isArray(parsed) ? parsed : [parsed]
+        const effectLike = (e: unknown) =>
+          typeof e === 'object' && e !== null && typeof (e as { type?: unknown }).type === 'string'
+        if (items.length > 0 && items.every(effectLike)) {
+          effects.push(...items)
+          continue
+        }
+      } catch {
+        // JSON이 아니다 — 산문으로 유지
+      }
+    }
+    kept.push(line)
+  }
+  return { text: kept.join('\n').trim(), effects }
+}
+
 export function normalizeAdjudication(raw: unknown): unknown {
   if (typeof raw !== 'object' || raw === null) return raw
   let value = raw as Record<string, unknown>
+
+  // narration에 박힌 effect JSON 회수 — 서술은 산문만 남기고 정산은 effects 채널로
+  if (typeof value.narration === 'string') {
+    const cut = extractEmbeddedEffects(value.narration)
+    if (cut.effects.length > 0) {
+      value = {
+        ...value,
+        narration: cut.text,
+        effects: [...(Array.isArray(value.effects) ? value.effects : []), ...cut.effects],
+      }
+    }
+  }
 
   // effects — 최상위(rejudge 응답) + outcomes 갈래 (decisions/0013)
   if (Array.isArray(value.effects)) value = { ...value, effects: normalizeEffects(value.effects) }
@@ -239,9 +284,22 @@ export function normalizeAdjudication(raw: unknown): unknown {
     const next: Record<string, unknown> = { ...branches }
     for (const key of ['success', 'failure']) {
       const branch = next[key]
-      if (typeof branch === 'object' && branch !== null && Array.isArray((branch as Record<string, unknown>).effects)) {
-        next[key] = { ...(branch as object), effects: normalizeEffects((branch as Record<string, unknown>).effects) }
+      if (typeof branch === 'string') {
+        // 구형 문자열 갈래 — 서술 정제만 한다 (회수한 정산을 실을 자리가 없어 버린다)
+        const cut = extractEmbeddedEffects(branch)
+        if (cut.text !== branch) next[key] = cut.text
+        continue
       }
+      if (typeof branch !== 'object' || branch === null) continue
+      let b = branch as Record<string, unknown>
+      if (typeof b.narration === 'string') {
+        const cut = extractEmbeddedEffects(b.narration)
+        if (cut.effects.length > 0) {
+          b = { ...b, narration: cut.text, effects: [...(Array.isArray(b.effects) ? b.effects : []), ...cut.effects] }
+        }
+      }
+      if (Array.isArray(b.effects)) b = { ...b, effects: normalizeEffects(b.effects) }
+      next[key] = b
     }
     value = { ...value, outcomes: next }
   }

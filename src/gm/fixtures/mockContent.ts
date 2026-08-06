@@ -215,7 +215,15 @@ export const MOCK_CONTENT: MockContentPack | null = {
             "narration": "삐걱대는 지점을 피해 딛는다.\n바닥이 흔들리지만 무너지진 않는다."
           },
           "failure": {
-            "narration": "발밑이 순간 꺼져 내린다.\n몸이 휘청하며 아래로 쏠린다.\n[[EFFECTS]][{\"type\":\"stats\",\"changes\":{\"hp\":-3}}]"
+            "narration": "발밑이 순간 꺼져 내린다.\n몸이 휘청하며 아래로 쏠린다.",
+            "effects": [
+              {
+                "type": "stats",
+                "changes": {
+                  "hp": -3
+                }
+              }
+            ]
           }
         }
       },
@@ -300,7 +308,15 @@ export const MOCK_CONTENT: MockContentPack | null = {
             "narration": "몸을 낮춰 실선을 피해 지나간다.\n먼지만 살짝 떨어질 뿐 아무 일도 없다."
           },
           "failure": {
-            "narration": "지지대가 무너지며 돌조각이 쏟아진다.\n어깨를 스치며 둔탁한 통증이 퍼진다.\n{\"type\":\"stats\",\"changes\":{\"hp\":-4}}"
+            "narration": "지지대가 무너지며 돌조각이 쏟아진다.\n어깨를 스치며 둔탁한 통증이 퍼진다.",
+            "effects": [
+              {
+                "type": "stats",
+                "changes": {
+                  "hp": -4
+                }
+              }
+            ]
           }
         }
       }

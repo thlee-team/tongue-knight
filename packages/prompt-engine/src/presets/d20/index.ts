@@ -10,6 +10,7 @@ export {
   descriptionSchema,
   encounterDetailSchema,
   epilogueSchema,
+  extractEmbeddedEffects,
   narrationOnlySchema,
   normalizeAdjudication,
   personaSchema,
