@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from 'lucide-react'
 import { BOSS_SPRITE, GM_PORTRAITS, sceneBackgroundOf } from './gameAssets'
 import MonsterSprite from './MonsterSprite'
+import PixelShield from './PixelShield'
 import TypewriterText from './TypewriterText'
 import type { GameActionId, MoveDirection, MoveTargetVM, SceneVM } from './viewModel'
 
@@ -56,44 +57,6 @@ const ENCOUNTER_PANEL_TITLES: Record<EncounterPanelKind, string> = {
 function encounterPanelKindOf(actionIds: GameActionId[]): EncounterPanelKind {
   if (actionIds.includes('trap-disarm')) return 'trap'
   return 'combat'
-}
-
-/**
- * 픽셀아트 방패 — 몬스터 방어 태세 아이콘 (decisions/0017 monsterDefendActive).
- * 강철 몸체 + 랜턴색 십자 문장, 10×12 픽셀 격자를 SVG rect로 그린다 (crispEdges)
- */
-const SHIELD_ROWS = [
-  '.oooooooo.',
-  'ollllllllo',
-  'olllgglllo',
-  'olllgglllo',
-  'olgggggglo',
-  'olgggggglo',
-  'olllgglllo',
-  'ommmggmmmo',
-  '.ommggmmo.',
-  '.ommmmmmo.',
-  '..ommmmo..',
-  '...oooo...',
-]
-
-const SHIELD_COLORS: Record<string, string> = {
-  o: 'oklch(0.28 0.03 250)', // 테두리 — 어두운 강철
-  l: 'oklch(0.72 0.04 250)', // 상판 — 밝은 강철
-  m: 'oklch(0.5 0.05 250)', // 하판 — 그늘
-  g: 'oklch(0.82 0.13 85)', // 십자 문장 — 랜턴 앰버
-}
-
-function PixelShield() {
-  return (
-    <svg viewBox="0 0 10 12" width={30} height={36} shapeRendering="crispEdges" aria-hidden>
-      {SHIELD_ROWS.flatMap((row, y) =>
-        [...row].map((ch, x) =>
-          ch === '.' ? null : <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={SHIELD_COLORS[ch]} />,
-        ),
-      )}
-    </svg>
-  )
 }
 
 // 중앙 씬 패널 — 헤더(장소) / 640×360 풀블리드 스테이지 / GM 묘사 텍스트.

@@ -1285,6 +1285,16 @@
     filter: drop-shadow(0 2px 3px oklch(0 0 0 / 0.5));
   }
 
+  /* 플레이어 방어 태세 — 상태 초상 로켓 우상단 픽셀 방패 (combat.defendActive,
+     몬스터 씬 방패와 같은 어휘. 로켓 프레임에 살짝 걸치게 띄운다) */
+  .hero-shield {
+    position: absolute;
+    right: -9px;
+    top: -7px;
+    z-index: 2;
+    filter: drop-shadow(0 2px 3px oklch(0 0 0 / 0.55));
+  }
+
   /* 몬스터 우물쭈물 — 우측 상단 땀방울 루프 (monsterIdleStreak 유지 동안 infinite,
      상태 해제 시 요소 제거로 종료). reduced-motion에서는 정지 표시 */
   .monster-sweat {

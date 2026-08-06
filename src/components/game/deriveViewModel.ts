@@ -120,6 +120,8 @@ export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
       maxHp: game.player.stats.vitality,
       tongue: game.player.stats.tongue,
       portrait: 'neutral', // verdict 리액션 표정은 FX가 덮어쓴다 (StatusPanel portraitOverride)
+      // 방어 태세 — 몬스터(씬 방패)와 대칭. 진행 중 전투에만 성립한다
+      defending: phase === 'combat' && combat?.status === 'ongoing' && combat.defendActive === true,
       freeAction: {
         enabled: canPersuade,
         remainingUses: freeAction?.usesLeft ?? 0,

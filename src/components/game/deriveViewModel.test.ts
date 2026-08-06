@@ -255,6 +255,11 @@ describe('deriveViewModel — 전투 국면 (RULES.md 4절)', () => {
     const { input, monsterId } = combatInput(1)
     const base = deriveGameScreenVM(input)
     expect(base.scene.monster).toMatchObject({ defending: false, fidgeting: false })
+    // 플레이어 방어 태세는 상태(초상 로켓 방패) 쪽 — 몬스터 방패와 대칭 어휘
+    expect(base.status.defending).toBe(false)
+    expect(
+      deriveGameScreenVM({ ...input, combat: { ...input.combat!, defendActive: true } }).status.defending,
+    ).toBe(true)
     const flagged = deriveGameScreenVM({
       ...input,
       combat: { ...input.combat!, monsterDefendActive: true, monsterIdleStreak: 1 },

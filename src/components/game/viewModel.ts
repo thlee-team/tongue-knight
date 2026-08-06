@@ -167,6 +167,8 @@ export interface StatusVM {
   tongue: number
   /** 초상화 표정 — verdict 리액션 3종 (ART.md) */
   portrait: 'neutral' | 'pleased' | 'flustered'
+  /** 플레이어 방어 태세 (combat.defendActive) — 초상 로켓의 픽셀 방패 표시 근거 (RULES.md 4절) */
+  defending: boolean
   freeAction: FreeActionVM
 }
 
