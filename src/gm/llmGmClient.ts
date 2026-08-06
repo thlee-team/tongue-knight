@@ -10,7 +10,7 @@
 // **실패하면 던진다.** session.ts의 폴백 계층(준비 폴백 → 하드코딩 안전망)이 받아야 하는데,
 // 여기서 임의의 응답을 만들어 돌려주면 그 계층이 건너뛰어진다 (RULES.md 10절).
 
-import { AMBIENT_COUNT } from '@/core/ambient'
+import { AMBIENT_COUNT, sanitizeAmbient } from '@/core/ambient'
 import type { PromptEngine, PromptSession } from '@tongue-knight/prompt-engine'
 import {
   adjudicationSchema,
@@ -129,8 +129,10 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
         ),
         descriptionDetails: Object.fromEntries(world.descriptions.map((d) => [d.nodeId, d.steps])),
         clueTexts: Object.fromEntries(world.clues.map((c) => [c.clueId, c.text])),
-        // 전 맵 공용 3줄 — 노드 배분은 core가 nodeId로 계산한다 (decisions/0022)
-        ambientTexts: world.brief?.ambient ?? [],
+        // 전 맵 공용 3줄 — 노드 배분은 core가 nodeId로 계산한다 (decisions/0022).
+        // 스키마 description은 런타임 제약이 아니라 규약 위반이 그대로 통과한다 —
+        // 채택 전에 정제하고(중복·개행·길이), 모자란 만큼은 아래 누락 보정이 메운다
+        ambientTexts: sanitizeAmbient(world.brief?.ambient, ruleset.narration.maxLineChars),
         prologue: world.brief
           ? { title: world.brief.title, paragraphs: world.brief.prologue, objective: world.brief.goal }
           : structuredClone(FALLBACK_PROLOGUE),

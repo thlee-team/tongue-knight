@@ -26,6 +26,33 @@ function fingerprint(text: string): number {
   return h
 }
 
+/**
+ * 생성물을 채택 가능한 후보로 정제한다 (RULES.md 8절 — Codex 리뷰 P1 PR #48).
+ *
+ * 스키마 description은 런타임 제약이 아니다. "비어 있지 않은 문자열 3개"만 지키면
+ * 같은 문장 3개도, 개행이 섞인 긴 문단도 그대로 채택됐다 — 전자는 원래의 반복 문제가
+ * 그대로 재현되는 것이고 후자는 나레이션 패널 규약(LORE 7절)이 깨지는 것이다.
+ *
+ * **재요청하지 않고 버린다.** 서술 규약 위반은 반려가 아니라 정제한다는 기존 판단과
+ * 같다 (llmGmClient의 trimSentences — 판정 턴 재요청은 8초를 더 쓴다). 여기서 줄이
+ * 모자라면 호출자의 누락 보정이 준비된 문구로 메운다.
+ *
+ * @param maxLineChars 한 줄 상한. 룰셋 값(D20Ruleset.narration.maxLineChars)을 받는다
+ */
+export function sanitizeAmbient(texts: readonly unknown[] | undefined, maxLineChars: number): string[] {
+  if (!Array.isArray(texts)) return []
+  const out: string[] = []
+  for (const raw of texts) {
+    if (typeof raw !== 'string') continue
+    // 개행은 합쳐서 살려 본다 — 두 줄로 쓴 것을 통째로 버리기보다 한 줄로 재는 편이 낫다
+    const line = raw.replace(/\s*\n\s*/g, ' ').trim()
+    if (line.length === 0 || line.length > maxLineChars) continue
+    if (out.includes(line)) continue // 중복은 나눠 쓰는 의미가 없다
+    out.push(line)
+  }
+  return out
+}
+
 /** 이 노드가 쓸 후보의 인덱스. count가 0 이하면 -1 (고를 것이 없다). */
 export function ambientIndexOf(nodeId: string, count: number): number {
   if (!Number.isInteger(count) || count <= 0) return -1
