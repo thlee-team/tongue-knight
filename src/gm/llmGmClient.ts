@@ -153,7 +153,7 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
       // 판정(free-action·combat-persuasion)과 재판단(rejudge)뿐이다.
       const r = await turnSession().ask<RichAdjudication>({
         kind: routeKind(request),
-        prompt: turnPrompt(request, ruleset.narration.maxSentences),
+        prompt: turnPrompt(request, ruleset.narration),
         context: request.history.length > 0 ? contextFrom(request.history) : undefined,
         aux: turnAux(request),
         schema: adjudicationSchema(ruleset),
@@ -385,13 +385,17 @@ function routeKind(request: GMTurnRequest): string {
   return request.turnType === 'combat-persuasion' ? 'combat' : 'turn'
 }
 
-function turnPrompt(request: GMTurnRequest, maxSentences: number): string {
+function turnPrompt(request: GMTurnRequest, narration: { maxSentences: number; maxLineChars: number }): string {
   switch (request.turnType) {
     case 'free-action':
     case 'combat-persuasion':
       // 상한은 안정 구간에도 적혀 있지만 그것만으로는 17%가 넘겼다(전 구간 품질 체크).
       // 괄호 메모가 아니라 **명령형**으로 쓴다 — 그 형태가 준수율 100%를 지켰다
-      return [request.userInput, '', `narration은 ${maxSentences}문장 이내로 쓴다.`].join('\n')
+      return [
+        request.userInput,
+        '',
+        `narration은 ${narration.maxSentences}문장 이내로 쓴다. 문장마다 줄바꿈하고, 한 줄은 ${narration.maxLineChars}자를 넘기지 않는다.`,
+      ].join('\n')
     case 'rejudge':
       return [
         '직전 응답이 아래 이유로 승인되지 않았다. 그 부분만 고쳐 다시 판단하라.',

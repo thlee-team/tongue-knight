@@ -69,8 +69,10 @@ export const TONGUE_KNIGHT_RULESET: D20Ruleset = {
   // RULES.md 7절 — 사전 정의 카탈로그 (출처: src/core/items.json — 여기서 파생, 복사 아님)
   itemCatalog: ITEM_CATALOG.map((def) => ({ name: def.name, type: def.type, effect: def.effect, maxCount: def.maxCount })),
 
-  // LORE.md 7절 — 평상시 2~3문장, 새 장소·사건·전투 결과는 최대 5문장
-  narration: { maxSentences: 3, maxSentencesEvent: 5 },
+  // LORE.md 7절 — 상한 4문장(사건 포함 통일), 한 문장=한 줄, 줄당 30자·최대 4줄.
+  // 줄 규정은 나레이션 패널 실측(최소 폭 텍스트 컬럼 ~36자·최소 높이 4줄)에서 왔다 —
+  // 30자를 넘기면 소프트랩으로 5줄이 되어 줄 상한이 무의미해진다
+  narration: { maxSentences: 4, maxSentencesEvent: 4, maxLines: 4, maxLineChars: 30 },
 
   // RULES.md 3절 — 자유행동 3회, 각 사용마다 재시도 2회
   freeAction: { uses: 3, retriesPerUse: 2 },

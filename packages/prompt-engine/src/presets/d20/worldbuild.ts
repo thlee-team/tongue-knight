@@ -377,10 +377,19 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
   const descriptionPromise = earlySession.batch<{ nodes: DescriptionOut[] }>(
     descriptionChunks.map((group) => ({
       kind: 'world' as const,
+      // 씬 묘사도 나레이션 패널에 그대로 나간다 — 상한 없이 두면 한 문단짜리 긴 서술이
+      // 나온다(실플레이 확인). 인카운터 intro와 같은 교훈: 상한은 프롬프트에, 항목마다 적는다.
       prompt: [
         `아래 ${group.length}개 묘사 노드의 서술을 만들어라. 각 노드는 요청한 단계 수만큼 만든다.`,
         `nodes 배열은 정확히 ${group.length}개이고, nodeId는 아래 목록의 값만 쓴다.`,
-        ...group.map((d) => `- ${d.nodeId} (${d.floor}층, ${d.steps}단계)`),
+        ...group.map(
+          (d) =>
+            `- ${d.nodeId} (${d.floor}층, ${d.steps}단계) — 각 단계 ${ruleset.narration.maxSentencesEvent}문장 이내`,
+        ),
+        '',
+        `각 단계는 ${ruleset.narration.maxSentencesEvent}문장을 넘기지 마라.`,
+        `문장이 끝날 때마다 줄바꿈해 **한 줄에 한 문장**씩 쓴다 — 한 단계 최대 ${ruleset.narration.maxLines}줄.`,
+        `한 줄은 공백 포함 ${ruleset.narration.maxLineChars}자 이내다. 길어질 문장은 더 짧은 문장으로 나눈다.`,
       ].join('\n'),
       schema: descriptionSchema(),
       aux: { task: 'description', ids: group.map((d) => d.nodeId) },
@@ -404,11 +413,43 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
             })
           },
         },
+        {
+          // 안전망 — 평상시에는 transform이 이미 잘라내 여기까지 오지 않는다 (introLength와 동일)
+          name: 'descriptionStepLength',
+          check: (v: unknown) => {
+            const nodes = (v as { nodes?: DescriptionOut[] })?.nodes ?? []
+            return nodes.flatMap((n) =>
+              (n.steps ?? []).flatMap((s, i) => {
+                const count = countSentences(s)
+                return count > ruleset.narration.maxSentencesEvent
+                  ? [{
+                      code: 'WB_STEP_TOO_LONG',
+                      field: `${n.nodeId}.steps[${i}]`,
+                      detail: `${count}문장 — 상한 ${ruleset.narration.maxSentencesEvent}문장`,
+                      fix: `${n.nodeId}의 ${i + 1}단계를 ${ruleset.narration.maxSentencesEvent}문장 이내로 줄여라.`,
+                    }]
+                  : []
+              }),
+            )
+          },
+        },
       ],
       remember: false,
-      transform: (v) => ({
-        nodes: keepRequested((v as { nodes?: DescriptionOut[] }).nodes, 'nodeId', group.map((d) => d.nodeId)),
-      }),
+      transform: (v) => {
+        const nodes = keepRequested((v as { nodes?: DescriptionOut[] }).nodes, 'nodeId', group.map((d) => d.nodeId))
+        for (const n of nodes) {
+          // 길이 초과는 반려가 아니라 잘라낸다 — 인카운터 intro와 같은 근거 (아래 주석).
+          // 장면 묘사는 뒤 문장을 덜어내도 앞이 성립한다. 자른 사실은 진행 채널로 알린다
+          n.steps = (n.steps ?? []).map((s, i) => {
+            const cut = trimSentences(s, ruleset.narration.maxSentencesEvent)
+            if (cut !== s) {
+              progress('craft-trim', `${n.nodeId}.steps[${i}]를 ${ruleset.narration.maxSentencesEvent}문장으로 줄임`)
+            }
+            return cut
+          })
+        }
+        return { nodes }
+      },
     })),
   )
 
@@ -464,7 +505,8 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
           '',
           `intro는 ${ruleset.narration.maxSentencesEvent}문장을 넘기지 마라.`,
           `마침표·물음표·느낌표로 끝나는 문장을 ${ruleset.narration.maxSentencesEvent}개까지만 쓴다는 뜻이다.`,
-          `fallback.narration은 판정 응답이라 더 짧다 — ${ruleset.narration.maxSentences}문장 이내.`,
+          `문장이 끝날 때마다 줄바꿈해 한 줄에 한 문장씩, 한 줄 ${ruleset.narration.maxLineChars}자 이내로 쓴다.`,
+          `fallback.narration은 판정 응답의 상한을 따른다 — ${ruleset.narration.maxSentences}문장 이내.`,
         ].join('\n'),
         schema: encounterDetailSchema(ruleset, richEncounters),
         aux: { task: 'encounter', ids: group.map((e) => e.nodeId) },

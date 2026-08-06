@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { createFixtureGm } from './fixtureGm'
 import { buildGenerateWorldRequest, createMockGm, MOCK_APPROVE_MIN_LENGTH, MOCK_BOSS_DC } from './mockGm'
 import { MOCK_CONTENT } from './fixtures/mockContent'
-import type { MockContentPack } from './fixtureContent'
+import { sanitizeResponse, type MockContentPack } from './fixtureContent'
 import { derivePersuasionTurn, rollPersuasionDice, runEpilogue, startNewGame, submitPersuasion } from './session'
 import { createFreeActionStateFor } from '@/core/freeAction'
 import { moveToNode } from '@/core/exploration'
@@ -81,6 +81,44 @@ const EMPTY_PACK: MockContentPack = {
   judgeTurns: [],
   epilogues: [],
 }
+
+// 캡처 폴백 정제 게이트 (Codex 리뷰 P1 PR #44) — 실캡처 narration에 effect JSON이
+// 박혀 들어온 사례를 잠근다. 정제 없이 재생하면 원시 JSON이 화면 서술로 노출되고
+// 함정 폴백의 피해 정산이 사라진다
+describe('sanitizeResponse — 캡처 폴백 정제', () => {
+  it('narration에 박힌 effect JSON을 걷어내고 정산형은 갈래 effects로 보존한다', () => {
+    const safe = sanitizeResponse({
+      verdict: 'approve',
+      narration: '함정이 있다.',
+      diceRoll: { required: true, stat: 'luck', dc: 15 },
+      outcomes: {
+        success: { narration: '무사히 지나간다.' },
+        failure: { narration: '발밑이 꺼진다.\n[[EFFECTS]][{"type":"stats","changes":{"hp":-3}}]' },
+      },
+    })
+    expect(safe.outcomes!.failure.narration).toBe('발밑이 꺼진다.')
+    expect(safe.outcomes!.failure.effects).toEqual([{ type: 'stats', changes: { hp: -3 } }])
+    expect(safe.outcomes!.success).toEqual({ narration: '무사히 지나간다.' })
+  })
+
+  it('id 참조 effects는 여전히 버린다 — 캡처 시드의 맵에만 유효하다', () => {
+    const safe = sanitizeResponse({
+      verdict: 'approve',
+      narration: '상황.',
+      outcomes: {
+        success: {
+          narration: '통한다.',
+          effects: [
+            { type: 'stats', changes: { hp: -1 } },
+            { type: 'stun-monster', monsterId: 'm-f1-2', turns: 1 },
+          ],
+        },
+        failure: { narration: '막힌다.' },
+      },
+    })
+    expect(safe.outcomes!.success.effects).toEqual([{ type: 'stats', changes: { hp: -1 } }])
+  })
+})
 
 describe('fixtureGm — 시작 생성 오버레이', () => {
   it('시드 10개: 페르소나·인트로·묘사·단서·프롤로그가 캡처 풀에서 채워지고 계약을 지킨다', async () => {

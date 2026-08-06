@@ -1,0 +1,166 @@
+// 서술 규약 섹션 게이트 — 문장 상한 + 줄 규정 (LORE.md 7절: 상한 4문장, 한 문장=한 줄,
+// 줄당 30자·최대 4줄). 값은 룰셋에서 파생되므로 여기서도 주입해 확인한다.
+
+import { describe, expect, it } from 'vitest'
+import {
+  adjudicationProcedureSection,
+  d20StableSections,
+  effectsChannelSection,
+  gmIdentitySection,
+  narrationSection,
+  worldOperationSection,
+} from './prompt'
+import { d20Skills } from './skills'
+import type { D20Ruleset } from './ruleset'
+
+function rulesetWith(narration: D20Ruleset['narration']): D20Ruleset {
+  return {
+    id: 'test-d20',
+    abilities: [{ key: 'tongue', label: '말빨' }],
+    checks: [{ id: 'persuade', ability: 'tongue', label: '설득' }],
+    modifier: { base: 10, divisor: 2 },
+    dc: { min: 5, max: 30, bands: [{ dc: 15, label: '보통' }] },
+    stateChange: { clamp: 5, numericKeys: ['hp'], objectKeys: ['items', 'flags'] },
+    inventory: { slots: 6 },
+    narration,
+    freeAction: { uses: 3, retriesPerUse: 1 },
+    features: { advantage: false, criticals: false, proficiency: false, conditions: false },
+    resolution: ['해소는 인카운터를 끝내는 것이다.'],
+    forbiddenConcepts: [],
+    metaTerms: [],
+  }
+}
+
+// GM 정체성 — 역할 프레임이 안정 구간의 우산이어야 개별 규약이 "왜"를 갖는다
+// (khai 2026-08-06: 역할 인지 → 규칙에 없는 상황에서도 역할에 맞는 보간)
+describe('gmIdentitySection — 역할 선언', () => {
+  it('네 기능이 긍정형으로 선언된다', () => {
+    const body = gmIdentitySection().body
+    for (const duty of ['판정한다', '서술한다', '세계를 움직인다', '기억한다']) {
+      expect(body).toContain(duty)
+    }
+    expect(body, '역할 경계 — 플레이어 주권').toContain('대신 정하지 않는다')
+    expect(body, '기억 회로 명시 — flags·대화 이력').toContain('flags')
+  })
+
+  it('안정 구간 맨 앞에 선다 — 우산이 규약보다 먼저', () => {
+    const sections = d20StableSections(
+      rulesetWith({ maxSentences: 4, maxSentencesEvent: 4, maxLines: 4, maxLineChars: 30 }),
+    )
+    expect(sections[0].id).toBe('gm-identity')
+  })
+})
+
+// 기억 독트린 — 회로(aux.flags·aux.dialogue)는 배선돼 있었지만 쓰라는 지침이 없었다.
+// 판정은 과거를 읽고(2단계) 흔적을 남긴다(3단계) — "판정이 흔적을 남기지 않는 GM은
+// GM이 아니다" (GM 역할 분석 인수, khai 2026-08-06)
+describe('기억 독트린 — 판정 절차·flags 지침', () => {
+  it('판정 절차가 dialogue·flags 읽기를 지시한다', () => {
+    const body = adjudicationProcedureSection().body
+    expect(body).toContain('dialogue')
+    expect(body).toContain('flags')
+    expect(body, '누적 반영 — 백지 재시작 금지').toContain('백지에서 시작하지 마라')
+  })
+
+  it('판정 절차가 갈래 effects에 흔적 기록을 지시한다', () => {
+    expect(adjudicationProcedureSection().body).toContain('flags로 새겨라')
+  })
+
+  it('flags 지침에 키 규약과 기억 회로가 실린다', () => {
+    const body = effectsChannelSection(
+      rulesetWith({ maxSentences: 4, maxSentencesEvent: 4, maxLines: 4, maxLineChars: 30 }),
+    ).body
+    expect(body, '키 규약 — 다음 턴 GM이 읽을 수 있는 형태').toContain('"대상-사실" 형태')
+    expect(body, '생략 문구가 사회적 흔적 기록을 막지 않는다').toContain('관계·상황이 변했다면 flags는 남긴다')
+  })
+})
+
+// 세계 운용 — 권한을 적재적소에 쓰는 잣대 (khai 지침 2026-08-06, decisions/0019).
+// 예시 앵커링 회피: 특정 세계 고유명사가 안정 구간에 박히면 커스텀 시나리오의
+// 오염원이 된다 — 잣대는 자기 검문 질문과 동적 목록(props·forbidden) 앵커링으로만
+describe('worldOperationSection — 권한 운용 잣대', () => {
+  const body = worldOperationSection().body
+
+  it('대가 — 소지 확인과 소모 정산, 조달 인정', () => {
+    expect(body).toContain('소지(inventory)부터 확인')
+    expect(body).toContain('소모(remove)')
+    expect(body).toContain('주워 쓴 것으로 인정')
+  })
+
+  it('정합성 — 세계관 밖은 물건·존재·개념·사건 전부 거절 (인어족 케이스)', () => {
+    expect(body).toContain('물건이든 존재든 개념이든 사건이든')
+    expect(body, '조력자 선언도 거절 사유').toContain('없던 조력자')
+    expect(body, '자기 검문 질문 형태').toContain('있을 법한가')
+  })
+
+  it('탐험 응답 — 암시는 가중치일 뿐 트리거 조건이 아니다', () => {
+    expect(body, '맨바닥 삽질도 유효').toContain('아무 암시 없는 맨바닥이라도 시도는 유효하다')
+    expect(body, '무응답도 판정').toContain('그 역시 판정이다')
+  })
+
+  it('역제안 — reject가 아니라 조건을 다시 매긴 approve (khai 정정)', () => {
+    expect(body).toContain('조건을 다시 매겨 **승인**하라')
+    expect(body, '파기 선택은 플레이어 몫').toContain('굴리지 않으면 거래는 없던 일이다')
+    expect(body, '대가 팔레트는 사례 둘이 아니라 권한 전체').toContain('effects 목록 전부')
+  })
+
+  it('세계 고유명사 예시가 없다 — 커스텀 시나리오 오염 방지 (effects 규약·스킬 포함)', () => {
+    // 셀프리뷰 확장: 원칙(K1)보다 먼저 쓴 기억 독트린(I2·I3)의 예시 키가 '깽'을
+    // 쓰고 있었다 — 잣대는 상주 텍스트 전체(안정 구간 + 스킬 본문)에 적용된다
+    const surfaces: [string, string][] = [
+      ['worldOperationSection', body],
+      [
+        'effectsChannelSection',
+        effectsChannelSection(rulesetWith({ maxSentences: 4, maxSentencesEvent: 4, maxLines: 4, maxLineChars: 30 }))
+          .body,
+      ],
+      ...d20Skills(rulesetWith({ maxSentences: 4, maxSentencesEvent: 4, maxLines: 4, maxLineChars: 30 })).map(
+        (s): [string, string] => [`skill:${s.id}`, s.body],
+      ),
+    ]
+    for (const [where, text] of surfaces) {
+      for (const noun of ['곡괭이', '광산', '광차', '소금', '계산기', '인어', '깽']) {
+        expect(text, `${where}에 "${noun}" 고정 예시 금지`).not.toContain(noun)
+      }
+    }
+  })
+
+  it('안정 구간에서 effects 규약 바로 뒤에 선다 — "effects 목록"을 참조하므로', () => {
+    const ids = d20StableSections(
+      rulesetWith({ maxSentences: 4, maxSentencesEvent: 4, maxLines: 4, maxLineChars: 30 }),
+    ).map((s) => s.id)
+    expect(ids.indexOf('world-operation')).toBe(ids.indexOf('effects-channel') + 1)
+  })
+
+  it('판정 절차가 세계관 밖 거절·역제안과 연결된다', () => {
+    const procedure = adjudicationProcedureSection().body
+    expect(procedure).toContain('능력·물건·존재·사건')
+    expect(procedure).toContain('역제안')
+  })
+})
+
+describe('narrationSection — 줄 규정 (LORE 7절)', () => {
+  it('한 줄 한 문장·줄 수·줄 길이 규정이 실린다', () => {
+    const body = narrationSection(
+      rulesetWith({ maxSentences: 4, maxSentencesEvent: 4, maxLines: 4, maxLineChars: 30 }),
+    ).body
+    expect(body).toContain('한 줄에 한 문장')
+    expect(body).toContain('최대 4줄')
+    expect(body).toContain('30자 이내')
+  })
+
+  it('사건 상한이 평시와 같으면 별도 수치 없이 "예외가 아니다"로 쓴다', () => {
+    const body = narrationSection(
+      rulesetWith({ maxSentences: 4, maxSentencesEvent: 4, maxLines: 4, maxLineChars: 30 }),
+    ).body
+    expect(body).toContain('예외가 아니다')
+    expect(body).not.toContain('문장이 상한이다')
+  })
+
+  it('사건 상한이 다르면 그 수치를 명시한다', () => {
+    const body = narrationSection(
+      rulesetWith({ maxSentences: 3, maxSentencesEvent: 5, maxLines: 5, maxLineChars: 30 }),
+    ).body
+    expect(body).toContain('5문장이 상한이다')
+  })
+})

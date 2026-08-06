@@ -120,7 +120,7 @@ const result = await buildWorld({
 ```jsonc
 {
   "brief": {                               // 시나리오 해석 — 프롤로그 데이터로도 쓴다
-    "title": "버려진 소금 광산",
+    "title": "버려진 수정 광산",
     "goal": "광산의 몬스터 문제를 해결하라",
     "prologue": ["…문단1…", "…문단2…"],     // PrologueContent.paragraphs (ali-0803d)
     "floors": [{ "floor": 1, "theme": "…", "mood": "…", "monsterTrend": "…" }],
@@ -129,7 +129,7 @@ const result = await buildWorld({
       "cracks": [{ "id": "recognition", "label": "인정욕구", "hint": "누구도 고마워하지 않는다" }]
     },
     "forbidden": ["마법", "순간이동"],      // 판정에서 거절 기준이 된다
-    "props": ["소금통과 저울", "낡은 근무표", "기름등"]   // 환경 활용 재료
+    "props": ["수정 원석과 저울", "낡은 근무표", "기름등"]   // 환경 활용 재료
   },
   "personas":     [{ "monsterId": "m-f1-1", "name": "그릭", "role": "…", "personality": "…",
                      "want": "…", "weakness": "…", "quirk": "…", "flaw": "…", "talkable": true }],
@@ -217,8 +217,7 @@ const r = await session.ask({
       "narration": "코웃음 치며 곡괭이를 고쳐 쥔다. 다만 눈길이 통로 안쪽을 한 번 훑는다.",
       "effects": ["{\"type\":\"stats\",\"changes\":{\"hp\":-2}}"]
     }
-  },
-  "attitudeDelta": 1
+  }
 }
 ```
 
@@ -244,7 +243,9 @@ const r = await session.ask({
 
 **`GMTurnResponse`로 축약** — `{ turnId, verdict, narration, diceRoll, outcomes }`.
 outcomes 갈래의 effects 문자열은 어댑터를 거치며 파싱된 객체로 전달된다.
-`difficulty`·`rationale`·`leverageImpact`·`attitudeDelta`는 계약 밖이므로 버린다.
+`difficulty`·`rationale`·`leverageImpact`는 계약 밖이므로 버린다.
+(구 `attitudeDelta`는 스키마에서 제거 — 갈래 번들에서 태도 변화는 갈래마다 달라
+최상위 필드로 표현 불가. 수치 태도는 갈래 내 adjust-attitude effect로 도입 예정)
 
 **이후 플로우 — 여기가 핵심이다 (decisions/0013)**
 

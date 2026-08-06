@@ -3,8 +3,37 @@
 마지막 갱신: 2026-08-06
 
 ## 지금 하는 일
-**전투 AP + 몬스터 성격 수치(traits) 행동 AI** (2026-08-06, decisions/0017,
-combat-ap-traits 브랜치 — PR 예정):
+**GM 프롬프트 폴리싱 라운드** (2026-08-06, prompt-polish 브랜치 — 프롬프트 개선
+여러 건을 이 브랜치에 누적 후 PR 예정):
+- ③ 세계 운용 독트린 (decisions/0019 — khai 지침 4건 인수): **worldOperationSection
+  신설** — 대가(소지 확인·소모 정산·조달은 props 동적 앵커링), 정합성(세계관 밖
+  물건·존재·개념·사건 거절), 탐험 응답(암시는 트리거가 아니라 가중치 — 맨바닥
+  삽질도 유효, 무응답도 판정), 역제안(reject가 아니라 **조건을 다시 매긴 approve**
+  — 대가 팔레트는 effects 전부·1~3 복합·개연성과 등가 기준). 안정 구간에 세계
+  고유명사 예시 금지(앵커링·시나리오 오염 방지 — 게이트 강제). 실호출 게이트
+  live-world-operation.test.ts 전건 통과 (C3에서 대가+연출+기억 독트린 자발 결합).
+  **후속 K3**: reveal-nodes "연결된 3~max" 정확 보장 (candidates 인접 정보 배선)
+- ② GM 역할 인지 재편 (decisions/0018 — "GM 역할 분석" 타 세션 산출물 인수):
+  **gmIdentitySection 신설**(안정 구간 최상단, 네 기능 2인칭 긍정형 선언 — 역할
+  프레임이 있어야 규칙 밖 상황에서 보간한다) + **기억 독트린**(판정 절차가 dialogue·
+  flags를 읽고 갈래 effects에 flags 흔적을 남긴다, 키 규약 "대상-사실") + negotiation/
+  bossPersuasion 스킬 연결(쌓인 설득은 쉬워진다·균열 공략은 누적) + 죽은 attitudeDelta
+  제거. 실호출 게이트 live-memory.test.ts 통과 (쓰기 T1·읽기 T2 DC 10→9·역할 보간
+  T3 경고 무시 DC 17 무보상). **후속 J1**: adjust-attitude effect(갈래 내) — 수치
+  태도 누적, 별도 브랜치 (GMEffect 확장 khai 승인 완료)
+- ① 서술 길이·개행 규정 (LORE 7절 개정 — khai 정정): 상한 **4문장 통일**(사건 5→4,
+  평시 3→4), **한 문장=한 줄 줄바꿈, 줄당 30자, 최대 4줄**. 근거는 나레이션 패널
+  실측(최소 폭 컬럼 ~36자 — 30자 넘기면 소프트랩으로 줄 상한 붕괴, 최소 높이=4줄).
+  룰셋에 maxLines·maxLineChars 추가, narrationSection·턴 프롬프트 개정
+- **씬 묘사(worldbuild descriptions) 프롬프트에 상한 신설** — 기존엔 제한이 아예
+  없어 한 문단 긴 서술이 나왔다. 인카운터 intro와 같은 잣대: 항목마다 명령형 상한 +
+  초과는 반려 대신 trim(진행 채널 통지). intro에도 개행 지침 추가
+- 줄 길이는 코드 강제 없이 프롬프트 유도만 (LLM은 글자 수를 못 센다 — 반려 루프 방지).
+  실호출 게이트 `scripts/live-narration.test.ts` (sonnet-5 실측: 전 표본 4문장 4줄,
+  전 줄 ≤22자, 재요청 0 — 문장 중간 의미 단위 개행도 관찰됨, 허용)
+- UI의 클라이언트 분절(narrationFormat)은 백업으로 유지 — GM 개행이 원천, 분절은 보정
+직전: **전투 AP + 몬스터 성격 수치(traits) 행동 AI** (2026-08-06, decisions/0017,
+combat-ap-traits 브랜치 — PR #43 머지 완료):
 - AP 경제 (RULES 4절 개정): 양측 턴 시작 3 AP·이월 없음. 비용 공격3/방어2/아이템1/
   도망2/자유행동3/대기0. **방어는 턴 유지**(잔여 1 AP — 회복+방어 조합 열림),
   AP 0이면 자동 대기. 전투 중 설득은 approve 시점 3 AP 차감 + **주사위 대기 동안
@@ -238,6 +267,11 @@ decisions/0013, PR #37 — Codex P1 2건 반영·답글 완료) — khai-0804j(e
 - khai-0803b (기존) 스토어 연결 가이드는 docs/UI-STORE-GUIDE.md — core 연동 슬라이스 때 필독 유지
 
 ## ray에게 전달
+- khai-0806s **attitudeDelta 스키마 필드 제거** (decisions/0018 — ray-0804j 연출 재료
+  목록에 있던 필드): 갈래 번들에서 태도 변화는 갈래마다 달라 최상위 필드로 표현 불가
+  + 어댑터가 읽지 않던 고아 필드였음. 연출 재료로는 leverageImpact·difficulty가 계속
+  유효하고, 태도는 후속 adjust-attitude effect(갈래 내, J1 트랙)로 정식 도입 예정 —
+  도입 시 연출 재료로도 다시 공유하겠음
 - khai-0806r **세계 생성 페르소나에 traits(성격 수치) 추가 — 스키마·프롬프트 khai가
   직접 수정 완료, 공유** (decisions/0017, GMResponse 변경은 khai 승인 완료):
   ① personaSchema에 `traits {aggression, caution, whimsy}` 필수 추가 (0~10 정수 —
@@ -334,6 +368,10 @@ decisions/0013, PR #37 — Codex P1 2건 반영·답글 완료) — khai-0804j(e
   stateChanges는 core가 버림 — approve 응답에 아이템 소비를 싣지 말 것)
 
 ## 최근 결정 사항 (최근 5개)
+- GM 역할 인지 재편 (khai 2026-08-06, decisions/0018): 정체성 섹션(안정 구간 최상단)
+  + 기억 독트린(dialogue·flags 읽기, 갈래 flags 흔적 기록, 키 규약 "대상-사실") +
+  attitudeDelta 제거. 태도 수치는 A(프롬프트)→B(adjust-attitude effect, 별도 브랜치)
+  순차 — 갈래 번들이라 dice-result 턴 부활 불필요
 - 전투 AP + 몬스터 성격 수치 (khai 2026-08-06, decisions/0017): AP 3·비용표(공격3/
   방어2/아이템1/도망2/설득3/대기0)·이월 없음·approve 시점 차감. traits 3축은 **GM
   생성**(절차 생성 원칙의 예외 — 서사 정합 우선), 폴백 3중 방어, 행동은 core 가중
@@ -348,9 +386,6 @@ decisions/0013, PR #37 — Codex P1 2건 반영·답글 완료) — khai-0804j(e
 - 판정 응답 통합 + dice-result 폐지 (khai 2026-08-05, decisions/0013): outcomes 갈래
   번들(서술+effects 사전 확정), 굴림 후 갈래 선택은 core 몫 — GM 재호출 0. 번들은
   세이브에 실림(v2). effects 전송은 JSON 문자열 배열 (객체 스키마는 복잡도 400 실측)
-- GM 행위 채널(effects) 전환 (khai 2026-08-04, decisions/0010): 스키마가 곧 권한 —
-  판별 유니온 11종, 상태 기준 검증·±5 일반화·흐름형 1개 제한·candidates 동봉.
-  stateChanges 제거는 khai 트랙 2로 흡수 (0013)
 ## 막힌 것 / 주의
 - GM LLM 프로바이더 미정 — Lambda 구현 전 결정 필요 (STATE-ali와 공통)
 - 교섭 물러서기(leaveEncounter)는 GM 미경유 무비용 종결 — RULES 6절 "결렬 핸디캡은

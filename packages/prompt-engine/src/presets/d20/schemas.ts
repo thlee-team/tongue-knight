@@ -175,7 +175,10 @@ export function adjudicationSchema(ruleset: D20Ruleset): JsonSchema {
       success: outcome('주사위가 성공했을 때의'),
       failure: outcome('실패했을 때의 — 막다른 길이 아니라 상황이 달라지게'),
     }),
-    attitudeDelta: { type: 'integer', description: '상대의 태도 변화. -3~+3 정도' },
+    // attitudeDelta는 두지 않는다 — 갈래 번들(decisions/0013)에서 태도 변화는 성공/실패
+    // 갈래마다 다르므로 최상위 필드로는 표현할 수 없고, 어댑터도 읽지 않던 고아 필드였다
+    // (생성-후-폐기: 출력 토큰 낭비 + "태도를 전달했다"는 착각으로 flags 기록을 막는다).
+    // 수치 태도는 갈래 내 adjust-attitude effect로 도입 예정 (후속 트랙 — khai 2026-08-06)
     effects: effectsAsStrings('재판단(rejudge) 응답 전용 — 교정된 정산. 판정 턴에서는 outcomes 갈래에 넣는다'),
   })
 }
@@ -224,9 +227,54 @@ function normalizeEffects(effects: unknown): unknown {
  * `flags`는 스키마 제약 때문에 `[{key,value}]`로 받지만 게임은 Record를 기대한다 —
  * 구 stateChanges.flags와 effects(최상위·outcomes 갈래)의 flags.set 모두 해당한다.
  */
+/**
+ * narration 문자열에 박힌 effect JSON 회수 (Codex 리뷰 P1 PR #44).
+ *
+ * 모델이 "effects는 JSON 객체를 문자열로 담는다"는 규약을 서술 필드로 오해석해,
+ * 실캡처에서 두 형태가 확인됐다: `[[EFFECTS]][{...}]` 자작 마커, 생 JSON 한 줄.
+ * 걸러내지 않으면 원시 JSON이 화면 서술로 나가고 의도한 정산은 사라진다.
+ * 판정은 줄 단위 — 줄 전체가 effect 형태({"type":...} 객체 또는 그 배열)로 파싱될
+ * 때만 서술에서 정산으로 옮긴다. 산문 줄이 통째로 effect JSON인 경우는 없다.
+ */
+export function extractEmbeddedEffects(text: string): { text: string; effects: unknown[] } {
+  const effects: unknown[] = []
+  const kept: string[] = []
+  for (const line of text.split('\n')) {
+    const candidate = line.trim().replace(/^\[\[\s*EFFECTS\s*\]\]/i, '').trim()
+    if (candidate.startsWith('{') || candidate.startsWith('[')) {
+      try {
+        const parsed: unknown = JSON.parse(candidate)
+        const items = Array.isArray(parsed) ? parsed : [parsed]
+        const effectLike = (e: unknown) =>
+          typeof e === 'object' && e !== null && typeof (e as { type?: unknown }).type === 'string'
+        if (items.length > 0 && items.every(effectLike)) {
+          effects.push(...items)
+          continue
+        }
+      } catch {
+        // JSON이 아니다 — 산문으로 유지
+      }
+    }
+    kept.push(line)
+  }
+  return { text: kept.join('\n').trim(), effects }
+}
+
 export function normalizeAdjudication(raw: unknown): unknown {
   if (typeof raw !== 'object' || raw === null) return raw
   let value = raw as Record<string, unknown>
+
+  // narration에 박힌 effect JSON 회수 — 서술은 산문만 남기고 정산은 effects 채널로
+  if (typeof value.narration === 'string') {
+    const cut = extractEmbeddedEffects(value.narration)
+    if (cut.effects.length > 0) {
+      value = {
+        ...value,
+        narration: cut.text,
+        effects: [...(Array.isArray(value.effects) ? value.effects : []), ...cut.effects],
+      }
+    }
+  }
 
   // effects — 최상위(rejudge 응답) + outcomes 갈래 (decisions/0013)
   if (Array.isArray(value.effects)) value = { ...value, effects: normalizeEffects(value.effects) }
@@ -236,9 +284,22 @@ export function normalizeAdjudication(raw: unknown): unknown {
     const next: Record<string, unknown> = { ...branches }
     for (const key of ['success', 'failure']) {
       const branch = next[key]
-      if (typeof branch === 'object' && branch !== null && Array.isArray((branch as Record<string, unknown>).effects)) {
-        next[key] = { ...(branch as object), effects: normalizeEffects((branch as Record<string, unknown>).effects) }
+      if (typeof branch === 'string') {
+        // 구형 문자열 갈래 — 서술 정제만 한다 (회수한 정산을 실을 자리가 없어 버린다)
+        const cut = extractEmbeddedEffects(branch)
+        if (cut.text !== branch) next[key] = cut.text
+        continue
       }
+      if (typeof branch !== 'object' || branch === null) continue
+      let b = branch as Record<string, unknown>
+      if (typeof b.narration === 'string') {
+        const cut = extractEmbeddedEffects(b.narration)
+        if (cut.effects.length > 0) {
+          b = { ...b, narration: cut.text, effects: [...(Array.isArray(b.effects) ? b.effects : []), ...cut.effects] }
+        }
+      }
+      if (Array.isArray(b.effects)) b = { ...b, effects: normalizeEffects(b.effects) }
+      next[key] = b
     }
     value = { ...value, outcomes: next }
   }

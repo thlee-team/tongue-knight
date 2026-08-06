@@ -16,7 +16,7 @@ import { createFreeActionStateFor } from '@/core/freeAction'
 import { derivePersuasionTurn, rollPersuasionDice, startNewGame, submitPersuasion } from './session'
 import type { DriverRequest } from '@tongue-knight/prompt-engine'
 
-const SCENARIO = '버려진 소금 광산. 몬스터들이 나름의 질서로 광산을 운영한다. 마법은 없다.'
+const SCENARIO = '버려진 수정 광산. 몬스터들이 나름의 질서로 광산을 운영한다. 마법은 없다.'
 
 /**
  * aux.task / turnType으로 무엇을 묻는지 가려낸다.
@@ -51,7 +51,7 @@ function stepsFor(req: DriverRequest, nodeId: string): number {
 
 // 해석은 core(생성이 기다리는 구조)와 flavor(화면 문구)로 나뉘어 나간다
 const FLAVOR = {
-  title: '소금 광산의 재개발',
+  title: '수정 광산의 재개발',
   goal: '광산을 되찾는다',
   prologue: ['광산이 문을 닫은 지 세 해.', '당신은 계약서에 서명했다.'],
 }
@@ -74,7 +74,7 @@ const CORE = {
     ],
   },
   forbidden: ['마법', '순간이동'],
-  props: ['소금통', '근무표', '기름등'],
+  props: ['수정 원석', '근무표', '기름등'],
 }
 
 /** 무대만 — 해석이 무대·보스로 쪼개져 나가므로 응답도 나뉜다 */
@@ -310,7 +310,7 @@ describe('시작 생성 (startNewGame 경유)', () => {
     }
 
     // 프롤로그 — ali의 PrologueContent와 동형
-    expect(narrative.prologue.title).toBe('소금 광산의 재개발')
+    expect(narrative.prologue.title).toBe('수정 광산의 재개발')
     expect(narrative.prologue.paragraphs.length).toBeGreaterThan(0)
     expect(narrative.prologue.objective).toBe('광산을 되찾는다')
   })
@@ -458,16 +458,16 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
       freeAction: createFreeActionStateFor(state),
       turnType,
       monsterId,
-      userInput: '소금통을 굴려 시선을 돌린다',
+      userInput: '수정 원석을 굴려 시선을 돌린다',
       turnId: 't2',
     })
 
     const turnCall = driver.calls[before]
     const body = turnCall.messages.map((m) => m.content).join('\n')
-    expect(body).toContain('소금통을 굴려 시선을 돌린다')
+    expect(body).toContain('수정 원석을 굴려 시선을 돌린다')
     expect(body, '보조 맥락에 턴 유형이 실려야 한다').toContain('"turnType"')
     expect(body, '자유행동 잔여가 실려야 한다').toContain('usesLeft')
-    expect(turnCall.system, '룰·세계관이 안정 구간에 실려야 한다').toContain('소금 광산')
+    expect(turnCall.system, '룰·세계관이 안정 구간에 실려야 한다').toContain('수정 광산')
     expect(turnCall.schema, '구조화 출력 스키마가 실려야 한다').toBeDefined()
   })
 
@@ -482,7 +482,7 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
             diceRoll: { required: true, stat: 'tongue', dc: 12 },
             difficulty: 'medium',
             outcomes: {
-              success: { narration: '길이 열린다.', effects: [JSON.stringify({ type: 'items', add: ['소금 덩이'] })] },
+              success: { narration: '길이 열린다.', effects: [JSON.stringify({ type: 'items', add: ['수정 조각'] })] },
               failure: { narration: '등을 돌린다.' },
             },
           }
@@ -501,7 +501,7 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
       history: [],
     })
     expect(r.outcomes).toEqual({
-      success: { narration: '길이 열린다.', effects: [{ type: 'items', add: ['소금 덩이'] }] },
+      success: { narration: '길이 열린다.', effects: [{ type: 'items', add: ['수정 조각'] }] },
       failure: { narration: '등을 돌린다.' },
     })
   })
@@ -647,7 +647,7 @@ describe('에필로그', () => {
       },
     })
     const call = driver.calls.at(-1)!
-    expect(call.system, '에필로그 프롬프트에 시나리오가 없다').toContain('소금 광산')
+    expect(call.system, '에필로그 프롬프트에 시나리오가 없다').toContain('수정 광산')
   })
 
   it('엔딩 문구를 돌려준다', async () => {

@@ -52,7 +52,7 @@ import { createMockDriver, createPromptEngine, sequenceScript } from '@tongue-kn
 const engine = createPromptEngine({
   driver: createMockDriver({ script: sequenceScript([{ verdict: 'approve' }]) }),
   // 안정 구간 — 모든 세션이 공유하고 프롬프트 캐시의 프리픽스가 된다
-  stable: [{ id: 'world', title: '세계관', body: '버려진 소금 광산이다.' }],
+  stable: [{ id: 'world', title: '세계관', body: '버려진 수정 광산이다.' }],
 })
 
 const session = engine.session({ sessionId: 'game-1' })
@@ -131,7 +131,7 @@ import {
 ```ts
 const world = await buildWorld({
   engine, ruleset, skeleton,          // skeleton = core가 만든 맵·몬스터 뼈대
-  scenario: '버려진 소금 광산…',       // 유저가 넣는 자유 텍스트
+  scenario: '버려진 수정 광산…',       // 유저가 넣는 자유 텍스트
   quality: 'balanced',                // 정확도 레벨 (아래)
   onProgress: (stage, detail) => setLoading(stage, detail),
 })

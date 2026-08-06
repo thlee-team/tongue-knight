@@ -10,6 +10,7 @@ export {
   descriptionSchema,
   encounterDetailSchema,
   epilogueSchema,
+  extractEmbeddedEffects,
   narrationOnlySchema,
   normalizeAdjudication,
   personaSchema,
@@ -32,10 +33,12 @@ export {
   d20StableSections,
   difficultyBandSection,
   effectsChannelSection,
+  gmIdentitySection,
   narrationSection,
   outputContractSection,
   rulesetSection,
   scenarioSections,
+  worldOperationSection,
 } from './prompt'
 
 export type { AdjudicationLike, TurnPhase } from './validators'
