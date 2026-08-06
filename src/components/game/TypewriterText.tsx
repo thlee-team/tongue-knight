@@ -26,11 +26,15 @@ export default function TypewriterText({ text, charIntervalMs = 24, onDone, skip
   const [count, setCount] = useState(() => (reducedMotion ? chars.length : 0))
 
   // 텍스트 교체 시 처음부터 재타이핑 — effect 대신 렌더 중 리셋 (파생 상태 조정 패턴,
-  // docs/CODING-GUIDE·AGENTS 리뷰 규칙: useEffect+setState 동기화 금지)
+  // docs/CODING-GUIDE·AGENTS 리뷰 규칙: useEffect+setState 동기화 금지).
+  // 예외 — 새 텍스트가 기존 텍스트의 **연장**이면 진행 위치를 유지하고 이어 타이핑한다
+  // (결과 서술 묶음이 로그 공개를 따라 자랄 때 전체 재타이핑 방지 — ali 피드백 2026-08-06)
   const [prevText, setPrevText] = useState(text)
   if (prevText !== text) {
     setPrevText(text)
-    setCount(reducedMotion || instant ? chars.length : 0)
+    if (reducedMotion || instant) setCount(chars.length)
+    else if (!text.startsWith(prevText)) setCount(0)
+    // 연장이면 count 유지 — 완료 상태였다면 덧붙은 구간부터 타이핑이 재개된다
   }
 
   // 외부 스킵 신호 — 같은 렌더 중 조정 패턴 (텍스트 교체와 동시에 오면 교체 리셋이 우선)

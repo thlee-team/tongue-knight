@@ -12,7 +12,7 @@ import {
   selectCanRollDice,
   selectPhase,
 } from '@/store/selectors'
-import { plainText, type LogEntry } from '@/core/log'
+import { plainText } from '@/core/log'
 import { deriveGameScreenVM } from './deriveViewModel'
 import { isNarrationGatedFx, pendingHpAdjust, type FxEvent } from './fx/fxEvents'
 import { useFxQueue } from './fx/useFxQueue'
@@ -128,20 +128,22 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
   // 경계는 행동 디스패치 시점의 마지막 로그 id (아래 markNarrationBurst). vm.log.entries는
   // 이미 공개 게이트(revealUpToId)를 지난 라인만이라 스포일러 차단이 유지된다
   const [burstStartId, setBurstStartId] = useState(Number.MAX_SAFE_INTEGER)
-  // 몬스터 활동 라인(공격·방어·우물쭈물·기절)도 패널에 오른다 (ali 요청 2026-08-06) —
-  // 전부 몬스터 태그 토큰이 첫 토큰이라 구조로 선별한다 (텍스트 패턴 매칭 금지 규약 준수)
-  const isMonsterActivity = (e: LogEntry) => {
-    const first = e.tokens[0]
-    return first !== undefined && typeof first !== 'string' && first.tag === 'monster'
+  // 표시 그룹 = 같은 공개(reveal) 배치로 드러난 묶음-내 라인들. kind는 전부 담되(input
+  // 에코 제외 — ali 전수 지시: 함정 해제 판정·정산·전투 개시도 패널에), 새 배치가 오면
+  // 이전 그룹을 **교체**한다 (ali 리포트: 인트로에 개시 라인이 누적 합쳐짐 — 기대는
+  // "기록의 마지막 서술 단위"). 함께 공개된 라인(판정+결과)은 한 그룹으로 함께 표시된다.
+  // 인카운터 인트로 배치는 씬 묘사와 동일 텍스트라 교체 전까지 표시가 이어진다
+  const [revealGroup, setRevealGroup] = useState({ upTo: -1, text: '' })
+  const revealUpTo = Math.max(fx.revealedLogId, fxCutoffId)
+  if (revealUpTo > revealGroup.upTo) {
+    // 렌더 중 파생 조정 — 이번에 새로 공개된 묶음-내 라인들로 그룹 교체 (없으면 유지)
+    const fresh = log.filter(
+      (e) =>
+        e.channel === 'player' && e.kind !== 'input' && e.id > burstStartId && e.id > revealGroup.upTo && e.id <= revealUpTo,
+    )
+    setRevealGroup({ upTo: revealUpTo, text: fresh.length > 0 ? fresh.map(plainText).join('\n') : revealGroup.text })
   }
-  const resultNarration = vm
-    ? vm.log.entries
-        .filter(
-          (e) => e.channel === 'player' && (e.kind === 'narration' || isMonsterActivity(e)) && e.id > burstStartId,
-        )
-        .map(plainText)
-        .join('\n')
-    : ''
+  const resultNarration = revealGroup.text
 
   // ── 나레이션 표시 동기화 (ali 피드백 ④) ─────────────────────────────────
   // 씬 서술을 상태 즉시 반영하면 연출(굴림 등)이 끝나기 전에 결과 이후의 서술로 바뀌어
@@ -210,7 +212,8 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
     const timer = window.setTimeout(() => {
       // 몬스터 턴 서술은 자기 묶음 — 진입 인트로·직전 결과에 이어붙지 않는다 (ali 버그
       // 리포트: 인카운터 인트로 + 우물쭈물 문구가 한 덩이로 재타이핑). 경계는 최신 로그
-      // 기준 — effect 클로저의 log는 오래됐을 수 있어 스토어에서 직접 읽는다
+      // 기준 — effect 클로저의 log는 오래됐을 수 있어 스토어에서 직접 읽는다.
+      // 직전 표시는 비우지 않는다 — 몬스터 라인이 공개될 때 교체된다 (그때까지 유지)
       const logNow = useGameStore.getState().log
       setBurstStartId(logNow.length > 0 ? logNow[logNow.length - 1].id : -1)
       monsterAct()
@@ -246,10 +249,13 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
 
   if (!vm) return null
 
-  // 결과 서술 경계 — 이 시점 이후 방출된 narration만 "마지막 행동의 결과"로 패널에 오른다.
-  // 모든 플레이어 행동 디스패치 직전에 찍는다. 몬스터 턴 자동 진행은 위 effect가 자기
-  // 경계를 찍는다 (진입 인트로·직전 결과에 몬스터 서술이 이어붙지 않게)
-  const markNarrationBurst = () => setBurstStartId(log.length > 0 ? log[log.length - 1].id : -1)
+  // 결과 서술 경계 — 이 시점 이후 방출·공개된 라인만 "마지막 행동의 결과"로 패널에 오른다.
+  // 모든 플레이어 행동 디스패치 직전에 찍고, 직전 결과 표시는 물러난다 (씬 묘사·직전 표시
+  // 유지는 아래 vmText 우선순위가 처리). 몬스터 턴 자동 진행은 위 effect가 자기 경계를 찍는다
+  const markNarrationBurst = () => {
+    setBurstStartId(log.length > 0 ? log[log.length - 1].id : -1)
+    setRevealGroup((g) => ({ ...g, text: '' }))
+  }
 
   // 뷰모델 행동 식별자 → 스토어 액션 (가능 여부 판정은 스토어/셀렉터가 이미 끝냈다)
   const onAction = (id: GameActionId) => {
@@ -274,8 +280,13 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
         return pickup()
       case 'collect-clue':
         return collectClue()
-      case 'next-floor':
-        return goNextFloor()
+      case 'next-floor': {
+        goNextFloor()
+        // 층 이동 로그는 묶음 제외 — 새 층 도착 묘사는 씬 묘사 경로(FLOOR_AMBIENT)가 맡는다
+        const logNow = useGameStore.getState().log
+        setBurstStartId(logNow.length > 0 ? logNow[logNow.length - 1].id : -1)
+        return
+      }
       case 'use-heal-item': {
         // 버튼 노출 조건(회복 아이템 존재)은 derive가 판정 — 여기선 첫 슬롯 해석만
         const slot = game!.player.inventory.findIndex((item) => item?.type === 'potion')
@@ -301,12 +312,11 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
         // 근거(moveTargets.visited)로 판정한다
         onMove: (nodeId) => {
           setInstantArmed(vm.scene.moveTargets.some((t) => t.nodeId === nodeId && t.visited))
+          // 경계는 이동 **전** — 이동이 방출하는 도착 결과(함정 자동 지각·인트로·전투 개시)도
+          // 이번 묶음이다 (ali 전수 지시). 인트로는 씬 묘사와 동일 텍스트라 이어쓰기
+          // prefix로 자연 합류하고, 빈 노드 이동은 로그가 없어 씬 묘사 경로 그대로다
+          markNarrationBurst()
           move(nodeId)
-          // 경계는 이동 **후** 최신 로그 기준 — 이동이 방출한 도착 로그(인카운터 인트로 등)를
-          // 묶음에서 제외한다. 도착 표시는 씬 묘사 변경 경로가 맡는다 (인트로 이중 표시·
-          // 후속 몬스터 서술과의 결합 방지 — ali 버그 리포트)
-          const logNow = useGameStore.getState().log
-          setBurstStartId(logNow.length > 0 ? logNow[logNow.length - 1].id : -1)
         },
         onFreeAction: (text) => {
           setInstantArmed(false) // 자유행동 결과 서술도 일반 타이핑
