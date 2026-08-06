@@ -8,6 +8,7 @@ import {
   effectsChannelSection,
   gmIdentitySection,
   narrationSection,
+  worldOperationSection,
 } from './prompt'
 import type { D20Ruleset } from './ruleset'
 
@@ -70,6 +71,55 @@ describe('기억 독트린 — 판정 절차·flags 지침', () => {
     ).body
     expect(body, '키 규약 — 다음 턴 GM이 읽을 수 있는 형태').toContain('"대상-사실" 형태')
     expect(body, '생략 문구가 사회적 흔적 기록을 막지 않는다').toContain('관계·상황이 변했다면 flags는 남긴다')
+  })
+})
+
+// 세계 운용 — 권한을 적재적소에 쓰는 잣대 (khai 지침 2026-08-06, decisions/0019).
+// 예시 앵커링 회피: 특정 세계 고유명사가 안정 구간에 박히면 커스텀 시나리오의
+// 오염원이 된다 — 잣대는 자기 검문 질문과 동적 목록(props·forbidden) 앵커링으로만
+describe('worldOperationSection — 권한 운용 잣대', () => {
+  const body = worldOperationSection().body
+
+  it('대가 — 소지 확인과 소모 정산, 조달 인정', () => {
+    expect(body).toContain('소지(inventory)부터 확인')
+    expect(body).toContain('소모(remove)')
+    expect(body).toContain('주워 쓴 것으로 인정')
+  })
+
+  it('정합성 — 세계관 밖은 물건·존재·개념·사건 전부 거절 (인어족 케이스)', () => {
+    expect(body).toContain('물건이든 존재든 개념이든 사건이든')
+    expect(body, '조력자 선언도 거절 사유').toContain('없던 조력자')
+    expect(body, '자기 검문 질문 형태').toContain('있을 법한가')
+  })
+
+  it('탐험 응답 — 암시는 가중치일 뿐 트리거 조건이 아니다', () => {
+    expect(body, '맨바닥 삽질도 유효').toContain('아무 암시 없는 맨바닥이라도 시도는 유효하다')
+    expect(body, '무응답도 판정').toContain('그 역시 판정이다')
+  })
+
+  it('역제안 — reject가 아니라 조건을 다시 매긴 approve (khai 정정)', () => {
+    expect(body).toContain('조건을 다시 매겨 **승인**하라')
+    expect(body, '파기 선택은 플레이어 몫').toContain('굴리지 않으면 거래는 없던 일이다')
+    expect(body, '대가 팔레트는 사례 둘이 아니라 권한 전체').toContain('effects 목록 전부')
+  })
+
+  it('세계 고유명사 예시가 없다 — 커스텀 시나리오 오염 방지', () => {
+    for (const noun of ['곡괭이', '광산', '소금', '계산기', '인어']) {
+      expect(body, `안정 구간에 "${noun}" 고정 예시 금지`).not.toContain(noun)
+    }
+  })
+
+  it('안정 구간에서 effects 규약 바로 뒤에 선다 — "effects 목록"을 참조하므로', () => {
+    const ids = d20StableSections(
+      rulesetWith({ maxSentences: 4, maxSentencesEvent: 4, maxLines: 4, maxLineChars: 30 }),
+    ).map((s) => s.id)
+    expect(ids.indexOf('world-operation')).toBe(ids.indexOf('effects-channel') + 1)
+  })
+
+  it('판정 절차가 세계관 밖 거절·역제안과 연결된다', () => {
+    const procedure = adjudicationProcedureSection().body
+    expect(procedure).toContain('능력·물건·존재·사건')
+    expect(procedure).toContain('역제안')
   })
 })
 

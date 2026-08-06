@@ -37,6 +37,7 @@ export {
   outputContractSection,
   rulesetSection,
   scenarioSections,
+  worldOperationSection,
 } from './prompt'
 
 export type { AdjudicationLike, TurnPhase } from './validators'
