@@ -13,7 +13,7 @@ const MONSTER: Monster = {
   id: 'm-1',
   stats: { vitality: 20, attack: 12, defense: 3, tongue: 8, luck: 10 },
   hp: 20,
-  persona: { name: '골골이', role: '', personality: '', want: '', weakness: '', habit: '', flaw: '' },
+  persona: { name: '골골이', role: '', personality: '', want: '', weakness: '', habit: '', flaw: '', traits: { aggression: 5, caution: 5, whimsy: 5 } },
   drops: [],
 }
 

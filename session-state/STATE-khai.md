@@ -1,10 +1,28 @@
 # STATE-khai
 
-마지막 갱신: 2026-08-05
+마지막 갱신: 2026-08-06
 
 ## 지금 하는 일
-**아이템 모델 일반화 + 골드 재화 도입** (2026-08-05, decisions/0016, gold-currency
-브랜치 — ali-0805a 인수, PR 대기):
+**전투 AP + 몬스터 성격 수치(traits) 행동 AI** (2026-08-06, decisions/0017,
+combat-ap-traits 브랜치 — PR 예정):
+- AP 경제 (RULES 4절 개정): 양측 턴 시작 3 AP·이월 없음. 비용 공격3/방어2/아이템1/
+  도망2/자유행동3/대기0. **방어는 턴 유지**(잔여 1 AP — 회복+방어 조합 열림),
+  AP 0이면 자동 대기. 전투 중 설득은 approve 시점 3 AP 차감 + **주사위 대기 동안
+  턴 종료 유예** → rollDice 해소 후 스토어가 턴 넘김. selectCanPersuade가 AP 게이트 반영
+- traits 3축 (공격성 aggression·신중함 caution·변덕 whimsy, 정수 0~10): **GM(LLM)이
+  페르소나와 함께 생성** (khai 결정 — 서사·수치 정합을 GM이 보장. RULES 4절 "수치는
+  절차 생성" 원칙의 명시적 예외). 폴백 3중 방어: 어댑터 sanitize(클램프·기본값 5) +
+  mock·픽스처 수치 포함 + 소환수(spawn-encounter) 경로 보정
+- 몬스터 행동 AI `src/core/monsterAi.ts`: decideMonsterAction 가중 추첨 —
+  공격 `2+공격성`(하한 2), 방어 `신중함×(2−HP비율)`, idle `변덕/2^연속`(감쇠).
+  core는 행동 종류까지만 — 문구 변주·연출은 ali·GM 영역. dev 채널로만 수치 노출
+- combat.ts: performAttack(플레이어 전용)·performMonsterTurn 분리, 몬스터 방어 태세
+  대칭(monsterDefendActive), 스토어 monsterAct() 신설(컨테이너 타이머가 호출),
+  뷰모델은 잔여 AP 미달 버튼 제외. SAVE_SCHEMA_VERSION 4→5 (ap·traits 필수 — 조용히 폐기)
+- prompt-engine: personaSchema traits 필수(제약은 description — minimum 400 규약),
+  personaTraitsValid 검증기(범위 밖 재요청), 페르소나·spawn 프롬프트 가이드
+직전: **아이템 모델 일반화 + 골드 재화 도입** (2026-08-05, decisions/0016,
+gold-currency 브랜치 — ali-0805a 인수, PR #41 머지 완료):
 - Item = `{id, name, type(gold|potion|normal), stackable, description, effect, count}` —
   heal 폐지(potion+effect로 일반화), description은 `{n}` 템플릿
 - 사전 정의 카탈로그 `src/core/items.json` (gold·potion-5/10/20 ID 사전 발급),
@@ -141,6 +159,17 @@ decisions/0013, PR #37 — Codex P1 2건 반영·답글 완료) — khai-0804j(e
 - [ ] 몬테카를로 밸런싱 목표 밴드(생존율·전투 턴 수) 결정 — 밸런싱 시점에, decisions/ 기록
 
 ## ali에게 전달
+- khai-0806a **전투 AP + 몬스터 성격 행동 도입 — UI 표시는 ali 몫** (decisions/0017):
+  ① 전투에 AP(턴당 3, 공격3/방어2/아이템1/도망2/설득3/대기0)와 몬스터 행동 3종
+  (공격/방어/우물쭈물 — 성격 수치 추첨, LLM 미경유)이 들어감. 규칙·배선은 완료.
+  ② **가이드 필독: UI-STORE-GUIDE 3절 "전투 AP·몬스터 행동 표시 가이드"** — 잔여 AP
+  표시(`combat.ap`) 권장(방어 후 턴 유지가 설명 안 됨), 비용 표기·몬스터 태세
+  (`monsterDefendActive`)·우물쭈물 변주 연출은 ali 재량. 버튼은 뷰모델이 AP 미달을
+  이미 제외(죽은 버튼 없음). ③ **몬스터 턴 자동 진행이 `attack()` → `monsterAct()`로
+  바뀜** — GameScreenContainer 타이머는 khai가 기계 치환 완료 (확인 요망). 신규 로그
+  문구 2종(연출 매핑은 ali 몫): "…이(가) 방어 태세를 취한다", "…이(가) 우물쭈물하며
+  딴청을 피운다". ④ 성격 수치는 플레이어 비공개 (dev 채널만) — 살펴보기 성격 묘사로
+  유추가 정보 게임 (RULES 3절)
 - khai-0805d **골드·아이템 카탈로그 도입 완료 (ali-0805a 회신) — UI 표시는 ali 몫**:
   ① 요청대로 items 채널 재사용 + 중첩 도입 — 모델은 khai가 일반화:
   `{id, name, type(gold|potion|normal), stackable, description, effect, count}`,
@@ -209,6 +238,14 @@ decisions/0013, PR #37 — Codex P1 2건 반영·답글 완료) — khai-0804j(e
 - khai-0803b (기존) 스토어 연결 가이드는 docs/UI-STORE-GUIDE.md — core 연동 슬라이스 때 필독 유지
 
 ## ray에게 전달
+- khai-0806r **세계 생성 페르소나에 traits(성격 수치) 추가 — 스키마·프롬프트 khai가
+  직접 수정 완료, 공유** (decisions/0017, GMResponse 변경은 khai 승인 완료):
+  ① personaSchema에 `traits {aggression, caution, whimsy}` 필수 추가 (0~10 정수 —
+  제약은 description + personaTraitsValid 검증기, minimum 키워드 400 규약 준수).
+  spawn-encounter effect의 persona에도 traits 안내 추가 (누락 시 core가 기본값 5 보정 —
+  반려 사유 아님). ② 용도: 몬스터 전투 행동(공격/방어/딴짓)을 core가 LLM 없이 가중
+  추첨 — 페르소나 성격 묘사와 수치의 정합이 품질 포인트 (프롬프트 가이드 이미 넣음,
+  튜닝은 ray 재량). ③ 실호출 검증은 khai가 수행 예정 (live-worldbench 경로)
 - khai-0805d **khai-0804j(effects 전환)를 khai가 인수해 완료 + dice-result 턴 폐지**
   (decisions/0013 — prompt-engine을 khai가 직접 수정했음, 충돌 방지용 공유):
   ① 판정 응답이 갈래 번들로 통합: `outcomes.{success,failure}.{narration, effects[]}`.
@@ -297,6 +334,10 @@ decisions/0013, PR #37 — Codex P1 2건 반영·답글 완료) — khai-0804j(e
   stateChanges는 core가 버림 — approve 응답에 아이템 소비를 싣지 말 것)
 
 ## 최근 결정 사항 (최근 5개)
+- 전투 AP + 몬스터 성격 수치 (khai 2026-08-06, decisions/0017): AP 3·비용표(공격3/
+  방어2/아이템1/도망2/설득3/대기0)·이월 없음·approve 시점 차감. traits 3축은 **GM
+  생성**(절차 생성 원칙의 예외 — 서사 정합 우선), 폴백 3중 방어, 행동은 core 가중
+  추첨(LLM 미경유). 몬스터 도주는 범위 제외. 세이브 v5
 - 아이템 카탈로그 + 골드 재화 (khai 2026-08-05, decisions/0016): Item 일반화(type/
   stackable/effect, heal 폐지), items.json ID 사전 발급 + 미정의 결정적 발급, 스택 =
   같은 ID + stackable, GM 수량은 {name, count} 객체만, 시작 10골드, 세이브 v4.
@@ -310,10 +351,6 @@ decisions/0013, PR #37 — Codex P1 2건 반영·답글 완료) — khai-0804j(e
 - GM 행위 채널(effects) 전환 (khai 2026-08-04, decisions/0010): 스키마가 곧 권한 —
   판별 유니온 11종, 상태 기준 검증·±5 일반화·흐름형 1개 제한·candidates 동봉.
   stateChanges 제거는 khai 트랙 2로 흡수 (0013)
-- 엔딩 통합 (khai 2026-08-04, decisions/0011): 종료 상태는 ending 단일,
-  `type: clear|gameover`는 삽화 구분·`cause`는 사유. GM은 effects의 ending으로 임의
-  시점·임의 사유 종료 가능 (core 판정보다 우선). GM 약화로 몬스터 처치 불가(HP 하한 1),
-  보스 소환 불가, 전투 중 spawn/teleport 불가
 ## 막힌 것 / 주의
 - GM LLM 프로바이더 미정 — Lambda 구현 전 결정 필요 (STATE-ali와 공통)
 - 교섭 물러서기(leaveEncounter)는 GM 미경유 무비용 종결 — RULES 6절 "결렬 핸디캡은

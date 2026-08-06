@@ -12,11 +12,12 @@
 // 캡처의 id 참조(effects 등)는 증류 단계에서 이미 제거됐다 (fixtureContent.ts).
 // 대화 상태가 없으므로 snapshotConversation/restoreConversation은 생략 (GmClient 선택 계약)
 
-import type { EncounterKind } from '@/core/types'
+import type { EncounterKind, Persona } from '@/core/types'
+import { sanitizeTraits } from '@/core/monsterAi'
 import { ALLOW_MOCK_GM_DIRECTIVES } from '@/lib/dev'
 import { createMockGm, MOCK_BOSS_DC } from './mockGm'
 import { parseMockDirective } from './mockDirective'
-import type { JudgeSample, MockContentPack } from './fixtureContent'
+import type { CapturedPersona, JudgeSample, MockContentPack } from './fixtureContent'
 import type {
   EpilogueRequest,
   GenerateWorldRequest,
@@ -39,6 +40,11 @@ function hashPick<T>(items: T[], key: string): T | undefined {
   return items[fnv1a(key) % items.length]
 }
 
+/** 캡처 페르소나 → core Persona — traits 없는 구 캡처는 기본값으로 보정 (decisions/0017) */
+function toPersona(captured: CapturedPersona): Persona {
+  return { ...structuredClone(captured), traits: sanitizeTraits(captured.traits) }
+}
+
 export function createFixtureGm(pack: MockContentPack): GmClient {
   const mock = createMockGm()
 
@@ -48,9 +54,9 @@ export function createFixtureGm(pack: MockContentPack): GmClient {
 
       for (const monster of request.monsters) {
         const persona = hashPick(pack.personas, monster.id)
-        if (persona) base.personas[monster.id] = structuredClone(persona)
+        if (persona) base.personas[monster.id] = toPersona(persona)
       }
-      if (pack.bossPersona) base.personas[request.boss.monsterId] = structuredClone(pack.bossPersona)
+      if (pack.bossPersona) base.personas[request.boss.monsterId] = toPersona(pack.bossPersona)
 
       const kindByNode = new Map<string, EncounterKind>()
       for (const encounter of request.encounters) kindByNode.set(encounter.nodeId, encounter.kind)

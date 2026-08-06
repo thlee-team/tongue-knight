@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { initializeGame } from './initializeGame'
 import { createSeededRng, type Rng } from './rng'
 import { checkEnding } from './ending'
-import { fleeCombat, performAttack } from './combat'
+import { fleeCombat, performAttack, performMonsterTurn } from './combat'
 import { loadSave } from './snapshot'
 import { freeActionContextKey, remainingFreeActionUses } from './freeAction'
 import { canAdvanceFloor } from './exploration'
@@ -33,6 +33,7 @@ const SPAWN_PERSONA: Persona = {
   weakness: '자장가 비슷한 소리에 약하다',
   habit: '턱뼈를 딱딱 부딪친다',
   flaw: '자기 갈비뼈 개수를 세다 만다',
+  traits: { aggression: 6, caution: 2, whimsy: 6 },
 }
 /** 소환 돌입 서술 — 독립 인카운터라 노드 인트로 대신 GM이 스폰 시점에 제공 */
 const SPAWN_INTRO = '흙더미가 들썩이더니 뼈다귀 손이 불쑥 튀어나온다.'
@@ -231,21 +232,23 @@ describe('applyEffects (RULES.md 10절)', () => {
 
   it('stun-monster: 몬스터 턴이 스킵되고 잔여 턴이 줄어든다 (주사위 미소비)', () => {
     const rng = createSeededRng(7)
-    const state = newGame()
+    const state = structuredClone(newGame())
     const monsterId = normalMonsterId(state)
+    // 기절 소진 후 행동을 결정적으로 — 항상 공격 (공격성 10·나머지 0, decisions/0017)
+    state.monsters[monsterId].persona = { ...SPAWN_PERSONA, traits: { aggression: 10, caution: 0, whimsy: 0 } }
     const stunned = applyEffects(state, [{ type: 'stun-monster', monsterId, turns: 2 }], CTX, rng4()).state
-    const combat = { nodeId: stunned.currentNodeId, monsterId, turn: 'monster' as const, status: 'ongoing' as const }
+    const combat = { nodeId: stunned.currentNodeId, monsterId, turn: 'monster' as const, ap: 3, status: 'ongoing' as const }
 
-    const step1 = performAttack(stunned, combat, rng)
+    const step1 = performMonsterTurn(stunned, combat, rng)
     expect(step1.stunSkipped).toEqual({ monsterId, remaining: 1 })
     expect(step1.result).toBeUndefined()
     expect(step1.combat.turn).toBe('player')
 
-    const step2 = performAttack(step1.state, { ...step1.combat, turn: 'monster' }, rng)
+    const step2 = performMonsterTurn(step1.state, { ...step1.combat, turn: 'monster' }, rng)
     expect(step2.stunSkipped).toEqual({ monsterId, remaining: 0 })
 
     // 기절 소진 후에는 정상 공격
-    const step3 = performAttack(step2.state, { ...step2.combat, turn: 'monster' }, rng)
+    const step3 = performMonsterTurn(step2.state, { ...step2.combat, turn: 'monster' }, rng)
     expect(step3.stunSkipped).toBeUndefined()
     expect(step3.result!.attacker).toBe('monster')
   })
@@ -332,7 +335,7 @@ describe('applyEffects (RULES.md 10절)', () => {
       rng4(),
     )
     const spawnId = triggered!.kind !== 'boss' ? triggered!.spawned!.id : ''
-    const combat = { nodeId: encounterNode.id, monsterId: triggered!.monsterId!, turn: 'player' as const, status: 'ongoing' as const, spawnId }
+    const combat = { nodeId: encounterNode.id, monsterId: triggered!.monsterId!, turn: 'player' as const, ap: 3, status: 'ongoing' as const, spawnId }
 
     // 처치: 소환 pending만 소멸 — 노드는 미해소 그대로 (원래 교섭이 이어진다)
     const weakened = structuredClone(spawned)

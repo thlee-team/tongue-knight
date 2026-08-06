@@ -2,7 +2,7 @@
 // 국면·가능 액션 같은 게임 규칙 판단은 셀렉터 결과를 입력으로 받는다 — 여기서 재판정하지
 // 않는다 (docs/UI-STORE-GUIDE.md). core는 읽기 전용 유틸만 사용한다.
 
-import type { CombatSession } from '@/core/combat'
+import { canAfford, type CombatSession } from '@/core/combat'
 import { currentFloorMap } from '@/core/exploration'
 import type { FreeActionState } from '@/core/freeAction'
 import type { LogEntry } from '@/core/log'
@@ -263,17 +263,18 @@ function deriveEncounterActions(
 ): SceneActionVM[] {
   switch (phase) {
     case 'combat': {
-      // 몬스터 턴은 자동 진행된다 (컨테이너 소유) — 플레이어 턴에만 행동을 노출
+      // 몬스터 턴은 자동 진행된다 (컨테이너 소유) — 플레이어 턴에만 행동을 노출.
+      // 잔여 AP 미달 행동은 목록에서 뺀다 (RULES.md 4절 비용표 — 죽은 버튼 방지.
+      // 잔여 AP 수치 표시는 ali 몫 — UI-STORE-GUIDE 전투 AP 절)
       if (combat?.turn !== 'player') return []
-      const actions: SceneActionVM[] = [
-        { id: 'attack', label: '공격한다' },
-        { id: 'defend', label: '방어한다' },
-        { id: 'combat-wait', label: '대기한다' },
-        // 보스전 도망은 해소 없이 직전 노드로 후퇴 (RULES.md 9절 — 재진입 시 재발동)
-        { id: 'flee', label: isBossFight ? '후퇴한다' : '도망친다' },
-      ]
+      const actions: SceneActionVM[] = []
+      if (canAfford(combat, 'attack')) actions.push({ id: 'attack', label: '공격한다' })
+      if (canAfford(combat, 'defend')) actions.push({ id: 'defend', label: '방어한다' })
+      actions.push({ id: 'combat-wait', label: '대기한다' }) // 대기 0 AP — 항상 가능
+      // 보스전 도망은 해소 없이 직전 노드로 후퇴 (RULES.md 9절 — 재진입 시 재발동)
+      if (canAfford(combat, 'flee')) actions.push({ id: 'flee', label: isBossFight ? '후퇴한다' : '도망친다' })
       // 회복 아이템 보유 시 전투 행동에도 노출 — 인벤토리 패널까지 가는 동선 단축
-      if (game.player.inventory.some((item) => item?.type === 'potion')) {
+      if (canAfford(combat, 'item') && game.player.inventory.some((item) => item?.type === 'potion')) {
         actions.push({ id: 'use-heal-item', label: '회복 물약을 마신다' })
       }
       return actions

@@ -3,6 +3,7 @@
 // (매 호출 새 객체/배열 반환 금지 — AGENTS.md 리뷰 규칙 P1, 무한 리렌더 방지).
 
 import type { GameStore } from './gameStore'
+import { canAfford } from '@/core/combat'
 import { canAdvanceFloor, currentFloorMap } from '@/core/exploration'
 import { canAttempt } from '@/core/freeAction'
 import { followUpChainLength } from '@/core/followUp'
@@ -62,6 +63,11 @@ export function selectPlayer(s: GameStore): PlayerState | null {
 /** 자유행동 입력창 활성화 조건 — 선택 가능한 모든 "내 턴"에 열린다 (탐사 포함, RULES.md 3절 가능 시점) */
 export function selectCanPersuade(s: GameStore): boolean {
   if (!s.game || s.busy || s.ending !== null || !s.freeAction) return false
+  // 전투 중 설득은 3 AP — 플레이어 턴 + AP 전부 필요 (RULES.md 4절, decisions/0017).
+  // persuade 액션의 가드와 대칭 — 어긋나면 입력창은 열렸는데 제출이 무시된다
+  if (s.combat && s.combat.status === 'ongoing' && (s.combat.turn !== 'player' || !canAfford(s.combat, 'free-action'))) {
+    return false
+  }
   return canAttempt(s.freeAction) || s.freeAction.phase === 'rejected'
 }
 

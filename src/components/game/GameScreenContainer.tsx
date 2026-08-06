@@ -79,6 +79,7 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
   const move = useGameStore((s) => s.move)
   const goNextFloor = useGameStore((s) => s.goNextFloor)
   const attack = useGameStore((s) => s.attack)
+  const monsterAct = useGameStore((s) => s.monsterAct)
   const defend = useGameStore((s) => s.defend)
   const waitTurn = useGameStore((s) => s.waitTurn)
   const flee = useGameStore((s) => s.flee)
@@ -152,17 +153,17 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
   // 실플레이 연출 구동 — 로그 diff + 상태 diff (매핑·소비 규약은 fx/logFx·fx/useLiveFx).
   // 인카운터 식별은 vm이 이미 확정한 활성 몬스터를 재사용한다 (국면 재판정 금지)
 
-  // 몬스터 턴 자동 진행 — attack() 한 번 = 현재 턴 주체의 공격 1회이므로, 몬스터 턴이면
-  // UI가 이어서 호출한다 (docs/UI-STORE-GUIDE.md 액션 규약: "연출 후 이어서" — 페이스는
-  // UI 소유). FX 큐가 빌 때까지 기다렸다가 한 박자 두고 진행 — 굴림·피격 연출과 겹치지 않는다.
+  // 몬스터 턴 자동 진행 — monsterAct() 한 번 = 몬스터 턴 전체(행동은 성격 수치 추첨,
+  // decisions/0017). UI가 이어서 호출한다 (docs/UI-STORE-GUIDE.md 액션 규약: "연출 후
+  // 이어서" — 페이스는 UI 소유). FX 큐가 빌 때까지 기다렸다가 한 박자 두고 진행.
   // 나레이션 게이트로 보류된 대기 이벤트도 유휴가 아니다 — current만 보면 서술 타이핑 중에
   // 팝인도 전에 몬스터 턴이 진행돼 버린다
   const fxIdle = fx.current === null && fx.pendingEvents.length === 0
   useEffect(() => {
     if (!combat || combat.status !== 'ongoing' || combat.turn !== 'monster' || busy || !fxIdle) return
-    const timer = window.setTimeout(attack, 450)
+    const timer = window.setTimeout(monsterAct, 450)
     return () => window.clearTimeout(timer)
-  }, [combat, busy, fxIdle, attack])
+  }, [combat, busy, fxIdle, monsterAct])
 
   // 엔딩 전환 게이팅 — 큐가 비었고 마지막 로그까지 공개가 따라잡았을 때만 통지한다.
   // 공개 상한 조건이 있어야 "사망 로그가 방출됐지만 아직 큐잉 전"인 순간(레이아웃 effect

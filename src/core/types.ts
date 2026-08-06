@@ -124,6 +124,20 @@ export interface FloorMap {
 }
 
 /**
+ * 몬스터 성격 수치 (RULES.md 4절, decisions/0017) — 몬스터 턴 행동을 LLM 없이 결정하는
+ * 가중치 입력. 정수 0~10. GM(LLM)이 페르소나와 함께 생성하고 어댑터가 클램프한다.
+ * 플레이어에게 비공개(dev 모드 전용) — 살펴보기의 성격 묘사로만 유추한다
+ */
+export interface MonsterTraits {
+  /** 공격성 — 공격 가중치 */
+  aggression: number
+  /** 신중함 — 방어 가중치 (HP가 낮을수록 증폭) */
+  caution: number
+  /** 변덕 — 우물쭈물(무행동) 가중치 */
+  whimsy: number
+}
+
+/**
  * 몬스터 페르소나 (LLM 생성 — LORE.md 4절 구조).
  * 살펴보기(RULES.md 3절)는 이름/성격/말버릇만 공개 (스탯 공개는 별도: 생명력/공격력/방어력)
  */
@@ -139,6 +153,11 @@ export interface Persona {
   habit: string
   /** 코믹한 결함 하나 */
   flaw: string
+  /**
+   * 성격 수치 (decisions/0017) — 성격 묘사(personality)와 정합하게 GM이 함께 생성.
+   * 누락·범위 밖은 어댑터가 기본값(5)·클램프로 보정한다
+   */
+  traits: MonsterTraits
 }
 
 /** 함정 정의 (RULES.md 5절) — DC·피해는 함정별 고유, 절차 생성 */
