@@ -12,21 +12,36 @@ interface TypewriterTextProps {
   charIntervalMs?: number
   /** 타이핑 완료 통지 (스킵·reduced-motion 포함) — 나레이션 게이트(FX 큐 보류 해제)의 신호 */
   onDone?: (text: string) => void
+  /** 외부 스킵 신호 — 값이 바뀔 때마다 클릭 스킵과 동일하게 즉시 전체 공개 (Space 바인딩) */
+  skipSeq?: number
+  /** true면 이번 텍스트를 타이핑 없이 즉시 전체 표시 — 재방문 노드 도착 나레이션 (ali 요청) */
+  instant?: boolean
   className?: string
 }
 
-export default function TypewriterText({ text, charIntervalMs = 24, onDone, className }: TypewriterTextProps) {
+export default function TypewriterText({ text, charIntervalMs = 24, onDone, skipSeq = 0, instant = false, className }: TypewriterTextProps) {
   const reducedMotion = useReducedMotion() ?? false
   // 코드 포인트 단위 분해 — 한글·이모지 등 서러게이트 쌍이 반쪽으로 잘리지 않는다
   const chars = useMemo(() => Array.from(text), [text])
   const [count, setCount] = useState(() => (reducedMotion ? chars.length : 0))
 
   // 텍스트 교체 시 처음부터 재타이핑 — effect 대신 렌더 중 리셋 (파생 상태 조정 패턴,
-  // docs/CODING-GUIDE·AGENTS 리뷰 규칙: useEffect+setState 동기화 금지)
+  // docs/CODING-GUIDE·AGENTS 리뷰 규칙: useEffect+setState 동기화 금지).
+  // 예외 — 새 텍스트가 기존 텍스트의 **연장**이면 진행 위치를 유지하고 이어 타이핑한다
+  // (결과 서술 묶음이 로그 공개를 따라 자랄 때 전체 재타이핑 방지 — ali 피드백 2026-08-06)
   const [prevText, setPrevText] = useState(text)
   if (prevText !== text) {
     setPrevText(text)
-    setCount(reducedMotion ? chars.length : 0)
+    if (reducedMotion || instant) setCount(chars.length)
+    else if (!text.startsWith(prevText)) setCount(0)
+    // 연장이면 count 유지 — 완료 상태였다면 덧붙은 구간부터 타이핑이 재개된다
+  }
+
+  // 외부 스킵 신호 — 같은 렌더 중 조정 패턴 (텍스트 교체와 동시에 오면 교체 리셋이 우선)
+  const [prevSkipSeq, setPrevSkipSeq] = useState(skipSeq)
+  if (prevSkipSeq !== skipSeq) {
+    setPrevSkipSeq(skipSeq)
+    if (prevText === text) setCount(chars.length)
   }
 
   useEffect(() => {

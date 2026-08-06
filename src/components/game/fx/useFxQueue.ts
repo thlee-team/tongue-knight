@@ -24,6 +24,13 @@ export interface FxController {
 }
 
 /**
+ * 나레이션 완료 → 보류 연출 승격 사이의 여운 (ali 실플레이 피드백 — 서술이 끝나고
+ * 조우 경고가 뜨기까지 한 박자). reduced-motion은 연출 자체가 짧아 여운도 줄인다
+ */
+const NARRATION_BEAT_MS = 600
+const NARRATION_BEAT_REDUCED_MS = 200
+
+/**
  * FX 큐 재생 훅 — 순수 로직(fxQueue)을 감싸고 이벤트별 재생 시간만큼 자동 진행한다.
  * gate: 승격 게이트 (나레이션 게이트 — fxQueue.FxGate). 식별자가 바뀌면(게이트 개폐)
  * 보류된 선두 이벤트의 승격을 재시도한다. 생략 시 전부 통과
@@ -55,10 +62,17 @@ export function useFxQueue(gate?: FxGate): FxController {
   }, [currentItem, reducedMotion])
 
   // 게이트 개폐(식별자 변화) 시 보류된 선두 이벤트 승격 재시도 — resumeFx는 변화가
-  // 없으면 원본을 돌려주므로 무한 재렌더가 없다
+  // 없으면 원본을 돌려주므로 무한 재렌더가 없다.
+  // 승격은 한 박자(NARRATION_BEAT_MS) 쉬고 — 나레이션 타이핑이 끝나자마자 경고·팝인이
+  // 바로 이어받으면 호흡이 급하다 (ali 실플레이 피드백 2026-08-06). 게이트를 기다린
+  // 이벤트만 이 여운을 갖는다 — 게이트가 이미 열려 있던 enqueue는 즉시 재생 그대로
   useEffect(() => {
-    setQueue((q) => resumeFx(q, gateRef.current))
-  }, [gate])
+    const timer = window.setTimeout(
+      () => setQueue((q) => resumeFx(q, gateRef.current)),
+      reducedMotion ? NARRATION_BEAT_REDUCED_MS : NARRATION_BEAT_MS,
+    )
+    return () => window.clearTimeout(timer)
+  }, [gate, reducedMotion])
 
   const play = useCallback((...items: FxItem[]) => {
     setQueue((q) => enqueueFx(q, items, gateRef.current))

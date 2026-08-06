@@ -143,11 +143,12 @@ export function fxDuration(event: FxEvent, reducedMotion: boolean): number {
       // 플래시 → 붕괴 → 파편 소산까지
       return reducedMotion ? 500 : 1300
     case 'encounter-alert':
-      // '!'가 박히고 어둠 펄스가 도는 한 박자 — 팝인(다음 이벤트)이 바로 이어받는다
-      return reducedMotion ? 300 : 750
+      // 경고 배너("몬스터와 만났다!!")가 박히고 어둠 펄스가 도는 한 박자 — 문구를 읽을
+      // 시간을 확보하고 팝인(다음 이벤트)이 이어받는다
+      return reducedMotion ? 300 : 900
     case 'trap-alert':
-      // 발밑 글로우가 두 번 고동치고 선택지(trap-choice)로 시선이 넘어간다
-      return reducedMotion ? 300 : 800
+      // 발밑 글로우가 고동치고 경고 배너("함정 발견!")에서 선택지(trap-choice)로 시선 이동
+      return reducedMotion ? 300 : 900
     case 'encounter-start':
       return reducedMotion ? 400 : 800
     case 'item-gain':

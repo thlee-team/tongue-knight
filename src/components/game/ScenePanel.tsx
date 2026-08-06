@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from 'lucide-react'
-import { BOSS_SPRITE, GM_PORTRAITS, sceneBackgroundOf } from './gameAssets'
+import { BOSS_SPRITE, GM_PORTRAITS, sceneBackgroundOf, TRAP_SIGN } from './gameAssets'
 import MonsterSprite from './MonsterSprite'
 import PixelShield from './PixelShield'
 import TypewriterText from './TypewriterText'
@@ -19,6 +19,10 @@ interface ScenePanelProps {
   moveVeil?: boolean
   /** 나레이션 타이핑 완료 통지 — FX 나레이션 게이트 해제 신호 (GameScreenContainer 소유) */
   onNarrationDone?: (text: string) => void
+  /** 나레이션 스킵 신호 (Space — GameScreen 키바인딩). 클릭 스킵과 동일 효과 */
+  narrationSkipSeq?: number
+  /** 이번 나레이션을 타이핑 없이 즉시 표시 — 재방문 노드 도착 (컨테이너가 판정) */
+  narrationInstant?: boolean
   /** 전투·보스 돌입 팝인 — 재생 시퀀스 (null=평상시). 값이 바뀔 때마다 낙하 재생 */
   monsterPopInSeq?: number | null
   /** 몬스터 피격 — 스프라이트 플래시+떨림 재생 시퀀스 (피해 숫자는 SceneFxLayer) */
@@ -27,6 +31,8 @@ interface ScenePanelProps {
   onAction: (id: GameActionId) => void
   /** 씬 몬스터 클릭 — 개체 살펴보기 (RULES.md 3절: 무제한 무료, 턴 소비 없음) */
   onExamineMonster: () => void
+  /** 함정 팻말 숨김 — 경고(trap-alert) 재생·대기 동안 (인지 먼저, 등장은 팝인 — 몬스터와 동일 문법) */
+  trapSignHidden?: boolean
 }
 
 /** 이동 방위별 씬 가장자리 배치 — 전진=상단, 후퇴=하단, 좌우=수직 중앙의 양끝 (UI 폴리싱 결정) */
@@ -45,6 +51,14 @@ const MOVE_ARROWS: Record<MoveDirection, React.ReactNode> = {
 }
 
 const DIRECTIONS: MoveDirection[] = ['up', 'down', 'left', 'right']
+
+/** 이동 단축키 힌트 — GameScreen의 WASD 바인딩(MOVE_KEY_CODES)과 방위 일치 */
+const MOVE_KEY_HINTS: Record<MoveDirection, string> = {
+  up: 'W',
+  down: 'S',
+  left: 'A',
+  right: 'D',
+}
 
 /** 인카운터 패널의 종류별 액센트·타이틀 — 행동 id에서 유도하는 표시용 매핑 (교섭 인카운터 폐지) */
 type EncounterPanelKind = 'combat' | 'trap'
@@ -71,11 +85,14 @@ export default function ScenePanel({
   narrationText,
   moveVeil = false,
   onNarrationDone,
+  narrationSkipSeq = 0,
+  narrationInstant = false,
   monsterPopInSeq = null,
   monsterHitSeq = null,
   onMove,
   onAction,
   onExamineMonster,
+  trapSignHidden = false,
 }: ScenePanelProps) {
   const stageAreaRef = useRef<HTMLDivElement>(null)
   const [fit, setFit] = useState({ scale: 1, cropVertical: false, stageBottom: 0 })
@@ -121,6 +138,11 @@ export default function ScenePanel({
     scene.moveTargets.filter((t) => t.direction === direction)
 
   const background = sceneBackgroundOf(scene.background.floor, scene.background.kind)
+
+  // 활성 인카운터 종류 — 함정이면 상주 글로우로 위험을 시각화한다 (행동 패널 외 단서가
+  // 없다는 ali 지적 2026-08-06 ①. 함정 마커 에셋 팝인은 에셋 수급 후 후속)
+  const encounterKind =
+    scene.encounterActions.length > 0 ? encounterPanelKindOf(scene.encounterActions.map((a) => a.id)) : null
 
   return (
     <section className={fxShake ? 'scene-panel fx-shake-scene' : 'scene-panel'} aria-label="던전 씬">
@@ -246,7 +268,31 @@ export default function ScenePanel({
               </div>
             </div>
           )}
+
+          {/* 함정 경고 팻말 — trap-choice 씬 마커 (몬스터 팝인과 같은 스프링 물리, 한 단계
+              작은 96px). 경고(trap-alert) 재생 후 등장한다 — 상주 글로우가 발밑 받침 */}
+          {encounterKind === 'trap' && !trapSignHidden && (
+            <div className="absolute inset-x-0 bottom-8 flex justify-center">
+              <motion.img
+                src={TRAP_SIGN}
+                alt=""
+                width={96}
+                height={96}
+                draggable={false}
+                className="[image-rendering:pixelated] drop-shadow-[0_5px_0_oklch(0_0_0/0.4)]"
+                initial={{ y: -140, opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                transition={{ type: 'spring', stiffness: 300, damping: 13 }}
+              />
+            </div>
+          )}
         </div>
+
+        {/* 함정 상주 글로우 — trap-choice 국면 동안 발밑 위험을 저강도 펄스로 유지
+            (경고 trap-alert의 순간 연출과 같은 앰버 어휘 — "아직 밟지 않았다") */}
+        {encounterKind === 'trap' && (
+          <div className="fx-trap-resident-glow pointer-events-none absolute inset-0" aria-hidden />
+        )}
 
         {/* 이동 — 방위에 맞는 가장자리 슬롯 (전진=상단, 후퇴=하단, 좌우=수직 중앙 양끝) */}
         {DIRECTIONS.map((direction) => {
@@ -271,6 +317,9 @@ export default function ScenePanel({
                 >
                   {MOVE_ARROWS[target.direction]}
                   {target.label}
+                  <span className="key-hint" aria-hidden>
+                    {MOVE_KEY_HINTS[target.direction]}
+                  </span>
                   {!target.visited && (
                     <span className="btn-scene-move-badge" aria-hidden>
                       ?
@@ -286,7 +335,7 @@ export default function ScenePanel({
             화면 레벨에서 담당한다 — ali UI 폴리싱 ⑧: 대기→결과→굴림이 한 위치) */}
         {scene.centerActions.length > 0 && (
           <div className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2">
-            {scene.centerActions.map((action) => (
+            {scene.centerActions.map((action, index) => (
               <button
                 key={action.id}
                 type="button"
@@ -298,6 +347,12 @@ export default function ScenePanel({
                 onClick={() => onAction(action.id)}
               >
                 {action.label}
+                {/* 숫자 단축키 힌트 — 노출 순서 그대로 1부터 (GameScreen Digit 바인딩과 일치) */}
+                {index < 9 && (
+                  <span className="key-hint" aria-hidden>
+                    {index + 1}
+                  </span>
+                )}
               </button>
             ))}
           </div>
@@ -305,8 +360,8 @@ export default function ScenePanel({
 
         {/* 인카운터 행동 — 우하단 소형 픽셀 패널 (패널·모달과 같은 계단 프레임 상속,
             종류별 액센트 + 타이틀로 어떤 인카운터인지 첫눈에 보인다 — RULES.md 3절 선택지) */}
-        {scene.encounterActions.length > 0 && (() => {
-          const kind = encounterPanelKindOf(scene.encounterActions.map((a) => a.id))
+        {encounterKind !== null && (() => {
+          const kind = encounterKind
           return (
             <div
               className={`scene-action-panel scene-action-panel--${kind}`}
@@ -376,7 +431,13 @@ export default function ScenePanel({
         <span className="gm-portrait-slot" aria-hidden>
           <img src={GM_PORTRAITS.neutral} alt="" width={128} height={128} draggable={false} />
         </span>
-        <TypewriterText className="scene-description-text" text={narrationText} onDone={onNarrationDone} />
+        <TypewriterText
+          className="scene-description-text"
+          text={narrationText}
+          onDone={onNarrationDone}
+          skipSeq={narrationSkipSeq}
+          instant={narrationInstant}
+        />
       </div>
     </section>
   )

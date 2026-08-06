@@ -1203,15 +1203,53 @@
     animation: fx-move-step 0.6s ease-out;
   }
 
-  /* 조우 경고 '!' — 팝인 직전 예고 스탬프 (UI 폴리싱 ②) */
-  .fx-encounter-alert {
-    position: relative;
-    font-size: 72px;
+  /* 경고 배너 — 씬을 가로지르는 시네마 밴드에 경고 문구 스탬프 (조우·함정 공용,
+     UI 폴리싱 ②·④ 문구 강화). 좌우가 투명으로 사그라드는 밴드 + 상하 액센트 라인.
+     모디파이어가 밴드·라인·문구 색을 정한다 (--danger 적색 / --trap 앰버) */
+  .fx-alert-banner {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 11px 0 13px;
+    background: linear-gradient(to right, transparent, var(--alert-band) 16%, var(--alert-band) 84%, transparent);
+  }
+  .fx-alert-banner::before,
+  .fx-alert-banner::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: linear-gradient(to right, transparent, var(--alert-line) 16%, var(--alert-line) 84%, transparent);
+  }
+  .fx-alert-banner::before {
+    top: 0;
+  }
+  .fx-alert-banner::after {
+    bottom: 0;
+  }
+  .fx-alert-banner-text {
+    font-size: 30px;
     line-height: 1;
-    color: oklch(0.68 0.21 25);
+    letter-spacing: 0.05em;
+    color: var(--alert-ink);
     text-shadow:
-      0 3px 0 oklch(0.22 0.06 25),
-      0 0 18px oklch(0.55 0.2 25 / 0.7);
+      0 3px 0 var(--alert-ink-shadow),
+      0 0 18px var(--alert-ink-glow);
+  }
+  .fx-alert-banner--danger {
+    --alert-band: oklch(0.14 0.05 25 / 0.92);
+    --alert-line: oklch(0.55 0.18 25 / 0.85);
+    --alert-ink: oklch(0.7 0.2 25);
+    --alert-ink-shadow: oklch(0.22 0.06 25);
+    --alert-ink-glow: oklch(0.55 0.2 25 / 0.7);
+  }
+  .fx-alert-banner--trap {
+    --alert-band: oklch(0.16 0.04 85 / 0.9);
+    --alert-line: oklch(0.62 0.13 85 / 0.85);
+    --alert-ink: oklch(0.8 0.15 85);
+    --alert-ink-shadow: oklch(0.26 0.06 85);
+    --alert-ink-glow: oklch(0.72 0.15 85 / 0.7);
   }
 
   /* 아이템 획득 카드 — 큰 아이콘(64px 원본 1×) + 이름 플레이트 세로 진열 (UI 폴리싱 ⑦,
@@ -1333,18 +1371,24 @@
     animation-delay: 0.75s;
   }
 
-  /* 함정 발견 — 발밑 위험 글로우 + 하단 경고 (UI 폴리싱 ④, 앰버 = 발동 전 위험) */
+  /* 함정 발견 — 발밑 위험 글로우 (UI 폴리싱 ④, 앰버 = 발동 전 위험). 문구는 경고 배너 공용 */
   .fx-trap-alert-glow {
     background: linear-gradient(to top, oklch(0.68 0.15 85 / 0.5), transparent 42%);
   }
-  .fx-trap-alert-mark {
-    font-size: 52px;
-    line-height: 1;
-    color: oklch(0.8 0.15 85);
-    text-shadow:
-      0 3px 0 oklch(0.26 0.06 85),
-      0 0 16px oklch(0.72 0.15 85 / 0.7);
+
+  /* 함정 상주 글로우 — trap-choice 국면 동안 저강도 펄스로 위험 유지 (경고 글로우와 같은
+     앰버 어휘, ali 승인 ①). 함정 마커 에셋 팝인이 들어오면 그 발밑 받침이 된다 */
+  .fx-trap-resident-glow {
+    background: linear-gradient(to top, oklch(0.68 0.15 85 / 0.38), transparent 36%);
+    animation: fx-trap-resident-pulse 2.6s ease-in-out infinite;
   }
+  @media (prefers-reduced-motion: reduce) {
+    .fx-trap-resident-glow {
+      animation: none;
+      opacity: 0.6;
+    }
+  }
+
 
   /* 씬 떨림 (함정 돌입) · 화면 짧은 셰이크 (reject) — GameScreen이 클래스 토글 */
   .fx-shake-scene {
@@ -1388,6 +1432,10 @@
 @keyframes fx-move-step {
   0% { transform: scale(1.045); }
   100% { transform: scale(1); }
+}
+@keyframes fx-trap-resident-pulse {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 0.95; }
 }
 @keyframes fx-slot-gain {
   0%, 100% { box-shadow: inset 0 0 0 0 transparent; }

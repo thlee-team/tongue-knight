@@ -139,6 +139,17 @@ export const L = {
   },
 }
 
+/**
+ * 받침 유무로 조사 선택 — 몬스터 이름 등 동적 텍스트 뒤에 붙는 조사용
+ * (예: josa('뽈뽈이', '이', '가') === '가' → "뽈뽈이가").
+ * 마지막 글자가 한글 음절이 아니면(라틴·숫자 등) 판정 불가 — 병기 "이(가)" 폴백
+ */
+export function josa(word: string, withBatchim: string, withoutBatchim: string): string {
+  const code = word.charCodeAt(word.length - 1)
+  if (Number.isNaN(code) || code < 0xac00 || code > 0xd7a3) return `${withBatchim}(${withoutBatchim})`
+  return (code - 0xac00) % 28 > 0 ? withBatchim : withoutBatchim
+}
+
 /** 토큰을 평문으로 합친다 — GM history 전달·테스트 어설션·접근성 텍스트용 */
 export function plainText(entry: LogEntry): string {
   return entry.tokens.map((t) => (typeof t === 'string' ? t : t.text)).join('')
