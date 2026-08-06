@@ -116,6 +116,8 @@ export async function startNewGame(
       encounterDetails: world.encounterDetails,
       descriptionDetails: world.descriptionDetails,
       clueTexts: world.clueTexts,
+      // 비어 있으면 화면이 층별 고정 문구로 되돌아간다 (decisions/0022)
+      ambientTexts: world.ambientTexts ?? [],
       // 실제 GM 응답에 프롤로그가 비어 있어도 화면은 항상 채워진다 (하드코딩 폴백)
       prologue: world.prologue ?? structuredClone(FALLBACK_PROLOGUE),
     },

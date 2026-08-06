@@ -340,7 +340,7 @@ export function normalizeAdjudication(raw: unknown): unknown {
 
 /** 해석 중 **무대** — 층 테마와 세계의 경계. 인카운터·묘사가 이걸 기다린다 */
 export function scenarioStageSchema(floors: number): JsonSchema {
-  return obj(['floors', 'forbidden', 'props'], {
+  return obj(['floors', 'forbidden', 'props', 'ambient'], {
     floors: {
       type: 'array',
       description: `층별 설계. 정확히 ${floors}개`,
@@ -353,6 +353,9 @@ export function scenarioStageSchema(floors: number): JsonSchema {
     },
     forbidden: strArray('이 세계에 없는 것. 3~5개, 각각 짧게'),
     props: strArray('활용 가능한 환경 요소. 5~8개, 각각 단어나 짧은 구'),
+    ambient: strArray(
+      '특징 없는 자리의 묘사. 정확히 3개, 각각 한 문장 한 줄(30자 이내). 볼 것도 할 것도 없다는 인상만 남기고 사건·물건·존재를 등장시키지 않는다',
+    ),
   })
 }
 

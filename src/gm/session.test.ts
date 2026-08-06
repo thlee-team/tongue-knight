@@ -201,6 +201,7 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
       },
       descriptionDetails: {},
       clueTexts: {},
+      ambientTexts: [],
       prologue: FALLBACK_PROLOGUE,
     }
     const withPrepared = await runPersuasion({
@@ -250,6 +251,7 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
       },
       descriptionDetails: {},
       clueTexts: {},
+      ambientTexts: [],
       prologue: FALLBACK_PROLOGUE,
     }
     const result = await runPersuasion({
