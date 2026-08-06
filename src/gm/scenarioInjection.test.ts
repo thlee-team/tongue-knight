@@ -158,7 +158,9 @@ describe('룰셋 주입 — 프롬프트 본문에 반영된다', () => {
 
   it('판정 절차에 역할 경계가 명시된다', () => {
     expect(tkText).toContain('성공과 실패를 확정하지 않는다')
-    expect(tkText).toContain('물리적으로 불가능할 때만')
+    // 거절 잣대는 물리·논리·세계관 3축 (khai 2026-08-06 — 반복 시도 관찰 후 확대)
+    expect(tkText).toContain('물리적으로 불가능**한 것')
+    expect(tkText).toContain('논리적으로 성립하지 않는')
   })
 
   it('다른 룰셋은 다른 프롬프트를 만든다', () => {
