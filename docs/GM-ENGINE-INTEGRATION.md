@@ -161,8 +161,9 @@ const result = await buildWorld({
 
 1. `issues`가 비어 있지 않으면 그 항목만 mock GM 생성물로 메운다 — 게임은 시작시킨다
 2. `brief`를 **세션 안정 구간에 넣어 둔다.** 이후 모든 판정이 같은 세계를 공유하고 캐시가 먹는다
-3. `brief.title` / `goal` / `floors[].theme`은 프롤로그 화면 데이터로 쓸 수 있다 (ali-0803d)
-4. `personas`를 core 상태에 반영 (`applyPersonas`)
+3. `request.map`(던전 지도)도 **같은 자리에** 넣어 둔다 — 아래 2-2 「지도」 참고 (decisions/0024)
+4. `brief.title` / `goal` / `floors[].theme`은 프롤로그 화면 데이터로 쓸 수 있다 (ali-0803d)
+5. `personas`를 core 상태에 반영 (`applyPersonas`)
 
 > `stats.elapsedMs` 69~75초(Haiku 기준, 2회 실측). 로딩 화면이 필수다.
 > 폴백을 주사위 경로에 맞추면서 45.8초 → 약 72초로 늘었다 — 규칙 준수가 먼저지만
@@ -195,6 +196,32 @@ const r = await session.ask({
   fallback: encounterFallback,                 // 생성 시 동봉된 것
 })
 ```
+
+**지도 (decisions/0024)**
+
+GM은 노드 하나만 보고 판정하지 않는다. 던전 전체의 연결과 배치를 안다 — 그래야
+"저 앞에서 쇳소리가 난다" 같은 복선이 근거를 갖고, `teleport`·`reveal-nodes`의 대상
+선택도 무작위가 아니게 된다.
+
+**안정 구간과 변동 구간을 나눈다.** 지도는 절차 생성 시점에 확정되어 판이 끝날 때까지
+바뀌지 않으므로 안정 구간(`mapSections`, `src/gm/mapBrief.ts`)에 얹혀 캐시 프리픽스가 된다.
+매 턴 바뀌는 것 — 현재 위치(`node.id`), 발견 목록(`discoveredNodeIds`), 해소 목록
+(`resolvedNodeIds`) — 은 `aux`로 간다. **뒤바꾸면 위치가 바뀔 때마다 룰셋·세계관까지
+다시 계산된다.**
+
+```
+f1-n3[전투(m-f1-n3)] 남:f1-n2 서:f1-n4 동:f1-n9
+f1-n8[묘사 후속:함정 보물:회복 물약] 서:f1-n2 북:f1-n9
+```
+
+간선은 명시한다. 격자에 붙어 있어도 연결되지 않은 쌍(벽)이 판당 0~6개 있어, 좌표만
+주면 GM이 없는 통로를 있다고 판단한다.
+
+열람 규율은 지도와 **같은 섹션**에 명령형으로 쓴다 — 미발견 노드의 내용은 지목하지 않고,
+해소된 노드는 끝난 일로 다룬다. 지도만 주고 규율을 빼면 GM이 배치표를 그대로 읊는다.
+
+이어하기(세이브 로드)는 `generateWorld` 없이 턴부터 시작하므로, 지도는 `brief`와 함께
+대화 스냅샷(`snapshotConversation`)에 실린다. 안 실으면 그 판은 GM이 끝까지 지도를 모른다.
 
 **결과 JSON**
 
@@ -332,6 +359,9 @@ LLM 응답 → 스키마·룰 검증 → 위반 시 사유+교정지시를 붙�
 - [ ] `outcomes` 갈래 번들(서술+effects)을 계약으로 넘기는가 — 굴림 후 갈래 선택은
       core 몫이다 (dice-result 턴 없음, decisions/0013)
 - [ ] `brief`를 세션 안정 구간에 넣었는가 (안 넣으면 판정이 세계관을 모른다)
+- [ ] `request.map`도 안정 구간에 넣었는가 — 그리고 발견·해소 목록은 `aux`로 갔는가
+      (섞으면 캐시가 매 턴 깨진다, decisions/0024)
 - [ ] `issues`가 있을 때 그 조각만 mock으로 메우고 게임은 시작시키는가
-- [ ] 세이브/로드에서 `session.snapshot()/restore()`를 함께 부르는가
+- [ ] 세이브/로드에서 `session.snapshot()/restore()`를 함께 부르는가 — 스냅샷에 `brief`와
+      지도가 함께 실리는가 (이어하기는 `generateWorld`를 거치지 않는다)
 - [ ] API 키가 클라이언트 번들에 들어가지 않는가 (`VITE_` 접두사 금지)

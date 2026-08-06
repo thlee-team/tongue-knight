@@ -12,6 +12,7 @@
 import type { BossCrack, EncounterKind, EndingInfo, FollowUpContent, Item, Persona, Stats, Verdict } from '@/core/types'
 import type { StateChanges } from '@/core/stateChanges'
 import type { GMEffect } from '@/core/gmEffects'
+import type { WorldMapBrief } from './mapBrief'
 
 // ── GMResponse (PROJECT.md 초안) ────────────────────────────────────────────
 
@@ -76,6 +77,12 @@ export interface GenerateWorldRequest {
   encounters: { nodeId: string; floor: number; kind: EncounterKind }[]
   /** 묘사 노드 — chain은 후속 스텝 타입 순서 (서술 개수 산정용) */
   descriptions: { nodeId: string; floor: number; chain: FollowUpContent['type'][] }[]
+  /**
+   * 던전 지도 (khai 결정 2026-08-06, decisions/0024) — 노드 연결과 배치.
+   * 판 내내 불변이라 턴 세션의 **안정 구간**에 얹힌다 (llmGmClient). 생성 자체에는
+   * 쓰이지 않는다 — 이 요청을 판의 시작점으로 삼아 지도를 붙드는 통로다
+   */
+  map: WorldMapBrief
 }
 
 export interface EncounterDetail {
@@ -167,6 +174,16 @@ interface GMTurnRequestBase {
     /** teleport·reveal-nodes 대상 노드 (전 층 전체) */
     nodes: string[]
   }
+  /**
+   * 플레이어가 밝힌 노드 (decisions/0024) — 지도는 안정 구간에 통째로 실리지만, GM이
+   * 서술로 흘려도 되는 범위는 이 목록까지다. 여기 없는 노드의 내용은 지목하지 않는다
+   */
+  discoveredNodeIds: string[]
+  /**
+   * 해소된 인카운터 노드 — 끝난 일을 아직 남은 것처럼 서술하지 않게 한다 (khai 지시
+   * 2026-08-06). 비어 있어도 싣는다 (없음과 모름을 GM이 구분해야 한다)
+   */
+  resolvedNodeIds: string[]
   /** 최근 대화·서술 이력 (연속성 — 장면 전체의 로그 줄) */
   history: string[]
   /** 이 컨텍스트의 대화 이력 (khai-0804a) — 역제안 후 재시도가 흐름을 잇는 근거. 비어 있으면 생략 */
