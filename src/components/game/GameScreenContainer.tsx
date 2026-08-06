@@ -321,7 +321,7 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
         onMove: (nodeId) => {
           setInstantArmed(vm.scene.moveTargets.some((t) => t.nodeId === nodeId && t.visited))
           setSceneResetArmed(true) // 같은 문구의 빈 노드로 가도 도착 표시는 씬 묘사로
-          // 경계는 이동 **전** — 이동이 방출하는 도착 결과(함정 자동 지각·인트로·전투 개시)도
+          // 경계는 이동 **전** — 이동이 방출하는 도착 결과(함정 발견·인트로·전투 개시)도
           // 이번 묶음이다 (ali 전수 지시). 인트로는 씬 묘사와 동일 텍스트라 이어쓰기
           // prefix로 자연 합류하고, 빈 노드 이동은 로그가 없어 씬 묘사 경로 그대로다
           markNarrationBurst()

@@ -10,8 +10,7 @@ import type { FxEvent } from './fxEvents'
  * 판정 종류별 d20 롤 표기·변형 — d20 굴림에 주사위 연출을 붙인다 (ali 기획).
  * 유저가 직접 결정한 굴림(설득·해제)은 full, 자동 굴림(공격·회피)은 quick으로
  * 압축해 자동 전투 턴 페이스를 지킨다 (몬스터 턴 진행은 연출 종료에 맞춰 이어진다).
- * 예외: 지각은 몰래 이뤄지는 수동 판정이라 주사위를 생략한다 — 씬 떨림 + 로그 표기만
- * (2026-08-04 ali 결정. 피해 직결 판정인 회피는 유지)
+ * (지각은 주사위를 생략하는 예외였으나 판정 자체가 폐지됐다 — RULES.md 5절)
  */
 const DICE_FX: Record<string, { label: string; variant: 'full' | 'quick' }> = {
   negotiation: { label: '말빨', variant: 'full' },
@@ -33,6 +32,9 @@ export function fxEventsFromEntry(entry: LogEntry, ctx: LogFxContext): FxEvent[]
   if (entry.cue?.type === 'boss-intro') {
     events.push({ type: 'boss-intro', monsterName: ctx.bossName, line: plainText(entry) })
   }
+  // 함정 발견 cue — 지각 판정이 폐지되어(RULES.md 5절) 굴림 토큰이 없다. 이 줄이 유일한
+  // 돌입 신호이고, 함정은 항상 발견되므로 발동(떨림)이 아니라 경고(발밑 인지)로 받는다
+  if (entry.cue?.type === 'trap-found') events.push({ type: 'trap-alert' })
   // teleport cue — 위치 전환을 이 줄의 순서(원인 판정·서술 뒤)에서 재생한다. 상태 diff의
   // 선두 전환 큐잉은 useLiveFx가 이 cue를 보고 양보한다 (Codex 리뷰 PR #45 — 결과 선공개 방지)
   if (entry.cue?.type === 'teleport') events.push({ type: 'move-transition' })
@@ -63,12 +65,6 @@ export function fxEventsFromEntry(entry: LogEntry, ctx: LogFxContext): FxEvent[]
 
   for (const token of tagged) {
     if (token.check) {
-      // 지각 판정 = 함정 신호 (로그가 유일한 돌입 신호 — 지각 실패 자동 해소 경로에는
-      // 국면 진입이 없다). 성공 = 발견 예고(발밑 경고 — 떨림 없이 인지 먼저, UI 폴리싱 ④),
-      // 실패 = 못 본 채 발동(떨림+플래시 — ART.md: 함정은 팝인 대신 떨림)
-      if (token.check.kind === 'perception') {
-        events.push(token.check.success ? { type: 'trap-alert' } : { type: 'encounter-start', kind: 'trap' })
-      }
       const fx = DICE_FX[token.check.kind]
       if (fx) {
         const { roll, modifier, dc, success } = token.check

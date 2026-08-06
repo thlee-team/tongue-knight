@@ -65,15 +65,13 @@ describe('fxEventsFromEntry — 판정 굴림 (모든 d20에 굴림 연출 — a
     ])
   })
 
-  it('지각 판정은 함정 신호 — 성공=발견 예고, 실패=발동 떨림. 주사위 생략 (수동 판정 — ali 결정, UI 폴리싱 ④)', () => {
-    const found = L.dice({ kind: 'perception', roll: 15, modifier: 0, total: 15, dc: 10, success: true })
-    expect(fxEventsFromEntry(entry({ tokens: ['수상한 낌새 (', found, ')'] }), CTX)).toEqual([
-      { type: 'trap-alert' }, // 발견 — 발밑 경고, 떨림 없음 (아직 밟지 않았다)
-    ])
-    const missed = L.dice({ kind: 'perception', roll: 4, modifier: 0, total: 4, dc: 10, success: false })
-    expect(fxEventsFromEntry(entry({ tokens: ['수상한 낌새 (', missed, ')'] }), CTX)).toEqual([
-      { type: 'encounter-start', kind: 'trap' }, // 못 본 채 발동 — 떨림+플래시
-    ])
+  // 지각 판정 폐지(RULES.md 5절) — 굴림 토큰이 사라져 cue가 유일한 돌입 신호다
+  it('trap-found cue = 함정 발견 경고 — 발밑 인지, 떨림 없음 (아직 밟지 않았다)', () => {
+    const events = fxEventsFromEntry(
+      entry({ cue: { type: 'trap-found' }, tokens: ['발밑에서 수상한 낌새를 알아챘다. 해제를 시도할까?'] }),
+      CTX,
+    )
+    expect(events).toEqual([{ type: 'trap-alert' }])
   })
 
   it('check 없는 dice 토큰 2개 = 주도권 대결 굴림 — 순서는 플레이어→몬스터, 승자는 값 비교 (RULES.md 4절)', () => {
