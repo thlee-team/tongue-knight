@@ -122,6 +122,12 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
 
   return {
     async generateWorld(request: GenerateWorldRequest): Promise<GenerateWorldResponse> {
+      // **buildWorld보다 먼저** 붙든다 (Codex 리뷰 P1 PR #51). 생성이 던지거나 타임아웃
+      // 나면 session.ts가 mock 세계로 게임을 계속하는데, 대입이 아래에 있으면 그 판은
+      // 첫 턴에 지도 없는 안정 구간으로 굳어 끝까지 복구되지 않는다. 지도는 요청에 실려
+      // 온 절차 생성 결과라 생성 성패와 무관하다 (decisions/0024)
+      worldMap = request.map
+
       const world = await buildWorld({
         engine,
         ruleset,
@@ -132,10 +138,9 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
         onProgress: options.onProgress,
       })
 
-      // 판정 턴이 이 세계를 알고 판정하도록 붙들어 둔다 (turnSession 참고)
+      // 판정 턴이 이 세계를 알고 판정하도록 붙들어 둔다 (turnSession 참고).
+      // 이쪽은 생성 결과라 실패하면 살릴 것이 없다 — 지도와 달리 위로 못 올린다
       worldBrief = world.brief
-      // 지도도 같은 자리에 — 요청에 실려 온 절차 생성 결과 그대로다 (decisions/0024)
-      worldMap = request.map
 
       const generated: GenerateWorldResponse = {
         personas: Object.fromEntries(world.personas.map((p) => [p.monsterId, toPersona(p)])),

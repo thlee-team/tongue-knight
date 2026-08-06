@@ -12,6 +12,8 @@ import { createLlmGmClient } from './llmGmClient'
 import { TONGUE_KNIGHT_RULESET as TK } from './ruleset'
 import { countSentences } from '@tongue-knight/prompt-engine/presets/d20'
 import { createSeededRng } from '@/core/rng'
+import { initializeGame } from '@/core/initializeGame'
+import { buildGenerateWorldRequest } from './mockGm'
 import { createFreeActionStateFor } from '@/core/freeAction'
 import { derivePersuasionTurn, rollPersuasionDice, startNewGame, submitPersuasion } from './session'
 import type { DriverRequest } from '@tongue-knight/prompt-engine'
@@ -87,11 +89,15 @@ const ROLLABLE_FALLBACK = {
   outcomes: { success: '상대가 물러선다.', failure: '상대가 코웃음을 친다.' },
 }
 
-/** 스키마를 만족하는 응답을 돌려주는 드라이버 — 실제 모델 대신 배선만 통과시킨다 */
-function wiringDriver() {
+/**
+ * 스키마를 만족하는 응답을 돌려주는 드라이버 — 실제 모델 대신 배선만 통과시킨다.
+ * hold는 특정 요청을 붙잡아 두는 훅 — 생성이 아직 진행 중인 상태(타임아웃 경로)를 만든다
+ */
+function wiringDriver(hold?: (req: DriverRequest) => Promise<void> | void) {
   return createMockDriver({
     script: {
-      respond(req) {
+      async respond(req) {
+        await hold?.(req)
         switch (askedFor(req)) {
           case 'scenario':
             return STAGE
@@ -158,8 +164,8 @@ function wiringDriver() {
   })
 }
 
-function makeClient(onProgress?: (s: string, d: string) => void) {
-  const driver = wiringDriver()
+function makeClient(onProgress?: (s: string, d: string) => void, hold?: (req: DriverRequest) => Promise<void> | void) {
+  const driver = wiringDriver(hold)
   const engine = createPromptEngine({
     driver,
     stable: [{ id: 'world', title: '세계관', body: SCENARIO }],
@@ -655,6 +661,36 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
     const system = second.driver.calls[before].system ?? ''
     expect(system, '복원한 판에 지도가 없다').toContain('던전 지도')
     expect(system).toContain(state.map[0].endNodeId)
+  })
+
+  // 세계 생성은 70초 안팎이라 타임아웃이 실제로 난다 — 그러면 session.ts는 mock 세계로
+  // 게임을 시작하고 첫 턴이 곧바로 온다(gm.generateWorld는 아직 돌고 있다). 지도 대입이
+  // buildWorld **뒤에** 있으면 그 판의 턴 세션이 지도 없이 굳어 끝까지 복구되지 않는다
+  it('생성이 끝나기 전에 턴이 와도 지도는 실린다 — 타임아웃 폴백 경로 (Codex 리뷰 P1 PR #51)', async () => {
+    let release!: () => void
+    const held = new Promise<void>((r) => {
+      release = r
+    })
+    const { gm, driver } = makeClient(undefined, (req) => (askedFor(req) === 'scenario' ? held : undefined))
+    const state = initializeGame({ rng: createSeededRng(4), log: () => {} })
+    const pending = gm.generateWorld(buildGenerateWorldRequest(state))
+
+    const MARK = '붙잡힌 사이에 들어온 턴'
+    await gm.turn({
+      turnId: 'g1',
+      turnType: 'free-action',
+      userInput: MARK,
+      player: { stats: { vitality: 10, attack: 10, defense: 10, tongue: 12, luck: 10 }, hp: 20, inventory: [] },
+      node: { id: state.currentNodeId, floor: 1, kind: 'none' },
+      discoveredNodeIds: state.discoveredNodeIds,
+      resolvedNodeIds: [],
+      history: [],
+    })
+
+    const turnCall = driver.calls.find((c) => c.messages.some((m) => m.content.includes(MARK)))!
+    expect(turnCall.system, '생성 완료 전에 굳은 세션에 지도가 없다').toContain('던전 지도')
+    release()
+    await pending.catch(() => {})
   })
 
   it('엔진이 실패하면 던진다 — session.ts의 폴백 계층이 받아야 한다', async () => {
