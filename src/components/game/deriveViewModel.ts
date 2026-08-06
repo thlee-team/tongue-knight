@@ -2,6 +2,7 @@
 // 국면·가능 액션 같은 게임 규칙 판단은 셀렉터 결과를 입력으로 받는다 — 여기서 재판정하지
 // 않는다 (docs/UI-STORE-GUIDE.md). core는 읽기 전용 유틸만 사용한다.
 
+import { ambientTextFor } from '@/core/ambient'
 import { AP_COST, canAfford, type CombatSession } from '@/core/combat'
 import { currentFloorMap } from '@/core/exploration'
 import type { FreeActionState } from '@/core/freeAction'
@@ -210,7 +211,10 @@ function deriveSceneDescription(
     return '광산 입구다. 갱도가 어둠 속으로 이어진다.'
   if (node.content.type === 'end' && input.canAdvanceFloor)
     return '아래층으로 내려가는 길이 열려 있다.'
-  return FLOOR_AMBIENT[game.currentFloor]
+  // 특징 없는 자리 — GM이 판마다 만든 3줄을 맵이 나눠 쓴다 (decisions/0022).
+  // 어느 노드가 어느 줄인지는 nodeId로 계산하므로 재방문에도 같은 줄이 나온다.
+  // 생성이 비면(구세이브·mock 실패) 층별 고정 문구로 되돌아간다
+  return ambientTextFor(node.id, narrative?.ambientTexts) ?? FLOOR_AMBIENT[game.currentFloor]
 }
 
 function deriveMonsterSprite(

@@ -25,7 +25,7 @@ export function selectPhase(s: GameStore): GamePhase {
   if (!s.game) return s.busy ? 'loading' : 'title'
   if (s.ending) return 'ending'
   if (s.combat && s.combat.status === 'ongoing') return 'combat'
-  if (s.trapSession) return 'trap-choice' // 지각 성공 — 해제 선택 대기
+  if (s.trapSession) return 'trap-choice' // 함정 발견 — 해제 선택 대기
 
   const game = s.game
   const pending = game.pendingFollowUpEncounter

@@ -433,7 +433,7 @@ describe('안정 구간 (프롬프트 캐시 프리픽스)', () => {
 // ── 스킬 (지연 로드) ────────────────────────────────────────────────────────
 
 const combatSkill = keywordSkill('combat', '전투 처리 지침', '전투는 한 번의 굴림으로 해소한다.', ['공격', '전투'])
-const trapSkill = keywordSkill('trap', '함정 처리 지침', '함정은 지각 → 해제 → 회피 순이다.', ['함정'])
+const trapSkill = keywordSkill('trap', '함정 처리 지침', '함정은 해제 또는 회피 순이다.', ['함정'])
 
 describe('스킬 — 필요할 때만 본문을 싣는다', () => {
   it('인덱스는 안정 구간에 항상 있고 본문은 없다', async () => {
@@ -461,7 +461,7 @@ describe('스킬 — 필요할 때만 본문을 싣는다', () => {
     expect(r.skillsLoaded).toEqual(['combat'])
     const content = driver.calls[0].messages[0].content
     expect(content).toContain('한 번의 굴림으로 해소한다')
-    expect(content).not.toContain('지각 → 해제 → 회피')
+    expect(content).not.toContain('해제 또는 회피')
   })
 
   it('명시 요청으로도 로드된다', async () => {

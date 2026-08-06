@@ -38,7 +38,7 @@ export interface GameStore {
   game: GameState | null
   narrative: WorldNarrative | null
   combat: CombatSession | null
-  /** 지각 성공 후 해제 선택 대기 중인 함정 세션 (RULES.md 5절 — 선택은 지각 결과를 본 뒤) */
+  /** 해제 선택 대기 중인 함정 세션 (RULES.md 5절 — 진입하면 곧바로 선택 국면) */
   trapSession: TrapSession | null
   /** 현재 인카운터/묘사의 자유행동 상태 — 인카운터 진입 시 초기화 (RULES.md 3절) */
   freeAction: FreeActionState | null
@@ -206,13 +206,11 @@ export const useGameStore = create<GameStore>((set, get) => {
     }
   }
 
-  /** perceptionAlreadyLogged: 해제 선택 대기 경로는 지각 굴림이 이미 방출됨 —
-   * 같은 굴림의 dice 데이터를 중복 방출하면 굴림 연출이 두 번 재생된다 (한 굴림 = 한 토큰) */
-  const logTrapOutcome = (outcome: TrapOutcome, perceptionAlreadyLogged = false) => {
-    const tokens: LogToken[] = [`함정! 지각 ${outcome.perception.success ? '성공' : '실패'}`]
-    if (!perceptionAlreadyLogged) tokens.push(' (', L.dice(outcome.perception), ')')
-    if (outcome.disarm) tokens.push(` → 해제 ${outcome.disarm.success ? '성공' : '실패'} (`, L.dice(outcome.disarm), ')')
-    if (outcome.evade) tokens.push(` → 회피 ${outcome.evade.success ? '성공' : '실패'} (`, L.dice(outcome.evade), ')')
+  /** 해제·회피는 선택에 따라 하나만 굴린다 (5절 — 지각 판정 폐지 후 진입 굴림은 없다) */
+  const logTrapOutcome = (outcome: TrapOutcome) => {
+    const tokens: LogToken[] = ['함정! ']
+    if (outcome.disarm) tokens.push(`해제 ${outcome.disarm.success ? '성공' : '실패'} (`, L.dice(outcome.disarm), ')')
+    if (outcome.evade) tokens.push(`회피 ${outcome.evade.success ? '성공' : '실패'} (`, L.dice(outcome.evade), ')')
     if (outcome.damage > 0) tokens.push(' — ', L.damage(outcome.damage, 'player'))
     else tokens.push(' — 무사히 지나갔다')
     pushLog(outcome.damage > 0 ? 'check-fail' : 'check-success', ...tokens)
@@ -281,19 +279,14 @@ export const useGameStore = create<GameStore>((set, get) => {
       return
     }
     if (triggered.kind === 'trap') {
-      // 진입 시 지각 판정 자동 수행 (RULES.md 5절) — 실패면 회피·적용까지 자동,
-      // 성공이면 해제 선택 대기 (resolveTrapHere로 이어진다)
-      const begin = beginTrap(get().rng, get().game!)
-      if (!begin.ok) return
-      if (begin.session) {
-        set({ trapSession: begin.session })
-        pushLog('check-success', '수상한 낌새를 알아챘다 (지각 ', L.dice(begin.session.perception), '). 해제를 시도할까?')
-      } else {
-        logTrapOutcome(begin.outcome!)
-        // 함정 즉시 해소 — 해당 노드 컨텍스트의 잔여 횟수로 초기화 (사망이면 commit이 정리)
-        set({ freeAction: createFreeActionStateFor(begin.state), pendingRoll: null })
-        commit(begin.state, '함정')
-      }
+      // 진입 = 발견 (RULES.md 5절 — 지각 판정 폐지, decisions/0023). 굴림·상태 변화 없이
+      // 곧바로 해제 선택 대기 (resolveTrapHere로 이어진다)
+      const session = beginTrap(get().game!)
+      if (!session) return
+      set({ trapSession: session })
+      // 발견 사실을 cue로 동봉 — 지각 굴림이 사라져 이 줄이 유일한 돌입 신호다
+      // (연출 매핑은 UI 소유 — ali-0804c ②)
+      pushCued('check-success', { type: 'trap-found' }, '발밑에서 수상한 낌새를 알아챘다. 해제를 시도할까?')
     }
   }
 
@@ -495,7 +488,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (!game || !session || get().busy || get().ending) return
       const result = continueTrap(get().rng, game, session, attemptDisarm) // 판정·해소는 core 소유
       set({ trapSession: null, freeAction: createFreeActionStateFor(result.state), pendingRoll: null })
-      logTrapOutcome(result.outcome, true) // 지각 굴림은 진입 시 이미 방출됨
+      logTrapOutcome(result.outcome)
       commit(result.state, '함정')
     },
 
@@ -840,7 +833,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         notesSeenCount: persisted.notesSeenCount ?? game.notes.length,
       })
       pushLog('event', '저장된 모험을 이어간다.')
-      // 세션이 함께 복원됐으면 그대로 이어간다 — 주도권·지각 재굴림 없음, 승인 굴림(awaiting-
+      // 세션이 함께 복원됐으면 그대로 이어간다 — 주도권 재굴림 없음, 승인 굴림(awaiting-
       // dice) 유지 (Codex 리뷰 P1 PR #34). 저장은 세션 변경도 감지하므로 플레이 중 세이브에는
       // freeAction이 항상 실려 있다 — 전부 null이면 되감기 또는 세션 없는 구버전 세이브뿐이라
       // 그때만 재발동 규약으로 재구성한다

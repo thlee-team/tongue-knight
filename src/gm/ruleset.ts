@@ -15,14 +15,13 @@ export const TONGUE_KNIGHT_RULESET: D20Ruleset = {
     { key: 'vitality', label: '생명력 — 최대 HP' },
     { key: 'attack', label: '공격력 — 공격 굴림 수정치' },
     { key: 'defense', label: '방어력 — 피해에서 원값 그대로 감산' },
-    { key: 'tongue', label: '말빨 — 교섭·설득·지각·함정 해제', hidden: true },
+    { key: 'tongue', label: '말빨 — 교섭·설득·함정 해제', hidden: true },
     { key: 'luck', label: '운 — 함정 회피', hidden: true },
   ],
 
-  // RULES.md 2절 — 판정별 지정 스탯. 말빨 = 지각으로 간주한다.
+  // RULES.md 2절 — 판정별 지정 스탯. 지각 판정은 없다 (5절 — 함정은 진입 즉시 발견).
   checks: [
     { id: 'negotiation', ability: 'tongue', label: '교섭·설득' },
-    { id: 'perception', ability: 'tongue', label: '지각' },
     { id: 'trapDisarm', ability: 'tongue', label: '함정 해제' },
     { id: 'trapEvade', ability: 'luck', label: '함정 회피' },
   ],
@@ -86,7 +85,7 @@ export const TONGUE_KNIGHT_RULESET: D20Ruleset = {
     '공격: 명중 판정 없이 한 번만 굴린다. 공격치 A = d20 + ⌊(공격력 − 10) / 2⌋, 피해 B = A − 피격자 방어력.',
     'B가 0 이하면 회피(피해 없음), 0보다 크면 그만큼 피해. 방어력은 수정치 공식을 타지 않고 원값 그대로 뺀다.',
     '주도권: 전투 시작 시 양쪽이 동시에 굴려 큰 쪽이 주도권을 잡는다. 동점이면 차이가 날 때까지 다시 굴린다.',
-    '함정: 지각 실패면 회피 판정. 지각 성공이면 해제 시도(실패 시 회피 없이 즉시 피해) 또는 조심히 통과(회피 판정)를 선택한다.',
+    '함정: 진입하면 판정 없이 발견한다. 해제 시도(실패 시 회피 없이 즉시 피해) 또는 조심히 통과(회피 판정)를 선택한다.',
     '교섭: 승인하더라도 주사위에 성공해야 최종 성공이다. 말빨이 수정치로 붙는다.',
   ],
 

@@ -43,6 +43,7 @@ export type LogCue =
   | { type: 'boss-intro' } // 이 줄이 보스 등장 서술이라는 사실
   | { type: 'item-gain' } // 이 줄의 item 토큰들이 인벤토리에 실제로 들어온 획득이라는 사실
   | { type: 'note-gain' } // 이 줄의 clue 토큰이 노트에 실제로 기록된 획득이라는 사실
+  | { type: 'trap-found' } // 이 줄이 함정 발견이라는 사실 (지각 판정 폐지 후 유일한 돌입 신호 — 5절)
   | { type: 'teleport' } // 이 줄이 GM teleport의 위치 변경 서술이라는 사실 (같은 노드 재진입 포함)
 
 /** 줄 수준 톤 — 토큰 태그와 독립적으로 줄 전체의 색/스타일을 정한다 */

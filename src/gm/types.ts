@@ -100,6 +100,14 @@ export interface GenerateWorldResponse {
   descriptionDetails: Record<string, string[]>
   /** 단서 획득 시 노트에 기록될 문구 */
   clueTexts: Record<string, string>
+  /**
+   * 특징 없는 노드의 씬 묘사 후보 (khai 결정 2026-08-06, decisions/0022) — **전 맵 공용 3줄**.
+   *
+   * 어느 노드가 어느 줄을 쓰는지는 저장하지 않는다. `nodeId`로 결정론적으로 고르므로
+   * (core/ambient) 재방문·되감기·이어하기에서 저절로 같은 줄이 나온다.
+   * 빈 배열이면 화면이 층별 고정 문구로 되돌아간다 (components/game/gameText).
+   */
+  ambientTexts: string[]
   /** 이번 판 프롤로그 (khai 승인 2026-08-04, ali-0803d) — 당분간 mock은 하드코딩 반환 */
   prologue: WorldPrologue
 }

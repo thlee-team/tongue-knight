@@ -37,11 +37,16 @@ describe('rollD20 — 스펙 게이트 (시드 fan-out)', () => {
 })
 
 describe('판정별 스탯 매핑 — RULES.md 2절', () => {
-  it('교섭·지각·해제 = 말빨, 회피 = 운', () => {
+  it('교섭·해제 = 말빨, 회피 = 운', () => {
     expect(CHECK_STAT.negotiation).toBe('tongue')
-    expect(CHECK_STAT.perception).toBe('tongue') // 말빨 = 지각 간주
     expect(CHECK_STAT.trapDisarm).toBe('tongue')
     expect(CHECK_STAT.trapEvade).toBe('luck')
+  })
+
+  // 지각 판정 폐지 (RULES.md 5절 개정 — decisions/0023). 판정 종류가 되살아나면
+  // 함정 진입에 굴림이 다시 생긴 것이므로 여기서 막는다
+  it('지각은 판정 종류가 아니다 — 함정은 진입 즉시 발견된다', () => {
+    expect(Object.keys(CHECK_STAT)).toEqual(['negotiation', 'trapDisarm', 'trapEvade'])
   })
 })
 

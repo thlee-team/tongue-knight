@@ -53,6 +53,8 @@ export interface ScenarioStage {
   floors: { floor: number; theme: string; mood: string; monsterTrend: string }[]
   forbidden: string[]
   props: string[]
+  /** 특징 없는 노드의 씬 묘사 후보 — 전 맵 공용 3줄 (decisions/0022) */
+  ambient: string[]
 }
 
 /** 해석 중 **보스** (`scenarioBossSchema`) — 단서가 균열에 걸리므로 단서가 기다린다 */
@@ -91,6 +93,7 @@ export function mergeScenario(core: ScenarioCore | null, flavor: ScenarioFlavor 
     boss: core?.boss ?? { name: '', role: '', belief: '', cracks: [] },
     forbidden: core?.forbidden ?? [],
     props: core?.props ?? [],
+    ambient: core?.ambient ?? [],
   }
 }
 
@@ -303,6 +306,9 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
       prompt: [
         '안정 구간의 시나리오에서 **무대**를 뽑아라.',
         `층은 정확히 ${skeleton.floors}개다. 층마다 공간 컨셉·분위기·서식 몬스터 경향을 정한다.`,
+        'ambient는 **아무것도 없는 자리**에 쓸 3줄이다 — 지나칠 뿐인 통로, 볼 것도 할 것도 없는 구석.',
+        '층을 가리지 않고 전 맵에서 돌려 쓰므로 특정 층·특정 장소를 가리키지 않는다.',
+        '사건이나 발견을 암시하지 마라 — 무언가 있을 것 같다는 인상을 주면 플레이어가 헛걸음한다.',
         '보스·제목·프롤로그는 여기서 쓰지 않는다.',
       ].join('\n'),
       schema: scenarioStageSchema(skeleton.floors),

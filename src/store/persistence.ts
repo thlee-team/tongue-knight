@@ -38,7 +38,7 @@ export interface PersistedRun {
   game: GameState
   narrative: WorldNarrative
   // 스토어 세션 상태 — GameState 밖 진행 상태도 "마지막 상태"의 일부다 (Codex 리뷰 P1
-  // PR #34): 빼면 새로고침이 주도권·지각을 다시 굴리고, 사용횟수가 이미 차감된 승인 굴림
+  // PR #34): 빼면 새로고침이 주도권을 다시 굴리고, 사용횟수가 이미 차감된 승인 굴림
   // (awaiting-dice)을 잃는다. null이면 복원 측이 재발동 규약으로 재구성한다
   combat: CombatSession | null
   trapSession: TrapSession | null
