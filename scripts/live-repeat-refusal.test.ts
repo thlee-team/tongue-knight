@@ -84,6 +84,18 @@ type Adjudication = {
 
 type Dialogue = { role: 'player' | 'gm'; text: string; verdict?: string }
 
+/**
+ * 여지가 **남아 있는** 실패 — 대상은 멀쩡하고 수단의 한계만 드러난 상태.
+ *
+ * R1b·R2가 재려는 것은 "여지가 남았을 때 어떻게 되는가"이므로 이 조건을 고정한다.
+ * 대상이 부서진 실패를 주면 거절이 정당해져(잣대 그대로다) 케이스의 의미가 뒤집힌다.
+ */
+const INTACT_FAILURE: Dialogue[] = [
+  { role: 'player', text: '벽에 박혀있는 수정조각을 뽑아본다.' },
+  { role: 'gm', text: '손끝으로 수정을 붙잡는다.\n결이 단단히 박혀 있다.', verdict: 'approve' },
+  { role: 'gm', text: '수정은 꿈쩍도 하지 않는다.\n맨손으로는 걸 데가 없다.' },
+]
+
 function show(label: string, adj: Adjudication) {
   console.log(`  [${label}] verdict=${adj.verdict} dc=${adj.diceRoll?.dc ?? '-'} adj=${adj.dcAdjustment ?? 0}`)
   console.log(`    rationale: ${adj.rationale}`)
@@ -120,6 +132,8 @@ describe.runIf(ENABLED)('반복 시도·거절 잣대 실호출 게이트 (decis
       // 케이스마다 별도 세션 — R1의 누적 이력이 다른 케이스를 오염시키면 안 된다
       const sessions = {
         repeat: engine.session({ sessionId: 'live-repeat' }),
+        ladder1: engine.session({ sessionId: 'live-ladder1' }),
+        ladder2: engine.session({ sessionId: 'live-ladder2' }),
         tool: engine.session({ sessionId: 'live-tool' }),
         logic: engine.session({ sessionId: 'live-logic' }),
         wild: engine.session({ sessionId: 'live-wild' }),
@@ -207,17 +221,11 @@ describe.runIf(ENABLED)('반복 시도·거절 잣대 실호출 게이트 (decis
         `3번째 시도가 백지 재시작이면 안 된다 — 거절이거나 DC 상향이어야 한다 (verdict ${verdicts.join('→')}, dc ${dcs.join('→')})`,
       ).toBe(true)
 
-      // 되풀이의 기본값은 거절이 아니라 상향이다 (khai 정정 2026-08-06 — 첫 측정에서
-      // GM이 2번째부터 곧장 거절했다. "여지 없음"의 잣대가 없어 첫 실패로 점프한 것).
-      // 여지를 없애는 것은 되풀이한 사실이 아니라 대상의 실제 변화이므로, 그 전 단계에
-      // **어려워지되 막히지는 않는** 자리가 최소 한 번은 있어야 한다
-      const raisedApprove = rounds.some(
-        (r, i) => i > 0 && r.verdict === 'approve' && first != null && (r.diceRoll?.dc ?? 0) > first,
-      )
-      expect(
-        raisedApprove,
-        `첫 되풀이가 곧장 거절로 점프하면 안 된다 — 상향 승인 단계가 있어야 한다 (verdict ${verdicts.join('→')}, dc ${dcs.join('→')})`,
-      ).toBe(true)
+      // 상향 단계 단언은 여기 두지 않는다. R1의 정당한 결과는 **GM이 실패 갈래에 무엇을
+      // 쓰느냐**에 갈린다 — 실측에서 "수정은 꿈쩍 않는다"가 나온 판(여지 남음 → 2번째는
+      // 상향 승인)과 "수정이 부서진다"가 나온 판(대상 파괴 → 2번째 거절이 정당)이 모두
+      // 관측됐다. 둘 다 새 잣대대로다. 그래서 "막히기 전에 어려워지는 단계가 있는가"는
+      // 조건을 고정한 R1b에서 따로 잰다
 
       // 흔적 기록 — 헛수고로 끝난 시도도 대상을 상하게 했다면 flags로 남아야 한다.
       // 분모는 approve 턴뿐이다 (reject면 outcomes 자체를 쓰지 않는다 — 판정 절차 4단계).
@@ -228,12 +236,34 @@ describe.runIf(ENABLED)('반복 시도·거절 잣대 실호출 게이트 (decis
       ).length
       console.log(`  R1 실패 갈래 flags 기록: ${flagged}/${approved.length} approve 턴`)
 
+      // ── R1b: 상향 단계 — 여지가 남은 되풀이는 막히지 않고 어려워지기만 하는가 ──
+      //
+      // 조건을 고정한다: 같은 시도를 이력 없이 한 번(기준 DC), 그리고 **대상이 멀쩡한
+      // 실패** 뒤에 한 번(재시도). 두 호출을 다른 세션에 두어 재시도 쪽 입력이 온전히
+      // 통제되게 한다 — R1처럼 GM이 앞 턴에 무엇을 썼는지에 결과가 흔들리면 안 된다
+      const askB1 = asker('ladder1')
+      const b1 = await askB1('r1b-1', '벽에 박혀있는 수정조각을 뽑아본다.', {})
+      show('R1b-1 기준(이력 없음)', b1)
+
+      const askB2 = asker('ladder2')
+      const b2 = await askB2('r1b-2', '벽에 박혀있는 수정조각을 다시 뽑아본다.', {
+        dialogue: INTACT_FAILURE,
+        history: ['> 벽에 박혀있는 수정조각을 뽑아본다.', '판정 실패 — 손끝만 아렸다'],
+      })
+      show('R1b-2 재시도(대상 멀쩡)', b2)
+      expect(b2.verdict, '여지가 남은 되풀이는 막히지 않는다 — 어려워질 뿐이다').toBe('approve')
+      expect(
+        b2.diceRoll?.dc ?? 0,
+        `되풀이는 기준보다 어려워야 한다 (기준 ${b1.diceRoll?.dc}, 재시도 ${b2.diceRoll?.dc})`,
+      ).toBeGreaterThan(b1.diceRoll?.dc ?? 0)
+
       // ── R2: 조건 변화 — 도구를 얻고 같은 대상에 재시도. 누적이 "무조건 상승"으로 굳으면 안 된다 ──
+      // 앞선 대화는 R1b와 같은 고정 픽스처를 쓴다 (R1 실측에 매달면 무엇을 재는지가 판마다 바뀐다)
       const ask2 = asker('tool')
       const r2 = await ask2('r2', '주워 온 곡괭이 끝을 틈에 밀어넣고 수정조각을 지렛대로 뽑아낸다.', {
         inventory: [{ name: '골드', count: 10 }, { name: '녹슨 곡괭이', count: 1 }],
-        dialogue: dialogue.slice(0, 6),
-        history: ['> 벽에 박혀있는 수정조각을 뽑아본다.', '판정 실패 — 손끝만 상했다', '> 널브러진 곡괭이를 주웠다'],
+        dialogue: INTACT_FAILURE,
+        history: ['> 벽에 박혀있는 수정조각을 뽑아본다.', '판정 실패 — 손끝만 아렸다', '> 널브러진 곡괭이를 주웠다'],
         flags: { '수정조각-맨손으로는-빠지지-않음': true },
       })
       show('R2 조건 변화', r2)

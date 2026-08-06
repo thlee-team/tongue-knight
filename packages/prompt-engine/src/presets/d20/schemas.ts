@@ -158,7 +158,11 @@ export function adjudicationSchema(ruleset: D20Ruleset): JsonSchema {
     verdict: {
       type: 'string',
       enum: ['approve', 'reject'],
-      description: '시도할 만한 행동이면 approve. 이 세계에서 물리적으로 불가능할 때만 reject',
+      // 거절 기준은 "판정 절차" 1항과 **같은 세 가지**여야 한다 — 여기가 물리적 불가능만
+      // 말하면 같은 요청 안에서 지시가 충돌해 논리 단절·세계관 밖 입력이 approve로 샌다
+      // (Codex 리뷰 P1 PR #47). 잣대의 원본은 프롬프트이고 여기는 그 요약이다
+      description:
+        '시도할 만한 행동이면 approve. reject는 셋뿐이다 — 물리적으로 불가능하거나, 앞뒤가 논리적으로 성립하지 않거나, 이 세계관에 없는 것을 끌어들일 때',
     },
     narration: str('상황 서술. 성패를 확정하지 말 것'),
     diceRoll: obj(['required', 'stat', 'dc'], {

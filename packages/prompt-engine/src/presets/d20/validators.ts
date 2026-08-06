@@ -619,10 +619,9 @@ export function stakesSettled(): Validator<RichAdjudication> {
         if (!isRecord(branch)) continue
         const narration = typeof branch.narration === 'string' ? branch.narration : ''
         if (narration.length === 0) continue
-        const settled = JSON.stringify(branch.effects ?? [])
         for (const name of names) {
           if (!narration.includes(name)) continue
-          if (settled.includes(name)) continue
+          if (settlesItem(branch.effects, name)) continue
           out.push({
             code: 'ROLE_STAKES_UNSETTLED',
             field: `outcomes.${key}.effects`,
@@ -635,6 +634,24 @@ export function stakesSettled(): Validator<RichAdjudication> {
       return out
     },
   }
+}
+
+/**
+ * 그 갈래가 이 이름을 **items 채널로** 정산했는가 (add·remove 무관).
+ *
+ * effects 전체를 문자열로 훑으면 `flags`의 "골드-거래성립"이나 `note`의 "골드를 요구했다"만
+ * 있어도 통과한다 — 소지금은 그대로인데 검증만 통과하는 것이라, 이 검증기가 막으려던
+ * 무상 거래가 그대로 일어난다 (Codex 리뷰 P1 PR #47). 정산은 items로만 인정한다.
+ *
+ * 파싱되지 않은 문자열 항목은 여기서 보지 않는다 — effectsWithinRuleset이 그 응답 자체를
+ * 반려하므로(RULE_EFFECT_INVALID) 어차피 같은 재요청에 함께 실린다.
+ */
+function settlesItem(effects: unknown, name: string): boolean {
+  if (!Array.isArray(effects)) return false
+  return effects.some((e) => {
+    if (!isRecord(e) || e.type !== 'items') return false
+    return JSON.stringify([e.add ?? [], e.remove ?? []]).includes(name)
+  })
 }
 
 /** aux.inventory에서 대조할 만한 이름만 — 1글자 이름은 오탐이 커서 제외한다 */

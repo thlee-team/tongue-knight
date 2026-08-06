@@ -9,12 +9,17 @@
 // 그 응답을 원본 그대로 넣고, 이제는 반려되는지 잠근다.
 
 import { describe, expect, it } from 'vitest'
+import { normalizeAdjudication } from './schemas'
 import { outcomesDeclared, stakesSettled } from './validators'
 
 // 검증기가 받는 값의 최소 형태 — RichAdjudication은 패키지 내부 타입이라 여기서 재현한다
 type RichAdjudication = Parameters<ReturnType<typeof outcomesDeclared>['check']>[0]
 
 const ctx = (aux?: Record<string, unknown>) => ({ sessionId: 's', turnId: 't20', aux })
+
+// 검증기는 항상 normalize를 거친 값을 본다 (llmGmClient·live 스크립트 모두 transform에서
+// 호출한다) — effects JSON 문자열이 객체로 파싱된 뒤가 실제 입력이다
+const norm = (v: unknown): RichAdjudication => normalizeAdjudication(v) as RichAdjudication
 
 // 실플레이 원본 (turnId t20, combat-persuasion — "어이어이 골드를 줄테니 길을 좀 비켜줄래?")
 const REAL: RichAdjudication = {
@@ -77,7 +82,7 @@ describe('outcomesDeclared — 자리표시 갈래 서술', () => {
 
 describe('stakesSettled — 내건 대가의 행방', () => {
   it('실플레이 응답의 골드 미정산을 반려한다', () => {
-    const v = stakesSettled().check(REAL, ctx({ inventory: INVENTORY }))
+    const v = stakesSettled().check(norm(REAL), ctx({ inventory: INVENTORY }))
     expect(v).toHaveLength(1)
     expect(v[0].code).toBe('ROLE_STAKES_UNSETTLED')
     expect(v[0].field).toBe('outcomes.success.effects')
@@ -95,7 +100,7 @@ describe('stakesSettled — 내건 대가의 행방', () => {
         failure: { narration: '두치가 코웃음을 친다.' },
       },
     } as RichAdjudication
-    expect(stakesSettled().check(value, ctx({ inventory: INVENTORY }))).toEqual([])
+    expect(stakesSettled().check(norm(value), ctx({ inventory: INVENTORY }))).toEqual([])
   })
 
   it('받는 쪽(add)도 정산으로 인정한다', () => {
@@ -110,7 +115,39 @@ describe('stakesSettled — 내건 대가의 행방', () => {
         failure: { narration: '두치가 주머니를 닫는다.' },
       },
     } as RichAdjudication
-    expect(stakesSettled().check(value, ctx({ inventory: INVENTORY }))).toEqual([])
+    expect(stakesSettled().check(norm(value), ctx({ inventory: INVENTORY }))).toEqual([])
+  })
+
+  // items가 아닌 채널로는 정산이 되지 않는다 (Codex 리뷰 P1 PR #47) — flags·note에
+  // 이름만 스쳐도 통과하면, 소지금은 그대로인데 검증만 지나가는 무상 거래가 남는다
+  it('flags에 이름이 들어갔을 뿐이면 통과시키지 않는다', () => {
+    const value = {
+      ...REAL,
+      outcomes: {
+        success: {
+          narration: '두치가 슬쩍 골드를 챙긴다.',
+          effects: [JSON.stringify({ type: 'flags', set: { '골드-거래성립': true } })],
+        },
+        failure: { narration: '두치가 코웃음을 친다.' },
+      },
+    } as RichAdjudication
+    const v = stakesSettled().check(norm(value), ctx({ inventory: INVENTORY }))
+    expect(v.map((x) => x.code)).toContain('ROLE_STAKES_UNSETTLED')
+  })
+
+  it('note에 이름이 들어갔을 뿐이면 통과시키지 않는다', () => {
+    const value = {
+      ...REAL,
+      outcomes: {
+        success: {
+          narration: '두치가 슬쩍 골드를 챙긴다.',
+          effects: [JSON.stringify({ type: 'note', text: '두치에게 골드를 건넸다.' })],
+        },
+        failure: { narration: '두치가 코웃음을 친다.' },
+      },
+    } as RichAdjudication
+    const v = stakesSettled().check(norm(value), ctx({ inventory: INVENTORY }))
+    expect(v.map((x) => x.code)).toContain('ROLE_STAKES_UNSETTLED')
   })
 
   it('소지하지 않은 물건 이름은 대조하지 않는다 — 조달·창작을 막지 않는다', () => {
@@ -122,12 +159,12 @@ describe('stakesSettled — 내건 대가의 행방', () => {
         failure: { narration: '먼지만 손에 묻는다.' },
       },
     } as RichAdjudication
-    expect(stakesSettled().check(value, ctx({ inventory: INVENTORY }))).toEqual([])
+    expect(stakesSettled().check(norm(value), ctx({ inventory: INVENTORY }))).toEqual([])
   })
 
   it('거절 판정은 검사하지 않는다 — outcomes 자체가 없다', () => {
     const value = { verdict: 'reject', narration: '골드로는 될 일이 아니다.' } as RichAdjudication
-    expect(stakesSettled().check(value, ctx({ inventory: INVENTORY }))).toEqual([])
+    expect(stakesSettled().check(norm(value), ctx({ inventory: INVENTORY }))).toEqual([])
   })
 
   it('정산 없는 판정 일반을 반려하지는 않는다 — 정보만 얻는 시도가 정상 경로다', () => {
@@ -139,6 +176,6 @@ describe('stakesSettled — 내건 대가의 행방', () => {
         failure: { narration: '먼지에 가려 읽히지 않는다.' },
       },
     } as RichAdjudication
-    expect(stakesSettled().check(value, ctx({ inventory: INVENTORY }))).toEqual([])
+    expect(stakesSettled().check(norm(value), ctx({ inventory: INVENTORY }))).toEqual([])
   })
 })
