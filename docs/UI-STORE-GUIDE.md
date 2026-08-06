@@ -20,7 +20,7 @@ const phase = useGameStore(selectPhase)
 | `explore` | 탐사 | 맵·인접 노드 | `move(id)`, `goNextFloor()`, `pickup()`, `collectClue()`, `persuade(text)`, `rollDice()` |
 | `description` | 묘사 | 서술 로그·리액션 | `advanceDescription()` (+ explore 액션) |
 | `combat` | 전투 (보스 포함) | 몬스터·HP | `attack()`, `defend()`, `waitTurn()`, `flee()`, `useInventoryItem(slot)`, `persuade(text)`, `rollDice()` |
-| `trap-choice` | 함정 (지각 성공) | 해제 시도 여부 선택지 2개 | `resolveTrapHere(true/false)`, `persuade(text)`, `rollDice()` |
+| `trap-choice` | 함정 (진입 = 발견) | 해제 시도 여부 선택지 2개 | `resolveTrapHere(true/false)`, `persuade(text)`, `rollDice()` |
 | `ending` | 엔딩 | 에필로그(`epilogue`) | 사망 시 `loadFrom(point)` 3종 |
 
 > `persuasion` 국면과 `leaveEncounter()`는 **삭제**됐다 (khai 결정 2026-08-05 —
@@ -91,11 +91,12 @@ function GameScreen() {
   따로 분기할 것은 없다.
 - `move`는 인접 노드만 성공한다. 실패 사유는 `log`에 쌓인다 — 버튼 자체를
   `selectCanMove`+`selectAdjacentNodeIds`로 제한하면 실패 UX가 없다.
-- **함정은 2단계다 (RULES.md 5절)**: 진입 시 지각 판정이 자동으로 굴러가고, 지각 **실패면
-  회피·피해까지 자동 적용**된다 (로그로만 표시 — 별도 화면 없음). 지각 **성공일 때만**
-  `trap-choice` 국면이 되며 `resolveTrapHere(attemptDisarm)`를 "해제를 시도한다 /
-  조심히 지나간다" 두 버튼에 true/false로 연결한다. **해제 실패는 회피 굴림 없이 즉시
-  피해다** (khai 결정 2026-08-05 — RULES.md 5절, 로그에 회피 굴림 라인이 없다).
+- **함정은 2단계다 (RULES.md 5절)**: 진입하면 **판정 없이 항상 발견**하고 곧바로
+  `trap-choice` 국면이 된다 (지각 판정 폐지 2026-08-06 — 자동 해소로 끝나는 경로가 없다).
+  진입 로그는 굴림 토큰 없이 `trap-found` cue만 싣는다 — 돌입 연출의 유일한 계기다.
+  `resolveTrapHere(attemptDisarm)`를 "해제를 시도한다 / 조심히 지나간다" 두 버튼에
+  true/false로 연결한다. **해제 실패는 회피 굴림 없이 즉시 피해다** (khai 결정
+  2026-08-05 — RULES.md 5절, 로그에 회피 굴림 라인이 없다).
   자유행동(persuade)으로 우회 시도도 가능 — 성공하면 함정이 해소된다.
 - 인카운터 이탈은 `flee()` 하나다 — 교섭 인카운터·`leaveEncounter()`·`selectCanLeave`는
   삭제됐다 (위 국면 표 참조). 보스 설득은 전투 세션 안의 `persuade`.
@@ -168,7 +169,7 @@ interface LogEntry {
   channel: 'player' | 'dev'     // dev는 개발 모드 전용 (아래 게이트)
   kind: LogEntryKind            // 줄 톤: narration | event | check-success | check-fail | input
   tokens: LogToken[]            // 순서대로 이어 붙이면 한 줄
-  cue?: LogCue                  // 연출 계기 (verdict / boss-intro) — 없으면 순수 텍스트 줄
+  cue?: LogCue                  // 연출 계기 (verdict / boss-intro / trap-found 등) — 없으면 순수 텍스트 줄
 }
 type LogToken = string | {
   text: string; tag: LogTag; ref?: string
@@ -228,6 +229,8 @@ type LogTag = 'monster' | 'item' | 'damage' | 'heal' | 'dice' | 'node' | 'clue'
     였다는 사실. 재판단으로 최종 거절로 뒤집히면 마지막 거절 안내 줄에 reject cue가
     따로 붙는다 (첫 줄 cue는 최초 판정)
   - `{ type: 'boss-intro' }` = 이 줄이 보스 등장 서술이라는 사실
+  - `{ type: 'trap-found' }` = 이 줄이 함정 발견이라는 사실. 지각 판정 폐지로 굴림
+    토큰이 없어 이 cue가 함정 돌입의 유일한 계기다 (RULES.md 5절)
   - 설득 판정은 별도 판정 라인(dice 토큰 포함)으로 방출된다
 - **소비 포인터**: `id`는 세션 내 전역 단조 증가라(새 게임·로드에도 리셋되지 않음)
   마지막 소비 id 이후의 diff만 FX 큐에 넣으면 된다. **포인터 초기값·리셋 기준은
