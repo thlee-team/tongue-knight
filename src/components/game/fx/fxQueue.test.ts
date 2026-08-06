@@ -129,6 +129,7 @@ describe('fxQueue — 나레이션 게이트 (서술 타이핑 후 연출 — al
     expect(isNarrationGatedFx({ type: 'trap-alert' })).toBe(true)
     expect(isNarrationGatedFx({ type: 'boss-intro', monsterName: '두목', line: '…' })).toBe(true)
     expect(isNarrationGatedFx({ type: 'item-gain', names: ['은 조각'] })).toBe(true)
+    expect(isNarrationGatedFx({ type: 'note-gain', texts: ['벽에 낙서가 새겨져 있다.'] })).toBe(true)
     expect(isNarrationGatedFx(dice)).toBe(false)
     expect(isNarrationGatedFx(damage)).toBe(false)
     expect(isNarrationGatedFx({ type: 'move-transition' })).toBe(false)

@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Ghost } from 'lucide-react'
+import { Ghost, NotebookPen } from 'lucide-react'
 import { BOSS_SPRITE, ITEM_CATEGORY_ICONS } from '../gameAssets'
 import { itemCategoryOf } from '../itemVisual'
 import MonsterSprite from '../MonsterSprite'
@@ -119,6 +119,34 @@ export default function SceneFxLayer({ event, seq, sceneHasMonster = false }: Sc
                 className="[image-rendering:pixelated]"
               />
               <span className="fx-item-gain-chip font-pixel">{name}</span>
+            </motion.span>
+          ))}
+        </motion.div>
+      )}
+
+      {event?.type === 'note-gain' && (
+        // 노트 기록 획득(단서) — 아이템 획득과 같은 진열 문법: 노트 아이콘 위·단서 플레이트
+        // 아래의 세로 카드. 색은 노트의 정체성인 랜턴 호박 (tok-clue·노트 오버레이 연동).
+        // 같은 이벤트로 메뉴바 노트 버튼 글로우가 함께 재생된다 (GameScreen — 슬롯 글로우 대칭)
+        <motion.div
+          key={`note-gain-${seq}`}
+          className="pointer-events-none absolute inset-x-0 bottom-[26%] z-30 flex flex-row items-end justify-center gap-5"
+          initial={{ y: 10, opacity: 1 }}
+          animate={{ y: -12, opacity: 1 }}
+          exit={{ opacity: 0, transition: { duration: 0.2 } }}
+          transition={{ duration: 0.9, ease: 'easeOut' }}
+          aria-hidden
+        >
+          {event.texts.map((text, i) => (
+            <motion.span
+              key={i}
+              className="fx-note-gain-card"
+              initial={{ scale: 0.4, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ type: 'spring', stiffness: 380, damping: 14, delay: i * 0.12 }}
+            >
+              <NotebookPen size={52} strokeWidth={1.6} aria-hidden />
+              <span className="fx-item-gain-chip fx-note-gain-chip font-pixel">{text}</span>
             </motion.span>
           ))}
         </motion.div>

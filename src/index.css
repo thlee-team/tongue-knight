@@ -1278,6 +1278,39 @@
     animation: fx-slot-gain 1s ease-out;
   }
 
+  /* 노트 기록 획득 카드 — 아이템 획득 카드의 노트 어휘 변주: 랜턴 호박 노트 아이콘 +
+     단서 문구 플레이트 (색은 tok-clue·노트 오버레이 정체성과 연동) */
+  .fx-note-gain-card {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+    color: var(--lantern);
+  }
+  .fx-note-gain-card > svg {
+    filter: drop-shadow(0 4px 6px oklch(0 0 0 / 0.55));
+  }
+  /* 단서 서술은 문장이라 길다 — 한 줄 말줄임 (전문은 로그·노트 오버레이가 보여준다) */
+  .fx-note-gain-chip {
+    max-width: 300px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    display: inline-block;
+  }
+
+  /* 노트 버튼 레드닷 — 확인하지 않은 새 기록 표식 (픽셀 어휘의 사각 닷, 엠버 레드) */
+  .note-dot {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    width: 7px;
+    height: 7px;
+    background: oklch(0.62 0.22 25);
+    box-shadow: 0 0 0 1px oklch(0.2 0.03 25), 0 0 6px oklch(0.62 0.22 25 / 0.8);
+    animation: note-dot-pulse 1.6s ease-in-out infinite;
+  }
+
   /* 잔여 AP 점 게이지 — 전투 행동 패널 (RULES.md 4절, decisions/0017) */
   .ap-gauge {
     display: inline-flex;
@@ -1442,6 +1475,10 @@
   30% { box-shadow: inset 0 0 0 3px oklch(0.82 0.13 85 / 0.9); }
   70% { box-shadow: inset 0 0 0 2px oklch(0.82 0.13 85 / 0.5); }
 }
+@keyframes note-dot-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
 @keyframes monster-sweat-drop {
   0% { transform: translateY(0); opacity: 0; }
   18% { opacity: 0.9; }
@@ -1480,6 +1517,8 @@
   .fx-shake-scene, .fx-shake-screen, .fx-heal-glow, .fx-input-pulse,
   .fx-portrait-approve, .fx-portrait-reject, .fx-monster-hit, .fx-move-scene,
   .fx-slot-gain { animation: none; }
+  /* 레드닷은 정지 표시 — 미확인 상태 정보는 유지하되 고동만 제거 */
+  .note-dot { animation: none; }
   /* 땀방울은 정지 표시 — 우물쭈물 상태 정보는 유지하되 움직임만 제거 */
   .monster-sweat > span { animation: none; }
   .gm-pending-bar-runner, .gm-pending-message::after { animation: none; }

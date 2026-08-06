@@ -71,6 +71,11 @@ export interface GameStore {
   turnSeq: number
   /** localStorage에 이어할 세이브가 있는가 — 타이틀 "이어하기" 활성 조건 */
   hasSavedRun: boolean
+  /**
+   * 노트 확인 지점 — 이 개수까지의 노트는 유저가 봤다. notes.length가 이를 넘으면
+   * 미확인 기록이 있다는 뜻 (노트 버튼 레드닷 근거 — selectHasUnseenNotes)
+   */
+  notesSeenCount: number
 
   newGame(seed: number): Promise<void>
   /**
@@ -104,6 +109,8 @@ export interface GameStore {
   pickup(): void
   useInventoryItem(slot: number): void
   loadFrom(point: LoadPoint): void
+  /** 노트 확인 처리 — 노트 오버레이가 열려 있는 동안 UI가 호출 (레드닷 소등) */
+  markNotesSeen(): void
 }
 
 const LOAD_POINT_LABEL: Record<LoadPoint, string> = {
@@ -332,13 +339,14 @@ export const useGameStore = create<GameStore>((set, get) => {
     epilogue: null,
     turnSeq: 0,
     hasSavedRun: hasPersistedSave(),
+    notesSeenCount: 0,
 
     async newGame(seed) {
       if (get().busy) return
       const rng = createSeededRng(seed)
       const seq = get().turnSeq + 1
       // 이전 판 로그는 전부 백로그 — 이번 판 방출분부터 FX 대상
-      set({ busy: true, turnSeq: seq, rng, game: null, narrative: null, combat: null, trapSession: null, freeAction: null, pendingRoll: null, dialogue: null, gmSaves: null, log: [], fxCutoffId: nextLogId - 1, ending: null, epilogue: null })
+      set({ busy: true, turnSeq: seq, rng, game: null, narrative: null, combat: null, trapSession: null, freeAction: null, pendingRoll: null, dialogue: null, gmSaves: null, log: [], fxCutoffId: nextLogId - 1, ending: null, epilogue: null, notesSeenCount: 0 })
       // 생성 상세는 dev 채널로 실시간 방출 — 로딩 화면 티커가 소비하고,
       // 플레이 화면(player 채널)에는 노출하지 않는다 (ali-0804a 스트리밍 + 채널 분리)
       // 시작 생성은 턴과 시간 자릿수가 다르다 (LLM 실측 40초대) — 전용 타임아웃 사용
@@ -701,7 +709,8 @@ export const useGameStore = create<GameStore>((set, get) => {
       const { state, collected } = collectClueAtCurrentNode(game, get().narrative?.clueTexts)
       if (!collected) return
       const text = get().narrative?.clueTexts[collected.id]
-      pushLog('event', '단서 획득 — ', L.clue(text ?? '보스의 균열에 대한 흔적', collected.id))
+      // 획득 연출 계기 — 아이템 획득(item-gain)과 같은 문법 (연출 매핑은 UI 소유)
+      pushCued('event', { type: 'note-gain' }, '단서 획득 — ', L.clue(text ?? '보스의 균열에 대한 흔적', collected.id))
       commit(state)
     },
 
@@ -826,6 +835,9 @@ export const useGameStore = create<GameStore>((set, get) => {
         turnSeq: get().turnSeq + 1,
         fxCutoffId: nextLogId - 1,
         hasSavedRun: true,
+        // 확인 지점도 복원 — 필드가 없는 구세이브는 전부 확인한 것으로 본다 (이어하기마다
+        // 레드닷이 켜지는 소음 방지). 되감기(ended)로 노트가 줄어도 초과분은 비교(>)가 흡수
+        notesSeenCount: persisted.notesSeenCount ?? game.notes.length,
       })
       pushLog('event', '저장된 모험을 이어간다.')
       // 세션이 함께 복원됐으면 그대로 이어간다 — 주도권·지각 재굴림 없음, 승인 굴림(awaiting-
@@ -833,6 +845,11 @@ export const useGameStore = create<GameStore>((set, get) => {
       // freeAction이 항상 실려 있다 — 전부 null이면 되감기 또는 세션 없는 구버전 세이브뿐이라
       // 그때만 재발동 규약으로 재구성한다
       if (!combat && !trapSession && !freeAction) retriggerAfterRestore(game)
+    },
+
+    markNotesSeen() {
+      const count = get().game?.notes.length ?? 0
+      if (get().notesSeenCount !== count) set({ notesSeenCount: count })
     },
   }
 })
@@ -860,7 +877,8 @@ useGameStore.subscribe((s, prev) => {
     s.freeAction !== prev.freeAction ||
     s.pendingRoll !== prev.pendingRoll ||
     s.dialogue !== prev.dialogue ||
-    s.log !== prev.log
+    s.log !== prev.log ||
+    s.notesSeenCount !== prev.notesSeenCount
   if (s.game && s.narrative && changed) {
     const ok = persistSave({
       game: s.game,
@@ -879,6 +897,7 @@ useGameStore.subscribe((s, prev) => {
       // 슬롯별 대화 스냅샷 — 기록은 전이 액션(newGame·move·goNextFloor·teleport)이
       // 명시적으로 한다 (captureEntrySlots). 여기서는 실어 보내기만
       gmSaves: s.gmSaves,
+      notesSeenCount: s.notesSeenCount,
     })
     if (ok !== s.hasSavedRun) useGameStore.setState({ hasSavedRun: ok })
   }

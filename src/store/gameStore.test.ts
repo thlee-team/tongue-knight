@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { useGameStore } from './gameStore'
-import { selectCanPersuade } from './selectors'
+import { selectCanPersuade, selectHasUnseenNotes } from './selectors'
 import { plainText } from '@/core/log'
 import { stackLimit } from '@/core/itemCatalog'
 import { currentFloorMap } from '@/core/exploration'
@@ -161,6 +161,34 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     expect(s.ending).toBeNull()
     expect(s.epilogue).toBeNull()
     expect(s.game!.player.hp).toBe(30)
+  })
+
+  it('단서 획득은 note-gain cue로 방출되고, 확인 전까지 미확인 노트로 남는다 (레드닷)', async () => {
+    await useGameStore.getState().newGame(42)
+    const game = useGameStore.getState().game!
+    // 단서가 배치된 노드로 스테이징 (초기화 게이트가 단서 배치를 보장한다 — 1·2층)
+    const clueNode = game.map.flatMap((f) => f.nodes.map((n) => ({ floor: f.floor, node: n }))).find((x) => x.node.clueId)!
+    const staged = structuredClone(game)
+    staged.currentFloor = clueNode.floor
+    staged.currentNodeId = clueNode.node.id
+    useGameStore.setState({ game: staged, combat: null, trapSession: null, ending: null })
+
+    expect(selectHasUnseenNotes(useGameStore.getState())).toBe(false)
+    useGameStore.getState().collectClue()
+    const s = useGameStore.getState()
+    // 획득 라인 = note-gain cue + clue 토큰 (아이템 획득 item-gain과 동형 — 연출 계기)
+    const gainLine = s.log[s.log.length - 1]
+    expect(gainLine.cue).toEqual({ type: 'note-gain' })
+    expect(gainLine.tokens.some((t) => typeof t !== 'string' && t.tag === 'clue')).toBe(true)
+    expect(s.game!.notes.length).toBe(1)
+    // 확인 전 = 미확인 (레드닷 점등) → markNotesSeen이 소등한다
+    expect(selectHasUnseenNotes(s)).toBe(true)
+    useGameStore.getState().markNotesSeen()
+    expect(selectHasUnseenNotes(useGameStore.getState())).toBe(false)
+    expect(useGameStore.getState().notesSeenCount).toBe(1)
+    // 새 게임은 확인 지점도 초기화한다
+    await useGameStore.getState().newGame(43)
+    expect(useGameStore.getState().notesSeenCount).toBe(0)
   })
 
   it('묘사·빈 칸 어느 노드로 진입해도 자유행동이 컨텍스트별로 초기화된다 (RULES.md 3절 가능 시점)', async () => {

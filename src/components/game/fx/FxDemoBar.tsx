@@ -43,6 +43,7 @@ export default function FxDemoBar({ fx, onPreview, onOpenChange, onToggleVerdict
     ['거절', () => fx.playNow({ type: 'verdict', verdict: 'reject' })],
     ['판정 대기 토글', () => onToggleVerdictPending?.()],
     ['아이템 획득', () => fx.playNow({ type: 'item-gain', names: ['은 조각', '골드 ×10'] })],
+    ['단서 획득', () => fx.playNow({ type: 'note-gain', texts: ['벽에 "월급날이 대체 언제야"라는 낙서가 새겨져 있다.'] })],
     ['피해', () => fx.playNow({ type: 'damage', amount: 5 })],
     ['회복', () => fx.playNow({ type: 'heal', amount: 8 })],
     ['이동 전환', () => fx.playNow({ type: 'move-transition' })],

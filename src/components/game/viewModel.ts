@@ -182,6 +182,8 @@ export interface GameScreenVM {
   monsterDetail: MonsterDetailVM | null
   /** 노트 — 획득한 단서·기록 (RULES.md 9절) */
   notes: string[]
+  /** 확인하지 않은 새 노트 기록 존재 — 노트 버튼 레드닷 (selectHasUnseenNotes) */
+  hasUnseenNotes: boolean
   /** 인벤토리 6칸 고정, 빈 칸은 null (RULES.md 7절) */
   inventory: (Item | null)[]
 }

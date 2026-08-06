@@ -50,6 +50,9 @@ export type FxEvent =
   /** 아이템 획득 — 씬에 아이콘·이름 칩 팝 + 인벤토리 슬롯 글로우 (ali UI 폴리싱 ⑦).
       names는 획득 라인의 item 토큰 표기 그대로 (스택이면 '골드 ×10' — 로그와 일치) */
   | { type: 'item-gain'; names: string[] }
+  /** 노트 기록 획득(단서) — 아이템 획득과 같은 문법: 씬에 노트 카드 팝 + 노트 버튼 글로우.
+      texts는 획득 라인의 clue 토큰 표기 그대로 (단서 서술 문구) */
+  | { type: 'note-gain'; texts: string[] }
   /** GM verdict 리액션 — approve: 초상화 만족 / reject: 셰이크 + 당황 + 입력창 포커스 복귀 */
   | { type: 'verdict'; verdict: Verdict }
   /** 플레이어 피해 — 붉은 비네트 플래시 */
@@ -77,6 +80,7 @@ export function isNarrationGatedFx(event: FxEvent): boolean {
     case 'trap-alert':
     case 'boss-intro':
     case 'item-gain':
+    case 'note-gain':
       return true
     default:
       return false
@@ -153,6 +157,9 @@ export function fxDuration(event: FxEvent, reducedMotion: boolean): number {
       return reducedMotion ? 400 : 800
     case 'item-gain':
       // 칩 팝 + 슬롯 글로우가 한 번 고동칠 시간 — 탐사 페이스를 막지 않는 길이
+      return reducedMotion ? 400 : 1000
+    case 'note-gain':
+      // 아이템 획득과 같은 페이스 — 카드 팝 + 노트 버튼 글로우 한 고동
       return reducedMotion ? 400 : 1000
     case 'verdict':
       return reducedMotion ? 500 : 1100

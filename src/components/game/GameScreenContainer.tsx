@@ -10,6 +10,7 @@ import {
   selectCanMove,
   selectCanPersuade,
   selectCanRollDice,
+  selectHasUnseenNotes,
   selectPhase,
 } from '@/store/selectors'
 import { plainText } from '@/core/log'
@@ -43,6 +44,7 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
   const canPersuade = useGameStore(selectCanPersuade)
   const canAdvanceFloor = useGameStore(selectCanAdvanceFloor)
   const canRollDice = useGameStore(selectCanRollDice)
+  const hasUnseenNotes = useGameStore(selectHasUnseenNotes)
   const pendingRollDc = useGameStore((s) => s.pendingRoll?.dc ?? null) // 판정 대기 카드 DC 표기
 
   // 나레이션 게이트 (ali 기획: 서술이 빌드업 — 경고·팝인·획득은 씬 서술 타이핑이 끝나야
@@ -91,6 +93,7 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
   const advanceDescription = useGameStore((s) => s.advanceDescription)
   const collectClue = useGameStore((s) => s.collectClue)
   const pickup = useGameStore((s) => s.pickup)
+  const markNotesSeen = useGameStore((s) => s.markNotesSeen)
   // 이름이 use*라 react-hooks 린트가 훅으로 오인 — 지역 별칭으로 회피 (core consumeItem 개명과 동일 사유)
   const applyInventoryItem = useGameStore((s) => s.useInventoryItem)
 
@@ -113,13 +116,14 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
             canPersuade,
             canAdvanceFloor,
             canRollDice,
+            hasUnseenNotes,
             pendingRollDc,
             playerHpAdjust: hpAdjust.player,
             monsterHpAdjust: hpAdjust.monster,
             lingeringMonsterId,
           })
         : null,
-    [game, phase, narrative, combat, freeAction, log, fx.revealedLogId, fxCutoffId, canMove, canPersuade, canAdvanceFloor, canRollDice, pendingRollDc, hpAdjust, lingeringMonsterId],
+    [game, phase, narrative, combat, freeAction, log, fx.revealedLogId, fxCutoffId, canMove, canPersuade, canAdvanceFloor, canRollDice, hasUnseenNotes, pendingRollDc, hpAdjust, lingeringMonsterId],
   )
 
   // ── 나레이션 패널 = 최근 GM 서술 (ali 확정 2026-08-06 — 교체안) ──────────
@@ -342,6 +346,7 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
           declinePendingRoll()
         },
         onUseItem: applyInventoryItem,
+        onNotesSeen: markNotesSeen,
       }}
       onBack={onBackToTitle}
     />

@@ -144,6 +144,16 @@ describe('fxEventsFromEntry — cue·채널', () => {
     ).toEqual([])
   })
 
+  it('note-gain cue → 같은 줄 clue 토큰 표기(단서 서술)가 연출 데이터 (아이템 획득과 동형)', () => {
+    const events = fxEventsFromEntry(
+      entry({ cue: { type: 'note-gain' }, tokens: ['단서 획득 — ', L.clue('벽에 낙서가 새겨져 있다.', 'clue-crack-1')] }),
+      CTX,
+    )
+    expect(events).toEqual([{ type: 'note-gain', texts: ['벽에 낙서가 새겨져 있다.'] }])
+    // cue 없는 clue 토큰(노트 열람 등 표시 라인)은 획득 연출이 아니다
+    expect(fxEventsFromEntry(entry({ tokens: [L.clue('이미 얻은 단서')] }), CTX)).toEqual([])
+  })
+
   it('teleport cue → 위치 전환 — 원인 판정 로그 순서에서 재생 (Codex 리뷰 PR #45 선공개 방지)', () => {
     const events = fxEventsFromEntry(
       entry({ cue: { type: 'teleport' }, tokens: ['시야가 뒤틀리더니, 발밑이 낯선 땅이다.'] }),

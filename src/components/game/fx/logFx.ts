@@ -43,6 +43,11 @@ export function fxEventsFromEntry(entry: LogEntry, ctx: LogFxContext): FxEvent[]
     const names = tagged.filter((t) => t.tag === 'item').map((t) => t.text)
     if (names.length > 0) events.push({ type: 'item-gain', names })
   }
+  // 노트 기록 cue — 같은 줄의 clue 토큰 표기(단서 서술)가 연출 데이터 (아이템 획득과 동형)
+  if (entry.cue?.type === 'note-gain') {
+    const texts = tagged.filter((t) => t.tag === 'clue').map((t) => t.text)
+    if (texts.length > 0) events.push({ type: 'note-gain', texts })
+  }
   // 몬스터 토큰이 같은 줄에 있으면 공격 굴림의 주체는 몬스터다 (전투 라인은 공격자 표기가
   // 플레이어=평문/몬스터=토큰 — UI-STORE-GUIDE 4절 "같은 줄의 문맥으로 구분")
   const hasMonsterToken = tagged.some((t) => t.tag === 'monster')
