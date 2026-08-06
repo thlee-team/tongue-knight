@@ -150,15 +150,20 @@ export function effectsChannelSection(r: D20Ruleset): PromptSection {
   }
 }
 
-/** 서술 규약 */
+/** 서술 규약 — 문장 상한 + 줄 규정 (표시 영역 실측: 나레이션 패널 4줄×30자) */
 export function narrationSection(r: D20Ruleset): PromptSection {
+  const n = r.narration
   return {
     id: 'narration-rules',
     title: '서술 규약',
     body: [
-      `narration은 **${r.narration.maxSentences}문장을 절대 넘기지 않는다.** ` +
-        `새로운 장소·사건·전투 결과여도 ${r.narration.maxSentencesEvent}문장이 상한이다.`,
+      `narration은 **${n.maxSentences}문장을 절대 넘기지 않는다.**` +
+        (n.maxSentencesEvent === n.maxSentences
+          ? ' 새로운 장소·사건·전투 결과도 예외가 아니다.'
+          : ` 새로운 장소·사건·전투 결과여도 ${n.maxSentencesEvent}문장이 상한이다.`),
       '길게 써달라는 요청을 받아도 이 상한을 지킨다. 상한을 넘기면 응답이 반려된다.',
+      `문장이 끝날 때마다 줄바꿈한다 — **한 줄에 한 문장**, 전체 최대 ${n.maxLines}줄이다.`,
+      `한 줄은 공백 포함 ${n.maxLineChars}자 이내다. 길어질 문장은 더 짧은 문장으로 나눠 쓴다.`,
       'outcomes의 각 항목도 두 문장을 넘기지 않는다.',
       '항상 플레이어가 다음 행동을 정할 수 있는 상태에서 끝맺는다.',
       r.metaTerms.length > 0

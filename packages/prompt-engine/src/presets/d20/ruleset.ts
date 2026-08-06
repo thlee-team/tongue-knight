@@ -65,7 +65,13 @@ export interface D20Ruleset {
    * maxCount는 품목별 스택 상한 — 지급 수량 검증(RULE_STACK_LIMIT)의 근거
    */
   itemCatalog?: { name: string; type: string; effect?: number; maxCount?: number }[]
-  narration: { maxSentences: number; maxSentencesEvent: number }
+  /**
+   * 서술 분량 규정. 문장 상한(maxSentences·maxSentencesEvent)은 검증·자르기의 잣대이고,
+   * 줄 규정(maxLines·maxLineChars)은 표시 영역 실측에서 온다 — 한 문장 = 한 줄 관례라
+   * 문장 상한과 줄 상한은 같은 값이 자연스럽다. 줄 길이는 코드로 강제하지 않고
+   * 프롬프트로만 유도한다 (LLM은 글자 수를 정확히 못 센다 — 반려 루프만 생긴다)
+   */
+  narration: { maxSentences: number; maxSentencesEvent: number; maxLines: number; maxLineChars: number }
   freeAction: { uses: number; retriesPerUse: number }
   features: RulesetFeatures
   /** 해소 공식의 산문 설명. 프롬프트 재료이며 엔진은 해석하지 않는다. */

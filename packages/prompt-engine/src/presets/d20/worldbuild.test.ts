@@ -27,7 +27,7 @@ const RULESET: D20Ruleset = {
   dc: { min: 5, max: 30, bands: [{ dc: 15, label: '보통' }] },
   stateChange: { clamp: 5, numericKeys: ['hp'], objectKeys: ['items', 'flags'] },
   inventory: { slots: 6 },
-  narration: { maxSentences: 3, maxSentencesEvent: 2 },
+  narration: { maxSentences: 3, maxSentencesEvent: 2, maxLines: 3, maxLineChars: 30 },
   freeAction: { uses: 3, retriesPerUse: 1 },
   features: { advantage: false, criticals: false, proficiency: false, conditions: false },
   resolution: ['해소는 인카운터를 끝내는 것이다.'],
@@ -316,6 +316,69 @@ describe('긴 intro는 잘라내고 규칙 위반은 반려한다', () => {
   })
 
   void fiveOk
+})
+
+// 씬 묘사도 나레이션 패널에 그대로 나가는 텍스트다 (LORE 7절 서술 길이 상한) —
+// 상한 없이 두면 한 문단짜리 긴 서술이 나온다. intro와 같은 잣대: 반려 대신 잘라낸다.
+describe('긴 씬 묘사 단계는 잘라낸다', () => {
+  const DESC_SKELETON: WorldSkeleton = {
+    ...SKELETON,
+    encounters: [],
+    descriptions: [{ nodeId: 'd1', floor: 1, steps: 2 }],
+  }
+
+  async function runSteps(steps: string[]) {
+    const trims: string[] = []
+    const driver = createMockDriver({
+      script: {
+        respond(req) {
+          switch (taskOf(req)) {
+            case 'scenario':
+              return STAGE
+            case 'scenario-boss':
+              return { boss: CORE.boss }
+            case 'scenario-flavor':
+              return FLAVOR
+            case 'persona':
+              return { personas: idsOf(req).map((id) => ({ ...PERSONAS.personas[0], monsterId: id })) }
+            case 'description':
+              return { nodes: [{ nodeId: 'd1', steps }] }
+            default:
+              return { nodes: [], clues: [] }
+          }
+        },
+      },
+    })
+    const engine = createPromptEngine({ driver, stable: [], policy: { maxRetries: 1, now: () => 0 } })
+    const result = await buildWorld({
+      engine,
+      ruleset: RULESET,
+      scenario: '광산 이야기',
+      skeleton: DESC_SKELETON,
+      onProgress: (stage, detail) => {
+        if (stage === 'craft-trim') trims.push(detail)
+      },
+    })
+    return { result, driver, trims }
+  }
+
+  it('상한을 넘긴 단계는 잘려서 들어간다 — 재요청하지 않는다', async () => {
+    // RULESET.narration.maxSentencesEvent = 2
+    const { result, driver, trims } = await runSteps(['하나. 둘. 셋. 넷.', '괜찮다.'])
+    expect(result.descriptions[0].steps[0]).toBe('하나. 둘.')
+    expect(result.descriptions[0].steps[1], '상한 안인 단계는 건드리지 않는다').toBe('괜찮다.')
+    expect(trims.length, '자른 사실을 알린다 — 조용히 바꾸지 않는다').toBe(1)
+    const retry = driver.calls
+      .flatMap((c) => c.messages)
+      .find((m) => m.role === 'user' && m.content.includes('승인되지 않았다'))
+    expect(retry, '길이 때문에 재요청하지 않는다').toBeUndefined()
+  })
+
+  it('상한 안이면 그대로 둔다', async () => {
+    const { result, trims } = await runSteps(['하나. 둘.', '괜찮다.'])
+    expect(result.descriptions[0].steps).toEqual(['하나. 둘.', '괜찮다.'])
+    expect(trims.length).toBe(0)
+  })
 })
 
 // 인카운터는 시작 생성에서 가장 느린 배치다. 계약이 받지 않는 필드를 만들면 그만큼

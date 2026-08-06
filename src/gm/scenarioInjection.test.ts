@@ -41,7 +41,7 @@ const OTHER_RULESET: D20Ruleset = {
   dc: { min: 5, max: 25, bands: [{ dc: 10, label: '쉬움' }] },
   stateChange: { clamp: 3, numericKeys: ['hp'], objectKeys: ['items'] },
   inventory: { slots: 10 },
-  narration: { maxSentences: 8, maxSentencesEvent: 12 },
+  narration: { maxSentences: 8, maxSentencesEvent: 12, maxLines: 12, maxLineChars: 30 },
   freeAction: { uses: 1, retriesPerUse: 0 },
   features: { advantage: true, criticals: true, proficiency: true, conditions: true },
   resolution: ['공격은 명중 굴림 후 피해 굴림을 따로 한다.'],
