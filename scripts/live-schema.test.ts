@@ -68,7 +68,7 @@ describe.runIf(ENABLED)('스키마가 API에 받아들여진다', () => {
       const client = new mod.default(clientOptions as unknown as Record<string, unknown>)
       const engine = createPromptEngine({
         driver: createAnthropicDriver({ client, model: MODEL, maxTokens: 4000 , authMode: mode }),
-        stable: [{ id: 'world', title: '세계관', body: '버려진 소금 광산. 마법은 없다.' }],
+        stable: [{ id: 'world', title: '세계관', body: '버려진 수정 광산. 마법은 없다.' }],
         policy: { maxRetries: 0 },
       })
 

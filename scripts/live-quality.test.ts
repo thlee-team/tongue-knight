@@ -60,14 +60,14 @@ const LEVEL = (process.env.Q_LEVEL ?? 'balanced') as QualityLevel
 const ROUNDS = Number(process.env.Q_ROUNDS ?? 3)
 
 const SCENARIO = `
-버려진 소금 광산. 반년 전부터 몬스터들이 자리를 잡고 나름의 질서로 광산을 "운영"한다.
+버려진 수정 광산. 반년 전부터 몬스터들이 자리를 잡고 나름의 질서로 광산을 "운영"한다.
 근무표도 있고 휴식 시간도 있지만 하는 짓은 대체로 엉성하다.
 이들을 이끄는 건 자칭 '광산장'이다. 부하들에게 일자리를 줬다고 진심으로 믿는다.
 주인공은 말로 먹고사는 떠돌이다. 검술은 형편없지만 혀는 잘 돌아간다. 마법은 이 세계에 없다.
 `.trim()
 
 /** 이 시나리오에서 나와야 하는 낱말 — 하나도 없으면 세계를 벗어난 서술이다 */
-const GROUNDING = ['소금', '광산', '갱도', '광산장', '근무표', '곡괭이', '광부']
+const GROUNDING = ['수정', '광산', '갱도', '광산장', '근무표', '곡괭이', '광부']
 
 const PLAYER_STATS: Stats = { vitality: 30, attack: 10, defense: 1, tongue: 10, luck: 10 }
 const PLAYER = { stats: PLAYER_STATS, hp: 30, inventory: [] }

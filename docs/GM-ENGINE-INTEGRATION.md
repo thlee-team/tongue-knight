@@ -120,7 +120,7 @@ const result = await buildWorld({
 ```jsonc
 {
   "brief": {                               // 시나리오 해석 — 프롤로그 데이터로도 쓴다
-    "title": "버려진 소금 광산",
+    "title": "버려진 수정 광산",
     "goal": "광산의 몬스터 문제를 해결하라",
     "prologue": ["…문단1…", "…문단2…"],     // PrologueContent.paragraphs (ali-0803d)
     "floors": [{ "floor": 1, "theme": "…", "mood": "…", "monsterTrend": "…" }],
@@ -129,7 +129,7 @@ const result = await buildWorld({
       "cracks": [{ "id": "recognition", "label": "인정욕구", "hint": "누구도 고마워하지 않는다" }]
     },
     "forbidden": ["마법", "순간이동"],      // 판정에서 거절 기준이 된다
-    "props": ["소금통과 저울", "낡은 근무표", "기름등"]   // 환경 활용 재료
+    "props": ["수정 원석과 저울", "낡은 근무표", "기름등"]   // 환경 활용 재료
   },
   "personas":     [{ "monsterId": "m-f1-1", "name": "그릭", "role": "…", "personality": "…",
                      "want": "…", "weakness": "…", "quirk": "…", "flaw": "…", "talkable": true }],

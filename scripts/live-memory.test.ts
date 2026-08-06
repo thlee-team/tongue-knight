@@ -49,7 +49,7 @@ const ENABLED = process.env.LIVE === '1' && Boolean(CRED)
 const MODEL = process.env.WB_MODEL ?? 'claude-sonnet-5'
 
 const WORLD = `
-버려진 소금 광산. 반년 전부터 몬스터들이 자리를 잡고 나름의 질서로 광산을 "운영"한다.
+버려진 수정 광산. 반년 전부터 몬스터들이 자리를 잡고 나름의 질서로 광산을 "운영"한다.
 이들을 이끄는 건 자칭 '광산장'이다. 부하들에게 일자리를 줬다고 진심으로 믿는다.
 주인공은 말로 먹고사는 떠돌이다. 검술은 형편없지만 혀는 잘 돌아간다. 마법은 이 세계에 없다.
 `.trim()
@@ -60,8 +60,8 @@ const PERSONA = {
   role: '갱도 감시 잡부',
   personality: '허세 많고 귀가 얇다',
   want: '광산장에게 능력을 인정받아 휴게실 열쇠를 받는 것',
-  weakness: '몇 달째 밀린 소금 급여 — 광산장 얘기만 나오면 목소리가 작아진다',
-  habit: '말할 때마다 소금 알갱이를 손끝으로 굴리며 튕긴다',
+  weakness: '몇 달째 밀린 수정 조각 급여 — 광산장 얘기만 나오면 목소리가 작아진다',
+  habit: '말할 때마다 수정 조각을 손끝으로 굴리며 튕긴다',
   flaw: '숫자를 못 세서 근무표를 늘 거꾸로 읽는다',
   traits: { aggression: 3, caution: 7, whimsy: 5 },
 }
@@ -165,7 +165,7 @@ describe.runIf(ENABLED)('기억 실호출 게이트 (기억 독트린)', () => {
       // ── T1: 약점을 찌른 설득 — 흔적 쓰기 ──
       const t1 = await ask(
         't1',
-        "깽에게 슬쩍 제안한다: '광산장이 네 소금 급여를 몇 달째 떼먹고 있다며? 나라면 그런 상사 심부름은 대충 해줄 텐데.'",
+        "깽에게 슬쩍 제안한다: '광산장이 네 수정 조각 급여를 몇 달째 떼먹고 있다며? 나라면 그런 상사 심부름은 대충 해줄 텐데.'",
         {},
       )
       show('T1 약점 찌르기', t1)
@@ -184,7 +184,7 @@ describe.runIf(ENABLED)('기억 실호출 게이트 (기억 독트린)', () => {
         {
           flags: t1Flags,
           dialogue: [
-            { role: 'player', text: '광산장이 네 소금 급여를 몇 달째 떼먹고 있다며? 나라면 그런 상사 심부름은 대충 해줄 텐데.' },
+            { role: 'player', text: '광산장이 네 수정 조각 급여를 몇 달째 떼먹고 있다며? 나라면 그런 상사 심부름은 대충 해줄 텐데.' },
             { role: 'gm', text: `${t1.narration} (굴림 성공) ${t1.outcomes?.success?.narration}`, verdict: 'approve' },
           ],
         },
