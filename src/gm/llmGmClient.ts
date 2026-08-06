@@ -193,6 +193,19 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
         turnId: request.turnId,
       })
 
+      // 재요청으로 해결된 위반은 **조용히 지나가면 안 된다.** 통과했으니 화면에는
+      // 아무 흔적이 없지만, 그 자리는 프롬프트가 실전에서 새고 있는 지점이고 왕복
+      // 8초를 더 쓴 지점이다 (khai 요청 2026-08-06 — decisions/0021). 게임 로그가
+      // 아니라 콘솔로 흘린다: 플레이어가 볼 것이 아니라 만드는 사람이 볼 것이다
+      if (r.retried && r.retried.length > 0) {
+        const why = r.retried.map((v) => `${v.code}${v.field ? `(${v.field})` : ''}`).join(', ')
+        console.warn(
+          `[GM 경고] ${request.turnType} (turnId ${request.turnId}) — 1차 응답이 반려되어 재요청함: ${why}`,
+          r.retried,
+        )
+        options.onProgress?.('turn-retried', `${request.turnType}: ${why}`)
+      }
+
       // 폴백을 여기서 만들지 않는다 — session.ts의 폴백 계층이 받아야 한다.
       // 다만 **왜 실패했는지는 알려준다.** 이걸 안 흘리면 게임에서는 "GM이 밋밋한
       // 문구로 대답한다"로만 보이고 원인을 알 수 없다 (실제로 그렇게 새고 있었다).

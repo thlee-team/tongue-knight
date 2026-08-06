@@ -179,6 +179,10 @@ export class Conversation {
     const attemptMessages: DriverMessage[] = [turnMessage]
     const usage: DriverUsage = {}
     let lastViolations: Violation[] = []
+    // 재요청을 유발한 사유 **전부** — lastViolations는 시도마다 덮어써지므로 여러 번
+    // 재요청하면 마지막 사유만 남는다. 관측이 목적인 필드가 앞선 왕복을 잃으면 안 된다
+    // (Codex 리뷰 P2 PR #47). maxRetries가 1인 지금은 같지만 정책값은 호출자가 정한다
+    const retriedAll: Violation[] = []
     let lastRaw: string | undefined
     let lastError: Error | undefined
     let attempts = 0
@@ -231,6 +235,7 @@ export class Conversation {
         const p = parseJsonResponse(res.text)
         if (!p.ok) {
           lastViolations = [{ code: 'PARSE_FAILED', detail: p.reason, fix: '설명 없이 JSON 객체만 출력하라.' }]
+          retriedAll.push(...lastViolations)
           attemptMessages.push({ role: 'assistant', content: res.text })
           attemptMessages.push({ role: 'user', content: toRejudgeReason(lastViolations) })
           continue
@@ -244,6 +249,7 @@ export class Conversation {
         const shape = checkSchema(parsed, input.schema)
         if (shape.length > 0) {
           lastViolations = shape
+          retriedAll.push(...shape)
           attemptMessages.push({ role: 'assistant', content: res.text })
           attemptMessages.push({ role: 'user', content: toRejudgeReason(shape) })
           continue
@@ -265,6 +271,9 @@ export class Conversation {
           sessionId: this.id,
           turnId,
           violations: [],
+          // 재요청으로 해결된 위반은 여기 남긴다 — 성공하면 사유가 사라져 "왜 8초를
+          // 더 썼는지"도, "어떤 규정이 실전에서 새는지"도 알 수 없다 (호출자 진단용)
+          retried: retriedAll.length > 0 ? retriedAll : undefined,
           attempts,
           usage,
           elapsedMs: this.policy.now() - started,
@@ -273,6 +282,7 @@ export class Conversation {
       }
 
       lastViolations = violations
+      retriedAll.push(...violations)
       attemptMessages.push({ role: 'assistant', content: res.text })
       attemptMessages.push({ role: 'user', content: toRejudgeReason(violations) })
     }

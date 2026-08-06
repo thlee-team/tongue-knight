@@ -107,6 +107,44 @@ describe('검증 위반 시 사유를 붙여 재요청한다', () => {
     expect(r.attempts).toBe(2)
   })
 
+  // 통과하면 violations는 비지만 "왜 한 번 더 돌았는지"는 남아야 한다 — 어떤 규정이
+  // 실전에서 새는지 관측하는 채널이다 (decisions/0021 ④)
+  it('재요청으로 해결된 위반이 retried에 남는다', async () => {
+    const driver = createMockDriver({ script: sequenceScript([{ answer: 'a' }, { answer: '충분히 긴 답' }]) })
+    const s = engineWith(driver).session()
+    const r = await s.ask({ prompt: 'q', schema: SCHEMA, validators: [rejectShort] })
+    expect(r.violations).toEqual([])
+    expect(r.retried?.map((v) => v.code)).toEqual(['TOO_SHORT'])
+  })
+
+  it('재요청이 없었으면 retried도 없다', async () => {
+    const driver = createMockDriver({ script: sequenceScript([{ answer: '충분히 긴 답' }]) })
+    const s = engineWith(driver).session()
+    const r = await s.ask({ prompt: 'q', schema: SCHEMA, validators: [rejectShort] })
+    expect(r.retried).toBeUndefined()
+  })
+
+  // 여러 번 재요청하면 마지막 사유만 남던 자리 (Codex 리뷰 P2 PR #47) —
+  // 파싱 실패 → 검증 위반 → 통과 순서로 서로 다른 사유 둘이 쌓여야 한다
+  it('재요청이 여러 번이면 사유를 모두 누적한다', async () => {
+    let call = 0
+    const driver = createMockDriver({
+      script: {
+        respond() {
+          call++
+          if (call === 1) return '설명을 곁들인 답: {"answer": 깨진 JSON'
+          if (call === 2) return { answer: 'a' }
+          return { answer: '충분히 긴 답' }
+        },
+      },
+    })
+    const s = engineWith(driver, { driver, policy: { maxRetries: 2, now: () => 0 } }).session()
+    const r = await s.ask({ prompt: 'q', schema: SCHEMA, validators: [rejectShort] })
+    expect(r.ok).toBe(true)
+    expect(r.attempts).toBe(3)
+    expect(r.retried?.map((v) => v.code)).toEqual(['PARSE_FAILED', 'TOO_SHORT'])
+  })
+
   it('재요청 메시지에 교정 지시(fix)가 실린다', async () => {
     const driver = createMockDriver({ script: sequenceScript([{ answer: 'a' }, { answer: '충분히 긴 답' }]) })
     const s = engineWith(driver).session()

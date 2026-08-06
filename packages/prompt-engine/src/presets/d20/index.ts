@@ -59,6 +59,7 @@ export {
   difficultyMatchesDc,
   leverageSane,
   outcomesDeclared,
+  stakesSettled,
 } from './validators'
 
 export { buildWorld, checkWorldConsistency, mergeScenario } from './worldbuild'

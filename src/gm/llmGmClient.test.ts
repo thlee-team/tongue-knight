@@ -147,7 +147,7 @@ function wiringDriver() {
               difficulty: 'medium',
               rationale: '말로 풀 여지가 있다',
               outcomes: {
-                success: { narration: '상대가 길을 비킨다.' },
+                success: { narration: '상대가 길을 비킨다.', effects: [] },
                 failure: { narration: '상대가 등을 돌린다.', effects: [JSON.stringify({ type: 'stats', changes: { hp: -2 } })] },
               },
             }
@@ -181,6 +181,8 @@ describe('GmClient 계약 적합성', () => {
 // GM_TIMEOUT_MS(10초)를 넘겨 폴백이 나간다. 플레이어가 GM 서술 대신 준비된 문구를 본다.
 describe('긴 서술은 잘라서 내보낸다', () => {
   const long = '하나. 둘. 셋. 넷. 다섯. 여섯.'
+  // 갈래 서술은 판정 서술과 다른 문자열이어야 한다 (ROLE_OUTCOME_PLACEHOLDER)
+  const longBranch = '가. 나. 다. 라. 마. 바.'
   const PLAYER = { stats: { vitality: 10, attack: 10, defense: 10, tongue: 12, luck: 10 }, hp: 20, inventory: [] }
 
   function driverWithNarration(narration: string) {
@@ -192,7 +194,7 @@ describe('긴 서술은 잘라서 내보낸다', () => {
             verdict: 'approve',
             narration,
             diceRoll: { required: true, stat: 'tongue', dc: 13 },
-            outcomes: { success: { narration: long }, failure: { narration: '상대가 등을 돌린다.' } },
+            outcomes: { success: { narration: longBranch, effects: [] }, failure: { narration: '상대가 등을 돌린다.', effects: [] } },
           }
         },
       },
@@ -257,7 +259,7 @@ describe('턴 요청 aux — 인벤토리 수량 동봉', () => {
             verdict: 'approve',
             narration: '짧다. 그뿐이다.',
             diceRoll: { required: true, stat: 'tongue', dc: 13 },
-            outcomes: { success: { narration: '통했다.' }, failure: { narration: '상대가 등을 돌린다.' } },
+            outcomes: { success: { narration: '통했다.', effects: [] }, failure: { narration: '상대가 등을 돌린다.', effects: [] } },
           }
         },
       },
@@ -483,7 +485,7 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
             difficulty: 'medium',
             outcomes: {
               success: { narration: '길이 열린다.', effects: [JSON.stringify({ type: 'items', add: ['수정 조각'] })] },
-              failure: { narration: '등을 돌린다.' },
+              failure: { narration: '등을 돌린다.', effects: [] },
             },
           }
         },
@@ -502,6 +504,7 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
     })
     expect(r.outcomes).toEqual({
       success: { narration: '길이 열린다.', effects: [{ type: 'items', add: ['수정 조각'] }] },
+      // 빈 effects는 계약으로 넘기지 않는다 — GM이 "정산 없음"을 명시해도 소비자에겐 같다
       failure: { narration: '등을 돌린다.' },
     })
   })
@@ -550,7 +553,7 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
             verdict: 'approve',
             narration: '다시 보니 그 정도는 아니었다.',
             diceRoll: { required: true, stat: 'tongue', dc: 12 },
-            outcomes: { success: { narration: '통한다.' }, failure: { narration: '빗나간다.' } },
+            outcomes: { success: { narration: '통한다.', effects: [] }, failure: { narration: '빗나간다.', effects: [] } },
             // 교정된 정산 — 최상위 effects는 rejudge 응답 전용 채널 (decisions/0013)
             effects: [JSON.stringify({ type: 'stats', changes: { hp: -3 } })],
           }

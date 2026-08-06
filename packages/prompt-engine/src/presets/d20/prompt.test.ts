@@ -66,12 +66,77 @@ describe('기억 독트린 — 판정 절차·flags 지침', () => {
     expect(adjudicationProcedureSection().body).toContain('flags로 새겨라')
   })
 
+  // 정산 공백 (decisions/0021) — 굴림 결과 통보 턴이 없으므로 갈래에 비워 둔 정산은
+  // 영영 일어나지 않는다. 실플레이: 골드 거래가 승인됐는데 양 갈래 모두 effects 없음
+  it('판정 절차가 갈래 정산을 서술과 함께 확정하라고 지시한다', () => {
+    const body = adjudicationProcedureSection().body
+    expect(body, '굴림 뒤 정정 기회 없음').toContain('이 자리에서 비워 둔 것은 영영 일어나지 않는다')
+    expect(body, '판정에는 걸린 것이 있다').toContain('성공 갈래가 서술만 있고 세계는 그대로라면')
+    expect(body, '대가는 양 갈래 모두 행방 확정').toContain('그 대가의 행방을 확정한다')
+    expect(body, '무엇을 정할지는 재량, 정하는 것은 의무').toContain('아무것도 정하지 않는 것은 재량이 아니다')
+  })
+
+  // 실플레이 관찰(khai 2026-08-06): 같은 자유행동 3연속에 세 번 다 DC 10 승인.
+  // 누적 반영 지시가 전부 대인 문법이라 사물·장소 반복에는 참조할 문장이 없었다
+  it('누적 반영의 대상이 상대가 아니라 대상 일반이다 — 사물·장소 포함', () => {
+    const body = adjudicationProcedureSection().body
+    expect(body, '대인 한정 문법 잔존 금지').toContain('상대든 사물이든 장소든 같다')
+    expect(body, '반복은 조건을 이어받는다').toContain('같은 대상에 같은 시도를 되풀이하면')
+    expect(body, '완화 근거는 횟수가 아니라 달라진 조건').toContain('달라진 조건')
+  })
+
+  // 되풀이의 기본값은 거절이 아니라 상향이다 (khai 2026-08-06 실측 후 정정 —
+  // GM이 2번째부터 곧장 거절했다. "여지 없음"의 잣대가 없어 첫 실패로 점프한 것)
+  it('여지를 없애는 것은 되풀이가 아니라 대상의 실제 변화라고 못박는다', () => {
+    const body = adjudicationProcedureSection().body
+    expect(body, '되풀이의 기본 처리는 상향').toContain('난이도를 올려 받는다')
+    expect(body, '여지의 잣대 — 사실이 아니라 변화').toContain(
+      '여지를 없애는 것은 되풀이했다는 사실이 아니라 대상이 **실제로 변한 것**이다',
+    )
+    expect(body, '변화의 예 — 부서짐·닫힘·수단 파손·서술로 못박음').toContain('쓰던 수단이 망가졌거나')
+    expect(body, '그 전까지는 막히지 않는다').toContain('어려워질 뿐 막히지 않는다')
+  })
+
+  it('흔적 기록 예시에 환경 사실이 포함된다 — flags가 대인 채널로 굳지 않게', () => {
+    expect(adjudicationProcedureSection().body).toContain('손댄 것이 부서졌다')
+    expect(
+      effectsChannelSection(rulesetWith({ maxSentences: 4, maxSentencesEvent: 4, maxLines: 4, maxLineChars: 30 }))
+        .body,
+      'flags 대상은 사람만이 아니다',
+    ).toContain('손댄 사물, 뒤진 자리')
+  })
+
   it('flags 지침에 키 규약과 기억 회로가 실린다', () => {
     const body = effectsChannelSection(
       rulesetWith({ maxSentences: 4, maxSentencesEvent: 4, maxLines: 4, maxLineChars: 30 }),
     ).body
     expect(body, '키 규약 — 다음 턴 GM이 읽을 수 있는 형태').toContain('"대상-사실" 형태')
     expect(body, '생략 문구가 사회적 흔적 기록을 막지 않는다').toContain('관계·상황이 변했다면 flags는 남긴다')
+  })
+})
+
+// 거절 잣대 — 물리적 불가능만으로는 개연성이 소진된 되풀이를 막지 못했다
+// (khai 지침 2026-08-06: "논리적으로도 불가능하면 거절. GM이 다른 핑계를 대서
+// 허락하지 않을 수도 있다"). 확대의 대가는 leverage 원칙과의 충돌이므로 경계도 함께 잰다
+describe('거절 잣대 — 물리·논리·세계관 3축', () => {
+  const body = adjudicationProcedureSection().body
+
+  it('논리적 성립 불가가 독립 사유로 실린다', () => {
+    expect(body).toContain('논리적으로 성립하지 않는')
+    expect(body, '전제·수단·결과의 공백').toContain('전제·수단·결과 중 하나가 비어 있으면')
+    // 되풀이 항목은 여지 소진 뒤로 좁혔다 — 거절 사유 "목록"은 조건 판단 없이
+    // 자동 적용되기 쉬워, 첫 되풀이까지 이 항목으로 끌려 들어갔다 (실측)
+    expect(body, '되풀이는 여지가 사라진 뒤에만 거절 사유').toContain('여지가 사라진 뒤에도 그대로 되풀이')
+  })
+
+  it('무모함은 여전히 거절 사유가 아니다 — leverage 원칙과의 경계', () => {
+    expect(body, '희박함은 높은 DC로').toContain('승인하고 높은 난이도를 준다')
+    expect(body, '가르는 선은 엉뚱함이 아니라 인과').toContain('세계 안에서 인과가 이어지면 억지스러워도 승인')
+  })
+
+  it('거절은 규칙 선언이 아니라 세계 안의 이유로 전달된다', () => {
+    expect(body).toContain('세계의 사정')
+    expect(body, '이유를 대는 재량').toContain('그 이유를 대는 것은 네 재량이다')
   })
 })
 
