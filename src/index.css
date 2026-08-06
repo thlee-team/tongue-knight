@@ -1376,6 +1376,19 @@
     background: linear-gradient(to top, oklch(0.68 0.15 85 / 0.5), transparent 42%);
   }
 
+  /* 함정 상주 글로우 — trap-choice 국면 동안 저강도 펄스로 위험 유지 (경고 글로우와 같은
+     앰버 어휘, ali 승인 ①). 함정 마커 에셋 팝인이 들어오면 그 발밑 받침이 된다 */
+  .fx-trap-resident-glow {
+    background: linear-gradient(to top, oklch(0.68 0.15 85 / 0.38), transparent 36%);
+    animation: fx-trap-resident-pulse 2.6s ease-in-out infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .fx-trap-resident-glow {
+      animation: none;
+      opacity: 0.6;
+    }
+  }
+
 
   /* 씬 떨림 (함정 돌입) · 화면 짧은 셰이크 (reject) — GameScreen이 클래스 토글 */
   .fx-shake-scene {
@@ -1419,6 +1432,10 @@
 @keyframes fx-move-step {
   0% { transform: scale(1.045); }
   100% { transform: scale(1); }
+}
+@keyframes fx-trap-resident-pulse {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 0.95; }
 }
 @keyframes fx-slot-gain {
   0%, 100% { box-shadow: inset 0 0 0 0 transparent; }

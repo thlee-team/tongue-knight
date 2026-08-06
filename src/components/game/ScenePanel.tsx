@@ -136,6 +136,11 @@ export default function ScenePanel({
 
   const background = sceneBackgroundOf(scene.background.floor, scene.background.kind)
 
+  // 활성 인카운터 종류 — 함정이면 상주 글로우로 위험을 시각화한다 (행동 패널 외 단서가
+  // 없다는 ali 지적 2026-08-06 ①. 함정 마커 에셋 팝인은 에셋 수급 후 후속)
+  const encounterKind =
+    scene.encounterActions.length > 0 ? encounterPanelKindOf(scene.encounterActions.map((a) => a.id)) : null
+
   return (
     <section className={fxShake ? 'scene-panel fx-shake-scene' : 'scene-panel'} aria-label="던전 씬">
       <h2 className="scene-header">현재 장소 — {scene.locationLabel}</h2>
@@ -262,6 +267,12 @@ export default function ScenePanel({
           )}
         </div>
 
+        {/* 함정 상주 글로우 — trap-choice 국면 동안 발밑 위험을 저강도 펄스로 유지
+            (경고 trap-alert의 순간 연출과 같은 앰버 어휘 — "아직 밟지 않았다") */}
+        {encounterKind === 'trap' && (
+          <div className="fx-trap-resident-glow pointer-events-none absolute inset-0" aria-hidden />
+        )}
+
         {/* 이동 — 방위에 맞는 가장자리 슬롯 (전진=상단, 후퇴=하단, 좌우=수직 중앙 양끝) */}
         {DIRECTIONS.map((direction) => {
           const targets = movesByDirection(direction)
@@ -328,8 +339,8 @@ export default function ScenePanel({
 
         {/* 인카운터 행동 — 우하단 소형 픽셀 패널 (패널·모달과 같은 계단 프레임 상속,
             종류별 액센트 + 타이틀로 어떤 인카운터인지 첫눈에 보인다 — RULES.md 3절 선택지) */}
-        {scene.encounterActions.length > 0 && (() => {
-          const kind = encounterPanelKindOf(scene.encounterActions.map((a) => a.id))
+        {encounterKind !== null && (() => {
+          const kind = encounterKind
           return (
             <div
               className={`scene-action-panel scene-action-panel--${kind}`}
