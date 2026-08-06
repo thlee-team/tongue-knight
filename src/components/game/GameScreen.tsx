@@ -76,6 +76,8 @@ interface GameScreenProps {
   moveVeil?: boolean
   /** 나레이션 타이핑 완료 통지 — 컨테이너의 FX 나레이션 게이트가 소비한다 */
   onNarrationDone?: (text: string) => void
+  /** 이번 나레이션 타이핑 생략 — 재방문 노드 도착 (컨테이너가 판정) */
+  narrationInstant?: boolean
   actions: GameScreenActions
   onBack: () => void
 }
@@ -84,7 +86,7 @@ interface GameScreenProps {
 // 행동 UI의 위상을 보장한다. 씬 비주얼은 가로 풀블리드 연속 스케일 (ScenePanel). 최하단 메뉴바.
 // FX는 로그 스트림·상태 diff에서 구동된다 (ali-0804c 합의 — 매핑은 fx/logFx).
 // DEV 데모 트리거(FxDemoBar)는 연출 단독 검증용으로 유지한다
-export default function GameScreen({ vm, fx, awaitingVerdict = false, narrationText, moveVeil = false, onNarrationDone, actions, onBack }: GameScreenProps) {
+export default function GameScreen({ vm, fx, awaitingVerdict = false, narrationText, moveVeil = false, onNarrationDone, narrationInstant = false, actions, onBack }: GameScreenProps) {
   const [overlay, setOverlay] = useState<OverlayKind | null>(null)
   // 나레이션 스킵 신호 (Space) — 증가할 때마다 TypewriterText가 클릭 스킵과 동일하게 완료
   const [narrationSkipSeq, setNarrationSkipSeq] = useState(0)
@@ -225,6 +227,7 @@ export default function GameScreen({ vm, fx, awaitingVerdict = false, narrationT
         moveVeil={moveVeil}
         onNarrationDone={onNarrationDone}
         narrationSkipSeq={narrationSkipSeq}
+        narrationInstant={narrationInstant}
         monsterPopInSeq={monsterPopInSeq}
         monsterHitSeq={monsterHitSeq}
         onMove={actions.onMove}

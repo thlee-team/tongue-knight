@@ -14,10 +14,12 @@ interface TypewriterTextProps {
   onDone?: (text: string) => void
   /** 외부 스킵 신호 — 값이 바뀔 때마다 클릭 스킵과 동일하게 즉시 전체 공개 (Space 바인딩) */
   skipSeq?: number
+  /** true면 이번 텍스트를 타이핑 없이 즉시 전체 표시 — 재방문 노드 도착 나레이션 (ali 요청) */
+  instant?: boolean
   className?: string
 }
 
-export default function TypewriterText({ text, charIntervalMs = 24, onDone, skipSeq = 0, className }: TypewriterTextProps) {
+export default function TypewriterText({ text, charIntervalMs = 24, onDone, skipSeq = 0, instant = false, className }: TypewriterTextProps) {
   const reducedMotion = useReducedMotion() ?? false
   // 코드 포인트 단위 분해 — 한글·이모지 등 서러게이트 쌍이 반쪽으로 잘리지 않는다
   const chars = useMemo(() => Array.from(text), [text])
@@ -28,7 +30,7 @@ export default function TypewriterText({ text, charIntervalMs = 24, onDone, skip
   const [prevText, setPrevText] = useState(text)
   if (prevText !== text) {
     setPrevText(text)
-    setCount(reducedMotion ? chars.length : 0)
+    setCount(reducedMotion || instant ? chars.length : 0)
   }
 
   // 외부 스킵 신호 — 같은 렌더 중 조정 패턴 (텍스트 교체와 동시에 오면 교체 리셋이 우선)

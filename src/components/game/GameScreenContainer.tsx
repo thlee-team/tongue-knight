@@ -132,7 +132,17 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
     fx.current === null && fx.pendingEvents.length > 0 && isNarrationGatedFx(fx.pendingEvents[0])
   const holdNarration = queueBusy && !headGatedWaiting
   const [shownNarration, setShownNarration] = useState<string | null>(null)
-  if (!holdNarration && vmText !== shownNarration) setShownNarration(vmText) // 렌더 중 파생 조정
+  // 재방문 도착 나레이션은 타이핑 생략 (ali 요청 2026-08-06) — 이동 시점에 목적지 방문
+  // 여부로 무장(armed)하고, 다음 나레이션 텍스트 변경 1회에만 적용 후 해제한다.
+  // 이동 외 서술 변경(살펴보기 등)은 액션 핸들러가 무장을 풀어 일반 타이핑을 유지한다
+  const [instantArmed, setInstantArmed] = useState(false)
+  const [narrationInstant, setNarrationInstant] = useState(false)
+  if (!holdNarration && vmText !== shownNarration) {
+    // 렌더 중 파생 조정 (effect+setState 동기화 금지 규칙 — 기존 shownNarration 패턴)
+    setShownNarration(vmText)
+    if (narrationInstant !== instantArmed) setNarrationInstant(instantArmed)
+    if (instantArmed) setInstantArmed(false)
+  }
   // 게이트가 읽는 최신 표시 텍스트 — paint 전 갱신 (아래 useLiveFx의 enqueue보다 먼저
   // 선언되어 같은 커밋에서 항상 앞서 실행된다)
   useLayoutEffect(() => {
@@ -195,6 +205,7 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
 
   // 뷰모델 행동 식별자 → 스토어 액션 (가능 여부 판정은 스토어/셀렉터가 이미 끝냈다)
   const onAction = (id: GameActionId) => {
+    setInstantArmed(false) // 이동 외 행동의 서술 변경은 일반 타이핑 (무장 해제)
     switch (id) {
       case 'attack':
         return attack()
@@ -234,10 +245,17 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
       narrationText={shownNarration ?? ''}
       moveVeil={moveVeil}
       onNarrationDone={onNarrationDone}
+      narrationInstant={narrationInstant}
       actions={{
         onAction,
-        onMove: move,
+        // 재방문 이동은 도착 나레이션 타이핑 생략 — 목적지 방문 여부는 이동 버튼과 같은
+        // 근거(moveTargets.visited)로 판정한다
+        onMove: (nodeId) => {
+          setInstantArmed(vm.scene.moveTargets.some((t) => t.nodeId === nodeId && t.visited))
+          move(nodeId)
+        },
         onFreeAction: (text) => {
+          setInstantArmed(false) // 자유행동 결과 서술도 일반 타이핑
           setAwaitingVerdict(true)
           void persuade(text).finally(() => setAwaitingVerdict(false))
         },

@@ -21,6 +21,8 @@ interface ScenePanelProps {
   onNarrationDone?: (text: string) => void
   /** 나레이션 스킵 신호 (Space — GameScreen 키바인딩). 클릭 스킵과 동일 효과 */
   narrationSkipSeq?: number
+  /** 이번 나레이션을 타이핑 없이 즉시 표시 — 재방문 노드 도착 (컨테이너가 판정) */
+  narrationInstant?: boolean
   /** 전투·보스 돌입 팝인 — 재생 시퀀스 (null=평상시). 값이 바뀔 때마다 낙하 재생 */
   monsterPopInSeq?: number | null
   /** 몬스터 피격 — 스프라이트 플래시+떨림 재생 시퀀스 (피해 숫자는 SceneFxLayer) */
@@ -82,6 +84,7 @@ export default function ScenePanel({
   moveVeil = false,
   onNarrationDone,
   narrationSkipSeq = 0,
+  narrationInstant = false,
   monsterPopInSeq = null,
   monsterHitSeq = null,
   onMove,
@@ -401,6 +404,7 @@ export default function ScenePanel({
           text={narrationText}
           onDone={onNarrationDone}
           skipSeq={narrationSkipSeq}
+          instant={narrationInstant}
         />
       </div>
     </section>
