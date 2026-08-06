@@ -1,3 +1,11 @@
+// 함정 스펙 게이트 (RULES.md 5절, 게이트 방식은 decisions/0004).
+//
+// 5절이 요구하는 것 (지각 판정 폐지 개정 — decisions/0023):
+//   ① 진입 = 발견. 알아채는 판정이 없으므로 **진입에서 굴림도 상태 변화도 일어나지 않는다**
+//   ② 선택은 둘 — 해제 시도(말빨) / 조심히 통과(운). 한 번의 선택에 굴림 하나
+//   ③ 해제 실패는 **회피 굴림 없이 즉시 피해** (해제 = 고위험 무피해 확정 도전)
+//   ④ 결과 적용은 피해(HP 0 하한) + 인카운터 해소
+
 import { describe, expect, it } from 'vitest'
 import { activeTrap, applyTrapOutcome, beginTrap, continueTrap, resolveTrap } from './trap'
 import { createBalancedTrap } from './contentPlacement'
@@ -14,26 +22,25 @@ const EASY = 1
 const IMPOSSIBLE = 30 // 말빨/운 10(수정치 0)이면 d20 최대 20 < 30 — 항상 실패
 
 function trapDef(overrides: Partial<TrapDef>): TrapDef {
-  return { id: 't-test', perceptionDc: 10, disarmDc: 10, evadeDc: 10, damage: 5, ...overrides }
+  return { id: 't-test', disarmDc: 10, evadeDc: 10, damage: 5, ...overrides }
 }
 
 describe('resolveTrap — 발동 순서 (RULES.md 5절)', () => {
-  it('지각 성공 → 해제 성공: 무피해, 회피 판정 없음', () => {
-    const outcome = resolveTrap(createSeededRng(1), newGame(), trapDef({ perceptionDc: EASY, disarmDc: EASY }), {
+  it('해제 성공: 무피해, 회피 판정 없음', () => {
+    const outcome = resolveTrap(createSeededRng(1), newGame(), trapDef({ disarmDc: EASY }), {
       attemptDisarm: true,
     })
-    expect(outcome.perception.success).toBe(true)
     expect(outcome.disarm!.success).toBe(true)
     expect(outcome.evade).toBeUndefined()
     expect(outcome.result).toBe('disarmed')
     expect(outcome.damage).toBe(0)
   })
 
-  it('지각 성공 → 해제 실패 → 회피 굴림 없이 즉시 피해 (khai 결정 2026-08-05)', () => {
+  it('해제 실패 → 회피 굴림 없이 즉시 피해 (khai 결정 2026-08-05)', () => {
     const outcome = resolveTrap(
       createSeededRng(2),
       newGame(),
-      trapDef({ perceptionDc: EASY, disarmDc: IMPOSSIBLE, evadeDc: EASY, damage: 6 }),
+      trapDef({ disarmDc: IMPOSSIBLE, evadeDc: EASY, damage: 6 }),
       { attemptDisarm: true },
     )
     expect(outcome.disarm!.success).toBe(false)
@@ -42,37 +49,31 @@ describe('resolveTrap — 발동 순서 (RULES.md 5절)', () => {
     expect(outcome.damage).toBe(6)
   })
 
-  it('지각 실패 → 해제 시도 없이 바로 회피 판정', () => {
-    const outcome = resolveTrap(
-      createSeededRng(3),
-      newGame(),
-      trapDef({ perceptionDc: IMPOSSIBLE, evadeDc: IMPOSSIBLE, damage: 7 }),
-      { attemptDisarm: true },
-    )
-    expect(outcome.perception.success).toBe(false)
-    expect(outcome.disarm).toBeUndefined()
-    expect(outcome.evade!.success).toBe(false)
-    expect(outcome.result).toBe('hit')
-    expect(outcome.damage).toBe(7)
-  })
-
-  it('지각 성공 후 해제를 시도하지 않으면 회피 판정으로 진행', () => {
-    const outcome = resolveTrap(createSeededRng(4), newGame(), trapDef({ perceptionDc: EASY, evadeDc: EASY }), {
+  it('조심히 통과: 해제 판정 없이 회피 판정으로 진행', () => {
+    const outcome = resolveTrap(createSeededRng(4), newGame(), trapDef({ evadeDc: EASY }), {
       attemptDisarm: false,
     })
-    expect(outcome.perception.success).toBe(true)
     expect(outcome.disarm).toBeUndefined()
     expect(outcome.evade).toBeDefined()
     expect(outcome.result).toBe('evaded')
   })
 
-  it('판정 스탯: 지각·해제 = 말빨, 회피 = 운', () => {
-    const outcome = resolveTrap(createSeededRng(5), newGame(), trapDef({ disarmDc: IMPOSSIBLE }), {
+  it('회피 실패는 피해로 끝난다 — 통과는 회피 굴림 하나에 맡기는 선택', () => {
+    const outcome = resolveTrap(createSeededRng(3), newGame(), trapDef({ evadeDc: IMPOSSIBLE, damage: 7 }), {
+      attemptDisarm: false,
+    })
+    expect(outcome.evade!.success).toBe(false)
+    expect(outcome.result).toBe('hit')
+    expect(outcome.damage).toBe(7)
+  })
+
+  it('판정 스탯: 해제 = 말빨, 회피 = 운 — 지각 판정은 존재하지 않는다', () => {
+    const disarmed = resolveTrap(createSeededRng(5), newGame(), trapDef({ disarmDc: IMPOSSIBLE }), {
       attemptDisarm: true,
     })
-    expect(outcome.perception.kind).toBe('perception')
-    if (outcome.disarm) expect(outcome.disarm.kind).toBe('trapDisarm')
-    if (outcome.evade) expect(outcome.evade.kind).toBe('trapEvade')
+    expect(disarmed.disarm!.kind).toBe('trapDisarm')
+    const passed = resolveTrap(createSeededRng(5), newGame(), trapDef({}), { attemptDisarm: false })
+    expect(passed.evade!.kind).toBe('trapEvade')
   })
 })
 
@@ -80,12 +81,9 @@ describe('applyTrapOutcome', () => {
   it('피해를 반영하고(HP 0 하한) 인카운터를 해소한다', () => {
     const state = newGame()
     const nodeId = state.map[0].nodes[1].id
-    const outcome = resolveTrap(
-      createSeededRng(6),
-      state,
-      trapDef({ perceptionDc: IMPOSSIBLE, evadeDc: IMPOSSIBLE, damage: 999 }),
-      { attemptDisarm: false },
-    )
+    const outcome = resolveTrap(createSeededRng(6), state, trapDef({ evadeDc: IMPOSSIBLE, damage: 999 }), {
+      attemptDisarm: false,
+    })
     const after = applyTrapOutcome(state, nodeId, outcome)
     expect(after.player.hp).toBe(0) // 999 피해 → 0 하한
     expect(isEncounterResolved(after, nodeId)).toBe(true)
@@ -95,16 +93,14 @@ describe('applyTrapOutcome', () => {
   it('무피해 결과는 HP를 유지한다', () => {
     const state = newGame()
     const nodeId = state.map[0].nodes[1].id
-    const outcome = resolveTrap(createSeededRng(7), state, trapDef({ perceptionDc: EASY, disarmDc: EASY }), {
-      attemptDisarm: true,
-    })
+    const outcome = resolveTrap(createSeededRng(7), state, trapDef({ disarmDc: EASY }), { attemptDisarm: true })
     const after = applyTrapOutcome(state, nodeId, outcome)
     expect(after.player.hp).toBe(30)
   })
 })
 
 describe('resolveTrap — 스펙 게이트 (시드 fan-out, RULES.md 5절)', () => {
-  it('시드 100개 × 랜덤 함정: 플로우·피해 불변식을 지킨다', () => {
+  it('시드 100개 × 랜덤 함정: 선택 하나에 굴림 하나·피해 불변식을 지킨다', () => {
     const state = newGame()
     for (let seed = 0; seed < 100; seed++) {
       const rng = createSeededRng(seed)
@@ -113,26 +109,16 @@ describe('resolveTrap — 스펙 게이트 (시드 fan-out, RULES.md 5절)', () 
       const outcome = resolveTrap(rng, state, trap, { attemptDisarm })
       const ctx = `seed=${seed} attemptDisarm=${attemptDisarm}`
 
-      // 판정 스탯 매핑 (2절): 지각·해제=말빨, 회피=운
-      expect(outcome.perception.kind, ctx).toBe('perception')
+      // ① 선택한 쪽만 굴린다 — 진입 굴림(지각)이 없으므로 굴림은 정확히 하나다
+      expect(Boolean(outcome.disarm), ctx).toBe(attemptDisarm)
+      expect(Boolean(outcome.evade), ctx).toBe(!attemptDisarm)
 
-      // 해제 시도는 지각 성공 + 선택 시에만 존재
-      if (!outcome.perception.success || !attemptDisarm) expect(outcome.disarm, ctx).toBeUndefined()
-
-      if (outcome.result === 'disarmed') {
-        // 해제 성공만이 무피해 확정 — 회피 판정 없음
-        expect(outcome.disarm?.success, ctx).toBe(true)
+      if (outcome.disarm) {
+        // ③ 해제는 성공하면 무피해 확정, 실패하면 회피 없이 즉시 피해
         expect(outcome.evade, ctx).toBeUndefined()
-        expect(outcome.damage, ctx).toBe(0)
-      } else if (outcome.disarm) {
-        // 해제 실패 — 회피 굴림 없이 즉시 피해 (5절)
-        expect(outcome.disarm.success, ctx).toBe(false)
-        expect(outcome.evade, ctx).toBeUndefined()
-        expect(outcome.result, ctx).toBe('hit')
-        expect(outcome.damage, ctx).toBe(trap.damage)
+        expect(outcome.result, ctx).toBe(outcome.disarm.success ? 'disarmed' : 'hit')
+        expect(outcome.damage, ctx).toBe(outcome.disarm.success ? 0 : trap.damage)
       } else {
-        // 해제를 시도하지 않은 경로(지각 실패 포함)만 회피 판정을 거친다
-        expect(outcome.evade, ctx).toBeDefined()
         expect(outcome.evade!.success, ctx).toBe(outcome.result === 'evaded')
         expect(outcome.damage, ctx).toBe(outcome.result === 'hit' ? trap.damage : 0)
       }
@@ -162,39 +148,31 @@ function stateWithTrapDcs(overrides: Partial<TrapDef>): { state: GameState; trap
 }
 
 describe('beginTrap · continueTrap — 2단계 함정 플로우 (RULES.md 5절)', () => {
-  it('지각 실패 → 선택 없이 즉시 회피 판정까지 자동 해소된다', () => {
-    const { state } = stateWithTrapDcs({ perceptionDc: 30, evadeDc: 1 }) // 지각 불가·회피 확정
-    const begin = beginTrap(createSeededRng(1), state)
-    expect(begin.ok).toBe(true)
-    expect(begin.session).toBeUndefined()
-    expect(begin.outcome!.perception.success).toBe(false)
-    expect(begin.outcome!.disarm).toBeUndefined() // 지각 실패 — 해제 시도 없음
-    expect(begin.outcome!.result).toBe('evaded')
-    expect(isEncounterResolved(begin.state, state.currentNodeId)).toBe(true)
+  // ① 진입에서 굴림이 사라진 것이 이번 개정의 핵심 — 자동 해소 경로 자체가 없다
+  it('진입 = 발견: 굴림도 상태 변화도 없이 선택 세션을 반환한다', () => {
+    const { state, trapId } = stateWithTrapDcs({})
+    expect(beginTrap(state)).toEqual({ trapId, nodeId: state.currentNodeId })
+    expect(isEncounterResolved(state, state.currentNodeId)).toBe(false) // 아직 미해소·무피해
   })
 
-  it('지각 성공 → 상태 변화 없이 해제 선택 세션을 반환한다 (선택은 지각 결과를 본 뒤)', () => {
-    const { state, trapId } = stateWithTrapDcs({ perceptionDc: 1 })
-    const begin = beginTrap(createSeededRng(1), state)
-    expect(begin.ok).toBe(true)
-    expect(begin.outcome).toBeUndefined()
-    expect(begin.session).toMatchObject({ trapId, nodeId: state.currentNodeId })
-    expect(begin.session!.perception.success).toBe(true)
-    expect(begin.state).toEqual(state) // 아직 미해소·무피해
-    expect(isEncounterResolved(begin.state, state.currentNodeId)).toBe(false)
+  it('진입은 DC와 무관하게 항상 발견이다 — 발견 실패 경로가 없다', () => {
+    for (const dcs of [{ disarmDc: 30, evadeDc: 30 }, { disarmDc: 1, evadeDc: 1 }]) {
+      const { state } = stateWithTrapDcs(dcs)
+      expect(beginTrap(state)).not.toBeNull()
+    }
   })
 
   it('해제 성공 → 무피해 종결, 해제 실패 → 회피 굴림 없이 즉시 피해 (khai 결정 2026-08-05)', () => {
-    const ok = stateWithTrapDcs({ perceptionDc: 1, disarmDc: 1 })
-    const okSession = beginTrap(createSeededRng(1), ok.state).session!
+    const ok = stateWithTrapDcs({ disarmDc: 1 })
+    const okSession = beginTrap(ok.state)!
     const disarmed = continueTrap(createSeededRng(2), ok.state, okSession, true)
     expect(disarmed.outcome.result).toBe('disarmed')
     expect(disarmed.outcome.damage).toBe(0)
     expect(isEncounterResolved(disarmed.state, ok.state.currentNodeId)).toBe(true)
 
     // evadeDc 1(회피 확정)로 두어도 즉시 피해 — 회피 굴림 자체가 없음을 실증
-    const bad = stateWithTrapDcs({ perceptionDc: 1, disarmDc: 30, evadeDc: 1, damage: 7 })
-    const badSession = beginTrap(createSeededRng(1), bad.state).session!
+    const bad = stateWithTrapDcs({ disarmDc: 30, evadeDc: 1, damage: 7 })
+    const badSession = beginTrap(bad.state)!
     const hit = continueTrap(createSeededRng(2), bad.state, badSession, true)
     expect(hit.outcome.disarm!.success).toBe(false)
     expect(hit.outcome.evade).toBeUndefined()
@@ -204,22 +182,23 @@ describe('beginTrap · continueTrap — 2단계 함정 플로우 (RULES.md 5절)
   })
 
   it('해제 미시도(조심히 통과) → 해제 판정 없이 회피 판정으로 진행한다', () => {
-    const { state } = stateWithTrapDcs({ perceptionDc: 1, evadeDc: 1 })
-    const session = beginTrap(createSeededRng(1), state).session!
+    const { state } = stateWithTrapDcs({ evadeDc: 1 })
+    const session = beginTrap(state)!
     const passed = continueTrap(createSeededRng(2), state, session, false)
     expect(passed.outcome.disarm).toBeUndefined()
     expect(passed.outcome.result).toBe('evaded')
     expect(isEncounterResolved(passed.state, state.currentNodeId)).toBe(true)
   })
 
-  it('활성 함정이 없으면(해소 후 재호출 포함) begin은 무시된다 — 피해 반복 방지', () => {
+  it('활성 함정이 없으면(해소 후 재호출 포함) begin은 무시된다 — 선택 화면 재진입 방지', () => {
     const start = initializeGame({ rng: createSeededRng(42), log: () => {} }) // 시작 노드
-    expect(beginTrap(createSeededRng(1), start).ok).toBe(false)
+    expect(beginTrap(start)).toBeNull()
 
-    const { state } = stateWithTrapDcs({ perceptionDc: 30, evadeDc: 1 })
-    const resolved = beginTrap(createSeededRng(1), state).state
+    const { state } = stateWithTrapDcs({ evadeDc: 1 })
+    const session = beginTrap(state)!
+    const resolved = continueTrap(createSeededRng(1), state, session, false).state
     expect(activeTrap(resolved)).toBeNull()
-    expect(beginTrap(createSeededRng(2), resolved).ok).toBe(false)
+    expect(beginTrap(resolved)).toBeNull()
   })
 
   it('pending 후속 함정이 노드 콘텐츠보다 우선하고, 타 인카운터 pending 중엔 활성 함정이 없다', () => {

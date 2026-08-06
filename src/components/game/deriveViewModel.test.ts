@@ -318,7 +318,7 @@ describe('deriveViewModel — 전투 국면 (RULES.md 4절)', () => {
 })
 
 describe('deriveViewModel — 함정·교섭 국면', () => {
-  it('함정 선택지는 해제 시도/조심히 지나가기 2종 (RULES.md 5절 — 지각 성공 후 선택)', () => {
+  it('함정 선택지는 해제 시도/조심히 지나가기 2종 (RULES.md 5절 — 진입 즉시 선택)', () => {
     const game = makeState(1)
     const vm = deriveGameScreenVM({ ...baseInput(game), phase: 'trap-choice', canMove: false })
     expect(vm.scene.encounterActions.map((a) => a.id)).toEqual(['trap-disarm', 'trap-pass'])

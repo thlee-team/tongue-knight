@@ -13,7 +13,7 @@ interface DiceRollFxProps {
 /** 재생 단계 — 굴림 → 눈금 확정 → 수정치 합산 → 성공/실패 스탬프 (ART.md 주사위 연출) */
 type Stage = 'rolling' | 'settled' | 'sum' | 'stamp'
 
-/** variant별 타이밍 — quick은 자동 굴림(공격·지각·회피)용 압축 롤 (fxEvents 계약) */
+/** variant별 타이밍 — quick은 자동 굴림(공격·회피)용 압축 롤 (fxEvents 계약) */
 const TIMINGS = {
   full: { spin: 900, sum: 400, stamp: 800 },
   quick: { spin: 350, sum: 180, stamp: 380 },

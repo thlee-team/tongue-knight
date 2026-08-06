@@ -18,7 +18,7 @@ export type FxEvent =
       dc: number
       success: boolean
       /**
-       * full = 유저 결정 굴림(설득·해제)의 정식 롤, quick = 자동 굴림(공격·지각·회피)의
+       * full = 유저 결정 굴림(설득·해제)의 정식 롤, quick = 자동 굴림(공격·회피)의
        * 압축 롤 — 모든 d20에 굴림 연출을 붙이되(ali 기획) 자동 진행 페이스를 지킨다
        */
       variant: 'full' | 'quick'
@@ -40,8 +40,8 @@ export type FxEvent =
   /** 조우 경고 — 팝인 직전의 예고 박자: 씬 어둠 펄스 + 중앙 '!' (인지 먼저, 등장은 다음 —
       ali UI 폴리싱 ②). useLiveFx가 전투 encounter-start 앞에 자동 큐잉한다 */
   | { type: 'encounter-alert' }
-  /** 함정 발견 — 지각 성공의 예고 어휘: 발밑 위험 글로우 + 하단 '!' (ali UI 폴리싱 ④).
-      발동(지각 실패·해제 실패)은 encounter-start kind='trap'의 떨림+플래시가 맡는다 */
+  /** 함정 발견 — 진입 시 예고 어휘: 발밑 위험 글로우 + 하단 '!' (ali UI 폴리싱 ④).
+      발동(해제 실패)은 encounter-start kind='trap'의 떨림+플래시가 맡는다 */
   | { type: 'trap-alert' }
   /** 인카운터 돌입 — 전투/교섭·보스는 몬스터 팝인, 함정은 씬 떨림 (ART.md).
       팝인은 씬의 실제 스프라이트가 재생한다(ScenePanel) — 씬에 몬스터가 없는 경로(FX

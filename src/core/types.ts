@@ -163,7 +163,6 @@ export interface Persona {
 /** 함정 정의 (RULES.md 5절) — DC·피해는 함정별 고유, 절차 생성 */
 export interface TrapDef {
   id: string
-  perceptionDc: number
   disarmDc: number
   evadeDc: number
   damage: number

@@ -5,12 +5,11 @@
 import type { Stats } from './types'
 import { randomInt, type Rng } from './rng'
 
-/** DC 판정 종류 (2절). 지각·해제는 말빨=지각 간주, 회피는 운 */
-export type CheckKind = 'negotiation' | 'perception' | 'trapDisarm' | 'trapEvade'
+/** DC 판정 종류 (2절). 교섭·해제는 말빨, 회피는 운 (지각 판정은 폐지 — 5절·decisions/0023) */
+export type CheckKind = 'negotiation' | 'trapDisarm' | 'trapEvade'
 
 export const CHECK_STAT: Record<CheckKind, keyof Stats> = {
   negotiation: 'tongue',
-  perception: 'tongue',
   trapDisarm: 'tongue',
   trapEvade: 'luck',
 }
