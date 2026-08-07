@@ -107,12 +107,14 @@ describe('씬 행동 노출 게이트 — 발화 진행 중 숨김', () => {
     expect(buttonTexts().some((t) => t.includes('떨어진 것을 줍는다'))).toBe(true)
   })
 
-  it('이동 암전(moveVeil) 중에도 중앙 액션은 뜨지 않는다', () => {
+  // 도착 발화가 없는 경로는 안전판(컨테이너 600ms)이 걷을 때까지 유휴와 베일이 공존한다
+  // — 그동안 진행 인풋 실드가 없어 암전 화면 위 클릭이 버튼에 닿았다 (Codex 리뷰 P2 PR #58)
+  it('유휴여도 이동 암전 중이면 씬 행동은 뜨지 않는다', () => {
     const vm = deriveGameScreenVM(baseInput(stateWithTreasure(21)))
     render(
       <GameScreen
         vm={vm}
-        narration={narration({ idle: false, typing: true })}
+        narration={narration({ idle: true })}
         liveFx={{ event: null, seq: 0 }}
         moveVeil
         actions={actions}
