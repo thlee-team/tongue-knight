@@ -11,7 +11,7 @@
 > `gameStore`는 `createGmClient()`(src/gm/gmClientFactory.ts)로 mock ↔ LLM을 고른다.
 > 브라우저에 키를 둘 수 없으므로 LLM은 **중계 경유로만** 돈다:
 > - dev — vite dev 서버의 로컬 중계 `/gm-relay` (vite.config.ts가 .env 키를 주입.
->   `.env`에 `VITE_GM_USE_MOCK=false`로 켠다)
+>   `.env`에 `VITE_GM_MODE=local`로 켠다)
 > - 프로덕션 — **Lambda 중계 (ray, 남은 작업)**. `VITE_GM_RELAY_URL`이 서면 그 주소로
 >   바뀔 뿐 클라이언트 배선(src/gm/llmGmSetup.ts)은 그대로다
 >

@@ -1,10 +1,36 @@
 # STATE-khai
 
-마지막 갱신: 2026-08-07 (STATE 슬림화 — 완료 라운드 경위는 decisions/ 각 문서가 정본.
-정리는 ali 요청으로 대행 — khai 확인 요망)
+마지막 갱신: 2026-08-08 (gm-relay-lambda — 중계 인프라·클라이언트 배선·체험 모드 UI)
 
 ## 지금 하는 일
-직전 라운드 전부 머지 완료. 경위는 decisions/가 정본, 여기는 **잔여 꼬리**만:
+**gm-relay-lambda 브랜치 (PR #56, 미머지)** — 공개 배포용 GM 중계 일체.
+
+인프라 (계정 817310470470 / ap-northeast-2, 프로필 `thlee-khai_cli`):
+
+| | 운영 | 개발 |
+|---|---|---|
+| Lambda | `tongue-knight-gm-relay` | `tongue-knight-gm-relay-dev` |
+| API Gateway | `hrdzo1325m` | `2hhpop2j7f` |
+| 접근 코드 | 제출용·공개용 | khai·ali·ray 개인별 |
+| 등급 | submission / public | dev-khai / dev-ali / dev-ray |
+| 동시성 | 100 | 50 |
+
+DynamoDB `tongue-knight-gm-usage` 공용(TTL on). 등급별 일일 카운터가 분리돼 서로 침범하지
+않는다 — **제출용 예산 예약이 등급을 나눈 이유**. 코드 값은 리포에 없다(람다 환경변수에만).
+
+- **중계는 정책 게이트다** — 접근 코드 → 세션 토큰(HMAC) → 본문 정형화(모델 화이트리스트·
+  max_tokens 클램프·필드 6종) → 판당 예산 → 일일 상한. 공개 배포라 URL은 번들에서 읽히므로
+  통과만 시키면 "누구나 쓰는 무료 API"가 된다. CORS는 방어가 아니다(브라우저만 지킨다)
+- **클라이언트**: `VITE_GM_MODE` 하나로 mock/local/relay. 접근 코드는 URL(`?k=`) > 화면 입력
+  > `.env` 순. 회수 즉시 주소창에서 지운다(플레이 영상 노출 금지). `VITE_GM_AUTH_MODE` 삭제
+- **UI**: 체험 모드 배지(타이틀·메뉴바 상시) + 접근 코드 입력. 심사자가 mock을 AI 결과로
+  오해하는 것이 최악의 실패 모드라 연결 안 됐을 때는 항상 보이게 했다
+- 람다 게이트 테스트 24종, 접근 코드·모드 게이트 테스트 17종
+
+**ali·ray는 `.env`를 바꿔야 한다** — `VITE_GM_MODE=relay` + 개발 엔드포인트 + 개인 코드.
+`ANTHROPIC_API_KEY`는 이제 필요 없다(중계가 키를 쥔다). 자세한 건 `.env.example`.
+
+직전 라운드(머지 완료)의 **잔여 꼬리**:
 - **전투 밸런스** (PR #54, decisions/0027): 플레이어 방어력 1→6·몬스터 공격력 6~14,
   굴림 표기 개정(합산 제거·세 항 나열 — 모든 굴림 공통 문법, 보너스에 능력치 이름).
   잔여 — **3층 완주 실플레이 체감 확인** (수치는 sim이 아니라 손이 판정한다).
@@ -25,12 +51,23 @@
   J1 adjust-attitude effect 별도 브랜치)
 
 ## 다음 할 일
+- [ ] **배포 경로가 없다 — 제출 마감(08-10) 기준 최우선.** 리포가 private이고 조직이
+      free 플랜이라 **GitHub Pages를 켤 수 없다**(API가 422로 거부). 제출물 1번이 "링크
+      클릭만으로 브라우저에서 바로 플레이"라 배포 링크가 필수다. 공개 전환은 되돌리기
+      어려운 결정이라 khai 판단 대기 — 제출 요건도 공개 리포를 권장한다.
+      전환 후에는 Actions 워크플로(빌드 시 `VITE_GM_MODE=relay` + 운영 엔드포인트 주입,
+      **접근 코드는 넣지 않는다**)를 만들면 된다
+- [ ] **재판단 유발 응답 (ray 영역)** — 자유행동에서 GM이 승인을 내면서 `diceRoll`·
+      `outcomes`를 빠뜨려 재판단이 돈다(`ROLE_APPROVE_NEEDS_ROLL`·`ROLE_NO_OUTCOMES`).
+      한 턴이 호출 2번이 되어 지연·비용이 두 배고 판당 예산도 그만큼 빨리 닳는다.
+      GM_TIMEOUT_MS를 45초로 올린 것은 **증상 완화**다 — 발생률 실측이 먼저 필요
+- [ ] **1플레이 실비용 실측** — 상한 숫자(판당 250호출·20만 출력토큰, 일일 세션 수)가
+      전부 추정이다. 월드 생성은 `worldbuild`가 이미 `stats.calls`·토큰을 뱉으므로
+      턴 구간만 계측하면 "1플레이 = $X"가 나오고, 그래야 spend limit·상한이 근거를 갖는다
 - [ ] **세이브/로드 시 LLM 대화 세션 스냅샷** — `session.snapshot()/restore()` 미배선
       (RULES 9절 — 안 되돌리면 GM이 "없던 일"을 기억). llmGmSetup.ts 알려진 한계 주석 참조.
       **localStorage 이어하기도 동일 한계** — 복원된 판에서 GM 대화 맥락이 빈다
       (새로고침이면 새 sessionId `game-0`으로 turn이 감). 배선 시 함께 해소할 것
-- [ ] Lambda 중계(ray)가 서면 `VITE_GM_RELAY_URL` 경로 실검증 (클라이언트 배선은 그대로,
-      브라우저 지문 헤더 제거를 Lambda도 해야 함 — khai-0805a)
 - [ ] **stateChanges 인터페이스 제거** (트랙 2 — decisions/0010 전환 절차 종결):
       LLM·mock 모두 effects로 전환됐으므로 잔여는 계약 정리뿐 — GMResponse.stateChanges,
       effectsFromStateChanges 어댑터, 엔진 stateChangesSchema·stateChangesWithinRuleset,
@@ -69,12 +106,12 @@
 노드 내부 위치 건은 ali-0807c 폐기 결정으로 종결)
 
 ## ray에게 전달
-- khai-0805a **Lambda 중계 설계 참고 2건** — ① 브라우저발 요청의 지문 헤더(`Origin`·
-  `anthropic-dangerous-direct-browser-access`·`sec-*`·`cookie`)를 중계가 벗겨야 한다.
-  남기면 CORS 판정으로 401 거부 (dev 로컬 중계 실호출 확인 — vite.config.ts /gm-relay가
-  하는 처리 그대로 Lambda에도 필요). ② OAuth 토큰(sk-ant-oat)은 Bearer +
-  `anthropic-beta: oauth-2025-04-20` 주입도 중계 몫. 클라이언트는 VITE_GM_RELAY_URL만
-  교체하면 된다 (src/gm/llmGmSetup.ts)
+- khai-0808a **중계는 khai가 세웠다 (khai-0805a 종결)** — lambda/gm-relay + API Gateway.
+  ray가 볼 것은 두 가지다: ① **자유행동 재판단이 잦다** — 승인인데 diceRoll·outcomes가
+  빠져 재요청이 돈다. 프롬프트·스키마 쪽이고, 한 턴이 호출 2번이 되어 지연·비용·판당
+  예산을 모두 두 배로 먹는다. ② **`policy.concurrency`는 batch마다 적용된다** —
+  시작 생성이 배치를 동시에 열어 실제 동시 호출 피크가 약 28이었다(예약 동시성 10에서
+  43% 스로틀, CloudWatch 실측). 전역 상한으로 오해하기 쉬운 지점이라 공유한다
 - khai-0803a **core↔AI 인터페이스 열린 결정 합의 필요** — src/gm/types.ts의
   [열린 결정] 표시 항목 (스탯 키 5종 포함 여부, diceRoll.stat 타입·존치, 시작 생성
   호출 구성). 프롬프트 런타임 흐름은 src/gm/session.ts 참조
@@ -98,4 +135,11 @@
   굴림 하나. 돌입 연출 계기는 `trap-found` cue
 
 ## 막힌 것 / 주의
-- GM LLM 프로바이더 미정 — Lambda 구현 전 결정 필요 (STATE-ali와 공통)
+- **GitHub Pages 불가** — private 리포 + free 조직 플랜. 공개 전환이 khai 판단 대기
+  (위 "다음 할 일" 첫 항목). 제출 마감 기준 가장 급하다
+- **중계 자격증명은 API 키여야 한다** — 제약이지 선택이 아니다. OAuth 토큰은 전용 system
+  접두가 있어야 상위 모델이 열리는데 그 블록은 프롬프트라 클라이언트가 만든다.
+  중계만 OAuth로 바꾸면 어긋나고, 그 사고는 에러 없이 프롬프트만 조용히 오염시킨다
+- 접근 코드·`SESSION_SECRET`은 리포에 없다. 분실 시 재발급은 되지만 **제출용 코드만은
+  접수 마감 후 교체 불가**(제출 내용 변경 불가) — 안전한 곳에 보관할 것
+- GM LLM 프로바이더는 Anthropic으로 확정 (중계가 API 키로 동작 중)

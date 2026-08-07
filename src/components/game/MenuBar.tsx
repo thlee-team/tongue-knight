@@ -1,5 +1,6 @@
 import { DoorOpen, NotebookPen, Save } from 'lucide-react'
 import type { OverlayKind } from './OverlayPanels'
+import GmModeBadge from '@/components/GmModeBadge'
 
 interface MenuBarProps {
   activeOverlay: OverlayKind | null
@@ -29,6 +30,8 @@ export default function MenuBar({ activeOverlay, onToggleOverlay, onBack, hasUns
         <Save size={12} className="mr-1.5 inline-block align-[-2px]" aria-hidden />
         노드 진입 시 자동 저장
       </span>
+
+      <GmModeBadge variant="compact" />
 
       <span className="flex-1" />
 

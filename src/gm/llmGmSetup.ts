@@ -25,6 +25,7 @@ import worldText from '../../prompts/world.md?raw'
 import scenarioSample from '../../prompts/scenario-sample.md?raw'
 import { TONGUE_KNIGHT_RULESET as RULESET } from './ruleset'
 import { createLlmGmClient } from './llmGmClient'
+import { authorizeRelay, resetSessionGrant } from './relayAuth'
 import type { GmClient, GMTurnRequest } from './types'
 import type { GmProgress } from './gmClientFactory'
 
@@ -34,14 +35,22 @@ const SCENARIO = scenarioSample.replace(/^<!--[\s\S]*?-->\s*/, '').trim()
 /** ray 속도 실측 구성(PR #31)의 모델 — VITE_GM_MODEL로 덮어쓸 수 있다 (비밀 아님) */
 const MODEL = (import.meta.env.VITE_GM_MODEL as string | undefined) || 'claude-sonnet-5'
 
-function createEngine(baseURL: string): PromptEngine {
-  // OAuth 자격증명은 전용 system 접두가 필요하다 — 유형은 vite.config.ts define이 알려준다
-  const authMode = import.meta.env.VITE_GM_AUTH_MODE === 'oauth' ? 'oauth' : 'api-key'
+function createEngine(baseURL: string, needsSession: boolean): PromptEngine {
+  // OAuth 자격증명은 전용 system 접두가 필요하다. 누가 붙이는지가 중계 종류에 따라 다르다:
+  //
+  //   relay  람다가 붙인다. 자격증명을 가진 쪽이 판단하는 게 맞고, 클라이언트에 맡기면
+  //          중계의 키 유형과 어긋날 수 있는데 그 사고는 프롬프트만 조용히 오염시킨다
+  //   local  dev 프록시는 본문을 건드리지 않는 순수 프록시라 여기서 붙여야 한다.
+  //          유형은 dev 서버가 로컬 .env를 보고 알려준다 (vite.config.ts define)
+  const authMode = !needsSession && import.meta.env.VITE_GM_LOCAL_AUTH === 'oauth' ? 'oauth' : 'api-key'
   const client = new Anthropic({
     baseURL,
     // 실제 자격증명은 중계가 주입한다 — SDK 생성 요건을 채우는 자리표시 값
-    ...(authMode === 'oauth' ? { authToken: 'relay' } : { apiKey: 'relay' }),
+    apiKey: 'relay',
     dangerouslyAllowBrowser: true,
+    // 세션 토큰은 판마다 바뀌므로 생성 시점에 고정할 수 없다 — 요청 직전에 주입한다.
+    // dev 로컬 중계에는 /session이 없으므로(vite.config.ts는 순수 프록시) 건너뛴다.
+    ...(needsSession ? { fetch: sessionInjectingFetch(baseURL) } : {}),
   }) as unknown as AnthropicLike
 
   return createPromptEngine({
@@ -55,6 +64,24 @@ function createEngine(baseURL: string): PromptEngine {
     policy: { maxRetries: 1, concurrency: 8 },
     onUnstable: 'throw',
   })
+}
+
+/**
+ * 세션 토큰을 실어 보내는 fetch. 중계는 `x-gm-session`도 `x-api-key`도 받지만, SDK가
+ * 자리표시 값을 이미 실어둔 `x-api-key`를 덮어쓰지 않고 전용 헤더를 쓴다 — 자리표시가
+ * 그대로 남아 있어야 SDK 내부 계약이 깨지지 않는다.
+ *
+ * 토큰을 못 받으면(코드 없음·상한 소진) **헤더 없이 그대로 보낸다.** 중계가 401을 주고
+ * session.ts 폴백이 받아 mock으로 게임을 이어간다 — 여기서 막으면 그 경로가 끊긴다.
+ */
+function sessionInjectingFetch(baseURL: string): typeof fetch {
+  return async (input, init) => {
+    const token = await authorizeRelay(baseURL)
+    if (!token) return fetch(input, init)
+    const headers = new Headers(init?.headers)
+    headers.set('x-gm-session', token)
+    return fetch(input, { ...init, headers })
+  }
 }
 
 function makeClient(engine: PromptEngine, gameNo: number, onProgress?: GmProgress): GmClient {
@@ -117,14 +144,20 @@ function withConsoleLogging(gm: GmClient): GmClient {
  * (GM-ENGINE-INTEGRATION 1-2절. 엔진·안정 구간은 공유되어 프롬프트 캐시는 유지된다)
  */
 export function createRelayLlmGm(onProgress?: GmProgress): GmClient {
-  const relayUrl = (import.meta.env.VITE_GM_RELAY_URL as string | undefined) || '/gm-relay'
+  // 원격 중계(relay)일 때만 접근 코드·세션 토큰이 필요하다. dev 로컬 중계(local)는
+  // loopback 전용이라 그 자체가 접근 통제고, /session 엔드포인트도 없다 (vite.config.ts)
+  const needsSession = import.meta.env.VITE_GM_MODE === 'relay'
+  const relayUrl = needsSession ? ((import.meta.env.VITE_GM_RELAY_URL as string | undefined) ?? '') : '/gm-relay'
   const baseURL = /^https?:/.test(relayUrl) ? relayUrl : new URL(relayUrl, window.location.origin).toString()
-  const engine = createEngine(baseURL)
+  const engine = createEngine(baseURL, needsSession)
 
   let gameNo = 0
   let current = makeClient(engine, gameNo, onProgress)
   return withConsoleLogging({
     generateWorld(request) {
+      // 새 판 = 새 판당 예산. 중계의 sess# 카운터가 토큰 단위라 토큰을 갈지 않으면
+      // 이전 판이 쓴 호출 수를 그대로 물려받는다
+      if (needsSession) resetSessionGrant()
       current = makeClient(engine, ++gameNo, onProgress)
       return current.generateWorld(request)
     },
