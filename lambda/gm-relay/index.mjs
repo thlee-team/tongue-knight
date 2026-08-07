@@ -61,11 +61,15 @@ const SESSION_TTL_SECONDS = Number(process.env.SESSION_TTL_SECONDS ?? 3 * 60 * 6
 
 const USAGE_TABLE = process.env.USAGE_TABLE ?? ''
 
-/** CORS 허용 Origin. **보안 장치가 아니라** 브라우저 편의용이다 */
-const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGIN ?? '')
-  .split(',')
-  .map((o) => o.trim())
-  .filter(Boolean)
+// CORS는 **API Gateway가** 붙인다 (여기 없다).
+//
+// 핸들러가 붙이면 핸들러에 닿지 못한 응답 — 동시성 스로틀, 통합 실패 — 에는 헤더가 없고,
+// 브라우저는 그걸 전부 "No 'Access-Control-Allow-Origin'"으로 보고한다. 실제로 스로틀
+// 503을 CORS 문제로 오진하는 데 시간을 썼다. 게이트웨이가 붙이면 그런 응답에도 헤더가
+// 붙어 진짜 상태 코드가 보인다.
+//
+// 보안은 달라지지 않는다. CORS는 브라우저만 지키는 규약이라 애초에 접근 통제가 아니었다 —
+// 통제는 접근 코드·세션 토큰이 한다 (curl은 이 헤더를 그냥 무시한다).
 
 /** 킬 스위치 — `false`면 전부 폴백으로 내린다. 심사 종료(08-22) 후 여기를 끈다 */
 const RELAY_ENABLED = (process.env.RELAY_ENABLED ?? 'true') !== 'false'
@@ -114,28 +118,26 @@ async function updateItem(params) {
 export const handler = async (event) => {
   const method = event?.requestContext?.http?.method ?? 'GET'
   const path = event?.rawPath ?? '/'
-  const origin = event?.headers?.origin ?? ''
 
-  if (method === 'OPTIONS') {
-    const requested = event?.headers?.['access-control-request-headers']
-    return { statusCode: 204, headers: corsHeaders(origin, requested) }
-  }
+  // 프리플라이트는 API Gateway가 직접 답하므로 여기까지 오지 않는다.
+  // CORS 설정이 빠진 구성에서도 405가 아닌 204가 나가도록 남겨 둔다
+  if (method === 'OPTIONS') return { statusCode: 204 }
 
   try {
-    if (method === 'POST' && path === '/session') return await handleSession(event, origin)
-    if (method === 'POST' && path.endsWith('/v1/messages')) return await handleMessages(event, origin)
-    return fail(404, 'not_found', '없는 경로입니다', origin)
+    if (method === 'POST' && path === '/session') return await handleSession(event)
+    if (method === 'POST' && path.endsWith('/v1/messages')) return await handleMessages(event)
+    return fail(404, 'not_found', '없는 경로입니다')
   } catch (err) {
     // 내부 오류 상세는 밖으로 내보내지 않는다 (구성·키 힌트가 샌다)
     console.error('[gm-relay] 처리 실패', err)
-    return fail(500, 'relay_error', '중계 내부 오류', origin)
+    return fail(500, 'relay_error', '중계 내부 오류')
   }
 }
 
 // ── /session — 접근 코드 → 세션 토큰 ────────────────────────────────────────
 
-async function handleSession(event, origin) {
-  if (!RELAY_ENABLED) return fail(503, 'gm_relay_disabled', '중계가 꺼져 있습니다', origin)
+async function handleSession(event) {
+  if (!RELAY_ENABLED) return fail(503, 'gm_relay_disabled', '중계가 꺼져 있습니다')
   assertConfigured()
 
   const body = parseBody(event)
@@ -147,41 +149,41 @@ async function handleSession(event, origin) {
     // 되기 때문이다. 코드 길이(12자 이상 랜덤)로 막고, 실패는 알람용으로 남긴다.
     // 실패한 요청은 LLM을 태우지 않으므로 비용은 0이다.
     console.warn('[gm-relay] 접근 코드 불일치')
-    return fail(403, 'invalid_code', '접근 코드가 올바르지 않습니다', origin)
+    return fail(403, 'invalid_code', '접근 코드가 올바르지 않습니다')
   }
 
   const limits = limitsFor(tier)
   const withinDaily = await consumeDailySession(tier, limits.dailySessions)
   if (!withinDaily) {
     console.warn(`[gm-relay] 일일 상한 소진 — tier=${tier}`)
-    return fail(429, 'gm_relay_limit', '오늘의 AI 사용량을 모두 썼습니다', origin)
+    return fail(429, 'gm_relay_limit', '오늘의 AI 사용량을 모두 썼습니다')
   }
 
   const sid = randomUUID()
   const exp = nowSeconds() + SESSION_TTL_SECONDS
   console.log(`[gm-relay] 세션 발급 tier=${tier} sid=${sid}`)
 
-  return ok({ token: signToken({ sid, tier, exp }), expiresAt: exp, tier, limits }, origin)
+  return ok({ token: signToken({ sid, tier, exp }), expiresAt: exp, tier, limits })
 }
 
 // ── /v1/messages — 정형화 후 전달 ───────────────────────────────────────────
 
-async function handleMessages(event, origin) {
-  if (!RELAY_ENABLED) return fail(503, 'gm_relay_disabled', '중계가 꺼져 있습니다', origin)
+async function handleMessages(event) {
+  if (!RELAY_ENABLED) return fail(503, 'gm_relay_disabled', '중계가 꺼져 있습니다')
   assertConfigured()
 
   const claims = verifyToken(readSessionToken(event))
-  if (!claims) return fail(401, 'invalid_session', '세션이 만료되었거나 올바르지 않습니다', origin)
+  if (!claims) return fail(401, 'invalid_session', '세션이 만료되었거나 올바르지 않습니다')
 
   const raw = parseBody(event)
   const sanitized = sanitizeBody(raw)
-  if (!sanitized) return fail(400, 'bad_request', '요청 형식이 올바르지 않습니다', origin)
+  if (!sanitized) return fail(400, 'bad_request', '요청 형식이 올바르지 않습니다')
 
   const limits = limitsFor(claims.tier)
   const budget = await consumeCall(claims.sid, limits)
   if (!budget.ok) {
     console.warn(`[gm-relay] 판당 예산 소진 sid=${claims.sid} reason=${budget.reason}`)
-    return fail(429, 'gm_relay_limit', '이번 모험의 AI 사용량을 모두 썼습니다', origin)
+    return fail(429, 'gm_relay_limit', '이번 모험의 AI 사용량을 모두 썼습니다')
   }
 
   let upstream
@@ -213,7 +215,7 @@ async function handleMessages(event, origin) {
   // 상태 코드는 그대로 넘긴다 — SDK의 재시도 판단이 상류 의미 그대로 돌아야 한다
   return {
     statusCode: upstream.status,
-    headers: { 'content-type': 'application/json', ...corsHeaders(origin) },
+    headers: { 'content-type': 'application/json' },
     body: text,
   }
 }
@@ -413,35 +415,14 @@ function safeJson(text) {
 
 const b64url = (text) => Buffer.from(text, 'utf8').toString('base64url')
 
-/**
- * 프리플라이트가 헤더를 묻지 않았을 때 돌려줄 기본 목록.
- * 실제로는 아래 `requested` 반사가 거의 항상 쓰인다.
- */
-const DEFAULT_ALLOWED_HEADERS = 'content-type,x-api-key,x-gm-session,anthropic-version,anthropic-beta'
-
-function corsHeaders(origin, requested) {
-  if (!ALLOWED_ORIGINS.includes(origin)) return {}
-  return {
-    'access-control-allow-origin': origin,
-    // **요청한 헤더를 그대로 반사한다.** Anthropic SDK는 x-stainless-os·-lang·-runtime 등
-    // 진단 헤더를 붙이고 그 목록이 SDK 버전마다 늘어난다. 열거해 두면 SDK가 올라갈 때마다
-    // 프리플라이트가 조용히 깨진다 (실제로 깨졌다 — /session은 평범한 fetch라 통과하고
-    // /v1/messages만 막혀서 증상이 "일부만 CORS 오류"로 나타난다).
-    // 헤더 허용은 어차피 방어가 아니다 — 접근 코드·세션 토큰이 방어다.
-    'access-control-allow-headers': requested || DEFAULT_ALLOWED_HEADERS,
-    'access-control-allow-methods': 'POST,OPTIONS',
-    'access-control-max-age': '86400',
-  }
-}
-
-const ok = (body, origin) => ({
+const ok = (body) => ({
   statusCode: 200,
-  headers: { 'content-type': 'application/json', ...corsHeaders(origin) },
+  headers: { 'content-type': 'application/json' },
   body: JSON.stringify(body),
 })
 
-const fail = (statusCode, type, message, origin) => ({
+const fail = (statusCode, type, message) => ({
   statusCode,
-  headers: { 'content-type': 'application/json', ...corsHeaders(origin) },
+  headers: { 'content-type': 'application/json' },
   body: JSON.stringify({ error: { type, message } }),
 })

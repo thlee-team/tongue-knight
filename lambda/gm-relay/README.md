@@ -65,7 +65,6 @@ GM) 전환 신호**로 쓴다. 에러 화면 대신 게임이 계속되어야 �
 | `USAGE_TABLE` | | DynamoDB 테이블명. **비우면 총량 집계가 꺼진다** (로컬 확인용) |
 | `ALLOWED_MODELS` | | 기본 `claude-sonnet-5,claude-haiku-4-5` |
 | `MAX_TOKENS_CAP` | | 기본 `8000` (엔진 craft 상한과 동일) |
-| `ALLOWED_ORIGIN` | | CORS용 Origin 목록(콤마 구분). 편의 기능 |
 | `SESSION_TTL_SECONDS` | | 기본 `10800` |
 | `RELAY_ENABLED` | | `false`면 전부 폴백으로 내린다 |
 
@@ -134,15 +133,38 @@ aws lambda add-permission --function-name tongue-knight-gm-relay \
 > Lambda 함수 URL은 쓰지 않는다 — 이 계정에서는 익명 접근이 계정 차원에서 차단되어
 > 리소스 정책이 정확해도 `403 AccessDeniedException`이 난다 (환경변수 없는 최소 함수로도
 > 재현). SCP·RCP·선언적 정책은 모두 비활성 상태였고 API로 보이는 범위에 원인이 없었다.
-> CORS는 API Gateway 쪽 설정을 두지 않고 핸들러가 직접 처리한다.
+
+**CORS는 API Gateway가 붙인다 — 핸들러에는 없다.**
+
+```bash
+aws apigatewayv2 update-api --api-id <apiId> --region ap-northeast-2 \
+  --cors-configuration AllowOrigins=<배포 도메인>,AllowMethods=POST,OPTIONS,AllowHeaders='*',MaxAge=86400
+```
+
+핸들러가 붙이면 **핸들러에 닿지 못한 응답에는 헤더가 없다** — 동시성 스로틀, 통합 실패가
+그렇다. 브라우저는 그걸 전부 "No 'Access-Control-Allow-Origin'"으로 보고하므로 진짜 상태
+코드가 가려진다. 실제로 스로틀 503을 CORS 문제로 오진하는 데 시간을 썼다. 게이트웨이가
+붙이면 그런 응답에도 헤더가 붙어 503이 503으로 보인다(실측 확인).
+
+`AllowHeaders`는 `*`다. Anthropic SDK가 `x-stainless-*` 진단 헤더를 붙이고 그 목록이 SDK
+버전마다 늘어나서, 열거하면 SDK가 오를 때마다 프리플라이트가 조용히 깨진다. 쿠키를 쓰지
+않으므로 `*`가 유효하다.
+
+> 보안은 이 배치와 무관하다. CORS는 브라우저만 지키는 규약이라 애초에 접근 통제가 아니다 —
+> 통제는 접근 코드와 세션 토큰이 한다. `curl`은 이 헤더를 그냥 무시한다.
 
 설정에서 반드시 함께 잡을 것:
 
-- **Reserved concurrency ≥ 엔진 동시성 × 예상 동시 플레이어.** 엔진이 시작 생성을 8개씩
-  병렬로 던지므로(`policy.concurrency` — src/gm/llmGmSetup.ts) 이 값이 8보다 작으면 한
-  사람의 한 판만으로도 초과분이 스로틀(429)된다. SDK 재시도로 복구되긴 하지만 시작
-  생성이 눈에 띄게 느려진다. 운영 30 / 개발 10으로 잡았다.
-  비용 통제의 주력은 이 값이 아니라 판당 예산·일일 상한이다
+- **Reserved concurrency는 넉넉히.** 운영 100 / 개발 50.
+
+  `policy.concurrency: 8`(src/gm/llmGmSetup.ts)을 상한으로 착각하기 쉬운데, 그 값은
+  **`batch()` 호출마다 따로** 적용된다(prompt-engine engine.ts). 시작 생성은 페르소나·묘사·
+  인카운터 배치를 `Promise.all`로 **동시에** 열므로 실제 피크는 `8 × 배치 수 + 개별 ask`,
+  대략 **28**이다. 10으로 잡았다가 한 판 시작에 호출의 43%가 스로틀됐다
+  (Throttles 27 / Invocations 36, ConcurrentExecutions 최대 10 — CloudWatch 실측).
+
+  스로틀된 호출은 핸들러에 닿지 않아 CORS 헤더가 없으므로, 증상이 "CORS 폭풍"으로
+  나타나 원인을 가린다. 비용 통제의 주력은 이 값이 아니라 판당 예산·일일 상한이다
 - 타임아웃 60초 이상 (시작 생성은 호출이 길다)
 - 실행 역할에 해당 테이블 `dynamodb:UpdateItem` 권한
 - Anthropic 콘솔에서 **이 프로젝트 전용 키 + spend limit**. 사고가 나면 이 키만 폐기한다

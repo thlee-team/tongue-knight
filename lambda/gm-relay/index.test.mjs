@@ -18,7 +18,6 @@ const BASE_ENV = {
   SESSION_SECRET: SECRET,
   ACCESS_CODES: JSON.stringify({ [CODE]: 'submission' }),
   TIER_LIMITS: JSON.stringify({ submission: { dailySessions: 40, sessionCalls: 250, sessionOutputTokens: 200_000 } }),
-  ALLOWED_ORIGIN: ORIGIN,
   // 집계는 끈다 — DynamoDB 없이도 정책 판정이 돌아야 한다 (USAGE_TABLE 미설정 경로)
   USAGE_TABLE: '',
 }
@@ -240,19 +239,8 @@ describe('자격증명 주입', () => {
   })
 })
 
-describe('CORS·경로·킬 스위치', () => {
-  it('허용 Origin에만 CORS 헤더를 붙인다 (방어가 아니라 브라우저 편의)', async () => {
-    const handler = await loadHandler()
-    const allowed = await handler(post('/session', { code: 'nope' }, {}))
-    expect(allowed.headers['access-control-allow-origin']).toBe(ORIGIN)
-
-    const other = await handler({ ...post('/session', { code: 'nope' }), headers: { origin: 'https://evil.example' } })
-    expect(other.headers['access-control-allow-origin']).toBeUndefined()
-    // 헤더가 없을 뿐 처리 자체는 그대로다 — Origin은 요청을 거부하지 않는다
-    expect(other.statusCode).toBe(403)
-  })
-
-  it('OPTIONS는 204 + CORS 헤더', async () => {
+describe('경로·킬 스위치', () => {
+  it('OPTIONS는 204 — 프리플라이트는 API Gateway가 답하므로 보통 여기까지 오지 않는다', async () => {
     const handler = await loadHandler()
     const res = await handler({
       rawPath: '/session',
@@ -260,7 +248,6 @@ describe('CORS·경로·킬 스위치', () => {
       headers: { origin: ORIGIN },
     })
     expect(res.statusCode).toBe(204)
-    expect(res.headers['access-control-allow-methods']).toContain('POST')
   })
 
   it('없는 경로는 404', async () => {
@@ -347,32 +334,3 @@ describe('판당 예산 — 실패한 호출은 되돌린다', () => {
   })
 })
 
-describe('프리플라이트 — SDK 헤더', () => {
-  const preflight = (requested) => ({
-    rawPath: '/v1/messages',
-    requestContext: { http: { method: 'OPTIONS' } },
-    headers: { origin: ORIGIN, ...(requested ? { 'access-control-request-headers': requested } : {}) },
-  })
-
-  it('요청한 헤더를 그대로 반사한다 — SDK의 x-stainless-* 계열이 버전마다 늘어난다', async () => {
-    const handler = await loadHandler()
-    const asked = 'content-type,x-api-key,x-stainless-os,x-stainless-lang,x-stainless-runtime-version'
-    const res = await handler(preflight(asked))
-    expect(res.statusCode).toBe(204)
-    expect(res.headers['access-control-allow-headers']).toBe(asked)
-  })
-
-  it('묻지 않으면 기본 목록을 돌려준다', async () => {
-    const handler = await loadHandler()
-    expect((await handler(preflight())).headers['access-control-allow-headers']).toContain('x-gm-session')
-  })
-
-  it('허용 Origin이 아니면 반사하지 않는다', async () => {
-    const handler = await loadHandler()
-    const res = await handler({
-      ...preflight('x-stainless-os'),
-      headers: { origin: 'https://evil.example', 'access-control-request-headers': 'x-stainless-os' },
-    })
-    expect(res.headers['access-control-allow-headers']).toBeUndefined()
-  })
-})
