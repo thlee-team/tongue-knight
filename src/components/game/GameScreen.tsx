@@ -151,16 +151,21 @@ export default function GameScreen({ vm, awaitingVerdict = false, narration, liv
   }
   // 함정 팻말도 같은 문법 — 경고(trap-alert) 재생 전·중 숨기고 종료 후 팝인 (ScenePanel)
   const signHidden = trapSignHidden || fxEvent?.type === 'trap-alert'
-  // 발화 진행 중에는 인카운터 행동 패널(전투·함정 선택지)을 숨긴다 — 돌입 연출이 끝나기
-  // 전에 선택지가 먼저 떠서 결과를 앞지르면 안 된다 (ali 리포트 2026-08-07).
-  // 유휴가 되는 순간 패널이 나타난다 (1절 — 대기열이 비어야 행동 가능)
-  if (!narration.idle && scene.encounterActions.length > 0) {
-    scene = { ...scene, encounterActions: [] }
-  }
-  // 발화 진행 중에는 자유행동 제출·아이템 사용도 잠근다 — 진행 중 인풋은 스킵/다음뿐
+  // 발화 진행 중·이동 암전 중에는 행동을 잠근다 — 진행 중 인풋은 스킵/다음뿐
   // (DISPLAY-SPEC 1절: 대기열이 비어야 행동 가능. Codex 리뷰 P1 PR #55 — 씬 실드가
   // 하단 패널을 덮지 않아 타이핑·▼ 대기 중 제출·사용이 기존 발화 사이에 끼어들었다)
   const inputLocked = !narration.idle || moveVeil
+  // 같은 근거로 씬 행동도 숨긴다 — 인카운터 패널(전투·함정 선택지)과 중앙 액션
+  // (줍기·살펴본다·단서·아래층) 모두. 돌입 연출이 끝나기 전에 선택지가 먼저 떠서 결과를
+  // 앞지르면 안 되고(ali 리포트 2026-08-07), 처치 붕괴 연출 중에 "떨어진 것을 줍는다"가
+  // 먼저 뜨는 것도 같은 결함이다 (ali 리포트 2026-08-07 재검증).
+  // 베일 중(idle이어도)까지 잠그는 이유: 도착 발화가 없는 경로는 안전판(600ms)이 걷을
+  // 때까지 idle·베일이 공존하고, 그동안 실드가 없어 암전 화면 위 클릭이 버튼에 닿는다
+  // (Codex 리뷰 P2 PR #58 — 키 경로는 fxBusy가 이미 막고 있었다).
+  // 방위 이동 버튼만 상시 노출 유지 (ali 결정 — 발화마다 사라졌다 나타나는 깜빡임이 크다)
+  if (inputLocked && (scene.encounterActions.length > 0 || scene.centerActions.length > 0)) {
+    scene = { ...scene, encounterActions: [], centerActions: [] }
+  }
   const status = inputLocked
     ? { ...vm.status, freeAction: { ...vm.status.freeAction, enabled: false } }
     : vm.status

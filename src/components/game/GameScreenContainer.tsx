@@ -7,6 +7,7 @@
 // 재생기로 대체됐다.
 
 import { useCallback, useEffect, useState } from 'react'
+import { isHealingItem } from '@/core/inventory'
 import { IS_DEV } from '@/lib/dev'
 import { useGameStore } from '@/store/gameStore'
 import {
@@ -205,8 +206,10 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
       case 'next-floor':
         return dispatchMove(goNextFloor)
       case 'use-heal-item': {
-        // 버튼 노출 조건(회복 아이템 존재)은 derive가 판정 — 여기선 첫 슬롯 해석만
-        const slot = game!.player.inventory.findIndex((item) => item?.type === 'usable')
+        // 버튼 노출 조건(회복 아이템 존재)은 derive가 판정 — 여기선 첫 슬롯 해석만.
+        // 판정 기준은 derive와 같은 isHealingItem이어야 한다 — usable 전체를 잡으면
+        // 앞 슬롯의 말빨의 비약을 대신 태운다 (ali 리포트 2026-08-07)
+        const slot = game!.player.inventory.findIndex(isHealingItem)
         return slot >= 0 ? applyInventoryItem(slot) : undefined
       }
       default:
