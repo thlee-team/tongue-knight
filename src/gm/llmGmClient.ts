@@ -464,11 +464,14 @@ function turnAux(request: GMTurnRequest): Record<string, unknown> {
     event: false,
     node: request.node,
     player: { stats: request.player.stats, hp: request.player.hp },
-    // count 동봉 필수 — 골드 등 스택 잔량을 GM이 봐야 회수(remove) 수량을 낼 수 있다
-    // (셀프리뷰 P1: 이름만 보내면 GM이 시작 소지금 기준으로 잔액을 가정한다)
+    // id·type·count 동봉 필수 (khai 실플레이 2026-08-07). count는 골드 등 스택 잔량을
+    // GM이 봐야 회수(remove) 수량을 낼 수 있어서고(셀프리뷰 P1 — 이름만 보내면 시작
+    // 소지금 기준으로 잔액을 가정한다), id·type은 **소모 판정의 근거**다. 이름만 보내면
+    // GM은 자기가 몇 턴 전에 지은 id를 기억해야만 회수할 수 있고(프롬프트는 id 회수를
+    // 요구한다), 그 물건이 어떤 성격인지도 볼 수 없다
     inventory: request.player.inventory
       .filter((i) => i !== null)
-      .map((i) => ({ name: i!.name, count: i!.count ?? 1 })),
+      .map((i) => ({ id: i!.id, name: i!.name, type: i!.type, count: i!.count ?? 1 })),
   }
   if (request.monster) {
     aux.monster = { id: request.monster.id, stats: request.monster.stats, persona: request.monster.persona }

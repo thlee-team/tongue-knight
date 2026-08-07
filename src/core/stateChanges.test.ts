@@ -107,12 +107,12 @@ describe('applyStateChanges', () => {
   // RULES.md 7절 — 카탈로그 우선 해석 (khai 결정 2026-08-05: 이름·회복량 일치 시 발급된 ID 사용)
   it('카탈로그와 일치하는 이름·회복량은 사전 발급 ID로 해석된다', () => {
     const state = applyStateChanges(newGame(), {
-      items: { add: ['회복 물약(10)', '골드', { name: '회복 물약(소)' }] },
+      items: { add: ['회복 물약(10)', '골드', { name: '말빨의 비약' }] },
     })
     const ids = state.player.inventory.filter(Boolean).map((i) => i!.id)
     expect(ids).toContain('potion-10')
     expect(ids).toContain('gold')
-    expect(ids).toContain('potion-5')
+    expect(ids).toContain('elixir-tongue')
   })
 
   it('items.remove는 id 또는 이름이 일치하는 첫 슬롯을 비운다 (없으면 무시)', () => {
@@ -210,6 +210,31 @@ describe('applyStateChanges', () => {
       const left = after.player.inventory.filter(Boolean)
       expect(left).toHaveLength(1)
       expect(left[0]!.id, '앞 슬롯(녹슨 열쇠)이 아니라 지목한 놋쇠 열쇠가 빠져야 한다').toBe('gm-rusty-key')
+    })
+
+    // 셀프리뷰 P1 (2026-08-07): 소지품 목록에 ID를 실어 보내면서(llmGmClient turnAux) GM이
+    // **카탈로그 ID**를 회수에 쓸 수 있게 됐다. 그런데 매칭 키는 *이름*으로 카탈로그를 찾아
+    // 나온 값이라, ID는 정확한데 이름을 흘려 쓰면 창작 발급(gm-)으로 새어 회수가 증발한다
+    it('회수는 적힌 ID 자체로도 찾는다 — 카탈로그 ID + 흘려 쓴 이름', () => {
+      const state = applyStateChanges(newGame(), { items: { add: [{ name: '회복 물약', heal: 10, count: 2 }] } })
+      expect(state.player.inventory.find((s) => s?.id === 'potion-10')?.count).toBe(2)
+
+      const after = applyStateChanges(state, { items: { remove: [{ id: 'potion-10', name: '물약', count: 2 }] } })
+      expect(after.player.inventory.find((s) => s?.id === 'potion-10'), '이름이 빗나가도 ID로 차감된다').toBeUndefined()
+    })
+
+    // Codex 리뷰 P1 (PR #53): 이름에서 해석한 ID를 후보에 함께 두면 id·name이 어긋난 회수
+    // 하나가 두 품목을 차례로 비운다. ID를 적었으면 키는 언제나 하나다
+    it('회수에 ID를 적으면 이름이 가리키는 품목은 건드리지 않는다', () => {
+      // 수량은 Codex가 든 그대로 — 골드가 요청량을 못 채워야 다음 후보(이름이 가리키는
+      // 물약)로 넘어가는 것이 드러난다. 골드가 넉넉하면 첫 슬롯에서 끝나 버그가 안 보인다
+      const state = applyStateChanges(newGame(), {
+        items: { add: [{ name: '골드', count: 2 }, { name: '회복 물약', heal: 10, count: 3 }] },
+      })
+
+      const after = applyStateChanges(state, { items: { remove: [{ id: 'gold', name: '회복 물약', count: 5 }] } })
+      expect(after.player.inventory.find((s) => s?.id === 'potion-10')?.count, '물약은 그대로').toBe(3)
+      expect(after.player.inventory.find((s) => s?.id === 'gold'), '골드만 소진').toBeUndefined()
     })
 
     it('회수에 ID가 없으면 종전대로 이름으로 찾는다 (mock·폴백 경로)', () => {

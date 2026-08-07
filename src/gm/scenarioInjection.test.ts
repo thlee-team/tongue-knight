@@ -205,6 +205,38 @@ describe('룰셋 주입 — 프롬프트 본문에 반영된다', () => {
     }
   })
 
+  // 실플레이: "경고 팻말을 배치한다"가 승인됐는데 소모 정산이 없었다 (khai 2026-08-07).
+  // 판단 축이 프롬프트에 없었고, normal이 "지니고만 있는 물건"으로 적혀 있어 소모 불가로
+  // 읽혔다. 플레이어 입력은 대조할 수 없으므로(지시 표현·띄어쓰기) 프롬프트가 유일한 수단
+  it('소모 판단 기준이 실린다 — 손을 떠났는가, type과 무관', () => {
+    expect(tkText).toContain('손을 떠났는가')
+    expect(tkText, '실패 갈래도 소모').toContain('시도가 어긋나도')
+    expect(tkText, 'usable/normal은 소모의 기준이 아니다').toContain('normal도 쓰면 없어진다')
+    expect(tkText, 'normal을 소모 불가로 읽히게 하던 문구').not.toContain('지니고만 있는 물건')
+  })
+
+  // 회수 id 계약은 소지품 목록에 id가 실려야 성립한다 (llmGmClient turnAux) — 예시 줄에
+  // id 자리가 없어 GM이 이름만으로 회수하던 자리
+  it('회수(remove) 예시에 id 자리가 있다', () => {
+    const effectsLine = tkText.split('\n').find((l) => l.startsWith('- {"type":"items"'))!
+    expect(effectsLine).toContain('"remove":["이름", {"id":"식별자"')
+    expect(effectsLine).toContain('소지품 목록에 실린 id로 한다')
+  })
+
+  // 2차 실패 후 (khai 2026-08-07): 소모 규정은 「소모 판단」 절에만 있고 정작 정산을 적는
+  // 이 줄에는 지급 예시뿐이었다. 0025와 같은 처방 — 모델은 가장 가까운 예시를 베낀다
+  it('effects의 items 줄이 소모 정산 형태를 직접 보여준다', () => {
+    const effectsLine = tkText.split('\n').find((l) => l.startsWith('- {"type":"items"'))!
+    expect(effectsLine).toContain('자유행동에서 손을 떠난 물건도 여기로 뺀다')
+    expect(effectsLine).toContain('"remove":[{"id":"소지품id","name":"소지품이름","count":1}]')
+  })
+
+  // 서술로 행동을 축소해 소모를 피하던 자리 (2차 실플레이) — 판정 절차·세계 운용 양쪽에 건다
+  it('처분 축소 금지가 실린다 — 붙였으면 붙은 것이다', () => {
+    expect(tkText).toContain('처분은 플레이어가 정한다')
+    expect(tkText, '판정 절차의 행동 대행 금지에도 걸린다').toContain('물건을 어떻게 했는지도 그 행동에 든다')
+  })
+
   it('창작 규정이 없는 룰셋에는 창작 규칙이 실리지 않는다', () => {
     const without = d20StableSections({ ...TK, itemCreation: undefined })
       .map((s) => s.body)

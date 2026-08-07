@@ -460,7 +460,7 @@ describe('RULES.md 10절 — 스탯 변화 클램프 ±5', () => {
         { add: ['골드'] },
         { add: [{ name: '골드', count: 5 }] },
         { add: [{ name: '회복 물약', effect: 10 }] },
-        { add: ['회복 물약(소)'] },
+        { add: ['회복 물약'] },
       ]) {
         expect(codes(withItems(fine)), JSON.stringify(fine)).not.toContain('RULE_ITEM_DESCRIPTION')
       }

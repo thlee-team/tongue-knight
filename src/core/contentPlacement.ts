@@ -123,8 +123,8 @@ export function createBalancedMonster(rng: Rng, id: string): Monster {
     tongue: randomInt(rng, 6, 14),
     luck: randomInt(rng, 6, 14),
   }
-  // 처치 드랍 사전 생성 (RULES.md 7절 — 시작 시 절차 생성) — mock: 50% 확률 회복 물약(소)
-  const drops: Item[] = rng() < 0.5 ? [instantiateItem('potion-5')] : []
+  // 처치 드랍 사전 생성 (RULES.md 7절 — 시작 시 절차 생성) — mock: 50% 확률 회복 물약
+  const drops: Item[] = rng() < 0.5 ? [instantiateItem('potion-10')] : []
   return { id, stats, hp: stats.vitality, persona: null, drops }
 }
 

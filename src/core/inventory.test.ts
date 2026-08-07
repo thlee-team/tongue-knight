@@ -46,16 +46,18 @@ describe('addItem', () => {
 
   it('count 없는 아이템은 1개로 취급되어 병합된다', () => {
     let state = newGame()
-    state = addItem(state, instantiateItem('potion-5')).state
-    state = addItem(state, instantiateItem('potion-5')).state
-    expect(state.player.inventory[0]).toMatchObject({ id: 'potion-5', count: 2 })
+    state = addItem(state, instantiateItem('potion-10')).state
+    state = addItem(state, instantiateItem('potion-10')).state
+    expect(state.player.inventory[0]).toMatchObject({ id: 'potion-10', count: 2 })
     expect(state.player.inventory[1]).toBeNull()
   })
 
+  // 카탈로그가 회복 물약 한 종류로 줄어(2026-08-07 khai) 임시 아이템으로 대조한다 —
+  // 잠그려는 규칙은 "ID가 스택의 기준"이지 특정 품목이 아니다
   it('ID가 다르면 별도 슬롯이다 (회복량이 다른 물약은 다른 종류)', () => {
     let state = newGame()
-    state = addItem(state, instantiateItem('potion-5')).state
-    state = addItem(state, instantiateItem('potion-10')).state
+    state = addItem(state, item('draught-a', 5)).state
+    state = addItem(state, item('draught-b', 10)).state
     expect(state.player.inventory.filter(Boolean)).toHaveLength(2)
   })
 
@@ -70,14 +72,14 @@ describe('addItem', () => {
   // 클램프는 초과분을 소실시킨다 — Codex 리뷰 PR #41 P1 계열)
   it('병합이 스택 상한을 넘으면 실패한다 (포션 10, 원본 유지)', () => {
     let state = newGame()
-    state = addItem(state, instantiateItem('potion-5', 9)).state
-    const over = addItem(state, instantiateItem('potion-5', 4))
+    state = addItem(state, instantiateItem('potion-10', 9)).state
+    const over = addItem(state, instantiateItem('potion-10', 4))
     expect(over).toMatchObject({ ok: false, reason: 'full' })
-    expect(over.state.player.inventory[0]).toMatchObject({ id: 'potion-5', count: 9 })
+    expect(over.state.player.inventory[0]).toMatchObject({ id: 'potion-10', count: 9 })
 
-    const fit = addItem(state, instantiateItem('potion-5'))
+    const fit = addItem(state, instantiateItem('potion-10'))
     expect(fit.ok).toBe(true)
-    expect(fit.state.player.inventory[0]).toMatchObject({ id: 'potion-5', count: 10 })
+    expect(fit.state.player.inventory[0]).toMatchObject({ id: 'potion-10', count: 10 })
   })
 
   it('인벤토리가 가득 차도 중첩 가능한 아이템은 병합으로 획득된다', () => {
@@ -161,10 +163,10 @@ describe('consumeItem', () => {
   it('스택 회복 아이템은 1개만 차감되고 슬롯이 유지된다', () => {
     let state = newGame()
     state.player.hp = 10
-    state = addItem(state, instantiateItem('potion-5', 3)).state
+    state = addItem(state, instantiateItem('potion-10', 3)).state
     const result = consumeItem(state, 0)
-    expect(result.healed).toBe(5)
-    expect(result.state.player.inventory[0]).toMatchObject({ id: 'potion-5', count: 2 })
+    expect(result.healed).toBe(10)
+    expect(result.state.player.inventory[0]).toMatchObject({ id: 'potion-10', count: 2 })
 
     const last = consumeItem(consumeItem(result.state, 0).state, 0)
     expect(last.state.player.inventory[0]).toBeNull()

@@ -6,7 +6,7 @@
 
 import type { GameState, Item, ItemType, Stats } from './types'
 import { itemCount, stacksWith } from './inventory'
-import { resolveItemDef, stackLimit } from './itemCatalog'
+import { CREATED_ID_PREFIX, resolveItemDef, stackLimit } from './itemCatalog'
 
 const ITEM_TYPES: readonly ItemType[] = ['gold', 'usable', 'normal']
 
@@ -221,8 +221,21 @@ export function applyStateChanges(state: GameState, changes: StateChanges): Game
     // **ID를 적었으면 그것만 본다** (Codex 리뷰 P1 PR #52): 이름은 같고 ID가 다른 물건이
     // 둘 있을 때(이번 계약이 허용한다) 이름으로 찾으면 앞 슬롯이 먼저 걸려 엉뚱한 것이
     // 차감된다. ID를 안 적은 경로는 종전대로 이름까지 본다
-    const byId = typeof spec === 'string' ? undefined : spec.id
-    const keys = new Set(byId ? [resolved.id] : [raw, resolved.id, resolved.name])
+    // **ID를 적었으면 ID 공간에서만 찾는다** — 키는 언제나 하나다 (Codex 리뷰 P1 PR #53).
+    // 이름에서 해석한 ID를 함께 후보로 두면 id와 name이 어긋난 회수 하나가 **두 품목을
+    // 차례로 비운다** (`{id:'gold', name:'회복 물약', count:5}` → 골드도 물약도 사라진다).
+    //
+    // 적힌 ID를 그대로 쓰되, 맞는 슬롯이 없을 때만 `gm-` 네임스페이스 형태로 한 번 더 본다
+    // — GM이 자기가 지은 ID를 접두 없이 되쓸 수 있기 때문이다. 이름으로 해석한 ID는 쓰지
+    // 않는다: GM이 카탈로그 ID를 정확히 적고 이름만 흘려 썼을 때("potion-10" + "물약")
+    // 이름 매칭이 빗나가 `gm-potion-10`이 발급되고 회수가 조용히 증발한다 (셀프리뷰 P1)
+    const written = typeof spec === 'string' ? undefined : spec.id?.trim().replace(/\s+/g, '-')
+    const byId = written
+      ? next.player.inventory.some((s) => s?.id === written)
+        ? written
+        : `${CREATED_ID_PREFIX}${written}`
+      : undefined
+    const keys = new Set(byId ? [byId] : [raw, resolved.id, resolved.name])
     let remaining = typeof spec === 'string' ? 1 : (spec.count ?? 1)
     for (let slot = 0; slot < next.player.inventory.length && remaining > 0; slot++) {
       const s = next.player.inventory[slot]

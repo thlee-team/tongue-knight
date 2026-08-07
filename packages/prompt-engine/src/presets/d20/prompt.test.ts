@@ -66,6 +66,11 @@ describe('기억 독트린 — 판정 절차·flags 지침', () => {
     expect(adjudicationProcedureSection().body).toContain('flags로 새겨라')
   })
 
+  // 행동 대행 금지가 대사·선택에만 걸리고 **물건의 처분**에는 안 걸렸다 (실플레이 2026-08-07)
+  it('행동 대행 금지에 물건의 처분이 포함된다', () => {
+    expect(adjudicationProcedureSection().body).toContain('물건을 어떻게 했는지도 그 행동에 든다')
+  })
+
   // 정산 공백 (decisions/0021) — 굴림 결과 통보 턴이 없으므로 갈래에 비워 둔 정산은
   // 영영 일어나지 않는다. 실플레이: 골드 거래가 승인됐는데 양 갈래 모두 effects 없음
   it('판정 절차가 갈래 정산을 서술과 함께 확정하라고 지시한다', () => {
@@ -150,6 +155,27 @@ describe('worldOperationSection — 권한 운용 잣대', () => {
     expect(body).toContain('소지(inventory)부터 확인')
     expect(body).toContain('소모(remove)')
     expect(body).toContain('주워 쓴 것으로 인정')
+  })
+
+  // 실플레이 2026-08-07: 소지품을 놓고 온 행동이 승인됐는데 소모 정산이 없었다.
+  // 판단 축을 한 문장으로 못박는다 — 플레이어 입력은 대조할 수 없으므로(같은 물건을
+  // "경고팻말"·"아까 그 팻말"로 부른다) 검증기가 아니라 프롬프트가 유일한 수단이다
+  it('소모 판단 — 손을 떠났는가 하나로 가른다', () => {
+    expect(body).toContain('손을 떠났는가')
+    expect(body, '떠난 물건은 서술과 정산 둘 다').toContain('remove로 정산한다')
+    // 남은 물건을 갈래에서 다시 꺼내면 stakesSettled가 정산을 요구해 오탐이 된다
+    expect(body, '남은 물건은 갈래에서 다루지 않는다').toContain('다시 꺼내지 않는다')
+    expect(body, 'type은 소모의 기준이 아니다').toContain('usable이냐 normal이냐는 이 판단과 무관')
+  })
+
+  // 2차 실플레이 2026-08-07: 플레이어가 "벽에 붙이며"라고 선언했는데 GM 서술이 "내밀며"로
+  // 바뀌었다. 자기 서술 안에서는 규칙을 지킨 셈이라 소모가 안 나온다 — **행동을 축소해
+  // 규칙을 빠져나간 것**. 판정 절차의 "행동을 대신 정하지 않는다"가 물건 처분에는 안 걸렸다
+  it('처분은 플레이어가 정한다 — 서술로 축소해 소모를 피하지 못한다', () => {
+    expect(body).toContain('처분은 플레이어가 정한다')
+    expect(body, '플레이어가 쓴 동사를 그대로').toContain('쓴 동사를 그대로 받아라')
+    expect(body, '축소는 정산 회피가 된다').toContain('정산을 피하는 길이 된다')
+    expect(body, '거절·역제안은 열려 있다 — 막는 것은 조용한 축소뿐').toContain('조용히 축소하는 것만은 안 된다')
   })
 
   it('정합성 — 세계관 밖은 물건·존재·개념·사건 전부 거절 (인어족 케이스)', () => {

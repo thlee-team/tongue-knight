@@ -17,8 +17,8 @@ import {
 } from './itemCatalog'
 
 describe('카탈로그 정의 (items.json)', () => {
-  it('필수 품목이 발급된 ID로 존재한다 — gold, potion-5/10/20', () => {
-    for (const id of ['gold', 'potion-5', 'potion-10', 'potion-20']) {
+  it('필수 품목이 발급된 ID로 존재한다 — gold, potion-10, elixir-tongue', () => {
+    for (const id of ['gold', 'potion-10', 'elixir-tongue']) {
       expect(catalogItem(id), id).toBeDefined()
     }
   })
@@ -39,7 +39,7 @@ describe('카탈로그 정의 (items.json)', () => {
 describe('instantiateItem', () => {
   it('카탈로그 정의로 인스턴스를 만들고 count를 싣는다', () => {
     expect(instantiateItem('gold', 10)).toMatchObject({ id: 'gold', type: 'gold', count: 10 })
-    expect(instantiateItem('potion-5').count).toBeUndefined() // 1개는 count 생략
+    expect(instantiateItem('potion-10').count).toBeUndefined() // 1개는 count 생략
   })
 
   it('미등록 ID는 던진다 (컨텐츠 배치 코드의 오타는 개발 시점에 잡는다)', () => {
@@ -69,7 +69,7 @@ describe('GM 채널 해석 — 카탈로그 우선 + 자유 발급 (khai 결정 
   })
 
   it('resolveItemDef = 카탈로그 우선, 없으면 발급', () => {
-    expect(resolveItemDef({ name: '회복 물약(소)' }).id).toBe('potion-5')
+    expect(resolveItemDef({ name: '회복 물약' }).id).toBe('potion-10')
     expect(resolveItemDef({ name: '낡은 곡괭이' }).id).toBe('gm-낡은 곡괭이')
   })
 })
@@ -133,6 +133,14 @@ describe('GM이 쓴 아이템 정의', () => {
     expect(CREATED_EFFECT_MAX).toBe(healMax)
     const statItems = ITEM_CATALOG.filter((d) => d.useKind === 'stat')
     expect(statItems.length, '능력치 품목이 없으면 이 게이트는 아무것도 안 잠근다').toBeGreaterThan(0)
+  })
+
+  // khai 결정 2026-08-07 — 회복 물약 대/소 삭제("딱히 필요없음"). 이 트림은 밸런스 값을
+  // 하나 더 움직인다: 창작 회복량 상한이 카탈로그 최대치에서 파생되므로 20 → 10으로 내려간다
+  it('회복 품목은 회복 물약 한 종류다 — 창작 상한도 그 값에서 나온다', () => {
+    const heals = ITEM_CATALOG.filter((d) => d.type === 'usable' && d.useKind !== 'stat')
+    expect(heals.map((d) => d.id)).toEqual(['potion-10'])
+    expect(CREATED_EFFECT_MAX).toBe(10)
   })
 
   it(`회복량은 카탈로그 최대치(${CREATED_EFFECT_MAX})로, 스택 상한은 창작 기본 상한으로 클램프된다`, () => {
