@@ -45,6 +45,26 @@
     (상호작용 순간에만 흐름) 타이밍 검증이 불가 — "교착"처럼 보이는 관측은 전부
     환경 아티팩트로 판명 (수동 dispatch는 즉시 동작). dev 보조로 `?skip-anim`
     (모션 생략)·`window.__gameStore`·`window.__uttState` 노출 추가 (전부 IS_DEV 게이트)
+- **실플레이 2R 피드백 반영 (2026-08-07 ali 리포트 — 선반영 전면 해소)**:
+  - **dice prelude 신설** — 판정 결과 라인(전투 공격·함정 정산·주도권 등 dice 토큰
+    보유 head)은 **연출(굴림·타격, 경고·팝인 주석 포함)을 낭독보다 먼저** 재생
+    (사이클 "말→대기→연출"의 명시적 예외 2 — 예외 1은 verdict 스탬프)
+  - **승인 서술은 낭독하지 않는다** — 성공 시 기대 전개라 **판정 대기 카드가 표시
+    전담** (dicePrompt.expected — 카드가 패널을 가리는 문제도 함께 해소). 재생기는
+    승인 스탬프만 재생 후 즉시 전달
+  - **아이템 획득 동기화** — 획득 연출 미발사 아이템은 인벤토리 슬롯을 비워 표시
+    (pendingItemGainIds — HP 역보정과 같은 원칙. 스택 수량 증가는 숨기지 않음)
+  - **인카운터 행동 패널(전투·함정 선택지)은 발화 진행 중 숨김** — 돌입 연출이
+    끝나기 전에 선택지가 앞지르지 않게 (유휴 시 노출)
+- **도망 굴림 규칙 구현 (ali 확정·위임 2026-08-07 — core 직접 구현)**:
+  도망(2 AP) = **운 판정 d20+운 수정치 ≥ DC 10** (RULES 2·4절 개정). 성공 시에만
+  이탈(해소 판정 기존 유지), 실패 시 AP만 소모·전투 지속. **보스전 이탈 불가**
+  (RULES 9절 개정 — 직전 노드 후퇴 규약 폐지, core fleeCombat 가드 + UI 버튼
+  미노출). 시드 200개 스펙 게이트 테스트 포함
+- **컴포넌트 테스트 환경 추가 (ali 승인)** — jsdom + @testing-library/react
+  (devDependency). 파일 단위 `@vitest-environment jsdom` docblock — 기본 환경은
+  node 유지. useUtterancePlayer 훅 테스트 4건 (StrictMode 이중 렌더·dice prelude·
+  획득 동기화·같은 문구 재낭독) — 표시 계층 타이밍 버그를 브라우저 없이 검증 가능
 - **방향 (기확정)**: 나레이션 패널 = GM의 발화, 발화 단위 = 로그 한 줄, 전 진행
   순차 실행(비동기는 LLM 응답 대기뿐), 호흡의 주인은 유저
 - **현황 분석 산출물 — docs/DISPLAY-FLOW-ANALYSIS.md**: 현재 구현 흐름 도식 보고
@@ -88,11 +108,10 @@
       (씬 묘사 vs 로그 역할 문서화는 표시 계층 재설계에 흡수)
 
 ## khai에게 전달
-- ali-0807a **전투 이탈 규칙 개정 (ali 확정 2026-08-07)** — ① 보스전에는 이탈
-  (도망/후퇴) 없음: UI 버튼은 제거했고 core fleeCombat의 보스 가드 + RULES 9절
-  후퇴 규약 개정 요청. ② 도망은 **주사위 굴림 성공 시에만 이탈**로 변경 요청 —
-  판정 스탯·DC·실패 시 결과(AP만 소모? 턴 종료?)는 ali와 세부 협의 후 core 구현
-  (RULES 4절 개정 포함)
+- ali-0807a **전투 이탈 규칙 개정 — ali 지시로 직접 구현 완료 (공유)** — 도망 =
+  운 판정(d20+운 ≥ DC 10) 성공 시에만 이탈, 실패는 2 AP만 소모·전투 지속.
+  보스전 이탈 불가(fleeCombat 가드). RULES 2·4·9절 개정 반영 — core 변경분 리뷰
+  요망 (CheckKind 'flee' 추가, fleeCombat 시그니처에 rng 주입)
 - ali-0807b **표시 계층 신설 신호(cue) 협의** — DISPLAY-SPEC 5절 표 6종
   (move/arrival/floor/encounter-start/defeat/encounter-end). 협의 전까지
   useUtterancePlayer의 임시 상태 diff 어댑터가 대행 중 — cue 합류 시 어댑터 삭제

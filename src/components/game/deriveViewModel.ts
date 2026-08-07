@@ -6,12 +6,13 @@ import { ambientTextFor } from '@/core/ambient'
 import { AP_COST, canAfford, type CombatSession } from '@/core/combat'
 import { currentFloorMap } from '@/core/exploration'
 import type { FreeActionState } from '@/core/freeAction'
-import type { LogEntry } from '@/core/log'
+import { plainText, type LogEntry } from '@/core/log'
 import type { GameState, MapNode, Monster } from '@/core/types'
 import type { WorldNarrative } from '@/gm/session'
 import type { GamePhase } from '@/store/selectors'
 import { backgroundHintOf, FLOOR_AMBIENT, FLOOR_NAMES, OBJECTIVE } from './gameText'
 import { computeAutoMapVM } from './mapLayout'
+import { formatNarration } from './narrationFormat'
 import type {
   AutoMapVM,
   GameScreenVM,
@@ -58,6 +59,12 @@ export interface DeriveGameScreenInput {
    * 처치 연출이 시작되면 null로 — 대역 스프라이트(SceneFxLayer)가 이어받는다
    */
   lingeringMonsterId: string | null
+  /**
+   * 획득 연출이 아직 발사되지 않은 아이템 id — 새 슬롯이 연출 전에 미리 차 보이지 않게
+   * 숨긴다 (HP 역보정과 같은 원칙 — ali 리포트 2026-08-07). 스택 증가(count > 1)는
+   * 기존 슬롯이 사라지면 더 어색하므로 숨기지 않는다 (수량 선반영은 수용)
+   */
+  pendingItemGainIds?: readonly string[]
 }
 
 export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
@@ -104,6 +111,14 @@ export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
         canRollDice && input.pendingRollDc !== null
           ? {
               dc: input.pendingRollDc,
+              // 승인 서술 = 성공 시 기대 전개 — 카드가 표시 전담 (낭독 없음, ali 확정).
+              // 현재 대기 굴림의 승인 서술은 가장 최근의 approve 라인이다 (append-only)
+              expected: (() => {
+                const approve = [...input.log]
+                  .reverse()
+                  .find((e) => e.cue?.type === 'verdict' && e.cue.verdict === 'approve')
+                return approve ? formatNarration(plainText(approve)) : undefined
+              })(),
               ...(combat?.status === 'ongoing' && combat.turn === 'player'
                 ? { apCost: AP_COST['free-action'] }
                 : {}),
@@ -148,7 +163,14 @@ export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
     monsterDetail: deriveMonsterDetail(monster, input.monsterHpAdjust),
     notes: game.notes,
     hasUnseenNotes: input.hasUnseenNotes,
-    inventory: game.player.inventory,
+    // 획득 연출 미발사 아이템은 슬롯을 비워 표시 (연출 시점 동기화 — 위 pendingItemGainIds)
+    inventory: game.player.inventory.map((item) =>
+      item !== null &&
+      (item.count ?? 1) <= 1 &&
+      (input.pendingItemGainIds?.includes(item.id) ?? false)
+        ? null
+        : item,
+    ),
   }
 }
 

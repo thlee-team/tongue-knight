@@ -116,6 +116,7 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
         playerHpAdjust: player.statAdjust.player,
         monsterHpAdjust: player.statAdjust.monster,
         lingeringMonsterId: player.pendingDefeatMonsterId,
+        pendingItemGainIds: player.pendingGainItemIds,
       })
     : null
 

@@ -6,6 +6,7 @@ import { L, type LogEntry } from '@/core/log'
 import {
   advanceNext,
   armInstant,
+  pendingItemGainIds,
   emptyPlayer,
   feed,
   feedSynthetic,
@@ -118,11 +119,14 @@ describe('발화 사이클 (1절 — 타이핑→대기→발사→전달)', () 
     expect(isIdle(s)).toBe(true)
   })
 
-  it('전투 한 턴: 공격 라인은 자체 발화 — ▼ 없이 다음으로 흐르지 않는다 (2절 순차)', () => {
+  it('전투 한 턴: 공격 라인(판정 결과)은 굴림 연출이 낭독보다 먼저 온다 (dice prelude)', () => {
     const attack = attackLine()
     let s = feed(emptyPlayer(0), [attack])
     expect(s.current?.head).toBe(attack)
     expect(s.current?.attachments).toEqual([])
+    // 판정 결과 라인 — 선반영 방지: 연출(prelude) → 낭독 → ▼ (ali 확정 2026-08-07)
+    expect(s.phase).toBe('prelude')
+    s = preludeDone(s)
     s = typingDone(s)
     expect(s.phase).toBe('awaiting-next')
     expect(isIdle(s)).toBe(false) // 대기 중 행동 불가 (1절 — 대기열이 비어야 행동)
@@ -144,12 +148,10 @@ describe('발화 사이클 (1절 — 타이핑→대기→발사→전달)', () 
     let s = feed(emptyPlayer(0), [echo, approve])
     // 입력 에코 — 사이클 없이 즉시 전달 (0절 확정 예외)
     expect(s.deliveredUpTo).toBe(echo.id)
-    // 승인 서술 — verdict prelude(카드 스탬프) 후 타이핑, ▼ 없이 즉시 전달 (6절 —
-    // 굴림 결정 카드가 진행 인풋을 이어받는다. 재제안·부가 행동이 막히면 안 된다)
+    // 승인 서술 — 낭독하지 않는다 (ali 확정 2026-08-07: 성공 시 기대 전개라 판정 대기
+    // 카드가 표시 전담). 스탬프(prelude)만 재생하고 즉시 전달 — 카드에 바통을 넘긴다
     expect(s.phase).toBe('prelude')
     s = preludeDone(s)
-    expect(s.phase).toBe('typing')
-    s = typingDone(s)
     expect(s.deliveredUpTo).toBe(approve.id)
     expect(isIdle(s)).toBe(true)
 
@@ -221,16 +223,30 @@ describe('보조 규칙', () => {
     const b = trapFoundLine()
     let s = feed(emptyPlayer(0), [a, b])
     const cycleA = s.cycleSeq
-    s = advanceNext(typingDone(s))
+    s = advanceNext(typingDone(preludeDone(s, cycleA)))
     s = firingDone(s, cycleA) // 정상 종료 → b 승격 (typing)
     expect(s.current?.head).toBe(b)
     const afterA = s
     // 이중 호출 재적용 — b는 firing이 아니므로 무해, firing이어도 cycle 가드가 막는다
     expect(firingDone(afterA, cycleA)).toBe(afterA)
+    expect(preludeDone(afterA, cycleA)).toBe(afterA) // b는 prelude 없음 (일반 서술)
     s = advanceNext(typingDone(s))
     expect(firingDone(s, cycleA)).toBe(s) // 묵은 cycle로는 b의 발사를 끝낼 수 없다
     s = firingDone(s, s.cycleSeq)
     expect(isIdle(s)).toBe(true)
+  })
+
+  it('획득 연출 미발사 아이템 id — 인벤토리 선반영 방지 근거 (item-gain 라인의 item ref)', () => {
+    const gain = entry({
+      kind: 'event',
+      cue: { type: 'item-gain' },
+      tokens: ['획득: ', { text: '회복 물약', tag: 'item' as const, ref: 'i-potion' }],
+    })
+    let s = feed(emptyPlayer(0), [gain])
+    expect(pendingItemGainIds(unfiredEntries(s))).toEqual(['i-potion'])
+    // 발사(획득 연출) 시작부터는 표시 측이 이어받는다 — 목록에서 빠진다
+    s = advanceNext(typingDone(s))
+    expect(pendingItemGainIds(unfiredEntries(s))).toEqual([])
   })
 
   it('리셋은 전달 포인터를 경계 이하로 되돌리지 않는다 (fxCutoffId 규약)', () => {

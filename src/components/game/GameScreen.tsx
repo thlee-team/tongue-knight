@@ -151,6 +151,12 @@ export default function GameScreen({ vm, awaitingVerdict = false, narration, liv
   }
   // 함정 팻말도 같은 문법 — 경고(trap-alert) 재생 전·중 숨기고 종료 후 팝인 (ScenePanel)
   const signHidden = trapSignHidden || fxEvent?.type === 'trap-alert'
+  // 발화 진행 중에는 인카운터 행동 패널(전투·함정 선택지)을 숨긴다 — 돌입 연출이 끝나기
+  // 전에 선택지가 먼저 떠서 결과를 앞지르면 안 된다 (ali 리포트 2026-08-07).
+  // 유휴가 되는 순간 패널이 나타난다 (1절 — 대기열이 비어야 행동 가능)
+  if (!narration.idle && scene.encounterActions.length > 0) {
+    scene = { ...scene, encounterActions: [] }
+  }
 
   // 진행 인풋 (▼ / 스킵) — 타이핑 중이면 빨리 감기, 대기 중이면 다음 발사 (2절 확정:
   // 진행 중 인풋은 스킵(①)과 다음(②)뿐)
@@ -398,6 +404,7 @@ export default function GameScreen({ vm, awaitingVerdict = false, narration, liv
               decision={{
                 dc: rollDecision.dc,
                 apCost: rollDecision.apCost,
+                expected: rollDecision.expected,
                 onRoll: actions.onRollDice,
                 onDecline: actions.onDeclineRoll,
               }}

@@ -100,16 +100,31 @@ export function isAttachmentLine(entry: LogEntry): boolean {
 const isPassThrough = (state: UtterancePlayerState, entry: LogEntry): boolean =>
   entry.channel !== 'player' || entry.kind === 'input' || state.passThroughIds.has(entry.id)
 
-/** 낭독 전 선행 연출 대상 — verdict 스탬프는 판정 대기 카드 소유 (최근 결정 사항) */
-export const hasPrelude = (head: LogEntry): boolean => head.cue?.type === 'verdict'
+/** 낭독 전 선행 연출(prelude)의 종류 */
+export type PreludeKind = 'verdict' | 'dice'
 
 /**
- * ▼ 대기를 건너뛰는 head — 승인(approve) 서술. 굴림 결정 카드가 ②(진행 인풋)와 같은
- * 지위를 갖지만(6절) 카드는 상시 인터랙션(재제안·부가 행동 허용)이라 사이클을 잡아두면
- * 후속 발화가 영영 막힌다 — 타이핑 완료 즉시 전달하고 카드에 바통을 넘긴다
+ * 낭독 전 선행 연출 판정 — "말→대기→연출" 사이클의 명시적 예외 2종:
+ * - verdict: 스탬프는 판정 대기 카드 소유 (기확정 결정)
+ * - dice: **판정 결과 라인은 굴림 연출이 결과 낭독보다 먼저 온다** (ali 확정
+ *   2026-08-07 — 주사위 결과 선반영 금지). dice 토큰(판정식·주도권 굴림)을 실은
+ *   라인은 그 라인의 연출 전체(경고·팝인 주석 포함)를 낭독 전에 재생한다
  */
-export const autoAdvances = (head: LogEntry): boolean =>
-  head.cue?.type === 'verdict' && head.cue.verdict === 'approve'
+export function preludeKindOf(head: LogEntry): PreludeKind | null {
+  if (head.cue?.type === 'verdict') return 'verdict'
+  if (head.tokens.some((t) => typeof t !== 'string' && t.tag === 'dice')) return 'dice'
+  return null
+}
+
+export const hasPrelude = (head: LogEntry): boolean => preludeKindOf(head) !== null
+
+/**
+ * 승인(approve) 서술 판별 — **낭독하지 않는다** (ali 확정 2026-08-07): 이 텍스트는
+ * "굴림이 성공했을 때의 기대 전개"라 판정 대기 카드가 표시를 전담하고(카드가 패널을
+ * 가리기도 한다), 재생기는 승인 스탬프(prelude)만 재생한 뒤 즉시 전달한다
+ */
+export const isApproveLine = (entry: LogEntry): boolean =>
+  entry.cue?.type === 'verdict' && entry.cue.verdict === 'approve'
 
 const deliver = (deliveredUpTo: number, entry: LogEntry): number =>
   entry.id > 0 ? Math.max(deliveredUpTo, entry.id) : deliveredUpTo
@@ -193,19 +208,21 @@ export function feedSynthetic(
   })
 }
 
-/** 선행 연출 종료 → 타이핑. forCycle이 있으면 그 묶음일 때만 적용 (이중 호출 멱등) */
+/** 선행 연출 종료 → 타이핑. forCycle이 있으면 그 묶음일 때만 적용 (이중 호출 멱등).
+    승인 서술은 낭독 없이 즉시 전달 — 스탬프만 재생하고 카드(기대 전개 표시)에 넘긴다 */
 export function preludeDone(state: UtterancePlayerState, forCycle?: number): UtterancePlayerState {
   if (state.phase !== 'prelude') return state
   if (forCycle !== undefined && forCycle !== state.cycleSeq) return state
+  const head = state.current?.head ?? null
+  if (head !== null && isApproveLine(head)) {
+    return firingDone({ ...state, phase: 'firing' })
+  }
   return { ...state, phase: 'typing' }
 }
 
-/** 타이핑 완료(①→) — 승인 서술은 ▼ 없이 즉시 전달(굴림 카드가 이어받는다) */
+/** 타이핑 완료(①→②) */
 export function typingDone(state: UtterancePlayerState): UtterancePlayerState {
   if (state.phase !== 'typing' || state.current === null) return state
-  if (state.current.head !== null && autoAdvances(state.current.head)) {
-    return firingDone({ ...state, phase: 'firing' })
-  }
   return { ...state, phase: 'awaiting-next' }
 }
 
@@ -248,15 +265,35 @@ export const isIdle = (state: UtterancePlayerState): boolean =>
   state.current === null && state.queue.length === 0
 
 /** 아직 발사되지 않은 라인들 — 미터 역보정·잔류 표시의 근거 (4절: 미터 반영은 연출
-    시점과 동기화). firing 중인 묶음은 연출 재생 측(훅)이 이어받으므로 제외한다 */
+    시점과 동기화). firing 중인 묶음·prelude가 재생 중이거나 이미 재생한 dice head는
+    연출 재생 측(훅)이 이어받으므로 제외한다 (이중 계산 방지) */
 export function unfiredEntries(state: UtterancePlayerState): LogEntry[] {
   const entries: LogEntry[] = []
   if (state.current !== null && state.phase !== 'firing') {
-    if (state.current.head !== null) entries.push(state.current.head)
+    const head = state.current.head
+    // prelude 재생 중이거나(연출 대기열 소유) dice prelude를 이미 재생한 head는 제외
+    const headHandledByFx =
+      state.phase === 'prelude' || (head !== null && preludeKindOf(head) === 'dice')
+    if (head !== null && !headHandledByFx) entries.push(head)
     entries.push(...state.current.attachments)
   }
   entries.push(...state.queue)
   return entries
+}
+
+/**
+ * 미발사 획득 라인의 아이템 id — 인벤토리 표시를 획득 연출 시점과 동기화한다
+ * (아이템 선반영 방지 — ali 리포트 2026-08-07. HP 미터 역보정과 같은 원칙)
+ */
+export function pendingItemGainIds(entries: LogEntry[]): string[] {
+  const ids: string[] = []
+  for (const entry of entries) {
+    if (entry.cue?.type !== 'item-gain') continue
+    for (const token of taggedTokens(entry)) {
+      if (token.tag === 'item' && token.ref) ids.push(token.ref)
+    }
+  }
+  return ids
 }
 
 /**

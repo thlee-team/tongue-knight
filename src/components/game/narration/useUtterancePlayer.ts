@@ -23,9 +23,10 @@ import {
   feed,
   feedSynthetic,
   firingDone,
-  hasPrelude,
   isIdle,
+  pendingItemGainIds,
   preludeDone,
+  preludeKindOf,
   resetPlayer,
   statAdjustOfEntries,
   typingDone,
@@ -97,6 +98,8 @@ export interface UtterancePlayerController {
   statAdjust: { player: number; monster: number }
   /** 처치 연출 대기·재생 중인 몬스터 — 잔류 표시 근거 */
   pendingDefeatMonsterId: string | null
+  /** 획득 연출 미발사 아이템 id — 인벤토리 슬롯 표시를 연출 시점과 동기화 (선반영 방지) */
+  pendingGainItemIds: string[]
   /** 팝인 전 몬스터 숨김 (인지 먼저, 등장은 팝인 — 기존 문법 유지) */
   monsterHiddenForPopIn: boolean
   /** 함정 팻말 숨김 — 경고(trap-alert) 재생 전·중 */
@@ -138,13 +141,6 @@ function eventsForPhase(
   bossName: string,
 ): { events: FxEvent[]; gates: number[] } {
   const ctx = { bossName }
-  if (phase === 'prelude') {
-    // verdict 스탬프는 판정 대기 카드 전담 — 낭독 전에 재생한다 (사이클 순서의 명시적 예외)
-    return {
-      events: u.head ? fxEventsFromEntry(u.head, ctx).filter((e) => e.type === 'verdict') : [],
-      gates: [],
-    }
-  }
   const events: FxEvent[] = []
   const gates: number[] = []
   const pushEntry = (entry: LogEntry, dropVerdict: boolean) => {
@@ -155,7 +151,20 @@ function eventsForPhase(
     events.push(...(dropVerdict ? own.filter((e) => e.type !== 'verdict') : own))
     if (ann?.after) events.push(...ann.after)
   }
-  if (u.head) pushEntry(u.head, hasPrelude(u.head))
+  const headPrelude = u.head ? preludeKindOf(u.head) : null
+  if (phase === 'prelude') {
+    if (u.head && headPrelude === 'verdict') {
+      // verdict 스탬프는 판정 대기 카드 전담 — 낭독 전에 재생 (명시적 예외 1)
+      events.push(...fxEventsFromEntry(u.head, ctx).filter((e) => e.type === 'verdict'))
+    } else if (u.head && headPrelude === 'dice') {
+      // 판정 결과 라인 — 굴림·타격 연출 전체(경고·팝인 주석 포함)를 낭독 전에 재생
+      // (명시적 예외 2 — 주사위 결과 선반영 금지, ali 확정 2026-08-07)
+      pushEntry(u.head, false)
+    }
+    return { events, gates }
+  }
+  // firing — dice prelude head는 자기 연출을 이미 재생했다 (수치 라인 부착만 남는다)
+  if (u.head && headPrelude !== 'dice') pushEntry(u.head, headPrelude === 'verdict')
   for (const att of u.attachments) {
     pushEntry(att, false)
     gates.push(events.length - 1) // 자기 연출이 없으면 직전 게이트와 같다 — 함께 공개
@@ -355,6 +364,9 @@ export function useUtterancePlayer(input: UtterancePlayerInput): UtterancePlayer
   }
   const statAdjust = { player: entryAdjust.player + fxPlayer, monster: entryAdjust.monster + fxMonster }
 
+  // 획득 연출 미발사 아이템 — 인벤토리 선반영 방지 (HP 역보정과 같은 원칙)
+  const pendingGainItemIds = pendingItemGainIds(unfired)
+
   // 처치 잔류 — 재생 대기·미발사 주석의 defeat 대상 몬스터
   let pendingDefeatMonsterId: string | null = null
   for (const e of [...(currentFx ? [currentFx] : []), ...futureEvents]) {
@@ -421,6 +433,7 @@ export function useUtterancePlayer(input: UtterancePlayerInput): UtterancePlayer
     fireSeq: fireMemo.count,
     statAdjust,
     pendingDefeatMonsterId,
+    pendingGainItemIds,
     monsterHiddenForPopIn,
     trapSignHidden,
     next,

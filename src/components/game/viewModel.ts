@@ -97,9 +97,11 @@ export interface SceneVM {
    * 승인된 설득의 주사위 대기 — 판정 대기 카드(GmPendingCard)의 결정 상태로 노출된다:
    * 굴림 버튼 + DC + 굴리지 않는다(파기) (RULES.md 3절: 굴림 확정은 유저의 결정,
    * ali UI 폴리싱 ⑧ — 대기→결과→굴림이 같은 카드·같은 위치).
-   * apCost는 전투 중에만 동봉 (RULES.md 4절 개정 — 3 AP 차감은 굴림 시점, 파기는 무비용)
+   * apCost는 전투 중에만 동봉 (RULES.md 4절 개정 — 3 AP 차감은 굴림 시점, 파기는 무비용).
+   * expected = 승인 서술(성공 시 기대 전개) — 낭독하지 않고 카드가 표시 전담 (ali 확정
+   * 2026-08-07: 굴림 성공 시의 결과 예측이라 판정 대기 카드의 정보다)
    */
-  dicePrompt: { dc: number; apCost?: number } | null
+  dicePrompt: { dc: number; apCost?: number; expected?: string } | null
   /** 플레이어 턴 잔여 AP (0~3) — 전투 행동 패널의 점 게이지 표기. 전투 외·몬스터 턴은 null */
   combatAp: number | null
   /** 씬 중앙 액션 — 층 이동(strong)·조사·획득. 겹치지 않게 세로 스택으로 렌더 */
