@@ -114,11 +114,18 @@ export function createBalancedTrap(rng: Rng, id: string): TrapDef {
   }
 }
 
-/** 몬스터 밸런싱 (절차 생성 몫) — mock: 기준치 ± 소폭 랜덤. 페르소나는 LLM 몫이라 null. */
+/**
+ * 몬스터 밸런싱 (절차 생성 몫) — mock: 기준치 ± 소폭 랜덤. 페르소나는 LLM 몫이라 null.
+ *
+ * **공격력 범위는 넓어야 한다** (밸런싱 2026-08-07, decisions/0027): 공격력은 수정치
+ * 공식 `⌊(stat−10)/2⌋`를 타므로 8~12는 평균 피해를 1.5밖에 못 가른다 — 살펴보기로
+ * 공개되는 공격력(RULES.md 3절)이 판단 재료가 못 됐다. 6~14로 넓히면 차가 2.9로
+ * 벌어져 "얘는 세다/약하다"가 실제로 갈린다. 생명력·방어력은 그대로 (처치 속도 유지).
+ */
 export function createBalancedMonster(rng: Rng, id: string): Monster {
   const stats: Stats = {
     vitality: randomInt(rng, 8, 15),
-    attack: randomInt(rng, 8, 12),
+    attack: randomInt(rng, 6, 14),
     defense: randomInt(rng, 0, 2),
     tongue: randomInt(rng, 6, 14),
     luck: randomInt(rng, 6, 14),

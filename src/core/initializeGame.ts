@@ -27,11 +27,19 @@ export interface InitializeOptions {
   log?: InitLogger
 }
 
-/** 캐릭터 1개 고정 스탯 (RULES.md 1절 — 밸런싱 과정에서 변경 가능) */
+/**
+ * 캐릭터 1개 고정 스탯 (RULES.md 1절 — 밸런싱 과정에서 변경 가능).
+ *
+ * **방어력이 이 공식의 유일한 실효 레버다** (밸런싱 2026-08-07, decisions/0027):
+ * 피해 `d20 + ⌊(공격력−10)/2⌋ − 방어력`에서 공격력은 수정치 공식을 타 8~14가
+ * 겨우 ±2를 만드는 반면, 방어력만 **원값 그대로 감산**된다 (RULES.md 4절).
+ * 그래서 "몬스터가 너무 아프다"는 몬스터 공격력이 아니라 여기로 푼다.
+ * 1 → 6: 몬스터 1방 평균 9.5 → 5.3, 층 사망률 32% → 11%.
+ */
 const PLAYER_BASE_STATS: Stats = {
   vitality: 30,
   attack: 10,
-  defense: 1,
+  defense: 6,
   tongue: 10,
   luck: 10,
 }
@@ -180,7 +188,11 @@ function createBoss(
 ): GameState['boss'] {
   const boss: Monster = {
     id: 'boss',
-    // mock: 일반 몬스터보다 높은 기준치. 처치 즉시 클리어라 드랍 없음
+    // mock: 일반 몬스터보다 높은 기준치. 처치 즉시 클리어라 드랍 없음.
+    // **위압은 버티는 힘에서 온다 — 한 방의 크기가 아니다** (밸런싱 2026-08-07,
+    // decisions/0027): 공격력 14는 일반 몬스터 상한(6~14)과 같은 값이다. 여기서 더
+    // 올리면 플레이어가 3대에 죽고(방어력 6 기준 평균 7.7) 6턴짜리 보스전이 성립하지
+    // 않는다. 대신 생명력 40(최강 몹의 2.7배)·방어력 3으로 갈랐다 — 길게 버티는 상대.
     stats: { vitality: 40, attack: 14, defense: 3, tongue: 16, luck: 10 },
     hp: 40,
     persona: null,
