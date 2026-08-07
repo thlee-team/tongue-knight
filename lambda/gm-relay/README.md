@@ -1,0 +1,122 @@
+# gm-relay — GM 중계 Lambda
+
+브라우저와 Anthropic API 사이의 **정책 게이트**. 키 은닉과 남용 차단을 함께 맡는다.
+
+공개 배포(GitHub Pages)라 중계 URL은 번들에서 그대로 읽힌다. 그냥 통과시키는 프록시는
+"누구나 쓰는 무료 Anthropic API"가 되고, **CORS Origin 제한은 브라우저만 지키므로 방어가
+아니다**(curl에는 무의미). 그래서 이 중계는 본문을 정형화하고 총량을 센다.
+
+## 방어 층
+
+| 층 | 수단 |
+|---|---|
+| 접근 | 접근 코드 → 세션 토큰(HMAC, 기본 3시간) |
+| 본문 | 모델 화이트리스트 · `max_tokens` 상한 · 필드 화이트리스트 6종 |
+| 판당 | 세션별 호출 수 · 출력 토큰 예산 |
+| 일별 | **등급별** 일일 세션 수 (심사용 예산을 따로 예약) |
+| 계정 | Anthropic spend limit · Lambda reserved concurrency (콘솔에서 설정) |
+| 기간 | `RELAY_ENABLED=false` 킬 스위치 |
+
+IP 기반 제한은 **의도적으로 넣지 않았다**. 심사자가 사내 공유 IP로 몰려 들어오면 서로를
+막게 되고, 방어력은 코드+등급별 상한과 겹친다.
+
+무차별 대입에 잠금(lockout)도 걸지 않는다 — 잠금 자체가 심사자를 막는 공격 수단이 된다.
+코드 길이(12자 이상 랜덤)로 막고, 실패는 로그로만 남긴다. 실패한 요청은 LLM을 태우지
+않으므로 비용은 0이다.
+
+## 왜 등급을 나누는가
+
+최악의 사고는 요금 폭탄이 아니라 **심사자가 들어왔는데 예산이 소진돼 mock 폴백을 보는
+것**이다. AI 활용이 심사 포인트인 대회에서 그건 치명적이다. 전역 상한 하나로 관리하면
+공유분이 다 써버린 뒤 이 사고가 난다.
+
+- `jury` — 제출 문서(PDF)에 박히는 코드. **접수 마감 후에는 제출 내용을 바꿀 수 없으므로
+  이 코드는 교체 불가다.** 대신 예산을 예약받는다.
+- `public` — 사내 공유·시연용. 언제든 폐기·교체 가능.
+
+## 엔드포인트
+
+```
+POST /session      { code }  →  { token, expiresAt, tier, limits }
+POST /v1/messages  (Anthropic Messages API 본문)  →  상류 응답 그대로
+```
+
+세션 토큰은 `x-gm-session` 또는 `x-api-key`로 보낸다. 후자를 받는 이유는 Anthropic SDK가
+이미 그 헤더에 자리표시 값(`apiKey: 'relay'`)을 싣기 때문이다 — 클라이언트는 커스텀 fetch
+없이 값만 갈아끼우면 된다.
+
+상한에 걸리면 `429` + `{"error":{"type":"gm_relay_limit"}}`. 클라이언트는 이걸 **폴백(mock
+GM) 전환 신호**로 쓴다. 에러 화면 대신 게임이 계속되어야 한다.
+
+## 환경변수
+
+비밀 값은 여기에도, 리포 어디에도 적지 않는다. 콘솔이나 배포 도구로만 넣는다.
+
+| 이름 | 필수 | 설명 |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | ✅ | API 키 또는 OAuth 토큰(`sk-ant-oat…`, 자동 판별) |
+| `SESSION_SECRET` | ✅ | 세션 토큰 서명 키. 32자 이상 랜덤 |
+| `ACCESS_CODES` | ✅ | `{"<코드>":"jury","<코드>":"public"}` |
+| `TIER_LIMITS` | | `{"jury":{"dailySessions":40,"sessionCalls":400,"sessionOutputTokens":300000}}` |
+| `USAGE_TABLE` | | DynamoDB 테이블명. **비우면 총량 집계가 꺼진다** (로컬 확인용) |
+| `ALLOWED_MODELS` | | 기본 `claude-sonnet-5,claude-haiku-4-5` |
+| `MAX_TOKENS_CAP` | | 기본 `8000` (엔진 craft 상한과 동일) |
+| `ALLOWED_ORIGIN` | | CORS용 Origin 목록(콤마 구분). 편의 기능 |
+| `SESSION_TTL_SECONDS` | | 기본 `10800` |
+| `RELAY_ENABLED` | | `false`면 전부 폴백으로 내린다 |
+
+미설정 기본값(`DEFAULT_LIMITS`)은 하루 20세션 / 판당 300호출 / 20만 출력 토큰이다.
+**실제 값은 1플레이 실측 비용을 잰 뒤 정한다.**
+
+## DynamoDB 테이블
+
+```bash
+aws dynamodb create-table \
+  --table-name tongue-knight-gm-usage \
+  --attribute-definitions AttributeName=pk,AttributeType=S \
+  --key-schema AttributeName=pk,KeyType=HASH \
+  --billing-mode PAY_PER_REQUEST \
+  --region ap-northeast-2
+```
+
+```bash
+aws dynamodb update-time-to-live \
+  --table-name tongue-knight-gm-usage \
+  --time-to-live-specification "Enabled=true,AttributeName=expiresAt" \
+  --region ap-northeast-2
+```
+
+항목은 두 종류다.
+
+- `day#<등급>#<YYYY-MM-DD>` — 등급별 일일 세션 수 (날짜 경계는 KST)
+- `sess#<세션id>` — 판당 호출 수·출력 토큰
+
+## 배포
+
+런타임은 **Node.js 20 이상**. `@aws-sdk/client-dynamodb`는 Lambda 런타임에 이미 들어 있어
+번들할 필요가 없다 — 그래서 이 디렉토리에는 `package.json`도, 리포에 새 의존성도 없다.
+
+```bash
+cd lambda/gm-relay && zip -r ../gm-relay.zip index.mjs
+```
+
+핸들러는 `index.handler`. 함수 URL(AuthType `NONE`)로 노출한다.
+
+설정에서 반드시 함께 잡을 것:
+
+- **Reserved concurrency 3~5** — 동시 폭주 차단
+- 타임아웃 60초 이상 (시작 생성은 호출이 길다)
+- 실행 역할에 해당 테이블 `dynamodb:UpdateItem` 권한
+- Anthropic 콘솔에서 **이 프로젝트 전용 키 + spend limit**. 사고가 나면 이 키만 폐기한다
+- AWS Budgets 알람
+
+## 클라이언트 연결
+
+`.env`의 `VITE_GM_RELAY_URL`에 함수 URL을 넣는다. 값 자체는 비밀이 아니지만 공개 리포에
+커밋하지 않는다 — 배포는 GitHub Actions secret으로 주입한다.
+
+접근 코드는 `?k=<코드>`로 받고, 받은 즉시 `history.replaceState`로 주소창에서 지운다.
+심사자가 플레이 영상(제출물 2번)을 녹화할 때 주소창에 코드가 남으면 안 된다.
+쿼리가 없으면 코드 입력 화면을 띄우되, 코드 없이도 mock GM 체험은 가능하게 하고 화면에
+"AI 미연결 체험 모드" 배지를 상시 노출한다 — 심사자가 mock을 AI 결과로 오해하는 것이
+가장 위험한 실패 모드다.
