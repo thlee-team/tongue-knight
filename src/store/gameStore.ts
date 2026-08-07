@@ -4,7 +4,7 @@
 // 지나간 턴을 덮어쓰지 않는다.
 
 import { create } from 'zustand'
-import type { GameState, TriggeredEncounter } from '@/core/types'
+import type { GameState, Item, TriggeredEncounter } from '@/core/types'
 import { createSeededRng, type Rng } from '@/core/rng'
 import { advanceFloor, canAdvanceFloor, currentFloorMap, moveToNode } from '@/core/exploration'
 import { canAfford, DEFEND_BONUS, fleeCombat, passPlayerTurn, performAttack, performDefend, performMonsterTurn, spendAp, startCombat, type AttackResult, type CombatSession } from '@/core/combat'
@@ -12,9 +12,11 @@ import { beginTrap, continueTrap, type TrapOutcome, type TrapSession } from '@/c
 import { abandonPendingDice, canAttempt, createFreeActionStateFor, type FreeActionState } from '@/core/freeAction'
 import { advanceFollowUp } from '@/core/followUp'
 import { collectClueAtCurrentNode } from '@/core/notes'
-import { pickupTreasure, consumeItem } from '@/core/inventory'
+import { pickupTreasure, consumeItem, itemCount } from '@/core/inventory'
 import { loadSave, type LoadPoint } from '@/core/snapshot'
 import { clearPersistedSave, hasPersistedSave, loadPersistedSave, persistSave, type GmConversationSaves } from './persistence'
+import { arrivalTextFor } from './arrivalText'
+import { selectPhase } from './selectors'
 import { josa, L, recentPlayerText, type LogCue, type LogEntry, type LogEntryKind, type LogToken } from '@/core/log'
 import { checkEnding, type EndingInfo } from '@/core/ending'
 import { createGmClient } from '@/gm/gmClientFactory'
@@ -126,6 +128,46 @@ export const useGameStore = create<GameStore>((set, get) => {
   /** 연출 계기(cue) 동봉 방출 — 사실은 로그가 나르고, 연출 매핑은 UI 소유 (ali-0804c ②) */
   const pushCued = (kind: LogEntryKind, cue: LogCue, ...tokens: LogToken[]) =>
     set((s) => ({ log: [...s.log, { id: nextLogId++, channel: 'player' as const, kind, tokens, cue }] }))
+  /**
+   * 도착 장소 묘사 방출 (arrival cue — DISPLAY-SPEC 5절). 씬 렌더 경계이자 이동 암전의
+   * 해제 기준이라 **이동류는 반드시 하나를 낸다**. 인카운터 노드는 돌입 서술(intro)이
+   * 그 자리를 대신하므로 여기서 내지 않는다 — 경계 판정은 UI가 cue 목록
+   * (arrival · boss-intro · trap-found)으로 한다
+   */
+  const pushArrival = () => {
+    const s = get()
+    if (!s.game) return
+    const text = arrivalTextFor(s.game, s.narrative, selectPhase(s) === 'description', canAdvanceFloor(s.game))
+    if (text.length > 0) pushCued('narration', { type: 'arrival' }, text)
+  }
+  /**
+   * GM stateChanges로 새로 들어온 아이템의 획득 라인 (item-gain cue — ali-0806b 해소).
+   * HP 변동은 수치 토큰 라인을 방출하는데 아이템은 인벤토리 diff 로그가 없어, 획득
+   * 연출이 이 경로에서만 통째로 빠져 있었다. 슬롯 합계 diff로 증가분만 낸다
+   * (스택 병합·새 슬롯 어느 쪽이든 같은 기준)
+   */
+  const pushItemGains = (before: GameState, after: GameState) => {
+    const countsOf = (state: GameState) => {
+      const totals = new Map<string, { item: Item; count: number }>()
+      for (const slot of state.player.inventory) {
+        if (!slot) continue
+        totals.set(slot.id, { item: slot, count: (totals.get(slot.id)?.count ?? 0) + itemCount(slot) })
+      }
+      return totals
+    }
+    const prev = countsOf(before)
+    const tokens: LogToken[] = ['획득: ']
+    let found = 0
+    for (const [id, { item, count }] of countsOf(after)) {
+      const gained = count - (prev.get(id)?.count ?? 0)
+      if (gained <= 0) continue
+      if (found > 0) tokens.push(', ')
+      // 표기는 획득 수량 기준 — 보유 총량이 아니라 이번에 늘어난 만큼 (로그와 연출 일치)
+      tokens.push(L.item(item.stackable ? { ...item, count: gained } : item))
+      found++
+    }
+    if (found > 0) pushCued('event', { type: 'item-gain' }, ...tokens)
+  }
   const pushDev = (...lines: string[]) =>
     set((s) => ({
       log: [...s.log, ...lines.map((line) => ({ id: nextLogId++, channel: 'dev' as const, kind: 'event' as const, tokens: [line] }))],
@@ -249,9 +291,16 @@ export const useGameStore = create<GameStore>((set, get) => {
         ? triggered.spawned.intro
         : get().narrative?.encounterDetails[triggered.nodeId]?.intro
     if (intro) {
-      // 보스 등장 서술이라는 사실을 cue로 동봉 (ali-0804c ② — 연출 매핑은 UI 소유)
+      // 보스 등장 서술이라는 사실을 cue로 동봉 (ali-0804c ② — 연출 매핑은 UI 소유).
+      // 그 외 인카운터의 돌입 서술은 이 노드의 **도착 서술**을 겸한다 — 씬 렌더 경계가
+      // 되어야 이동 암전이 낭독 뒤에 걷힌다 (DISPLAY-SPEC 3절). boss-intro도 UI의
+      // 경계 cue 목록에 함께 들어 있다 (cue는 라인당 하나뿐이라 겸용이 아니라 목록)
       if (triggered.kind === 'boss') pushCued('narration', { type: 'boss-intro' }, intro)
-      else pushLog('narration', intro)
+      else pushCued('narration', { type: 'arrival' }, intro)
+    } else {
+      // 돌입 서술 생성이 비었어도 도착 발화는 나와야 한다 — 없으면 이동 암전이 안전판
+      // 타이머로만 걷힌다 (씬 렌더 경계 부재)
+      pushArrival()
     }
     if ((triggered.kind === 'combat' || triggered.kind === 'boss') && triggered.monsterId) {
       // 소환 전투는 spawnId를 세션에 실어 해소가 노드가 아니라 소환 pending을 향하게 한다
@@ -259,8 +308,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const { combat, initiative } = startCombat(get().rng, triggered.nodeId, triggered.monsterId, spawnId)
       set({ combat })
       const monster = get().game!.monsters[triggered.monsterId]
-      pushLog(
-        'event',
+      const openingTokens: LogToken[] = [
         '전투 개시! ',
         L.monster(monster),
         ` — 주도권: ${initiative.first === 'player' ? '플레이어' : '몬스터'} (`,
@@ -268,7 +316,14 @@ export const useGameStore = create<GameStore>((set, get) => {
         ' vs ',
         L.roll(initiative.monsterRoll),
         ')',
-      )
+      ]
+      // 전투 개시 연출 계기 (경고·팝인) — 보스는 제외한다. 보스 등장은 boss-intro가
+      // 맡고, 그 인트로 라인이 이미 도착·등장 경계를 겸한다 (DISPLAY-SPEC 5절)
+      if (triggered.kind === 'combat') {
+        pushCued('event', { type: 'encounter-start', monsterId: triggered.monsterId }, ...openingTokens)
+      } else {
+        pushLog('event', ...openingTokens)
+      }
       // 성격 수치는 플레이어 비공개 — dev 채널로만 (decisions/0017. 살펴보기 묘사로 유추)
       const traits = monster.persona?.traits
       pushDev(
@@ -380,6 +435,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         // 자유행동은 컨텍스트당 별도 3회 (RULES.md 3절) — 빈 칸·해소 노드 포함 어느 노드든
         // 소비 이력 반영해 초기화 (재진입 리필 파밍 방지)
         set({ freeAction: createFreeActionStateFor(result.state), pendingRoll: null })
+        pushArrival() // 인카운터가 없으면 장소 묘사가 도착 발화다 (씬 렌더 경계)
       }
     },
 
@@ -393,7 +449,10 @@ export const useGameStore = create<GameStore>((set, get) => {
       commit(next)
       // core advanceFloor는 floorStart를 **항상 덮어쓴다**(새 타임라인) — 거울도 동일하게
       captureEntrySlots({ floorOverwrite: true })
-      pushLog('event', L.floor(next.currentFloor), '으로 내려간다.')
+      // 층 전환 연출 계기 — 도착 층을 동봉한다 (발화는 지연 재생이라 game.currentFloor
+      // 조회로는 그 줄의 사실과 어긋난다). 층 이름 표기는 UI 소유 (FLOOR_NAMES)
+      pushCued('event', { type: 'floor', floor: next.currentFloor }, L.floor(next.currentFloor), '으로 내려간다.')
+      pushArrival() // 층 시작 노드의 장소 묘사 — 베일은 이 발화의 발사가 걷는다
     },
 
     attack() {
@@ -410,7 +469,15 @@ export const useGameStore = create<GameStore>((set, get) => {
       const monster = game.monsters[combat.monsterId]
       logAttack(step.result, monster)
       if (step.combat.status === 'player-won') {
-        pushLog('event', L.monster(monster), `${monsterJosa(monster, '을', '를')} 쓰러뜨렸다!`)
+        // 처치 연출 계기 — hpLoss는 **이번 처치로 실제 감소한 양**이다. 공격 전 상태(game)의
+        // HP가 곧 그 값이고, 처치 후 스토어 HP는 0이라 UI가 알 수 없다. 오버킬 막타의 원시
+        // 피해로 역보정하면 굴림 중 체력바가 피격 전 수치 너머로 차오른다 (Codex P1 PR #55)
+        pushCued(
+          'event',
+          { type: 'defeat', monsterId: monster.id, hpLoss: monster.hp },
+          L.monster(monster),
+          `${monsterJosa(monster, '을', '를')} 쓰러뜨렸다!`,
+        )
         // 종결된 전투 세션은 즉시 정리 — 잔존 세션이 설득 제출·교섭 이탈 차단을 일으키지 않도록.
         // 해소된 노드도 "내 턴" — 같은 노드 컨텍스트의 잔여 횟수로 재초기화 (RULES.md 3절)
         set({ combat: null, freeAction: createFreeActionStateFor(step.state), pendingRoll: null })
@@ -608,6 +675,8 @@ export const useGameStore = create<GameStore>((set, get) => {
       const hpDelta = result.state.player.hp - game.player.hp
       if (hpDelta < 0) pushLog('event', L.damage(-hpDelta, 'player'), ' — ', L.hp(result.state.player.hp))
       if (hpDelta > 0) pushLog('event', L.heal(hpDelta), ' — ', L.hp(result.state.player.hp))
+      // 아이템 지급도 같은 원칙 — 획득 라인이 없으면 연출 계기가 붙을 자리가 없다 (ali-0806b)
+      pushItemGains(game, result.state)
       // GM effects로 몬스터 HP·기절이 변해도 수치 토큰 라인을 방출한다 — 서술 문장만으로는
       // 연출·미터 소비 데이터가 없다 (플레이어 HP와 동일 원칙, Codex 리뷰 PR #22)
       for (const [id, before] of Object.entries(game.monsters)) {

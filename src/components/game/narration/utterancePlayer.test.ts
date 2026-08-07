@@ -93,6 +93,18 @@ describe('수치 라인 부착 분류 (DISPLAY-SPEC 1a절 소속 목록)', () =>
   it('전투 개시 라인(주도권 dice 토큰)은 부착이 아니다', () => {
     expect(isAttachmentLine(combatStartLine())).toBe(false)
   })
+  // 신설 cue가 event 라인에 붙으면서 "cue 없음 = 수치 라인" 판정이 뒤집혔다
+  // (DISPLAY-SPEC 5절 — 부착 판정은 cue 목록 기반이어야 한다)
+  it('cue가 붙은 줄은 사건 통지다 — 수치 토큰이 있어도 자체 발화', () => {
+    const defeatWithDamage = entry({
+      kind: 'event',
+      cue: { type: 'defeat', monsterId: 'm1', hpLoss: 4 },
+      tokens: [L.monster(monster), ' — ', L.damage(4, 'monster')],
+    })
+    expect(isAttachmentLine(defeatWithDamage)).toBe(false)
+    // 아이템 획득도 같다 — 획득 연출이 붙는 줄이 직전 서술에 삼켜지면 안 된다
+    expect(isAttachmentLine(entry({ kind: 'event', cue: { type: 'item-gain' }, tokens: ['획득: ', L.item({ id: 'i', name: '은 조각', type: 'normal', stackable: false })] }))).toBe(false)
+  })
 })
 
 describe('발화 사이클 (1절 — 타이핑→대기→발사→전달)', () => {
