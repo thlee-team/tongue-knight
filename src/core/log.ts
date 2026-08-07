@@ -43,6 +43,9 @@ export interface TaggedToken {
   amount?: number
   /** 피해를 받은 쪽 (damage 토큰) — 대상 없는 피해량은 해석이 갈린다 (Codex 리뷰 PR #22) */
   target?: 'player' | 'monster'
+  /** 상승한 능력치 (statGain 토큰) — HP 회복과 연출·미터 반영을 구분하는 근거
+      (같은 heal 태그지만 HP가 아니다 — ali 리포트 2026-08-07 실플레이 2R) */
+  stat?: keyof Stats
 }
 
 export type LogToken = string | TaggedToken
@@ -119,7 +122,7 @@ export const L = {
    * 회복과 같은 'heal' 태그를 쓴다 — 플레이어에게 좋은 일이라는 표시 층위는 같다
    */
   statGain(stat: keyof Stats, amount: number): TaggedToken {
-    return { text: `${STAT_LABELS[stat]} +${amount}`, tag: 'heal', amount }
+    return { text: `${STAT_LABELS[stat]} +${amount}`, tag: 'heal', amount, stat }
   },
   /**
    * DC 판정 굴림 (RULES.md 2절) — 공격 굴림(attackRoll)과 **같은 표기 문법**을 쓴다

@@ -12,8 +12,8 @@ interface ScreenFxLayerProps {
 export default function ScreenFxLayer({ event, seq }: ScreenFxLayerProps) {
   return (
     <AnimatePresence>
-      {(event?.type === 'damage' || event?.type === 'heal') && (
-        // 피해=붉은/회복=녹색 — 구조 동일한 전체 화면 비네트 (HP 바만으로는 시인성 부족)
+      {(event?.type === 'damage' || event?.type === 'heal' || event?.type === 'stat-gain') && (
+        // 피해=붉은/회복·능력치 상승=녹색 — 구조 동일한 전체 화면 비네트 (HP 바만으로는 시인성 부족)
         <motion.div
           key={`vignette-${event.type}-${seq}`}
           className={

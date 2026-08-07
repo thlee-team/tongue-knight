@@ -346,8 +346,13 @@ describe('applyEffects (RULES.md 10절)', () => {
     expect(win.state.pendingFollowUpEncounter).toBeNull() // 소환 해소 = pending 소멸
     expect(win.state.resolvedNodeIds).not.toContain(encounterNode.id) // 원래 배치 조우 보존
 
-    // 도망: 동일 — 해당 소환만 해소 (RULES.md 4절의 전투 이탈 해소는 소환 인스턴스에 적용)
-    const fled = fleeCombat(spawned, combat)
+    // 도망: 동일 — 해당 소환만 해소 (RULES.md 4절의 전투 이탈 해소는 소환 인스턴스에 적용).
+    // 도망 굴림(4절 개정) 도입으로 성공 시드를 찾아 검증한다
+    let fled = fleeCombat(createSeededRng(11), spawned, combat)
+    for (let seed = 12; !fled.check.success && seed < 60; seed++) {
+      fled = fleeCombat(createSeededRng(seed), spawned, combat)
+    }
+    expect(fled.check.success).toBe(true)
     expect(fled.state.pendingFollowUpEncounter).toBeNull()
     expect(fled.state.resolvedNodeIds).not.toContain(encounterNode.id)
   })

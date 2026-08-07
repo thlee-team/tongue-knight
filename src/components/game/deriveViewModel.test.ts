@@ -164,7 +164,7 @@ describe('deriveViewModel — 전투 국면 (RULES.md 4절)', () => {
   it.each(SEEDS)('시드 %i: 인카운터 행동은 공격/도망 2종, 이동 버튼 없음', (seed) => {
     const { input } = combatInput(seed)
     const vm = deriveGameScreenVM(input)
-    expect(vm.scene.encounterActions.map((a) => a.id)).toEqual(['attack', 'defend', 'combat-wait', 'flee'])
+    expect(vm.scene.encounterActions.map((a) => a.id)).toEqual(['attack', 'defend', 'flee', 'combat-wait'])
     expect(vm.scene.moveTargets).toEqual([])
     expect(vm.scene.monster?.monsterId).toBe(input.combat!.monsterId)
     // 몬스터 생명력은 공개 정보 (RULES.md 3절) — 체력바 표기용 hp/maxHp 동봉
@@ -201,7 +201,7 @@ describe('deriveViewModel — 전투 국면 (RULES.md 4절)', () => {
     const { input } = combatInput(1)
     input.game.player.inventory[0] = { id: 'i-potion', name: '회복 물약', type: 'usable', stackable: true, effect: 5 }
     const vm = deriveGameScreenVM(input)
-    expect(vm.scene.encounterActions.map((a) => a.id)).toEqual(['attack', 'defend', 'combat-wait', 'flee', 'use-heal-item'])
+    expect(vm.scene.encounterActions.map((a) => a.id)).toEqual(['attack', 'defend', 'flee', 'use-heal-item', 'combat-wait'])
   })
 
   it('몬스터 턴에는 인카운터 행동이 비워진다 (자동 진행은 컨테이너 소유)', () => {
@@ -214,11 +214,12 @@ describe('deriveViewModel — 전투 국면 (RULES.md 4절)', () => {
     const { input } = combatInput(1)
     const vm = deriveGameScreenVM(input)
     expect(vm.scene.combatAp).toBe(3)
+    // 대기는 마지막 + 0 AP 배지 생략 (ali 확정 2026-08-07)
     expect(vm.scene.encounterActions.map((a) => [a.id, a.cost])).toEqual([
       ['attack', 3],
       ['defend', 2],
-      ['combat-wait', 0],
       ['flee', 2],
+      ['combat-wait', undefined],
     ])
     // 몬스터 턴·비전투에는 게이지 없음
     expect(deriveGameScreenVM({ ...input, combat: { ...input.combat!, turn: 'monster' } }).scene.combatAp).toBeNull()
@@ -312,13 +313,13 @@ describe('deriveViewModel — 전투 국면 (RULES.md 4절)', () => {
     expect(vm.scene.encounterActions).toEqual([]) // 인카운터는 끝났다 — 행동 없음
   })
 
-  it('보스전 이탈 라벨은 후퇴 — 해소 없이 직전 노드 복귀 (RULES.md 9절)', () => {
+  it('보스전에는 이탈(도망/후퇴) 버튼이 없다 (ali 확정 2026-08-07 — RULES.md 9절 개정 협의 중)', () => {
     const game = makeState(1)
     const bossId = game.boss.monsterId
     const bossNode = game.map[2].nodes.find((n) => n.content.type === 'boss')!
     const combat: CombatSession = { nodeId: bossNode.id, monsterId: bossId, turn: 'player', ap: 3, status: 'ongoing' }
     const vm = deriveGameScreenVM({ ...baseInput(game), phase: 'combat', combat, canMove: false })
-    expect(vm.scene.encounterActions.find((a) => a.id === 'flee')?.label).toBe('후퇴한다')
+    expect(vm.scene.encounterActions.find((a) => a.id === 'flee')).toBeUndefined()
   })
 })
 

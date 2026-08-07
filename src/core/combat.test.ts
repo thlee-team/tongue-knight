@@ -3,6 +3,7 @@ import {
   AP_COST,
   canAfford,
   DEFEND_BONUS,
+  FLEE_DC,
   fleeCombat,
   passPlayerTurn,
   performAttack,
@@ -15,7 +16,7 @@ import {
   TURN_AP,
   type CombatSession,
 } from './combat'
-import { isEncounterResolved, moveToNode } from './exploration'
+import { isEncounterResolved } from './exploration'
 import { initializeGame } from './initializeGame'
 import { modifier } from './dice'
 import { createSeededRng } from './rng'
@@ -133,18 +134,25 @@ describe('AP 경제 — 스펙 게이트 (RULES.md 4절 비용표, decisions/001
     expect(() => spendAp({ ...combat, status: 'fled' }, 'item')).toThrow()
   })
 
-  it('아이템 사용(1 AP) 후 도망(2 AP)이 같은 턴에 가능하다 — 조합 확인', () => {
+  it('아이템 사용(1 AP) 후 도망(2 AP)이 같은 턴에 가능하다 — 조합 확인 (판정 성공 시 이탈)', () => {
     const { state, combat } = playerTurnCombat()
     const afterItem = spendAp(combat, 'item')
     expect(afterItem.ap).toBe(2)
-    const fled = fleeCombat(state, afterItem)
-    expect(fled.combat.status).toBe('fled')
+    // 성공 시드 탐색 — 도망은 운 판정 (4절 개정). 성공 케이스로 조합을 확인한다
+    for (let seed = 0; seed < 50; seed++) {
+      const fled = fleeCombat(createSeededRng(seed), state, afterItem)
+      if (fled.check.success) {
+        expect(fled.combat.status).toBe('fled')
+        return
+      }
+    }
+    throw new Error('시드 50개에서 도망 성공이 없다 — DC·수정치 확인')
   })
 
   it('잔여 AP < 2면 도망칠 수 없다 (fleeCombat도 비용을 문다)', () => {
     const { state, combat } = playerTurnCombat()
     const afterDefend = spendAp(combat, 'defend') // 잔여 1
-    expect(() => fleeCombat(state, afterDefend)).toThrow()
+    expect(() => fleeCombat(createSeededRng(1), state, afterDefend)).toThrow()
   })
 
   it('passPlayerTurn(대기)은 턴을 넘기며 AP를 리셋한다', () => {
@@ -208,44 +216,58 @@ describe('전투 진행 — 스펙 게이트 (시드 fan-out, RULES.md 4절)', (
     expect(exercised).toBeGreaterThanOrEqual(10) // 전투 시드가 충분히 시행됐는지
   })
 
-  it('도망하면 인카운터가 해소되고(재발동 없음) 몬스터 HP는 유지된다 (4절)', () => {
+  it('도망 굴림 스펙 게이트 — d20+운 ≥ DC 10, 성공만 이탈·해소, 실패는 AP만 소모 (4절 개정)', () => {
+    // RULES.md 4절 개정 (ali 확정 2026-08-07): 도망은 운 판정 성공 시에만 이탈.
+    // 시드 대량 주입 (decisions/0004) — 성공/실패 양쪽 경로와 판정식 정합을 검증한다
     const { state, nodeId, monsterId } = combatFixture()
-    const combat: CombatSession = { nodeId, monsterId, turn: 'player', ap: TURN_AP, status: 'ongoing' }
-    const fled = fleeCombat(state, combat)
-    expect(fled.combat.status).toBe('fled')
-    expect(isEncounterResolved(fled.state, nodeId)).toBe(true)
-    expect(fled.state.monsters[monsterId].hp).toBe(state.monsters[monsterId].hp)
+    let successes = 0
+    let failures = 0
+    for (let seed = 0; seed < 200; seed++) {
+      const combat: CombatSession = { nodeId, monsterId, turn: 'player', ap: TURN_AP, status: 'ongoing' }
+      const fled = fleeCombat(createSeededRng(seed), state, combat)
+      const ctx = `시드 ${seed}`
+      expect(fled.check.kind, ctx).toBe('flee')
+      expect(fled.check.dc, ctx).toBe(FLEE_DC)
+      // 판정식 정합 — d20 + 운 수정치 (2절 수정치 공식)
+      expect(fled.check.total, ctx).toBe(fled.check.roll + fled.check.modifier)
+      expect(fled.check.success, ctx).toBe(fled.check.total >= FLEE_DC)
+      expect(fled.combat.ap, ctx).toBe(TURN_AP - 2) // 성공·실패 모두 2 AP 소모
+      if (fled.check.success) {
+        successes++
+        expect(fled.combat.status, ctx).toBe('fled')
+        expect(isEncounterResolved(fled.state, nodeId), ctx).toBe(true) // 이탈 = 해소 (4절)
+        expect(fled.state.monsters[monsterId].hp, ctx).toBe(state.monsters[monsterId].hp)
+      } else {
+        failures++
+        expect(fled.combat.status, ctx).toBe('ongoing') // 실패 — 전투 지속
+        expect(fled.state, ctx).toBe(state) // 상태 불변 (AP는 세션 소유)
+        expect(isEncounterResolved(fled.state, nodeId), ctx).toBe(false)
+      }
+    }
+    expect(successes).toBeGreaterThan(0) // 두 경로 모두 시행됐는지
+    expect(failures).toBeGreaterThan(0)
   })
 
-  it('보스전 도망은 보스 노드를 해소하지 않고 직전 노드로 후퇴한다 (RULES.md 9절 — 소프트락 방지)', () => {
+  it('보스전에는 이탈이 없다 — fleeCombat이 거부한다 (RULES.md 9절 개정, ali 확정 2026-08-07)', () => {
     const base = initializeGame({ rng: createSeededRng(42), log: () => {} })
     const floor3 = base.map[2]
     const bossNodeId = floor3.endNodeId
-    // 3층 시작 노드에서 보스 노드로 진입한 상황을 구성
-    const staged: GameState = { ...base, currentFloor: 3, currentNodeId: floor3.startNodeId }
-    const entered = isEncounterResolved(staged, bossNodeId)
-    expect(entered).toBe(false)
-
+    const staged: GameState = { ...base, currentFloor: 3, currentNodeId: bossNodeId }
     const combat: CombatSession = { nodeId: bossNodeId, monsterId: base.boss.monsterId, turn: 'player', ap: TURN_AP, status: 'ongoing' }
-    const moved = { ...staged, currentNodeId: bossNodeId }
-    const fled = fleeCombat(moved, combat)
-
-    expect(fled.combat.status).toBe('fled')
-    expect(isEncounterResolved(fled.state, bossNodeId)).toBe(false) // 해소 안 됨
-    expect(fled.state.currentNodeId).toBe(floor3.startNodeId) // 직전(시작) 노드로 후퇴
-    // 재진입하면 보스전이 다시 발동한다 — 클리어 수단 유지
-    const reentered = moveToNode(fled.state, bossNodeId)
-    expect(reentered.ok).toBe(true)
-    expect(reentered.triggered).toMatchObject({ kind: 'boss', monsterId: base.boss.monsterId })
+    expect(() => fleeCombat(createSeededRng(1), staged, combat)).toThrow()
   })
 
   it('종결된 전투에는 공격/도망/몬스터 턴을 시도할 수 없다', () => {
     const { state, nodeId, monsterId } = combatFixture()
     const rng = createSeededRng(7)
     const combat: CombatSession = { nodeId, monsterId, turn: 'player', ap: TURN_AP, status: 'ongoing' }
-    const fled = fleeCombat(state, combat)
+    let fled = fleeCombat(createSeededRng(11), state, combat)
+    for (let seed = 12; !fled.check.success && seed < 60; seed++) {
+      fled = fleeCombat(createSeededRng(seed), state, combat)
+    }
+    expect(fled.combat.status).toBe('fled')
     expect(() => performAttack(fled.state, fled.combat, rng)).toThrow()
-    expect(() => fleeCombat(fled.state, fled.combat)).toThrow()
+    expect(() => fleeCombat(rng, fled.state, fled.combat)).toThrow()
     expect(() => performMonsterTurn(fled.state, { ...fled.combat, turn: 'monster' }, rng)).toThrow()
   })
 })

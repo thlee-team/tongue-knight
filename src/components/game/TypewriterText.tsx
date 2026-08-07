@@ -10,16 +10,22 @@ interface TypewriterTextProps {
   text: string
   /** 문자당 공개 간격(ms) — 기본 24ms (한 문장 ≈ 1초 안팎) */
   charIntervalMs?: number
-  /** 타이핑 완료 통지 (스킵·reduced-motion 포함) — 나레이션 게이트(FX 큐 보류 해제)의 신호 */
+  /** 타이핑 완료 통지 (스킵·reduced-motion 포함) — 발화 재생기 typingDone(①→②)의 신호 */
   onDone?: (text: string) => void
   /** 외부 스킵 신호 — 값이 바뀔 때마다 클릭 스킵과 동일하게 즉시 전체 공개 (Space 바인딩) */
   skipSeq?: number
   /** true면 이번 텍스트를 타이핑 없이 즉시 전체 표시 — 재방문 노드 도착 나레이션 (ali 요청) */
   instant?: boolean
+  /**
+   * 발화 식별자 (재생기 cycleSeq) — 값이 바뀌면 **같은 문구여도** 새 발화로 재낭독하고
+   * 완료를 다시 통지한다 (빈 노드끼리 층 분위기 문구가 동일하면 텍스트 비교만으로는
+   * 도착 낭독이 생략되어 사이클이 교착된다 — 舊 sceneResetArmed와 같은 문제의 해법)
+   */
+  runSeq?: number
   className?: string
 }
 
-export default function TypewriterText({ text, charIntervalMs = 24, onDone, skipSeq = 0, instant = false, className }: TypewriterTextProps) {
+export default function TypewriterText({ text, charIntervalMs = 24, onDone, skipSeq = 0, instant = false, runSeq = 0, className }: TypewriterTextProps) {
   const reducedMotion = useReducedMotion() ?? false
   // 코드 포인트 단위 분해 — 한글·이모지 등 서러게이트 쌍이 반쪽으로 잘리지 않는다
   const chars = useMemo(() => Array.from(text), [text])
@@ -37,11 +43,19 @@ export default function TypewriterText({ text, charIntervalMs = 24, onDone, skip
     // 연장이면 count 유지 — 완료 상태였다면 덧붙은 구간부터 타이핑이 재개된다
   }
 
+  // 발화 교체 신호 — 같은 문구의 새 발화는 처음부터 재낭독한다 (텍스트가 바뀐 경우는
+  // 위 텍스트 교체 블록이 이미 처리 — 여기는 "텍스트 동일 + 새 발화"만 담당)
+  const [prevRunSeq, setPrevRunSeq] = useState(runSeq)
+  if (prevRunSeq !== runSeq) {
+    setPrevRunSeq(runSeq)
+    if (prevText === text) setCount(reducedMotion || instant ? chars.length : 0)
+  }
+
   // 외부 스킵 신호 — 같은 렌더 중 조정 패턴 (텍스트 교체와 동시에 오면 교체 리셋이 우선)
   const [prevSkipSeq, setPrevSkipSeq] = useState(skipSeq)
   if (prevSkipSeq !== skipSeq) {
     setPrevSkipSeq(skipSeq)
-    if (prevText === text) setCount(chars.length)
+    if (prevText === text && prevRunSeq === runSeq) setCount(chars.length)
   }
 
   useEffect(() => {
@@ -56,15 +70,16 @@ export default function TypewriterText({ text, charIntervalMs = 24, onDone, skip
       })
     }, charIntervalMs)
     return () => window.clearInterval(timer)
-  }, [text, chars.length, charIntervalMs, reducedMotion])
+  }, [text, runSeq, chars.length, charIntervalMs, reducedMotion])
 
   const typing = count < chars.length
 
-  // 완료 통지 — 타이핑이 끝난 텍스트를 부모(나레이션 게이트)에 알린다.
+  // 완료 통지 — 타이핑이 끝난 텍스트를 부모(발화 재생기)에 알린다.
+  // runSeq 의존 포함: 같은 문구의 새 발화도 완료를 다시 통지해야 사이클이 진행된다.
   // onDone은 안정 참조를 전달할 것 (컨테이너 useCallback) — 재생성되면 재통지된다
   useEffect(() => {
     if (!typing) onDone?.(text)
-  }, [typing, text, onDone])
+  }, [typing, text, onDone, runSeq])
   return (
     // 타이핑 중 클릭 = 스킵 (버튼 대신 본문 자체 — 대사창 관례). 완료 후에는 무반응
     <p

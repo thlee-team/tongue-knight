@@ -64,13 +64,18 @@ export type FxEvent =
   | { type: 'damage'; amount: number }
   /** 회복 — HP 바 녹색 글로우 */
   | { type: 'heal'; amount: number }
+  /** 능력치 영구 상승 — 회복과 같은 연출 어휘(녹색 팝·스파클·비네트)를 쓰되 HP 표기·
+      HP 미터 반영이 없다 (말빨의 비약 "+2 HP" 오표기 — ali 리포트 2026-08-07 실플레이 2R).
+      label은 능력치 표시 이름 (core STAT_LABELS — "말빨" 등) */
+  | { type: 'stat-gain'; amount: number; label: string }
   /** 노드 이동 — 씬 짧은 암전 스텝 + 걸음 줌 (즉시 전환 체감 보완 — ali UI 폴리싱 ③).
       층 전환(floor-transition)의 경량판: 같은 층 내 이동에만 붙는다 */
   | { type: 'move-transition' }
   /** 층 전환 — 암전 → 층 타이틀 카드 → 페이드인 */
   | { type: 'floor-transition'; floor: 1 | 2 | 3; floorName: string }
-  /** 보스 등장 — 화면 진동 + 일러스트 줌인 + 보스 대사 단독 출력 */
-  | { type: 'boss-intro'; monsterName: string; line: string }
+  /** 보스 등장 — 화면 진동 + 일러스트 줌인 + "보스와 조우했다" 배너 (등장 서술 낭독은
+      GM 발화가 담당한다 — 중복 표기 제거, ali 확정 2026-08-07) */
+  | { type: 'boss-intro'; monsterName: string }
 
 /**
  * 나레이션 게이트 대상 — 씬 서술이 빌드업이고 이 연출이 그 결말인 이벤트들 (ali 기획:
@@ -171,6 +176,9 @@ export function fxDuration(event: FxEvent, reducedMotion: boolean): number {
     case 'damage':
       return reducedMotion ? 300 : 600
     case 'heal':
+      return reducedMotion ? 300 : 900
+    case 'stat-gain':
+      // 회복과 같은 페이스 — 수치 팝 + 스파클 상승 한 고동
       return reducedMotion ? 300 : 900
     case 'move-transition':
       // 암전 유지 → 걸음 줌과 함께 새 장소 공개 (탐사 페이스를 해치지 않는 길이)

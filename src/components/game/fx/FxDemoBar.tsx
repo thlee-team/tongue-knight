@@ -46,9 +46,10 @@ export default function FxDemoBar({ fx, onPreview, onOpenChange, onToggleVerdict
     ['단서 획득', () => fx.playNow({ type: 'note-gain', texts: ['벽에 "월급날이 대체 언제야"라는 낙서가 새겨져 있다.'] })],
     ['피해', () => fx.playNow({ type: 'damage', amount: 5 })],
     ['회복', () => fx.playNow({ type: 'heal', amount: 8 })],
+    ['능력치 상승', () => fx.playNow({ type: 'stat-gain', amount: 2, label: '말빨' })],
     ['이동 전환', () => fx.playNow({ type: 'move-transition' })],
     ['층 전환', () => fx.playNow({ type: 'floor-transition', floor: 2, floorName: '중앙 갱도' })],
-    ['보스', () => fx.playNow({ type: 'boss-intro', monsterName: '두목', line: '두목이 어둠에서 걸어 나온다. "겁도 없이 여기까지 기어들어 왔군."' })],
+    ['보스', () => fx.playNow({ type: 'boss-intro', monsterName: '두목' })],
     // '설득 시퀀스' 데모 제거 — 승인과 주사위는 한 세트가 아니다: 승인 후 굴림 여부는
     // 유저가 확정한다 (주사위 대기 국면 — STATE ali-0803e, khai 조율)
     ['로딩 화면', () => onPreview('loading')],

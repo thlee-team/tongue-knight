@@ -28,6 +28,9 @@ export interface RollDecision {
   dc: number
   /** 전투 중 굴림의 AP 비용 (RULES.md 4절 개정 — 차감은 굴림 시점, 파기는 무비용). 전투 밖은 undefined */
   apCost?: number
+  /** 승인 서술 — 굴림 성공 시의 기대 전개. 낭독하지 않고 이 카드가 표시를 전담한다
+      (ali 확정 2026-08-07 — 결과 예측 정보라 판정 대기 카드의 영역) */
+  expected?: string
   onRoll: () => void
   onDecline: () => void
 }
@@ -99,6 +102,11 @@ export default function GmPendingCard({ verdict = null, decision = null }: GmPen
             <span className="font-pixel text-xs tracking-wider text-[--lantern]">
               승인 — 판정 준비 (DC {decision.dc})
             </span>
+            {decision.expected !== undefined && (
+              <p className="font-pixel max-h-24 overflow-y-auto whitespace-pre-line text-center text-xs leading-relaxed text-[--ink-pale]">
+                {decision.expected}
+              </p>
+            )}
             <button
               type="button"
               className="btn-pixel btn-pixel-sm btn-pixel-strong"

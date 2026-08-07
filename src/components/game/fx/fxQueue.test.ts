@@ -82,7 +82,7 @@ describe('fxQueue', () => {
       damage,
       { type: 'heal', amount: 8 },
       { type: 'floor-transition', floor: 2, floorName: '중앙 갱도' },
-      { type: 'boss-intro', monsterName: '두목', line: '겁도 없이 여기까지?' },
+      { type: 'boss-intro', monsterName: '두목' },
     ]
     for (const event of events) {
       expect(fxDuration(event, false), event.type).toBeGreaterThan(0)
@@ -141,7 +141,7 @@ describe('fxQueue — 나레이션 게이트 (서술 타이핑 후 연출 — al
     expect(isNarrationGatedFx(alert)).toBe(true)
     expect(isNarrationGatedFx(popIn)).toBe(true)
     expect(isNarrationGatedFx({ type: 'trap-alert' })).toBe(true)
-    expect(isNarrationGatedFx({ type: 'boss-intro', monsterName: '두목', line: '…' })).toBe(true)
+    expect(isNarrationGatedFx({ type: 'boss-intro', monsterName: '두목' })).toBe(true)
     expect(isNarrationGatedFx({ type: 'item-gain', names: ['은 조각'] })).toBe(true)
     expect(isNarrationGatedFx({ type: 'note-gain', texts: ['벽에 낙서가 새겨져 있다.'] })).toBe(true)
     expect(isNarrationGatedFx(dice)).toBe(false)

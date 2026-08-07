@@ -3,7 +3,7 @@
 // 로그 텍스트 패턴 매칭 금지 — 구조화 데이터(cue·check·amount·target·토큰 태그)만
 // 해석한다 (docs/UI-STORE-GUIDE.md 4절 FX 소비 규약).
 
-import { plainText, type LogEntry, type TaggedToken } from '@/core/log'
+import { STAT_LABELS, type LogEntry, type TaggedToken } from '@/core/log'
 import type { FxEvent } from './fxEvents'
 
 /**
@@ -17,6 +17,7 @@ const DICE_FX: Record<string, { label: string; variant: 'full' | 'quick' }> = {
   trapDisarm: { label: '해제', variant: 'full' },
   attack: { label: '공격', variant: 'quick' },
   trapEvade: { label: '회피', variant: 'quick' },
+  flee: { label: '도망', variant: 'full' }, // 유저 결정 굴림 — 정식 롤 (4절 개정)
 }
 
 export interface LogFxContext {
@@ -30,7 +31,8 @@ export function fxEventsFromEntry(entry: LogEntry, ctx: LogFxContext): FxEvent[]
   const events: FxEvent[] = []
   if (entry.cue?.type === 'verdict') events.push({ type: 'verdict', verdict: entry.cue.verdict })
   if (entry.cue?.type === 'boss-intro') {
-    events.push({ type: 'boss-intro', monsterName: ctx.bossName, line: plainText(entry) })
+    // 등장 서술 낭독은 GM 발화(패널)가 담당 — 연출은 줌인+배너만 (중복 표기 제거)
+    events.push({ type: 'boss-intro', monsterName: ctx.bossName })
   }
   // 함정 발견 cue — 지각 판정이 폐지되어(RULES.md 5절) 굴림 토큰이 없다. 이 줄이 유일한
   // 돌입 신호이고, 함정은 항상 발견되므로 발동(떨림)이 아니라 경고(발밑 인지)로 받는다
@@ -99,7 +101,9 @@ export function fxEventsFromEntry(entry: LogEntry, ctx: LogFxContext): FxEvent[]
       if (token.target === 'monster') events.push({ type: 'monster-hit', amount: token.amount })
     }
     if (token.tag === 'heal' && token.amount !== undefined) {
-      events.push({ type: 'heal', amount: token.amount }) // amount 없는 heal 토큰은 HP 표시용
+      // stat 동봉 = 능력치 상승 (HP가 아니다) — 회복 어휘를 빌리되 HP 표기·미터 반영 없음
+      if (token.stat !== undefined) events.push({ type: 'stat-gain', amount: token.amount, label: STAT_LABELS[token.stat] })
+      else events.push({ type: 'heal', amount: token.amount }) // amount 없는 heal 토큰은 HP 표시용
     }
   }
   return events

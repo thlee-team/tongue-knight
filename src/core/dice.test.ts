@@ -45,8 +45,9 @@ describe('판정별 스탯 매핑 — RULES.md 2절', () => {
 
   // 지각 판정 폐지 (RULES.md 5절 개정 — decisions/0023). 판정 종류가 되살아나면
   // 함정 진입에 굴림이 다시 생긴 것이므로 여기서 막는다
-  it('지각은 판정 종류가 아니다 — 함정은 진입 즉시 발견된다', () => {
-    expect(Object.keys(CHECK_STAT)).toEqual(['negotiation', 'trapDisarm', 'trapEvade'])
+  it('판정 종류 전수 — 지각 없음(함정 즉시 발견), 도망은 운 (4절 개정 2026-08-07)', () => {
+    expect(Object.keys(CHECK_STAT)).toEqual(['negotiation', 'trapDisarm', 'trapEvade', 'flee'])
+    expect(CHECK_STAT.flee).toBe('luck')
   })
 })
 
