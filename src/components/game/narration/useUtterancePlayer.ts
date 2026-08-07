@@ -180,7 +180,6 @@ export function useUtterancePlayer(input: UtterancePlayerInput): UtterancePlayer
   const [run, setRun] = useState<FxRun | null>(null)
   const [seqCounter, setSeqCounter] = useState(0)
   const [boundary, setBoundary] = useState(fxCutoffId)
-  const [pointer, setPointer] = useState(fxCutoffId)
   const [annotations, setAnnotations] = useState<ReadonlyMap<number, FxAnnotation>>(() => new Map())
   // 임시 어댑터 상태 diff 추적 (기존 useLiveFx와 동일 소스 — cue 신설 전)
   const [floorTrack, setFloorTrack] = useState(floor)
@@ -197,7 +196,6 @@ export function useUtterancePlayer(input: UtterancePlayerInput): UtterancePlayer
   // ── 렌더 중 파생 조정 ① — 새 게임·로드 경계 리셋 ──
   if (boundary !== fxCutoffId) {
     setBoundary(fxCutoffId)
-    setPointer(fxCutoffId)
     setAnnotations(new Map())
     setFloorTrack(floor)
     setEncounterTrack(null)
@@ -207,10 +205,13 @@ export function useUtterancePlayer(input: UtterancePlayerInput): UtterancePlayer
   }
 
   // ── 렌더 중 파생 조정 ② — 로그 diff 공급 + 임시 신호 주석 ──
-  const lastLogId = log.length > 0 ? log[log.length - 1].id : pointer
-  if (boundary === fxCutoffId && lastLogId > pointer) {
-    const batch = log.filter((e) => e.id > pointer)
-    setPointer(lastLogId)
+  // 공급 경계는 순수 상태의 fedUpTo가 단일 소스다 — 별도 포인터 상태를 두면 어떤
+  // 경위로든 로그보다 앞서 나가는 순간 공급이 영구 차단된다 (실플레이 리포트
+  // 2026-08-07: 기록 정지·조우 미공급 — 탈동기화 계열의 구조적 차단).
+  // feed가 멱등(fedUpTo 필터)이라 같은 배치를 재시도해도 무해하며, 공급이 적용되면
+  // 배치가 비어 조정이 수렴한다
+  const batch = log.filter((e) => e.id > player.fedUpTo)
+  if (boundary === fxCutoffId && batch.length > 0) {
 
     const nextAnn = new Map(annotations)
     const teleportInBatch = batch.some((e) => e.cue?.type === 'teleport')
@@ -218,23 +219,28 @@ export function useUtterancePlayer(input: UtterancePlayerInput): UtterancePlayer
     const floorChanged = floor !== null && floorTrack !== null && floor !== floorTrack
     if (floorChanged && !teleportInBatch) {
       const target = batch.find(isFloorLine) ?? batch[0]
-      nextAnn.set(target.id, {
-        ...nextAnn.get(target.id),
-        before: [{ type: 'floor-transition', floor: floor!, floorName }],
-      })
+      // 멱등 — 수렴 재실행 시 중복 부착 방지 (같은 배치가 두 번 처리될 수 있다)
+      if (!nextAnn.get(target.id)?.before?.some((e) => e.type === 'floor-transition')) {
+        nextAnn.set(target.id, {
+          ...nextAnn.get(target.id),
+          before: [{ type: 'floor-transition', floor: floor!, floorName }],
+        })
+      }
     }
     if (floorTrack !== floor) setFloorTrack(floor)
     // 인카운터 개시 — 경고 → 팝인을 전투 개시(주도권) 라인 앞에 (encounter-start cue 신설 전)
     if (encounterKey !== null && encounterKey !== encounterTrack?.key && monsterId !== null) {
       const target = batch.find(isInitiativeLine) ?? batch[batch.length - 1]
-      nextAnn.set(target.id, {
-        ...nextAnn.get(target.id),
-        before: [
-          ...(nextAnn.get(target.id)?.before ?? []),
-          { type: 'encounter-alert' },
-          { type: 'encounter-start', kind: 'combat', monsterId, monsterName: monsterName ?? undefined },
-        ],
-      })
+      if (!nextAnn.get(target.id)?.before?.some((e) => e.type === 'encounter-start')) {
+        nextAnn.set(target.id, {
+          ...nextAnn.get(target.id),
+          before: [
+            ...(nextAnn.get(target.id)?.before ?? []),
+            { type: 'encounter-alert' },
+            { type: 'encounter-start', kind: 'combat', monsterId, monsterName: monsterName ?? undefined },
+          ],
+        })
+      }
     }
     // 처치 — 활성 전투가 사라졌고 상대 HP 0이면 마지막 라인에 붕괴 연출 (defeat cue 신설 전)
     if (
@@ -243,16 +249,18 @@ export function useUtterancePlayer(input: UtterancePlayerInput): UtterancePlayer
       (monsterHpById?.[encounterTrack.monsterId]?.hp ?? 1) <= 0
     ) {
       const target = batch[batch.length - 1]
-      nextAnn.set(target.id, {
-        ...nextAnn.get(target.id),
-        after: [
-          {
-            type: 'monster-defeat',
-            monsterId: encounterTrack.monsterId,
-            monsterName: encounterTrack.monsterName ?? undefined,
-          },
-        ],
-      })
+      if (!nextAnn.get(target.id)?.after?.some((e) => e.type === 'monster-defeat')) {
+        nextAnn.set(target.id, {
+          ...nextAnn.get(target.id),
+          after: [
+            {
+              type: 'monster-defeat',
+              monsterId: encounterTrack.monsterId,
+              monsterName: encounterTrack.monsterName ?? undefined,
+            },
+          ],
+        })
+      }
     }
     setAnnotations(nextAnn)
     // 엔딩 국면의 서술(에필로그)은 전용 화면 영역 — 낭독 없이 즉시 전달 (6절)
@@ -324,9 +332,12 @@ export function useUtterancePlayer(input: UtterancePlayerInput): UtterancePlayer
       queueLen: player.queue.length,
       cur: player.current ? (player.current.head ? `head:${player.current.head.id}` : 'orphan') : null,
       delivered: player.deliveredUpTo,
+      fedUpTo: player.fedUpTo,
+      syntheticFedUpTo: player.syntheticFedUpTo,
+      boundary,
       run: run ? { key: run.key, index: run.index, types: run.events.map((e) => e.type) } : null,
     }
-  }, [player, run])
+  }, [player, run, boundary])
 
   // ── 파생 값 (렌더 중 계산 — 상태 캐시 없음) ──
   const playerIdle = isIdle(player) && run === null

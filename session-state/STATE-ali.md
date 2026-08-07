@@ -61,6 +61,13 @@
   이탈(해소 판정 기존 유지), 실패 시 AP만 소모·전투 지속. **보스전 이탈 불가**
   (RULES 9절 개정 — 직전 노드 후퇴 규약 폐지, core fleeCombat 가드 + UI 버튼
   미노출). 시드 200개 스펙 게이트 테스트 포함
+- **실플레이 3R — 공급 정지 버그 수정 (2026-08-07 ali 리포트 + __uttState 캡처)**:
+  증상 = 재생기 유휴인데 새 로그(묘사 후속 조우 등)가 공급되지 않아 기록 정지·
+  패널 잔류. 원인 계열 = 훅의 별도 공급 포인터 상태가 로그보다 앞서 나가면 feed가
+  영구 차단되는 탈동기화. **포인터 상태를 제거하고 순수 상태의 fedUpTo(공급
+  워터마크)를 단일 소스로 전환** — 탈동기화가 구조적으로 불가능해짐 (feed 멱등이라
+  같은 배치 재시도 무해). 임시 신호 주석도 멱등 가드 추가. __uttState에 fedUpTo·
+  boundary 등 계측 확장
 - **컴포넌트 테스트 환경 추가 (ali 승인)** — jsdom + @testing-library/react
   (devDependency). 파일 단위 `@vitest-environment jsdom` docblock — 기본 환경은
   node 유지. useUtterancePlayer 훅 테스트 4건 (StrictMode 이중 렌더·dice prelude·
