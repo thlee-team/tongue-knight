@@ -8,7 +8,7 @@
  * mock/LLM을 고른다. 지연 회수가 없으면 링크로 들어온 첫 판이 체험 모드로 뜬다.
  */
 
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { adoptAccessCodeFromUrl, clearAccessCode, getAccessCode, hasAccessCode, setAccessCode } from './relayAuth'
 
 const gotoWithSearch = (search: string) => window.history.replaceState(null, '', `/${search}`)
@@ -50,9 +50,18 @@ describe('getAccessCode — 지연 회수', () => {
     expect(window.location.search).toBe('')
   })
 
-  it('이미 보관돼 있으면 URL을 보지 않는다 — 새로고침·이어하기에도 유지', () => {
+  it('보관값이 있어도 URL이 이긴다 — 다른 코드로 갈아타는 유일한 수단', () => {
     setAccessCode('stored-abc123')
-    gotoWithSearch('?k=other-code')
+    gotoWithSearch('?k=fresh-link-code')
+    expect(getAccessCode()).toBe('fresh-link-code')
+    // 회수했으니 다음부터는 보관값으로 유지된다
+    gotoWithSearch('')
+    expect(getAccessCode()).toBe('fresh-link-code')
+  })
+
+  it('URL이 없으면 보관값을 유지한다 — 새로고침·이어하기', () => {
+    setAccessCode('stored-abc123')
+    gotoWithSearch('?seed=7')
     expect(getAccessCode()).toBe('stored-abc123')
   })
 
@@ -68,5 +77,35 @@ describe('setAccessCode / clearAccessCode', () => {
     expect(getAccessCode()).toBe('manual-abc123')
     clearAccessCode()
     expect(getAccessCode()).toBeNull()
+  })
+})
+
+describe('.env 폴백 (VITE_GM_ACCESS_CODE)', () => {
+  beforeEach(() => {
+    vi.stubEnv('VITE_GM_ACCESS_CODE', 'env-abc123')
+  })
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('URL도 보관값도 없으면 .env 코드를 쓴다 — 개발 중 매번 링크를 타지 않으려는 편의', () => {
+    expect(getAccessCode()).toBe('env-abc123')
+    expect(hasAccessCode()).toBe(true)
+  })
+
+  it('URL 값이 있으면 .env는 무시된다', () => {
+    gotoWithSearch('?k=url-abc123')
+    expect(getAccessCode()).toBe('url-abc123')
+  })
+
+  it('화면 입력값이 있으면 .env는 무시된다', () => {
+    setAccessCode('manual-abc123')
+    expect(getAccessCode()).toBe('manual-abc123')
+  })
+
+  it('입력값을 지우면 .env로 되돌아간다', () => {
+    setAccessCode('manual-abc123')
+    clearAccessCode()
+    expect(getAccessCode()).toBe('env-abc123')
   })
 })

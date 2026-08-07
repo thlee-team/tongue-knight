@@ -83,8 +83,8 @@ export function currentGmSetup(): GmSetup {
   return resolveGmSetup({
     mode: import.meta.env.VITE_GM_MODE as string | undefined,
     relayUrl: import.meta.env.VITE_GM_RELAY_URL as string | undefined,
-    // VITE_GM_AUTH_MODE는 dev 서버가 중계를 세울 때만 채워진다 (vite.config.ts define)
-    localRelay: IS_DEV && Boolean(import.meta.env.VITE_GM_AUTH_MODE),
+    // dev 서버가 프록시를 세웠을 때만 채워진다 (vite.config.ts define, serve 한정)
+    localRelay: IS_DEV && Boolean(import.meta.env.VITE_GM_LOCAL_RELAY),
     accessCode: hasAccessCode(),
     test: import.meta.env.MODE === 'test',
   })

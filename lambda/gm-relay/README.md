@@ -58,7 +58,7 @@ GM) 전환 신호**로 쓴다. 에러 화면 대신 게임이 계속되어야 �
 
 | 이름 | 필수 | 설명 |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | ✅ | API 키 또는 OAuth 토큰(`sk-ant-oat…`, 자동 판별) |
+| `ANTHROPIC_API_KEY` | ✅ | **API 키(`sk-ant-api…`)를 쓴다** — 아래 참고 |
 | `SESSION_SECRET` | ✅ | 세션 토큰 서명 키. 32자 이상 랜덤 |
 | `ACCESS_CODES` | ✅ | `{"<코드>":"submission","<코드>":"dev","<코드>":"public"}` |
 | `TIER_LIMITS` | | 등급별 상한. `{"submission":{"dailySessions":40,"sessionCalls":250,"sessionOutputTokens":200000}, …}` |
@@ -71,6 +71,13 @@ GM) 전환 신호**로 쓴다. 에러 화면 대신 게임이 계속되어야 �
 
 미설정 기본값(`DEFAULT_LIMITS`)은 하루 20세션 / 판당 300호출 / 20만 출력 토큰이다.
 **실제 값은 1플레이 실측 비용을 잰 뒤 정한다.**
+
+> ⚠️ **중계 자격증명은 API 키여야 한다 — 선택지가 아니라 제약이다.**
+> OAuth 토큰(`sk-ant-oat…`)은 첫 system 블록에 전용 접두가 있어야 상위 모델이 열리는데
+> (없으면 `429`), 그 블록은 **프롬프트**라 중계가 아니라 클라이언트가 만든다. 중계만
+> OAuth로 바꾸면 어긋나고, 그 사고는 에러 없이 프롬프트만 조용히 오염시킨다. 공개
+> 서비스에는 spend limit을 걸 수 있는 API 키가 어차피 더 맞다.
+> (로컬 개발의 `local` 모드는 OAuth 토큰을 그대로 쓸 수 있다 — dev 서버가 판별한다)
 
 ## DynamoDB 테이블
 

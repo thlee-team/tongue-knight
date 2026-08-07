@@ -21,14 +21,22 @@ export default defineConfig(({ mode, command }) => {
   return {
     plugins: [react(), tailwindcss()],
     base: mode === 'production' ? '/tongue-knight/' : '/',
-    // 자격증명 "유형"만 클라이언트에 노출 — OAuth 모드는 드라이버가 전용 system 접두를
-    // 붙여야 상위 모델이 열린다 (anthropic-auth OAUTH_SYSTEM_PREFIX). 값 자체는 비밀 아님.
-    // **dev 서버(serve) 한정** — 빌드에 넣으면 빌드 머신의 자격증명 유형이 배포물에
-    // 박힌다 (프로덕션 동작을 로컬 .env가 결정 — 셀프리뷰 P1). 프로덕션은 빌드 환경의
-    // 일반 VITE_GM_AUTH_MODE 변수로 명시 설정한다 (.env.example)
+    // 로컬 중계(local 모드) 전용 신호 2종. **사람이 .env에 적는 값이 아니다** — dev 서버가
+    // 자기 상태를 클라이언트에 알려주는 것이라 여기서만 주입한다. 비밀 값도 아니다.
+    //
+    //   LOCAL_RELAY  프록시가 실제로 섰는가. 자격증명이 없으면 서지 않으므로(server.proxy)
+    //                이 값이 곧 "local 모드를 켜도 되는가"다
+    //   LOCAL_AUTH   그 자격증명의 유형. 로컬 중계는 본문을 건드리지 않는 순수 프록시라
+    //                OAuth system 접두를 클라이언트가 붙여야 한다 (원격 중계는 람다가 붙인다)
+    //
+    // **serve 한정** — 빌드에 넣으면 빌드 머신의 로컬 .env가 배포물의 동작을 결정한다
+    // (셀프리뷰 P1). 프로덕션 빌드에서 이 값들은 undefined이고, 그래야 맞다.
     define:
       command === 'serve'
-        ? { 'import.meta.env.VITE_GM_AUTH_MODE': JSON.stringify(credential ? (isOauth ? 'oauth' : 'api-key') : '') }
+        ? {
+            'import.meta.env.VITE_GM_LOCAL_RELAY': JSON.stringify(credential ? 'true' : ''),
+            'import.meta.env.VITE_GM_LOCAL_AUTH': JSON.stringify(credential ? (isOauth ? 'oauth' : 'api-key') : ''),
+          }
         : undefined,
     resolve: {
       alias: {

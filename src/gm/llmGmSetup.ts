@@ -36,12 +36,17 @@ const SCENARIO = scenarioSample.replace(/^<!--[\s\S]*?-->\s*/, '').trim()
 const MODEL = (import.meta.env.VITE_GM_MODEL as string | undefined) || 'claude-sonnet-5'
 
 function createEngine(baseURL: string, needsSession: boolean): PromptEngine {
-  // OAuth 자격증명은 전용 system 접두가 필요하다 — 유형은 vite.config.ts define이 알려준다
-  const authMode = import.meta.env.VITE_GM_AUTH_MODE === 'oauth' ? 'oauth' : 'api-key'
+  // OAuth 자격증명은 전용 system 접두가 필요하다. 누가 붙이는지가 중계 종류에 따라 다르다:
+  //
+  //   relay  람다가 붙인다. 자격증명을 가진 쪽이 판단하는 게 맞고, 클라이언트에 맡기면
+  //          중계의 키 유형과 어긋날 수 있는데 그 사고는 프롬프트만 조용히 오염시킨다
+  //   local  dev 프록시는 본문을 건드리지 않는 순수 프록시라 여기서 붙여야 한다.
+  //          유형은 dev 서버가 로컬 .env를 보고 알려준다 (vite.config.ts define)
+  const authMode = !needsSession && import.meta.env.VITE_GM_LOCAL_AUTH === 'oauth' ? 'oauth' : 'api-key'
   const client = new Anthropic({
     baseURL,
     // 실제 자격증명은 중계가 주입한다 — SDK 생성 요건을 채우는 자리표시 값
-    ...(authMode === 'oauth' ? { authToken: 'relay' } : { apiKey: 'relay' }),
+    apiKey: 'relay',
     dangerouslyAllowBrowser: true,
     // 세션 토큰은 판마다 바뀌므로 생성 시점에 고정할 수 없다 — 요청 직전에 주입한다.
     // dev 로컬 중계에는 /session이 없으므로(vite.config.ts는 순수 프록시) 건너뛴다.

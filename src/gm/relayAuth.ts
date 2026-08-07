@@ -69,19 +69,28 @@ export function adoptAccessCodeFromUrl(): boolean {
 }
 
 /**
- * 보관된 코드. 없으면 **그 자리에서 URL 회수를 시도한다.**
+ * 유효한 접근 코드. 우선순위는 **URL > 보관값 > .env**다.
  *
- * 호출 순서에 기대지 않기 위해서다: `main.tsx`가 `adoptAccessCodeFromUrl()`을 본문 첫 줄에
- * 두어도, ES 모듈 import는 호이스팅되어 `App → gameStore`가 **먼저** 평가된다. 스토어는
- * 모듈 평가 시점에 `createGmClient()`로 mock/LLM을 고르므로, 지연 회수가 없으면 링크로
- * 들어온 첫 판이 체험 모드로 떠 버린다.
+ *   URL(?k=)    새로 받은 링크가 항상 이긴다 — 다른 코드로 갈아타는 유일한 수단
+ *   보관값       URL로 들어왔거나 화면에서 입력한 값 (localStorage)
+ *   .env         `VITE_GM_ACCESS_CODE`. 개발 중 매번 링크를 타지 않으려는 편의 장치라
+ *                가장 낮다. 사람이 명시적으로 준 값(URL·화면)이 있으면 무시된다
+ *
+ * URL 회수는 여기서 **지연 수행**한다. `main.tsx`가 본문 첫 줄에서 회수해도 ES import
+ * 호이스팅으로 `App → gameStore`가 먼저 평가되고, 스토어는 그 시점에 mock/LLM을 고른다 —
+ * 순서에 기대면 링크로 들어온 첫 판이 체험 모드로 떠 버린다.
  */
 export function getAccessCode(): string | null {
-  if (typeof window === 'undefined') return null
-  const stored = readStoredCode()
-  if (stored) return stored
+  if (typeof window === 'undefined') return envAccessCode()
+  // URL에 코드가 있으면 보관값을 덮어쓴다 (이미 회수했으면 주소창이 비어 있어 무해)
   adoptAccessCodeFromUrl()
-  return readStoredCode()
+  return readStoredCode() ?? envAccessCode()
+}
+
+/** `.env`의 개발 편의 코드 — 빌드 시점에 번들로 들어가므로 개발용 코드만 넣는다 */
+function envAccessCode(): string | null {
+  const code = (import.meta.env.VITE_GM_ACCESS_CODE as string | undefined)?.trim()
+  return code ? code : null
 }
 
 function readStoredCode(): string | null {
@@ -99,6 +108,7 @@ export function setAccessCode(code: string): void {
   resetSessionGrant()
 }
 
+/** 보관값만 지운다 — `.env`에 코드가 있으면 그쪽으로 되돌아간다 */
 export function clearAccessCode(): void {
   if (typeof window === 'undefined') return
   try {
