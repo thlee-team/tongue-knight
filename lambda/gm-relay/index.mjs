@@ -25,15 +25,22 @@ const CREDENTIAL = (process.env.ANTHROPIC_API_KEY ?? '').trim()
 // (packages/prompt-engine/src/provider/anthropic-auth.ts, vite.config.ts의 dev 중계와 동일)
 const IS_OAUTH = CREDENTIAL.startsWith('sk-ant-oat') || CREDENTIAL.startsWith('sk-ant-ort')
 
-/** 접근 코드 → 등급. `{"<코드>":"jury","<코드>":"public"}` */
+/**
+ * 접근 코드 → 등급. `{"<코드>":"submission","<코드>":"dev","<코드>":"public"}`
+ *
+ * - `submission` 제출용 — 제출 문서(PDF)에 박힌다. 접수 마감 후에는 제출 내용을 바꿀 수
+ *   없으므로 **이 코드만은 교체 불가**다
+ * - `dev` 개발용 — 팀 내부 개발·테스트
+ * - `public` 공개용 — 사내 공유·시연. 유출되면 목록에서 빼면 된다
+ */
 const ACCESS_CODES = parseJsonEnv('ACCESS_CODES', {})
 
 /**
- * 등급별 상한. 등급을 나누는 이유는 **심사용 예산을 예약**하기 위해서다 —
- * 하나의 전역 상한만 두면 사내 공유분이 다 써버린 뒤 심사자가 폴백을 보게 된다.
+ * 등급별 상한. 등급을 나누는 이유는 **제출용 예산을 예약**하기 위해서다 —
+ * 하나의 전역 상한만 두면 개발·공유분이 다 써버린 뒤 심사자가 폴백을 보게 된다.
  * 그게 요금 폭탄보다 치명적이다.
  *
- * `{"jury":{"dailySessions":40,"sessionCalls":400,"sessionOutputTokens":300000}, ...}`
+ * `{"submission":{"dailySessions":40,"sessionCalls":250,"sessionOutputTokens":200000}, ...}`
  */
 const TIER_LIMITS = parseJsonEnv('TIER_LIMITS', {})
 

@@ -28,11 +28,15 @@ IP 기반 제한은 **의도적으로 넣지 않았다**. 심사자가 사내 �
 
 최악의 사고는 요금 폭탄이 아니라 **심사자가 들어왔는데 예산이 소진돼 mock 폴백을 보는
 것**이다. AI 활용이 심사 포인트인 대회에서 그건 치명적이다. 전역 상한 하나로 관리하면
-공유분이 다 써버린 뒤 이 사고가 난다.
+개발·공유분이 다 써버린 뒤 이 사고가 난다.
 
-- `jury` — 제출 문서(PDF)에 박히는 코드. **접수 마감 후에는 제출 내용을 바꿀 수 없으므로
-  이 코드는 교체 불가다.** 대신 예산을 예약받는다.
-- `public` — 사내 공유·시연용. 언제든 폐기·교체 가능.
+등급은 3종이고, 각 등급의 일일 카운터가 DynamoDB에서 분리되어 서로를 침범하지 않는다.
+
+| 등급 | 용도 | 성질 |
+|---|---|---|
+| `submission` | 제출용 — 제출 문서(PDF)에 박힌다 | **접수 마감 후 교체 불가.** 예산을 예약받는다 |
+| `dev` | 개발용 — 팀 내부 개발·테스트 | 개발하다 제출용 예산을 먹지 않게 분리 |
+| `public` | 공개용 — 사내 공유·시연 | 유출되면 목록에서 빼면 된다 |
 
 ## 엔드포인트
 
@@ -56,8 +60,8 @@ GM) 전환 신호**로 쓴다. 에러 화면 대신 게임이 계속되어야 �
 |---|---|---|
 | `ANTHROPIC_API_KEY` | ✅ | API 키 또는 OAuth 토큰(`sk-ant-oat…`, 자동 판별) |
 | `SESSION_SECRET` | ✅ | 세션 토큰 서명 키. 32자 이상 랜덤 |
-| `ACCESS_CODES` | ✅ | `{"<코드>":"jury","<코드>":"public"}` |
-| `TIER_LIMITS` | | `{"jury":{"dailySessions":40,"sessionCalls":400,"sessionOutputTokens":300000}}` |
+| `ACCESS_CODES` | ✅ | `{"<코드>":"submission","<코드>":"dev","<코드>":"public"}` |
+| `TIER_LIMITS` | | 등급별 상한. `{"submission":{"dailySessions":40,"sessionCalls":250,"sessionOutputTokens":200000}, …}` |
 | `USAGE_TABLE` | | DynamoDB 테이블명. **비우면 총량 집계가 꺼진다** (로컬 확인용) |
 | `ALLOWED_MODELS` | | 기본 `claude-sonnet-5,claude-haiku-4-5` |
 | `MAX_TOKENS_CAP` | | 기본 `8000` (엔진 craft 상한과 동일) |
