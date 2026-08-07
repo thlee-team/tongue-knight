@@ -92,7 +92,8 @@ export interface UtterancePlayerController {
   /** 현재 재생 중 연출 이벤트 + React key 시퀀스 (Scene/ScreenFxLayer 계약 유지) */
   fxEvent: FxEvent | null
   fxSeq: number
-  /** 발사 시작 횟수 — 이동 암전 베일 해제 기준 (③에서 씬 렌더 — 3절) */
+  /** 도착 서술 발화(서술 라인·합성 앰비언트·함정 발견)의 발사 횟수 — 이동 암전 베일
+      해제 기준 (③에서 씬 공개 — 3절. event 라인 발사는 세지 않는다 — Codex 리뷰 P1 PR #55) */
   fireSeq: number
   /** 미발사 수치의 미터 역보정 (표시 HP = 실제 + 대기 피해 − 대기 회복) */
   statAdjust: { player: number; monster: number }
@@ -187,6 +188,9 @@ export function useUtterancePlayer(input: UtterancePlayerInput): UtterancePlayer
     key: string
     monsterId: string
     monsterName: string | null
+    /** 마지막으로 관측한 상대 HP — 처치 시 실제 감소량(hpLoss)의 근거 (스토어 HP는
+        이미 0이라 여기서만 알 수 있다. Codex 리뷰 P1 PR #55 — 오버킬 역보정) */
+    hp: number
   } | null>(null)
   // 패널 표시 기억 — text: 현재 묶음의 확정 전문, prevText: 직전 묶음 전문 (prelude 동안 유지)
   const [panelMemo, setPanelMemo] = useState({ cycleSeq: 0, text: '', prevText: '' })
@@ -281,6 +285,10 @@ export function useUtterancePlayer(input: UtterancePlayerInput): UtterancePlayer
               type: 'monster-defeat',
               monsterId: encounterTrack.monsterId,
               monsterName: encounterTrack.monsterName ?? undefined,
+              // 실제 감소량 — 마지막 관측 HP(처치 직전)가 곧 이번 처치의 총 감소.
+              // 오버킬 막타의 원시 피해로 역보정하면 굴림 중 체력바가 피격 전 수치
+              // 너머로 차오른다 (Codex 리뷰 P1 PR #55)
+              hpLoss: encounterTrack.hp,
             },
           ],
         })
@@ -293,10 +301,19 @@ export function useUtterancePlayer(input: UtterancePlayerInput): UtterancePlayer
       setPlayer((p) => feed(p, batch, endingActive ? (e) => e.kind === 'narration' : undefined))
     }
   }
-  // 인카운터 추적 갱신 — 배치 유무와 무관 (로그 없는 해소·도망 대비, 기존 ref 갱신과 동형)
+  // 인카운터 추적 갱신 — 배치 유무와 무관 (로그 없는 해소·도망 대비, 기존 ref 갱신과 동형).
+  // 진행 중에는 HP 관측도 갱신한다 — 처치 렌더(활성 키가 사라진 순간)의 encounterTrack.hp가
+  // 곧 처치 직전 HP다 (위 defeat 주석의 hpLoss 근거)
   const encounterNow =
-    encounterKey !== null && monsterId !== null ? { key: encounterKey, monsterId, monsterName } : null
-  if ((encounterTrack?.key ?? null) !== (encounterNow?.key ?? null)) setEncounterTrack(encounterNow)
+    encounterKey !== null && monsterId !== null
+      ? { key: encounterKey, monsterId, monsterName, hp: monsterHpById?.[monsterId]?.hp ?? 0 }
+      : null
+  if (
+    (encounterTrack?.key ?? null) !== (encounterNow?.key ?? null) ||
+    (encounterTrack !== null && encounterNow !== null && encounterTrack.hp !== encounterNow.hp)
+  ) {
+    setEncounterTrack(encounterNow)
+  }
 
   const { current, phase } = player
 
@@ -310,7 +327,14 @@ export function useUtterancePlayer(input: UtterancePlayerInput): UtterancePlayer
   }
 
   // ── 렌더 중 파생 조정 ④ — 발사 시작 관측 (베일 해제 신호) ──
-  if (phase === 'firing' && fireMemo.cycleSeq !== player.cycleSeq) {
+  // 도착 서술 발화(서술 라인·합성 앰비언트·함정 발견)의 발사만 센다 — 층 이동 같은
+  // event 라인의 발사에서 베일이 걷히면 도착 묘사가 이미 밝아진 뒤에 낭독된다
+  // (Codex 리뷰 P1 PR #55. 이동류는 dispatchMove가 서술 라인 부재 시 앰비언트를
+  // 합성하므로 도착 서술 발화는 항상 정확히 하나 생긴다 — 같은 판별식)
+  const firedHead = current?.head ?? null
+  const arrivalFired =
+    firedHead !== null && (firedHead.kind === 'narration' || firedHead.cue?.type === 'trap-found')
+  if (phase === 'firing' && arrivalFired && fireMemo.cycleSeq !== player.cycleSeq) {
     setFireMemo({ cycleSeq: player.cycleSeq, count: fireMemo.count + 1 })
   }
 
@@ -390,6 +414,20 @@ export function useUtterancePlayer(input: UtterancePlayerInput): UtterancePlayer
   const currentFx = run !== null ? run.events[run.index] : null
   const futureEvents: FxEvent[] = run !== null ? run.events.slice(run.index + 1) : []
 
+  // 처치 잔류 — **대기 중**의 defeat 대상 몬스터만. 재생이 시작되면 대역 스프라이트
+  // (SceneFxLayer)가 이어받으므로 실물은 즉시 내린다 (이중 표시 방지 — ali 리포트)
+  let pendingDefeat: Extract<FxEvent, { type: 'monster-defeat' }> | null = null
+  for (const e of futureEvents) {
+    if (e.type === 'monster-defeat') pendingDefeat = e
+  }
+  if (pendingDefeat === null) {
+    for (const entry of unfired) {
+      const defeat = annotations.get(entry.id)?.after?.find((e) => e.type === 'monster-defeat')
+      if (defeat !== undefined && defeat.type === 'monster-defeat') pendingDefeat = defeat
+    }
+  }
+  const pendingDefeatMonsterId = pendingDefeat?.monsterId ?? null
+
   // 미터 역보정 — 미발사 라인 + 아직 시작 안 된 재생 이벤트 (이벤트 시작 시점에 반영)
   const entryAdjust = statAdjustOfEntries(unfired)
   let fxPlayer = 0
@@ -400,25 +438,15 @@ export function useUtterancePlayer(input: UtterancePlayerInput): UtterancePlayer
     if (e.type === 'monster-hit') fxMonster += e.amount
     if (e.type === 'monster-defeat') fxMonster += e.hpLoss ?? e.amount ?? 0
   }
-  const statAdjust = { player: entryAdjust.player + fxPlayer, monster: entryAdjust.monster + fxMonster }
+  let monsterAdjust = entryAdjust.monster + fxMonster
+  // 처치 대기 중에는 실제 감소량(hpLoss)이 상한 — 오버킬 막타의 원시 피해를 그대로
+  // 더하면 굴림 중 체력바가 피격 전 수치 너머로 차오른다 (Codex 리뷰 P1 PR #55).
+  // 행동은 대기열이 비어야 가능하므로(1절) 처치 배치 위에 다른 전투 배치가 쌓이지 않는다
+  if (pendingDefeat?.hpLoss !== undefined) monsterAdjust = Math.min(monsterAdjust, pendingDefeat.hpLoss)
+  const statAdjust = { player: entryAdjust.player + fxPlayer, monster: monsterAdjust }
 
   // 획득 연출 미발사 아이템 — 인벤토리 선반영 방지 (HP 역보정과 같은 원칙)
   const pendingGainItemIds = pendingItemGainIds(unfired)
-
-  // 처치 잔류 — **대기 중**의 defeat 대상 몬스터만. 재생이 시작되면 대역 스프라이트
-  // (SceneFxLayer)가 이어받으므로 실물은 즉시 내린다 (이중 표시 방지 — ali 리포트)
-  let pendingDefeatMonsterId: string | null = null
-  for (const e of futureEvents) {
-    if (e.type === 'monster-defeat') pendingDefeatMonsterId = e.monsterId ?? null
-  }
-  if (pendingDefeatMonsterId === null) {
-    for (const entry of unfired) {
-      const defeat = annotations.get(entry.id)?.after?.find((e) => e.type === 'monster-defeat')
-      if (defeat !== undefined && defeat.type === 'monster-defeat') {
-        pendingDefeatMonsterId = defeat.monsterId ?? null
-      }
-    }
-  }
 
   // 팝인 전 몬스터 숨김 — 경고 재생 중이거나 팝인이 아직 안 나온 동안 (기존 문법)
   const popInAhead =

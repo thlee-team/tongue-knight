@@ -157,6 +157,13 @@ export default function GameScreen({ vm, awaitingVerdict = false, narration, liv
   if (!narration.idle && scene.encounterActions.length > 0) {
     scene = { ...scene, encounterActions: [] }
   }
+  // 발화 진행 중에는 자유행동 제출·아이템 사용도 잠근다 — 진행 중 인풋은 스킵/다음뿐
+  // (DISPLAY-SPEC 1절: 대기열이 비어야 행동 가능. Codex 리뷰 P1 PR #55 — 씬 실드가
+  // 하단 패널을 덮지 않아 타이핑·▼ 대기 중 제출·사용이 기존 발화 사이에 끼어들었다)
+  const inputLocked = !narration.idle || moveVeil
+  const status = inputLocked
+    ? { ...vm.status, freeAction: { ...vm.status.freeAction, enabled: false } }
+    : vm.status
 
   // 진행 인풋 (▼ / 스킵) — 타이핑 중이면 빨리 감기, 대기 중이면 다음 발사 (2절 확정:
   // 진행 중 인풋은 스킵(①)과 다음(②)뿐)
@@ -265,7 +272,10 @@ export default function GameScreen({ vm, awaitingVerdict = false, narration, liv
         <AutoMapPanel map={vm.map} />
         <InventoryPanel
           inventory={vm.inventory}
-          onUse={actions.onUseItem}
+          // 발화 진행 중 사용 차단 — 다음 상태 전이가 기존 발화 사이에 끼어들지 않게 (위 inputLocked)
+          onUse={(slot) => {
+            if (!inputLocked) actions.onUseItem(slot)
+          }}
           // 획득 연출과 동기화된 슬롯 글로우 — 씬 칩 팝(SceneFxLayer)과 같은 이벤트 (⑦)
           gainNames={fxEvent?.type === 'item-gain' ? fxEvent.names : null}
         />
@@ -328,13 +338,13 @@ export default function GameScreen({ vm, awaitingVerdict = false, narration, liv
       <LogPanel log={vm.log} />
       {/* 하단 행: 자유행동(씬 아래·같은 세로축) + 상태(로그 아래 — 행동 선택 패널 자리로 이동) */}
       <FreeActionPanel
-        freeAction={vm.status.freeAction}
+        freeAction={status.freeAction}
         rejectPulse={verdictFx === 'reject'}
         preset={directivePreset}
         onSubmit={actions.onFreeAction}
       />
       <StatusPanel
-        status={vm.status}
+        status={status}
         portraitOverride={verdictFx === 'approve' ? 'pleased' : verdictFx === 'reject' ? 'flustered' : null}
         healGlow={fxEvent?.type === 'heal'}
         fxSeq={fxSeq}
