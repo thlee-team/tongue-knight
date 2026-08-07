@@ -152,6 +152,17 @@ describe('worldOperationSection — 권한 운용 잣대', () => {
     expect(body).toContain('주워 쓴 것으로 인정')
   })
 
+  // 실플레이 2026-08-07: 소지품을 놓고 온 행동이 승인됐는데 소모 정산이 없었다.
+  // 판단 축을 한 문장으로 못박는다 — 플레이어 입력은 대조할 수 없으므로(같은 물건을
+  // "경고팻말"·"아까 그 팻말"로 부른다) 검증기가 아니라 프롬프트가 유일한 수단이다
+  it('소모 판단 — 손을 떠났는가 하나로 가른다', () => {
+    expect(body).toContain('손을 떠났는가')
+    expect(body, '떠난 물건은 서술과 정산 둘 다').toContain('remove로 정산한다')
+    // 남은 물건을 갈래에서 다시 꺼내면 stakesSettled가 정산을 요구해 오탐이 된다
+    expect(body, '남은 물건은 갈래에서 다루지 않는다').toContain('다시 꺼내지 않는다')
+    expect(body, 'type은 소모의 기준이 아니다').toContain('usable이냐 normal이냐는 이 판단과 무관')
+  })
+
   it('정합성 — 세계관 밖은 물건·존재·개념·사건 전부 거절 (인어족 케이스)', () => {
     expect(body).toContain('물건이든 존재든 개념이든 사건이든')
     expect(body, '조력자 선언도 거절 사유').toContain('없던 조력자')
