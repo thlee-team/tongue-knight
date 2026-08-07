@@ -6,6 +6,7 @@
 // - 서술 텍스트·리액션 선택지는 GM 몫. core는 상태 전이와 발동 결과만 담당한다.
 
 import type { FollowUpContent, GameState, Item, TriggeredEncounter } from './types'
+import { addItem } from './inventory'
 
 export type FollowUpOutcome =
   | { type: 'description' } // 묘사가 이어진다 — 다음 리액션 시 다시 advanceFollowUp
@@ -51,10 +52,12 @@ export function advanceFollowUp(state: GameState): { state: GameState; outcome: 
     case 'none':
       return { state: next, outcome: { type: 'none' } }
     case 'event': {
-      const slot = next.player.inventory.findIndex((s) => s === null)
-      if (slot !== -1) {
-        next.player.inventory[slot] = step.reward
-        return { state: next, outcome: { type: 'event', reward: step.reward, delivered: 'inventory' } }
+      // 빈 칸에 꽂지 않고 addItem을 탄다 (Codex 리뷰 P1 PR #52) — 같은 보상을 두 번
+      // 받으면 스택으로 합쳐져야 하고, 스택 상한도 그 경로에서만 걸린다. 직접 꽂으면
+      // 한 칸씩 먹으면서 상한을 여러 슬롯으로 우회한다
+      const added = addItem(next, step.reward)
+      if (added.ok) {
+        return { state: added.state, outcome: { type: 'event', reward: step.reward, delivered: 'inventory' } }
       }
       const nextNode = next.map[next.currentFloor - 1].nodes.find((n) => n.id === next.currentNodeId)!
       nextNode.treasure.push(step.reward)

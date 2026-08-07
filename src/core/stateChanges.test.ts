@@ -195,6 +195,28 @@ describe('applyStateChanges', () => {
       expect(validateStateChanges({ items: { add: [{ name: '밧줄', desc: '  ' }] } }).ok).toBe(false)
     })
 
+    // Codex 리뷰 P1 (PR #52): ID로 구분되는 계약이 됐는데 회수는 이름으로만 찾았다 —
+    // 이름이 같고 ID가 다른 물건이 둘 있으면 앞 슬롯이 먼저 걸려 엉뚱한 것이 차감된다
+    it('회수에 ID를 적으면 그 ID만 차감한다 (이름이 같은 다른 물건은 건드리지 않는다)', () => {
+      const state = applyStateChanges(newGame(), {
+        items: {
+          add: [
+            { id: 'rusty-key', name: '열쇠', desc: '녹슨 열쇠. 창고 것 같다.' },
+            { id: 'brass-key', name: '열쇠', desc: '놋쇠 열쇠. 어디 것인지 모른다.' },
+          ],
+        },
+      })
+      const after = applyStateChanges(state, { items: { remove: [{ id: 'brass-key', name: '열쇠' }] } })
+      const left = after.player.inventory.filter(Boolean)
+      expect(left).toHaveLength(1)
+      expect(left[0]!.id, '앞 슬롯(녹슨 열쇠)이 아니라 지목한 놋쇠 열쇠가 빠져야 한다').toBe('gm-rusty-key')
+    })
+
+    it('회수에 ID가 없으면 종전대로 이름으로 찾는다 (mock·폴백 경로)', () => {
+      const state = applyStateChanges(newGame(), { items: { add: ['횃불'] } })
+      expect(applyStateChanges(state, { items: { remove: ['횃불'] } }).player.inventory.filter(Boolean)).toHaveLength(0)
+    })
+
     it('remove 수량은 스택에서 차감되고, 보유 부족이면 있는 만큼 제거된다', () => {
       const state = applyStateChanges(newGame(), { items: { add: [{ name: '골드', count: 10 }] } })
       const paid = applyStateChanges(state, { items: { remove: [{ name: '골드', count: 4 }] } })

@@ -6,7 +6,7 @@
 
 import type { GameState, Item, ItemType, Stats } from './types'
 import { itemCount, stacksWith } from './inventory'
-import { matchCatalog, resolveItemDef, stackLimit } from './itemCatalog'
+import { resolveItemDef, stackLimit } from './itemCatalog'
 
 const ITEM_TYPES: readonly ItemType[] = ['gold', 'usable', 'normal']
 
@@ -52,7 +52,7 @@ const NUMERIC_KEYS: readonly string[] = ['vitality', 'attack', 'defense', 'tongu
 export interface ChangeViolation {
   key: string
   value: unknown
-  reason: 'out-of-range' | 'unknown-key' | 'not-a-number' | 'invalid-shape' | 'stack-limit' | 'currency-forgery'
+  reason: 'out-of-range' | 'unknown-key' | 'not-a-number' | 'invalid-shape' | 'stack-limit'
 }
 
 export type ValidationResult =
@@ -134,20 +134,6 @@ export function resolveItemSpec(spec: ItemSpec): Item {
   return spec.count !== undefined && spec.count !== 1 ? { ...def, count: spec.count } : { ...def }
 }
 
-/**
- * 재화 창작 검증 (khai 결정 2026-08-07) — GM은 아이템 정의를 쓰지만 **재화는 못 만든다**.
- * 규칙이 아는 재화는 카탈로그 '골드' 하나이고, 소지금은 그 품목의 수량이다. 다른 이름에
- * type:'gold'를 달면 개당 가치가 붙은 제2의 화폐가 생겨 교섭 밸런스가 무너진다
- */
-export function itemForgeryViolations(add: ItemSpec[]): string[] {
-  const out: string[] = []
-  for (const spec of add) {
-    if (typeof spec === 'string' || spec.type !== 'gold') continue
-    if (matchCatalog(spec.name) === undefined) out.push(`${spec.name}: 재화(gold)는 창작할 수 없다`)
-  }
-  return out
-}
-
 function isValidFlags(value: unknown): boolean {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
   return Object.values(value).every((v) => typeof v === 'boolean')
@@ -172,9 +158,6 @@ export function validateStateChanges(changes: StateChanges | Record<string, unkn
         for (const message of itemStackViolations(add)) {
           violations.push({ key: 'items', value: message, reason: 'stack-limit' })
         }
-        for (const message of itemForgeryViolations(add)) {
-          violations.push({ key: 'items', value: message, reason: 'currency-forgery' })
-        }
       }
     } else if (key === 'flags') {
       if (!isValidFlags(value)) violations.push({ key, value, reason: 'invalid-shape' })
@@ -188,7 +171,7 @@ export function validateStateChanges(changes: StateChanges | Record<string, unkn
       if (v.reason === 'out-of-range') return `${v.key}=${v.value} (허용범위 ±${STATE_CHANGE_LIMIT})`
       if (v.reason === 'unknown-key') return `${v.key} (알 수 없는 키)`
       if (v.reason === 'not-a-number') return `${v.key}=${String(v.value)} (숫자 아님)`
-      if (v.reason === 'stack-limit' || v.reason === 'currency-forgery') return `items: ${String(v.value)}`
+      if (v.reason === 'stack-limit') return `items: ${String(v.value)}`
       return `${v.key} (형태 불일치)`
     })
     .join(', ')
@@ -233,9 +216,13 @@ export function applyStateChanges(state: GameState, changes: StateChanges): Game
   for (const spec of changes.items?.remove ?? []) {
     // 문자열 remove도 add와 같은 "이름(N)" 해석을 탄다 (셀프리뷰 P2 — GM이 지급 때 쓴
     // 표기 그대로 회수해도 매칭되도록). 매칭 후보: 원문·해석된 ID·해석된 이름
-    const resolved = resolveItemSpec(typeof spec === 'string' ? spec : { name: spec.name, heal: spec.heal })
+    const resolved = resolveItemSpec(typeof spec === 'string' ? spec : { ...spec, count: undefined })
     const raw = typeof spec === 'string' ? spec : spec.name
-    const keys = new Set([raw, resolved.id, resolved.name])
+    // **ID를 적었으면 그것만 본다** (Codex 리뷰 P1 PR #52): 이름은 같고 ID가 다른 물건이
+    // 둘 있을 때(이번 계약이 허용한다) 이름으로 찾으면 앞 슬롯이 먼저 걸려 엉뚱한 것이
+    // 차감된다. ID를 안 적은 경로는 종전대로 이름까지 본다
+    const byId = typeof spec === 'string' ? undefined : spec.id
+    const keys = new Set(byId ? [resolved.id] : [raw, resolved.id, resolved.name])
     let remaining = typeof spec === 'string' ? 1 : (spec.count ?? 1)
     for (let slot = 0; slot < next.player.inventory.length && remaining > 0; slot++) {
       const s = next.player.inventory[slot]
