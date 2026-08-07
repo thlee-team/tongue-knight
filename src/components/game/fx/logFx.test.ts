@@ -119,13 +119,13 @@ describe('fxEventsFromEntry — cue·채널', () => {
     ])
   })
 
-  it('boss-intro cue → 보스 등장 — 대사는 라인 평문, 이름은 컨텍스트 공급 (라인에 몬스터 토큰 없음)', () => {
+  it('boss-intro cue → 보스 등장 — 이름은 컨텍스트 공급, 서술 낭독은 GM 발화 담당 (line 미동봉)', () => {
     const events = fxEventsFromEntry(
       entry({ kind: 'narration', cue: { type: 'boss-intro' }, tokens: ['어둠 속에서 왕이 몸을 일으킨다.'] }),
       CTX,
     )
     expect(events).toEqual([
-      { type: 'boss-intro', monsterName: '갱도 밑의 왕', line: '어둠 속에서 왕이 몸을 일으킨다.' },
+      { type: 'boss-intro', monsterName: '갱도 밑의 왕' },
     ])
   })
 

@@ -632,6 +632,28 @@
     line-height: 1.65;
     color: var(--ink-pale);
   }
+  /* ▼ 진행 대기 인디케이터 — 발화 사이클 ②의 시각 신호 (DISPLAY-SPEC 1절).
+     텍스트 스크롤과 무관하게 패널 우하단 고정, 고동으로 인풋을 청한다 */
+  .narration-next-indicator {
+    position: absolute;
+    right: 0.4rem;
+    bottom: 0.15rem;
+    color: var(--lantern);
+    font-size: 13px;
+    pointer-events: none;
+    animation: narration-next-bob 0.9s ease-in-out infinite;
+  }
+  @keyframes narration-next-bob {
+    0%,
+    100% {
+      transform: translateY(0);
+      opacity: 0.95;
+    }
+    50% {
+      transform: translateY(3px);
+      opacity: 0.5;
+    }
+  }
   /* GM 초상 슬롯 — 나레이션의 화자 (유머 톤 강화). 1열 전체를 채우는 정사각
      (96px 고정이 답답하다는 피드백 — 패널 높이 연동), 초상(gm_neutral 128)이 가득 찬다 */
   .gm-portrait-slot {

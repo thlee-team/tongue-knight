@@ -180,9 +180,25 @@ export function sceneBackgroundKindOf(node: MapNode, nodes: readonly MapNode[]):
   return code === '' ? 'dead' : (code as SceneBackgroundKind)
 }
 
+/**
+ * 도착 나레이션 텍스트 — 발화 재생기의 합성 도착 발화용 (arrival cue 신설 협의 전
+ * 임시 경로 — DISPLAY-SPEC 5절). 이동 디스패치 직후 스토어 스냅샷에서 직접 계산해
+ * 뷰모델 파생 타이밍과 무관하게 새 노드의 묘사를 얻는다
+ */
+export function deriveArrivalNarration(
+  game: GameState,
+  narrative: DeriveGameScreenInput['narrative'],
+  phase: GamePhase,
+  canAdvanceFloor: boolean,
+): string {
+  const node = currentFloorMap(game).nodes.find((n) => n.id === game.currentNodeId)
+  if (!node) return ''
+  return deriveSceneDescription({ game, phase, narrative, canAdvanceFloor }, node, null)
+}
+
 /** 인카운터 돌입 서술은 GM 시작 생성물(intro)을 쓰고, 없으면 유형별 폴백 (RULES.md 10절 폴백 계층) */
 function deriveSceneDescription(
-  input: DeriveGameScreenInput,
+  input: Pick<DeriveGameScreenInput, 'game' | 'phase' | 'narrative' | 'canAdvanceFloor'>,
   node: MapNode,
   encounterNodeId: string | null,
 ): string {
@@ -299,13 +315,17 @@ function deriveEncounterActions(
       const actions: SceneActionVM[] = []
       if (canAfford(combat, 'attack')) actions.push({ id: 'attack', label: '공격한다', cost: AP_COST.attack })
       if (canAfford(combat, 'defend')) actions.push({ id: 'defend', label: '방어한다', cost: AP_COST.defend })
-      actions.push({ id: 'combat-wait', label: '대기한다', cost: AP_COST.wait }) // 대기 0 AP — 항상 가능
-      // 보스전 도망은 해소 없이 직전 노드로 후퇴 (RULES.md 9절 — 재진입 시 재발동)
-      if (canAfford(combat, 'flee')) actions.push({ id: 'flee', label: isBossFight ? '후퇴한다' : '도망친다', cost: AP_COST.flee })
+      // 보스전 이탈 없음 (ali 확정 2026-08-07 — RULES.md 9절 후퇴 규약 개정은 khai 협의,
+      // core fleeCombat 가드 포함). 도망 굴림화(성공 시에만 이탈)도 같은 협의 대상
+      if (!isBossFight && canAfford(combat, 'flee')) {
+        actions.push({ id: 'flee', label: '도망친다', cost: AP_COST.flee })
+      }
       // 회복 아이템 보유 시 전투 행동에도 노출 — 인벤토리 패널까지 가는 동선 단축
       if (canAfford(combat, 'item') && game.player.inventory.some((item) => item?.type === 'potion')) {
         actions.push({ id: 'use-heal-item', label: '회복 물약을 마신다', cost: AP_COST.item })
       }
+      // 대기는 항상 마지막 (ali 확정 2026-08-07) — 0 AP는 배지 생략 (비용 없음 표기 소음)
+      actions.push({ id: 'combat-wait', label: '대기한다' })
       return actions
     }
     case 'trap-choice':

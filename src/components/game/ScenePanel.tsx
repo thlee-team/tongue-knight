@@ -23,6 +23,15 @@ interface ScenePanelProps {
   narrationSkipSeq?: number
   /** 이번 나레이션을 타이핑 없이 즉시 표시 — 재방문 노드 도착 (컨테이너가 판정) */
   narrationInstant?: boolean
+  /** 발화 식별자 — 같은 문구의 새 발화 재낭독 신호 (TypewriterText runSeq) */
+  narrationRunSeq?: number
+  /** ▼ 진행 대기 (발화 사이클 ② — DISPLAY-SPEC 1절) */
+  awaitingNext?: boolean
+  /** 발화 진행 중 — 스테이지에 진행 인풋 실드를 깐다 ("씬 어디든 클릭" = 스킵/다음.
+      행동 버튼도 이 실드가 가린다 — 대기열이 비어야 행동 가능, 1절) */
+  advanceActive?: boolean
+  /** 진행 인풋 (씬·나레이션 패널 클릭) — 스킵/다음 분기는 GameScreen이 판정 */
+  onAdvanceInput?: () => void
   /** 전투·보스 돌입 팝인 — 재생 시퀀스 (null=평상시). 값이 바뀔 때마다 낙하 재생 */
   monsterPopInSeq?: number | null
   /** 몬스터 피격 — 스프라이트 플래시+떨림 재생 시퀀스 (피해 숫자는 SceneFxLayer) */
@@ -87,6 +96,10 @@ export default function ScenePanel({
   onNarrationDone,
   narrationSkipSeq = 0,
   narrationInstant = false,
+  narrationRunSeq = 0,
+  awaitingNext = false,
+  advanceActive = false,
+  onAdvanceInput,
   monsterPopInSeq = null,
   monsterHitSeq = null,
   onMove,
@@ -405,8 +418,18 @@ export default function ScenePanel({
           )
         })()}
 
+        {/* 진행 인풋 실드 — 발화 진행 중 씬 어디를 클릭해도 스킵/다음 (DISPLAY-SPEC 2절
+            확정). 행동 버튼 위를 덮어 진행 중 행동을 함께 차단한다 (1절 — 오클릭 방지) */}
+        {advanceActive && (
+          <div
+            className="absolute inset-0 z-30 cursor-pointer"
+            onClick={onAdvanceInput}
+            aria-hidden
+          />
+        )}
+
         {/* 이동 암전 베일 — 페이드아웃 후 암전을 유지한 채 아래 나레이션이 타이핑되고,
-            타이핑이 끝나면(클릭 스킵 포함) 페이드인으로 새 장소가 드러난다 (피드백 ①) */}
+            도착 발화의 발사(▼ 인풋)가 페이드인으로 새 장소를 드러낸다 (DISPLAY-SPEC 3절) */}
         <AnimatePresence>
           {moveVeil && (
             <motion.div
@@ -426,18 +449,30 @@ export default function ScenePanel({
 
       {/* 나레이션 패널 — GM 초상(화자) + 문장 단위 분절 서술 (narrationFormat, pre-line 렌더).
           서술은 타이핑 공개로 GM이 읽어주는 느낌을 준다 (TypewriterText — 클릭 스킵).
+          패널 클릭도 진행 인풋이다 (2절 — 씬 어디든 + 패널). ▼ = 진행 대기 인디케이터.
           표정 전환(thinking·verdict 연동)은 GM_PORTRAITS 세트 완성 후 별도 작업 */}
-      <div className="scene-description">
+      <div
+        className={advanceActive ? 'scene-description cursor-pointer' : 'scene-description'}
+        onClick={advanceActive ? onAdvanceInput : undefined}
+      >
         <span className="gm-portrait-slot" aria-hidden>
           <img src={GM_PORTRAITS.neutral} alt="" width={128} height={128} draggable={false} />
         </span>
-        <TypewriterText
-          className="scene-description-text"
-          text={narrationText}
-          onDone={onNarrationDone}
-          skipSeq={narrationSkipSeq}
-          instant={narrationInstant}
-        />
+        <div className="relative h-full min-w-0">
+          <TypewriterText
+            className="scene-description-text"
+            text={narrationText}
+            onDone={onNarrationDone}
+            skipSeq={narrationSkipSeq}
+            instant={narrationInstant}
+            runSeq={narrationRunSeq}
+          />
+          {awaitingNext && (
+            <span className="narration-next-indicator" aria-label="다음으로 진행">
+              ▼
+            </span>
+          )}
+        </div>
       </div>
     </section>
   )

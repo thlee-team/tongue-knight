@@ -64,8 +64,9 @@ export type FxEvent =
   | { type: 'move-transition' }
   /** 층 전환 — 암전 → 층 타이틀 카드 → 페이드인 */
   | { type: 'floor-transition'; floor: 1 | 2 | 3; floorName: string }
-  /** 보스 등장 — 화면 진동 + 일러스트 줌인 + 보스 대사 단독 출력 */
-  | { type: 'boss-intro'; monsterName: string; line: string }
+  /** 보스 등장 — 화면 진동 + 일러스트 줌인 + "보스와 조우했다" 배너 (등장 서술 낭독은
+      GM 발화가 담당한다 — 중복 표기 제거, ali 확정 2026-08-07) */
+  | { type: 'boss-intro'; monsterName: string }
 
 /**
  * 나레이션 게이트 대상 — 씬 서술이 빌드업이고 이 연출이 그 결말인 이벤트들 (ali 기획:

@@ -16,7 +16,8 @@ import { MOCK_ENDING_CLEAR, MOCK_ENDING_DEATH, MOCK_LOADING_LINES, MOCK_PROLOGUE
 import SceneFxLayer from './fx/SceneFxLayer'
 import ScreenFxLayer from './fx/ScreenFxLayer'
 import { StampGlowFx, StampTearsFx } from './fx/stampDecorFx'
-import type { FxController } from './fx/useFxQueue'
+import { useFxQueue } from './fx/useFxQueue'
+import type { FxEvent } from './fx/fxEvents'
 import EndingScreen from './screens/EndingScreen'
 import LoadingScreen from './screens/LoadingScreen'
 import PrologueScreen from './screens/PrologueScreen'
@@ -66,31 +67,50 @@ export interface GameScreenActions {
   onNotesSeen: () => void
 }
 
+/** 발화 재생기 표시 상태 — 페이스는 컨테이너의 useUtterancePlayer가 소유 (DISPLAY-SPEC) */
+export interface NarrationVM {
+  /** 나레이션 패널 텍스트 (포맷 완료본) */
+  text: string
+  /** 이번 텍스트 즉시 표시 — 재방문 도착·수치 라인 부착 표기 */
+  instant: boolean
+  /** 발화 식별자 — 같은 문구의 새 발화 재낭독 신호 (TypewriterText runSeq) */
+  seq: number
+  /** 타이핑 진행 중 (①) — 진행 인풋은 스킵으로 해석된다 */
+  typing: boolean
+  /** ▼ 진행 대기 (②) — 진행 인풋이 발사(③)를 당긴다 */
+  awaitingNext: boolean
+  /** 발화 대기열·연출이 전부 비었다 — 행동 가능 조건 (1절: 진행 중 인풋은 스킵·다음뿐) */
+  idle: boolean
+  /** ▼ 진행 인풋 */
+  onNext: () => void
+}
+
 interface GameScreenProps {
   vm: GameScreenVM
-  /** FX 재생 컨트롤러 — 라이브 구동(로그·상태 diff 큐잉)은 컨테이너의 useLiveFx가 소유 */
-  fx: FxController
   /** GM verdict 응답 대기 중 — 판정 대기 카드(전체 차단)를 띄운다 (컨테이너가 추적) */
   awaitingVerdict?: boolean
-  /** 표시할 나레이션 (포맷 완료본) — FX 진행에 동기화된 텍스트 (컨테이너 소유, 피드백 ④) */
-  narrationText: string
-  /** 이동 암전 베일 — 페이드아웃 → 암전 중 나레이션 → 페이드인 (컨테이너 소유, 피드백 ①) */
+  narration: NarrationVM
+  /** 발화 재생기의 현재 연출 이벤트 — Scene/ScreenFxLayer 계약은 기존 그대로 */
+  liveFx: { event: FxEvent | null; seq: number }
+  /** 팝인 전 몬스터 숨김 (인지 먼저, 등장은 팝인) — 재생기가 판정 */
+  monsterHiddenForPopIn?: boolean
+  /** 함정 팻말 숨김 — 경고(trap-alert) 재생 전·중 (재생기가 판정) */
+  trapSignHidden?: boolean
+  /** 이동 암전 베일 — 도착 발화의 발사(③)가 걷는다 (컨테이너 소유, DISPLAY-SPEC 3절) */
   moveVeil?: boolean
-  /** 나레이션 타이핑 완료 통지 — 컨테이너의 FX 나레이션 게이트가 소비한다 */
+  /** 나레이션 타이핑 완료 통지 — 재생기 typingDone(①→②) */
   onNarrationDone?: (text: string) => void
-  /** 이번 나레이션 타이핑 생략 — 재방문 노드 도착 (컨테이너가 판정) */
-  narrationInstant?: boolean
   actions: GameScreenActions
   onBack: () => void
 }
 
 // 게임 화면 — 상단(지도/씬/로그)은 남는 공간, 하단(상태/자유행동/행동 선택)은 고정 높이로
 // 행동 UI의 위상을 보장한다. 씬 비주얼은 가로 풀블리드 연속 스케일 (ScenePanel). 최하단 메뉴바.
-// FX는 로그 스트림·상태 diff에서 구동된다 (ali-0804c 합의 — 매핑은 fx/logFx).
-// DEV 데모 트리거(FxDemoBar)는 연출 단독 검증용으로 유지한다
-export default function GameScreen({ vm, fx, awaitingVerdict = false, narrationText, moveVeil = false, onNarrationDone, narrationInstant = false, actions, onBack }: GameScreenProps) {
+// 표시 페이스는 발화 재생기(컨테이너)가 소유한다 (DISPLAY-SPEC) — 여기는 렌더·인풋만.
+// DEV 데모 트리거(FxDemoBar)는 연출 단독 검증용 전용 재생 대기열을 따로 쓴다
+export default function GameScreen({ vm, awaitingVerdict = false, narration, liveFx, monsterHiddenForPopIn = false, trapSignHidden = false, moveVeil = false, onNarrationDone, actions, onBack }: GameScreenProps) {
   const [overlay, setOverlay] = useState<OverlayKind | null>(null)
-  // 나레이션 스킵 신호 (Space) — 증가할 때마다 TypewriterText가 클릭 스킵과 동일하게 완료
+  // 나레이션 스킵 신호 — 증가할 때마다 TypewriterText가 클릭 스킵과 동일하게 완료
   const [narrationSkipSeq, setNarrationSkipSeq] = useState(0)
   const [preview, setPreview] = useState<ScreenPreview | null>(null)
   const [fxDemoOpen, setFxDemoOpen] = useState(false)
@@ -101,8 +121,12 @@ export default function GameScreen({ vm, fx, awaitingVerdict = false, narrationT
   const [gmGuideOpen, setGmGuideOpen] = useState(false)
   const [directivePreset, setDirectivePreset] = useState<{ text: string; seq: number } | null>(null)
 
-  const fxEvent = fx.current
-  const fxSeq = fx.seq
+  // DEV 데모 전용 재생 대기열 — 실플레이 연출(발화 재생기)과 독립. 데모 재생 중에는
+  // 데모 이벤트가 우선한다 (seq는 큰 오프셋으로 라이브와 key 충돌 방지)
+  const demoFx = useFxQueue()
+  const demoActive = demoFx.current !== null
+  const fxEvent = demoActive ? demoFx.current : liveFx.event
+  const fxSeq = demoActive ? demoFx.seq + 1_000_000 : liveFx.seq
   const verdictFx = fxEvent?.type === 'verdict' ? fxEvent.verdict : null
   // 함정 돌입 = 씬 떨림, reject·피해·보스 등장 = 화면 진동 (ART.md 연출 절 + 피드백)
   const sceneShake = fxEvent?.type === 'encounter-start' && fxEvent.kind === 'trap'
@@ -121,23 +145,28 @@ export default function GameScreen({ vm, fx, awaitingVerdict = false, narrationT
     IS_DEV && fxDemoOpen && vm.scene.monster === null && fxEvent?.type !== 'monster-defeat'
       ? { ...vm.scene, monster: DEMO_MONSTER }
       : vm.scene
-  // 조우 예고 동안 몬스터를 숨긴다 (UI 폴리싱 ② — 인지 먼저, 등장은 팝인). 경고 재생 중
-  // 뿐 아니라 팝인이 큐에 대기 중인 동안(선행 이동 전환 등)도 미리 서 있으면 안 된다
-  const popInQueued = fx.pendingEvents.some((e) => e.type === 'encounter-start' && e.kind !== 'trap')
-  if ((fxEvent?.type === 'encounter-alert' || popInQueued) && scene.monster !== null) {
+  // 조우 예고·팝인 대기 동안 몬스터를 숨긴다 (인지 먼저, 등장은 팝인 — 재생기가 판정)
+  if ((monsterHiddenForPopIn || fxEvent?.type === 'encounter-alert') && scene.monster !== null) {
     scene = { ...scene, monster: null }
   }
-  // 함정 팻말도 같은 문법 — 경고(trap-alert) 재생·대기 동안 숨기고 종료 후 팝인 (ScenePanel)
-  const trapSignHidden =
-    fxEvent?.type === 'trap-alert' || fx.pendingEvents.some((e) => e.type === 'trap-alert')
+  // 함정 팻말도 같은 문법 — 경고(trap-alert) 재생 전·중 숨기고 종료 후 팝인 (ScenePanel)
+  const signHidden = trapSignHidden || fxEvent?.type === 'trap-alert'
+
+  // 진행 인풋 (▼ / 스킵) — 타이핑 중이면 빨리 감기, 대기 중이면 다음 발사 (2절 확정:
+  // 진행 중 인풋은 스킵(①)과 다음(②)뿐)
+  const advanceNarration = () => {
+    if (narration.typing) setNarrationSkipSeq((s) => s + 1)
+    else if (narration.awaitingNext) narration.onNext()
+  }
 
   // 판정 대기 카드 — 실연동(persuade 왕복)·verdict 결과 재생·DEV 데모 토글이 한 카드를
   // 공유한다: 대기(awaitingVerdict) → 결과(verdictFx — 큐가 이어받아 표정·스탬프 전환) →
   // 승인이면 같은 카드가 결정 상태(굴린다/굴리지 않는다)로 이어진다 (ali UI 폴리싱 ⑧)
   const verdictCardOpen = awaitingVerdict || verdictFx !== null || verdictPendingDemo
-  // 굴림 결정 카드 — 승인 스탬프 등 연출이 전부 끝난 뒤 등장 (대기 굴림이 있는 동안 상시.
-  // 이어하기 복원(awaiting-dice 상태)도 이 조건 하나로 같은 카드가 뜬다)
-  const rollDecision = !verdictCardOpen && fxEvent === null ? vm.scene.dicePrompt : null
+  // 굴림 결정 카드 — 승인 서술 전달까지 끝난 뒤 등장 (대기 굴림이 있는 동안 상시.
+  // 이어하기 복원(awaiting-dice 상태)도 이 조건 하나로 같은 카드가 뜬다).
+  // 카드의 굴림 버튼이 진행 인풋(②)과 같은 지위다 (DISPLAY-SPEC 6절)
+  const rollDecision = !verdictCardOpen && narration.idle && fxEvent === null ? vm.scene.dicePrompt : null
 
   const toggleOverlay = (kind: OverlayKind) =>
     setOverlay((prev) => (prev === kind ? null : kind))
@@ -163,9 +192,10 @@ export default function GameScreen({ vm, fx, awaitingVerdict = false, narrationT
     onMove: actions.onMove,
     onAction: actions.onAction,
     blocked: anyModalOpen,
-    // 연출 재생 중(FX 큐 진행·이동 암전)에는 이동·행동 키를 잠근다 (ali 버그 리포트 —
-    // 걷기 연출 중 연타 이동 방지). Space 스킵은 예외 — 타이핑 빨리 감기가 목적이다
-    fxBusy: moveVeil || fx.current !== null || fx.pendingEvents.length > 0,
+    // 발화 진행 중에는 이동·행동 키를 잠근다 (1절 — 대기열이 비어야 행동 가능).
+    // Space/Enter는 예외 — 진행 인풋(스킵·다음)이 목적이다
+    fxBusy: moveVeil || !narration.idle || demoActive,
+    advance: advanceNarration,
   }
   const sceneKeysRef = useRef(sceneKeys)
   useEffect(() => {
@@ -209,10 +239,11 @@ export default function GameScreen({ vm, fx, awaitingVerdict = false, narrationT
         if (action) keys.onAction(action.id)
         return
       }
-      // Space = 나레이션 타이핑 스킵 (클릭 스킵과 동일 — 게이트 빨리 감기). 스크롤 방지
-      if (e.code === 'Space' || e.key === ' ') {
-        e.preventDefault()
-        setNarrationSkipSeq((s) => s + 1)
+      // Space/Enter = 진행 인풋 — 타이핑 중엔 스킵, ▼ 대기 중엔 다음 발사 (2절 확정:
+      // "다음" 인풋은 씬 어디든 클릭 + Space/Enter). Space는 스크롤 방지
+      if (e.code === 'Space' || e.key === ' ' || e.key === 'Enter') {
+        if (e.code === 'Space' || e.key === ' ') e.preventDefault()
+        keys.advance()
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -236,17 +267,21 @@ export default function GameScreen({ vm, fx, awaitingVerdict = false, narrationT
       <ScenePanel
         scene={scene}
         fxShake={sceneShake}
-        narrationText={narrationText}
+        narrationText={narration.text}
         moveVeil={moveVeil}
         onNarrationDone={onNarrationDone}
         narrationSkipSeq={narrationSkipSeq}
-        narrationInstant={narrationInstant}
+        narrationInstant={narration.instant}
+        narrationRunSeq={narration.seq}
+        awaitingNext={narration.awaitingNext}
+        advanceActive={!narration.idle}
+        onAdvanceInput={advanceNarration}
         monsterPopInSeq={monsterPopInSeq}
         monsterHitSeq={monsterHitSeq}
         onMove={actions.onMove}
         onAction={actions.onAction}
         onExamineMonster={() => vm.monsterDetail && setOverlay('examine')}
-        trapSignHidden={trapSignHidden}
+        trapSignHidden={signHidden}
         overlay={
           <>
             <SceneFxLayer event={fxEvent} seq={fxSeq} sceneHasMonster={scene.monster !== null} />
@@ -318,7 +353,7 @@ export default function GameScreen({ vm, fx, awaitingVerdict = false, narrationT
                 GM 지시
               </button>
               <FxDemoBar
-                fx={fx}
+                fx={demoFx}
                 onPreview={setPreview}
                 onOpenChange={setFxDemoOpen}
                 onToggleVerdictPending={() => setVerdictPendingDemo((v) => !v)}

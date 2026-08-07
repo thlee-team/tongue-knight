@@ -440,9 +440,9 @@ export default function SceneFxLayer({ event, seq, sceneHasMonster = false }: Sc
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.5 }}
           >
-            {/* GM 등장 서술 전문을 그대로 — 서술 안에 화자·대사가 이미 있어 이름 접두를
-                붙이면 중복 표기가 된다 (실플레이 검증에서 발견) */}
-            {event.line}
+            {/* 등장 서술 낭독은 GM 발화(나레이션 패널)가 담당 — 여기는 조우 배너만
+                (문구 중복 제거, ali 확정 2026-08-07) */}
+            보스와 조우했다
           </motion.p>
         </motion.div>
       )}

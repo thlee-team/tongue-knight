@@ -3,7 +3,7 @@
 // 로그 텍스트 패턴 매칭 금지 — 구조화 데이터(cue·check·amount·target·토큰 태그)만
 // 해석한다 (docs/UI-STORE-GUIDE.md 4절 FX 소비 규약).
 
-import { plainText, type LogEntry, type TaggedToken } from '@/core/log'
+import { type LogEntry, type TaggedToken } from '@/core/log'
 import type { FxEvent } from './fxEvents'
 
 /**
@@ -30,7 +30,8 @@ export function fxEventsFromEntry(entry: LogEntry, ctx: LogFxContext): FxEvent[]
   const events: FxEvent[] = []
   if (entry.cue?.type === 'verdict') events.push({ type: 'verdict', verdict: entry.cue.verdict })
   if (entry.cue?.type === 'boss-intro') {
-    events.push({ type: 'boss-intro', monsterName: ctx.bossName, line: plainText(entry) })
+    // 등장 서술 낭독은 GM 발화(패널)가 담당 — 연출은 줌인+배너만 (중복 표기 제거)
+    events.push({ type: 'boss-intro', monsterName: ctx.bossName })
   }
   // 함정 발견 cue — 지각 판정이 폐지되어(RULES.md 5절) 굴림 토큰이 없다. 이 줄이 유일한
   // 돌입 신호이고, 함정은 항상 발견되므로 발동(떨림)이 아니라 경고(발밑 인지)로 받는다
