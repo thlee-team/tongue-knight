@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
+import GmModeBadge from './GmModeBadge'
 
 // 먼지 입자는 결정적 고정값 (연출에 Math.random 금지 — docs/CODING-GUIDE.md)
 const DUST = [
@@ -105,6 +106,11 @@ export default function TitleScreen({ onStart, canResume, onResume }: TitleScree
               {canResume ? '마지막 지점부터 계속' : '저장된 모험 없음'}
             </span>
           </div>
+        </motion.div>
+
+        {/* AI가 연결되지 않았을 때만 나타난다 — 연결된 정상 상태에는 아무것도 없다 */}
+        <motion.div variants={item} className="mt-6">
+          <GmModeBadge variant="title" />
         </motion.div>
       </motion.div>
     </main>

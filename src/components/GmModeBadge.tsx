@@ -1,0 +1,66 @@
+import { useState } from 'react'
+import { Flame } from 'lucide-react'
+import { currentGmSetup, type GmBlockReason } from '@/gm/gmClientFactory'
+import AccessCodeDialog from './AccessCodeDialog'
+
+// 체험 모드 표시 — GM이 mock으로 돌고 있음을 화면에 상시 고정한다.
+//
+// 이 표시가 없을 때의 실패 모드가 가장 위험하다: 심사자가 체험 모드로 끝까지 플레이하고
+// mock 문구를 AI 생성 결과로 오해하는 것. AI 활용이 심사 축인 대회에서 그건 조용히
+// 최악을 만든다. 그래서 눈에 띄되 방해하지 않는 위치에 **항상** 둔다.
+//
+// 표식은 **꺼진 랜턴**이다. 이 화면의 다른 모든 강조는 랜턴 앰버(--lantern)로 빛나는데,
+// 이것만 회색이다 — 없는 빛이 곧 신호다.
+
+/** 왜 체험 모드인지 — 사용자가 할 수 있는 일이 다르므로 문구를 나눈다 */
+const REASON_TEXT: Record<GmBlockReason, string> = {
+  none: '',
+  'missing-access-code': 'AI 게임마스터가 연결되지 않았습니다',
+  'missing-relay-url': '중계 주소가 설정되지 않았습니다',
+  'missing-local-relay': '로컬 중계가 서지 않았습니다',
+  'by-config': 'mock 게임마스터로 실행 중입니다',
+}
+
+interface GmModeBadgeProps {
+  /** title: 설명과 코드 입력까지 / compact: 게임 화면 메뉴바용 한 줄 */
+  variant: 'title' | 'compact'
+}
+
+export default function GmModeBadge({ variant }: GmModeBadgeProps) {
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const setup = currentGmSetup()
+
+  // 연결돼 있으면 아무것도 말하지 않는다 — 정상 상태에 배지를 붙이면 신호가 죽는다
+  if (setup.mode === 'llm') return null
+
+  const canEnterCode = setup.reason === 'missing-access-code'
+  const relayUrl = (import.meta.env.VITE_GM_RELAY_URL as string | undefined) ?? ''
+
+  if (variant === 'compact') {
+    return (
+      <span className="gm-mode-badge gm-mode-badge-compact" title={REASON_TEXT[setup.reason]}>
+        <Flame size={12} className="mr-1.5 inline-block align-[-2px]" aria-hidden />
+        체험 모드 · AI 미연결
+      </span>
+    )
+  }
+
+  return (
+    <>
+      <div className="gm-mode-panel">
+        <span className="gm-mode-badge">
+          <Flame size={13} className="mr-1.5 inline-block align-[-2px]" aria-hidden />
+          체험 모드
+        </span>
+        <p className="gm-mode-reason">{REASON_TEXT[setup.reason]}</p>
+        {canEnterCode && (
+          <button type="button" className="btn-pixel btn-pixel-sm" onClick={() => setDialogOpen(true)}>
+            접근 코드 입력
+          </button>
+        )}
+      </div>
+
+      {dialogOpen && <AccessCodeDialog relayUrl={relayUrl} onClose={() => setDialogOpen(false)} />}
+    </>
+  )
+}
