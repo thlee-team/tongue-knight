@@ -86,12 +86,16 @@ export interface ItemDraft {
 }
 
 /**
- * 창작 usable 아이템의 효과값 상한 — 카탈로그 최대치에서 파생한다.
+ * 창작 usable 아이템의 효과값 상한 — **회복 품목**의 카탈로그 최대치에서 파생한다.
  * 상한을 두지 않으면 GM이 999 회복 물약 하나로 게임을 끝낼 수 있다. 반려가 아니라
- * 클램프인 이유는 이 값이 서사가 아니라 밸런스 값이기 때문 — 왕복을 태울 일이 아니다
+ * 클램프인 이유는 이 값이 서사가 아니라 밸런스 값이기 때문 — 왕복을 태울 일이 아니다.
+ *
+ * 능력치 상승 품목(useKind 'stat')은 계산에서 뺀다. 창작 아이템은 언제나 회복이라
+ * 회복량 상한을 구하는 자리인데, 섞어 두면 능력치 품목의 값을 올리는 순간 창작 회복량
+ * 상한이 함께 뛴다 — 두 값은 서로 아무 관계가 없다
  */
 export const CREATED_EFFECT_MAX = Math.max(
-  ...ITEM_CATALOG.filter((d) => d.type === 'usable').map((d) => d.effect ?? 0),
+  ...ITEM_CATALOG.filter((d) => d.type === 'usable' && d.useKind !== 'stat').map((d) => d.effect ?? 0),
 )
 
 /** GM이 지은 ID가 들어가는 네임스페이스 — 카탈로그 ID('gold')를 참칭할 수 없게 한다 */

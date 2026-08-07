@@ -90,11 +90,17 @@ function readItemSpec(spec: unknown): {
 }
 
 /**
- * 카탈로그 매칭 — core(itemCatalog.matchCatalog)와 같은 기준:
- * 이름 일치 + (heal 지정 시 potion·effect 일치). 없으면 GM 창작 아이템이다
+ * 카탈로그 매칭 — core(itemCatalog.resolveItemDef)와 **같은 기준이어야 한다**.
+ * 이름 일치 + (효과값이 usable 선언과 함께 왔을 때만 effect 일치까지).
+ *
+ * 효과값으로 좁히는 것은 usable일 때뿐이다 — core가 그렇게 한다. 여기서 무조건 좁히면
+ * `{name:'회복 물약', effect:3}`을 창작으로 보고 반려하는데, core는 이름만으로 카탈로그
+ * 품목(회복 물약)을 지급한다. 엔진만 엄격하면 통과했을 응답에 재요청 왕복이 붙는다
  */
-function matchCatalogEntry(catalog: D20Ruleset['itemCatalog'], name: string, heal?: number) {
-  return catalog?.find((d) => d.name === name && (heal === undefined || (d.type === 'usable' && d.effect === heal)))
+function matchCatalogEntry(catalog: D20Ruleset['itemCatalog'], spec: { name: string; type?: string; effect?: number; heal?: number }) {
+  const usableDeclared = spec.type === 'usable' || spec.heal !== undefined
+  const heal = usableDeclared ? (spec.effect ?? spec.heal) : undefined
+  return catalog?.find((d) => d.name === spec.name && (heal === undefined || (d.type === 'usable' && d.effect === heal)))
 }
 
 /** 위반에 붙일 교정 지시 — 프롬프트의 아이템 창작 규칙과 같은 말을 한다 */
@@ -118,7 +124,7 @@ function itemCreationViolations(catalog: D20Ruleset['itemCatalog'], add: unknown
   for (const spec of add) {
     const read = readItemSpec(spec)
     if (read === null) continue // 형태 위반은 RULE_ITEMS_SHAPE가 잡는다
-    if (matchCatalogEntry(catalog, read.name, read.effect ?? read.heal)) continue
+    if (matchCatalogEntry(catalog, read)) continue
 
     const missing: string[] = []
     // heal 표기는 그 자체로 usable 선언이라 type·effect를 대신한다 (구 경로 하위호환)
@@ -155,7 +161,7 @@ function itemStackViolations(catalog: D20Ruleset['itemCatalog'], add: unknown[])
   for (const spec of add) {
     if (!isRecord(spec) || typeof spec.name !== 'string') continue // 문자열 항목은 수량 1
     const count = (spec.count as number | undefined) ?? 1
-    const entry = matchCatalogEntry(catalog, spec.name, (spec.effect ?? spec.heal) as number | undefined)
+    const entry = matchCatalogEntry(catalog, spec as { name: string; type?: string; effect?: number; heal?: number })
     const limit = entry?.maxCount ?? createdStackLimit(spec)
     if (count > limit) out.push(`${spec.name} 지급 ${count}개 (스택 상한 ${limit})`)
   }

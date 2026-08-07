@@ -466,6 +466,21 @@ describe('RULES.md 10절 — 스탯 변화 클램프 ±5', () => {
       }
     })
 
+    // 셀프리뷰 (2026-08-07): 엔진이 효과값으로 카탈로그를 무조건 좁혀 core와 기준이
+    // 갈렸다 — core는 usable 선언이 있을 때만 좁힌다. 엔진만 엄격하면 core가 그냥
+    // 지급했을 응답에 재요청 왕복이 붙는다 (실측으로 확인한 불일치)
+    it('종류 없이 붙은 effect로는 카탈로그 매칭을 좁히지 않는다 — core와 같은 기준', () => {
+      for (const fine of [
+        { add: [{ name: '회복 물약', effect: 3 }] }, // core는 '회복 물약'(effect 10)을 지급한다
+        { add: [{ name: '골드', effect: 5 }] }, // core는 골드를 지급한다
+      ]) {
+        expect(codes(withItems(fine)), JSON.stringify(fine)).not.toContain('RULE_ITEM_DESCRIPTION')
+      }
+      // usable을 선언하면 그때는 효과값까지 봐서 창작으로 가른다 (회복량이 다르면 다른 물건)
+      const created = { add: [{ name: '회복 물약', type: 'usable', effect: 3 }] }
+      expect(codes(withItems(created))).toContain('RULE_ITEM_DESCRIPTION')
+    })
+
     it('회수(remove)에는 정의를 요구하지 않는다 — 이미 가진 물건이다', () => {
       expect(codes(withItems({ remove: ['수상한 버섯', { name: '낡은 곡괭이', count: 1 }] }))).not.toContain(
         'RULE_ITEM_DESCRIPTION',

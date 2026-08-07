@@ -124,6 +124,17 @@ describe('GM이 쓴 아이템 정의', () => {
     expect(issueItemDef({ name: '수상한 버섯' }).id).toBe(`${CREATED_ID_PREFIX}수상한 버섯`)
   })
 
+  // 셀프리뷰 (2026-08-07): 상한 계산에 능력치 품목이 섞이면, 그 값을 올리는 순간
+  // 창작 회복량 상한이 함께 뛴다 — 두 값은 서로 아무 관계가 없다
+  it('창작 회복량 상한은 회복 품목만 보고 정해진다 (능력치 품목은 무관)', () => {
+    const healMax = Math.max(
+      ...ITEM_CATALOG.filter((d) => d.type === 'usable' && d.useKind !== 'stat').map((d) => d.effect ?? 0),
+    )
+    expect(CREATED_EFFECT_MAX).toBe(healMax)
+    const statItems = ITEM_CATALOG.filter((d) => d.useKind === 'stat')
+    expect(statItems.length, '능력치 품목이 없으면 이 게이트는 아무것도 안 잠근다').toBeGreaterThan(0)
+  })
+
   it(`회복량은 카탈로그 최대치(${CREATED_EFFECT_MAX})로, 스택 상한은 창작 기본 상한으로 클램프된다`, () => {
     const huge = issueItemDef({ name: '만병통치약', type: 'usable', effect: 999, maxCount: 999 })
     expect(huge.effect).toBe(CREATED_EFFECT_MAX)
