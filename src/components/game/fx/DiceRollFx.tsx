@@ -10,7 +10,11 @@ interface DiceRollFxProps {
   event: DiceEvent
 }
 
-/** 재생 단계 — 굴림 → 눈금 확정 → 수정치 합산 → 성공/실패 스탬프 (ART.md 주사위 연출) */
+/**
+ * 재생 단계 — 굴림 → 눈금 확정 → 합산 → 성공/실패 스탬프 (ART.md 주사위 연출).
+ * 'sum'은 ART.md의 박자 이름을 그대로 쓰되 **더는 수를 그리지 않는다** (khai 2026-08-07 —
+ * 합산 표기 제거). 눈금 확정과 스탬프 사이의 간격으로만 남는다
+ */
 type Stage = 'rolling' | 'settled' | 'sum' | 'stamp'
 
 /** variant별 타이밍 — quick은 자동 굴림(공격·회피)용 압축 롤 (fxEvents 계약) */
@@ -80,18 +84,14 @@ export default function DiceRollFx({ event }: DiceRollFxProps) {
             )}
           </div>
         )}
-        <div className="flex h-6 items-center gap-2">
-          {(stage === 'sum' || stage === 'stamp') && (
-            <motion.span
-              className="font-pixel text-sm text-[--ink-pale]"
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-            >
-              {event.roll} {event.modifier >= 0 ? `+ ${event.modifier}` : `− ${Math.abs(event.modifier)}`}{' '}
-              = {event.roll + event.modifier}
-            </motion.span>
-          )}
-        </div>
+        {/* 합산 줄(`4 + 2 = 6`)은 걷어냈다 (khai 2026-08-07). 굴림 눈금은 바로 위에 크게
+            떠 있고 DC는 머리글에 있어서 이 줄은 그 둘을 더해 되풀이할 뿐이었고, 보너스가
+            0인 대부분의 판정에서는 아예 항등식이었다 (RULES.md 1절 — 던전 내 성장이 없어
+            보너스는 능력치 상승 아이템으로만 붙는다).
+            굴림의 전체 정산(주사위·보너스·상대값)은 모험 기록 쪽 줄이 싣는다.
+            자리(h-6)와 단계 타이밍은 남긴다 — 'sum'은 이제 눈금 확정과 스탬프 사이의
+            박자로만 쓰이고, 높이를 빼면 오버레이의 세로 리듬이 바뀐다 (ali 영역) */}
+        <div className="h-6" aria-hidden />
         <div className="relative flex h-12 items-center">
           {/* 스탬프 장식 — verdict와 같은 공용 어휘를 스탬프 위치 기준으로 산개:
               성공=녹색(성공 스탬프 계열) 글로우+스파클 / 실패=낙담 줄기

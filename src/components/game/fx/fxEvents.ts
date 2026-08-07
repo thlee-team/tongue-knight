@@ -8,12 +8,17 @@ import type { EncounterKind, Verdict } from '@/core/types'
 import type { EndingInfo } from '@/core/ending'
 
 export type FxEvent =
-  /** d20 판정 — 중앙 롤 → 눈금 확정 → 수정치 합산 → 성공/실패 스탬프 */
+  /** d20 판정 — 중앙 롤 → 눈금 확정 → (박자) → 성공/실패 스탬프 */
   | {
       type: 'dice-roll'
       /** 판정 이름 표기 (예: "말빨", "회피", "공격") */
       label: string
       roll: number
+      /**
+       * 수정치 — 굴림의 구조화 기록으로 싣되 **오버레이는 렌더하지 않는다**
+       * (khai 2026-08-07): 합산 표기(`4 + 2 = 6`)는 눈금과 DC를 더해 되풀이할 뿐이라
+       * 걷어냈고, 전체 정산은 모험 기록 줄이 싣는다 (core log의 dice·attackRoll 토큰)
+       */
       modifier: number
       dc: number
       success: boolean
