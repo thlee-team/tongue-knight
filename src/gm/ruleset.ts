@@ -5,7 +5,7 @@
 
 import type { D20Ruleset } from '@tongue-knight/prompt-engine/presets/d20'
 import { STARTING_GOLD } from '@/core/initializeGame'
-import { ITEM_CATALOG } from '@/core/itemCatalog'
+import { CREATED_EFFECT_MAX, DEFAULT_STACK_LIMIT, ITEM_CATALOG, ITEM_DESC_MAX_CHARS } from '@/core/itemCatalog'
 
 export const TONGUE_KNIGHT_RULESET: D20Ruleset = {
   id: 'tongue-knight',
@@ -67,6 +67,14 @@ export const TONGUE_KNIGHT_RULESET: D20Ruleset = {
 
   // RULES.md 7절 — 사전 정의 카탈로그 (출처: src/core/items.json — 여기서 파생, 복사 아님)
   itemCatalog: ITEM_CATALOG.map((def) => ({ name: def.name, type: def.type, effect: def.effect, maxCount: def.maxCount })),
+
+  // RULES.md 7절 — 창작 아이템의 정의는 GM이 쓴다 (khai 결정 2026-08-07, decisions/0025).
+  // 한계값은 전부 core에서 가져온다 — 클램프하는 쪽과 요구하는 쪽이 같은 값을 봐야 한다
+  itemCreation: {
+    descMaxChars: ITEM_DESC_MAX_CHARS,
+    effectMax: CREATED_EFFECT_MAX,
+    stackLimit: DEFAULT_STACK_LIMIT,
+  },
 
   // LORE.md 7절 — 상한 4문장(사건 포함 통일), 한 문장=한 줄, 줄당 30자·최대 4줄.
   // 줄 규정은 나레이션 패널 실측(최소 폭 텍스트 컬럼 ~36자·최소 높이 4줄)에서 왔다 —

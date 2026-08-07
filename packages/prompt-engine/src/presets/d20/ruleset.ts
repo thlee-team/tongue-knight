@@ -66,6 +66,17 @@ export interface D20Ruleset {
    */
   itemCatalog?: { name: string; type: string; effect?: number; maxCount?: number }[]
   /**
+   * 창작 아이템 규정 (선택) — 있으면 카탈로그 **밖** 아이템을 지급할 때 GM이 아이템
+   * 정의(종류·설명 등)를 쓰도록 프롬프트로 요구하고, 빠지면 검증기가 재요청한다
+   * (RULE_ITEM_DESCRIPTION).
+   *
+   * 값은 게임 코어에서 파생해 넘긴다 — 여기와 코어가 어긋나면 엔진을 통과한 값이 코어
+   * 클램프에서 조용히 달라진다. 한계값(descMaxChars·effectMax·stackLimit)은 프롬프트에
+   * 싣되 **검증하지 않고 코어가 클램프한다**: 글자 수·수치는 LLM이 정확히 맞추지 못해
+   * 반려로 걸면 재요청 루프만 생긴다 (narration 줄 규정과 같은 취급)
+   */
+  itemCreation?: { descMaxChars: number; effectMax: number; stackLimit: number }
+  /**
    * 서술 분량 규정. 문장 상한(maxSentences·maxSentencesEvent)은 검증·자르기의 잣대이고,
    * 줄 규정(maxLines·maxLineChars)은 표시 영역 실측에서 온다 — 한 문장 = 한 줄 관례라
    * 문장 상한과 줄 상한은 같은 값이 자연스럽다. 줄 길이는 코드로 강제하지 않고
