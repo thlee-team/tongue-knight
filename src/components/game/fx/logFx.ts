@@ -3,7 +3,7 @@
 // 로그 텍스트 패턴 매칭 금지 — 구조화 데이터(cue·check·amount·target·토큰 태그)만
 // 해석한다 (docs/UI-STORE-GUIDE.md 4절 FX 소비 규약).
 
-import { type LogEntry, type TaggedToken } from '@/core/log'
+import { STAT_LABELS, type LogEntry, type TaggedToken } from '@/core/log'
 import type { FxEvent } from './fxEvents'
 
 /**
@@ -101,7 +101,9 @@ export function fxEventsFromEntry(entry: LogEntry, ctx: LogFxContext): FxEvent[]
       if (token.target === 'monster') events.push({ type: 'monster-hit', amount: token.amount })
     }
     if (token.tag === 'heal' && token.amount !== undefined) {
-      events.push({ type: 'heal', amount: token.amount }) // amount 없는 heal 토큰은 HP 표시용
+      // stat 동봉 = 능력치 상승 (HP가 아니다) — 회복 어휘를 빌리되 HP 표기·미터 반영 없음
+      if (token.stat !== undefined) events.push({ type: 'stat-gain', amount: token.amount, label: STAT_LABELS[token.stat] })
+      else events.push({ type: 'heal', amount: token.amount }) // amount 없는 heal 토큰은 HP 표시용
     }
   }
   return events

@@ -46,6 +46,7 @@ export default function FxDemoBar({ fx, onPreview, onOpenChange, onToggleVerdict
     ['단서 획득', () => fx.playNow({ type: 'note-gain', texts: ['벽에 "월급날이 대체 언제야"라는 낙서가 새겨져 있다.'] })],
     ['피해', () => fx.playNow({ type: 'damage', amount: 5 })],
     ['회복', () => fx.playNow({ type: 'heal', amount: 8 })],
+    ['능력치 상승', () => fx.playNow({ type: 'stat-gain', amount: 2, label: '말빨' })],
     ['이동 전환', () => fx.playNow({ type: 'move-transition' })],
     ['층 전환', () => fx.playNow({ type: 'floor-transition', floor: 2, floorName: '중앙 갱도' })],
     ['보스', () => fx.playNow({ type: 'boss-intro', monsterName: '두목' })],

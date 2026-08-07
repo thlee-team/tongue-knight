@@ -211,48 +211,72 @@ export function useUtterancePlayer(input: UtterancePlayerInput): UtterancePlayer
   // feed가 멱등(fedUpTo 필터)이라 같은 배치를 재시도해도 무해하며, 공급이 적용되면
   // 배치가 비어 조정이 수렴한다
   const batch = log.filter((e) => e.id > player.fedUpTo)
-  if (boundary === fxCutoffId && batch.length > 0) {
-
+  // 주석 대상 선정 — 통과 라인(dev 채널·입력 에코)은 사이클 없이 전달되어 붙인 주석이
+  // 재생되지 않는다. 뒤에서부터 낭독 대상 라인을 고른다 (합성 발화 id<=0 제외)
+  const lastNarratable = (entries: readonly LogEntry[]): LogEntry | undefined => {
+    for (let i = entries.length - 1; i >= 0; i--) {
+      const e = entries[i]
+      if (e.channel === 'player' && e.kind !== 'input' && e.id > 0) return e
+    }
+    return undefined
+  }
+  if (boundary === fxCutoffId) {
     const nextAnn = new Map(annotations)
-    const teleportInBatch = batch.some((e) => e.cue?.type === 'teleport')
-    // 층 전환 — 층 이동 라인 앞에 전환 연출 (teleport는 cue의 왜곡 전환이 맡는다 — 기존 규약)
-    const floorChanged = floor !== null && floorTrack !== null && floor !== floorTrack
-    if (floorChanged && !teleportInBatch) {
-      const target = batch.find(isFloorLine) ?? batch[0]
-      // 멱등 — 수렴 재실행 시 중복 부착 방지 (같은 배치가 두 번 처리될 수 있다)
-      if (!nextAnn.get(target.id)?.before?.some((e) => e.type === 'floor-transition')) {
-        nextAnn.set(target.id, {
-          ...nextAnn.get(target.id),
-          before: [{ type: 'floor-transition', floor: floor!, floorName }],
-        })
+    let annChanged = false
+    if (batch.length > 0) {
+      const teleportInBatch = batch.some((e) => e.cue?.type === 'teleport')
+      // 층 전환 — 층 이동 라인 앞에 전환 연출 (teleport는 cue의 왜곡 전환이 맡는다 — 기존 규약)
+      const floorChanged = floor !== null && floorTrack !== null && floor !== floorTrack
+      if (floorChanged && !teleportInBatch) {
+        const target = batch.find(isFloorLine) ?? batch[0]
+        // 멱등 — 수렴 재실행 시 중복 부착 방지 (같은 배치가 두 번 처리될 수 있다)
+        if (!nextAnn.get(target.id)?.before?.some((e) => e.type === 'floor-transition')) {
+          nextAnn.set(target.id, {
+            ...nextAnn.get(target.id),
+            before: [{ type: 'floor-transition', floor: floor!, floorName }],
+          })
+          annChanged = true
+        }
+      }
+      if (floorTrack !== floor) setFloorTrack(floor)
+      // 인카운터 개시 — 경고 → 팝인을 전투 개시(주도권) 라인 앞에 (encounter-start cue 신설 전)
+      if (encounterKey !== null && encounterKey !== encounterTrack?.key && monsterId !== null) {
+        const target = batch.find(isInitiativeLine) ?? lastNarratable(batch) ?? batch[batch.length - 1]
+        if (!nextAnn.get(target.id)?.before?.some((e) => e.type === 'encounter-start')) {
+          nextAnn.set(target.id, {
+            ...nextAnn.get(target.id),
+            before: [
+              ...(nextAnn.get(target.id)?.before ?? []),
+              { type: 'encounter-alert' },
+              { type: 'encounter-start', kind: 'combat', monsterId, monsterName: monsterName ?? undefined },
+            ],
+          })
+          annChanged = true
+        }
       }
     }
-    if (floorTrack !== floor) setFloorTrack(floor)
-    // 인카운터 개시 — 경고 → 팝인을 전투 개시(주도권) 라인 앞에 (encounter-start cue 신설 전)
-    if (encounterKey !== null && encounterKey !== encounterTrack?.key && monsterId !== null) {
-      const target = batch.find(isInitiativeLine) ?? batch[batch.length - 1]
-      if (!nextAnn.get(target.id)?.before?.some((e) => e.type === 'encounter-start')) {
-        nextAnn.set(target.id, {
-          ...nextAnn.get(target.id),
-          before: [
-            ...(nextAnn.get(target.id)?.before ?? []),
-            { type: 'encounter-alert' },
-            { type: 'encounter-start', kind: 'combat', monsterId, monsterName: monsterName ?? undefined },
-          ],
-        })
-      }
-    }
-    // 처치 — 활성 전투가 사라졌고 상대 HP 0이면 마지막 라인에 붕괴 연출 (defeat cue 신설 전)
+    // 처치 — 활성 전투가 사라졌고 상대 HP 0이면 붕괴 연출 (defeat cue 신설 전).
+    // 배치 유무와 무관하게 검사한다: 전투 종료 상태 갱신이 로그 배치와 다른 렌더에
+    // 도착하는 경로에서는 배치 게이트 안의 검사가 영영 실행되지 않아 붕괴 연출이
+    // 사라지고 잔류 표시도 끊겼다 (처치 시 유령 대역 노출 — ali 리포트 2026-08-07
+    // 실플레이 2R). 배치가 비면 아직 재생되지 않은 마지막 라인(현재 묶음 → 대기열 순)에 붙인다
     if (
       encounterTrack !== null &&
       encounterKey === null &&
       (monsterHpById?.[encounterTrack.monsterId]?.hp ?? 1) <= 0
     ) {
-      const target = batch[batch.length - 1]
-      if (!nextAnn.get(target.id)?.after?.some((e) => e.type === 'monster-defeat')) {
+      const pendingLines = [
+        ...(player.current !== null
+          ? [...(player.current.head !== null ? [player.current.head] : []), ...player.current.attachments]
+          : []),
+        ...player.queue,
+      ]
+      const target = lastNarratable(batch) ?? lastNarratable(pendingLines)
+      if (target !== undefined && !nextAnn.get(target.id)?.after?.some((e) => e.type === 'monster-defeat')) {
         nextAnn.set(target.id, {
           ...nextAnn.get(target.id),
           after: [
+            ...(nextAnn.get(target.id)?.after ?? []),
             {
               type: 'monster-defeat',
               monsterId: encounterTrack.monsterId,
@@ -260,11 +284,14 @@ export function useUtterancePlayer(input: UtterancePlayerInput): UtterancePlayer
             },
           ],
         })
+        annChanged = true
       }
     }
-    setAnnotations(nextAnn)
-    // 엔딩 국면의 서술(에필로그)은 전용 화면 영역 — 낭독 없이 즉시 전달 (6절)
-    setPlayer((p) => feed(p, batch, endingActive ? (e) => e.kind === 'narration' : undefined))
+    if (annChanged) setAnnotations(nextAnn)
+    if (batch.length > 0) {
+      // 엔딩 국면의 서술(에필로그)은 전용 화면 영역 — 낭독 없이 즉시 전달 (6절)
+      setPlayer((p) => feed(p, batch, endingActive ? (e) => e.kind === 'narration' : undefined))
+    }
   }
   // 인카운터 추적 갱신 — 배치 유무와 무관 (로그 없는 해소·도망 대비, 기존 ref 갱신과 동형)
   const encounterNow =

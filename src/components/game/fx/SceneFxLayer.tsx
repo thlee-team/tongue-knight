@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Ghost, NotebookPen } from 'lucide-react'
+import { NotebookPen } from 'lucide-react'
 import { BOSS_SPRITE, ITEM_CATEGORY_ICONS } from '../gameAssets'
 import { itemCategoryOf } from '../itemVisual'
 import MonsterSprite from '../MonsterSprite'
@@ -25,9 +25,11 @@ interface SceneFxLayerProps {
 export default function SceneFxLayer({ event, seq, sceneHasMonster = false }: SceneFxLayerProps) {
   return (
     <AnimatePresence>
-      {event?.type === 'encounter-start' && event.kind !== 'trap' && !sceneHasMonster && (
-        // 팝인 대역 — 씬에 실제 스프라이트가 없는 경로(FX 데모)만. 실게임 팝인은
-        // ScenePanel의 스프라이트 자체가 스프링 낙하한다 (monsterPopInSeq — 같은 물리값)
+      {event?.type === 'encounter-start' && event.kind !== 'trap' && !sceneHasMonster && event.monsterId !== undefined && (
+        // 팝인 대역 — 씬에 실제 스프라이트가 없는 경로(FX 데모 등)만. 실게임 팝인은
+        // ScenePanel의 스프라이트 자체가 스프링 낙하한다 (monsterPopInSeq — 같은 물리값).
+        // id 없는 이벤트는 대역을 세우지 않는다 — 유령 플레이스홀더가 실플레이에 노출되던
+        // 자리 (ali 리포트 2026-08-07 실플레이 2R)
         <motion.div
           key={`pop-in-${seq}`}
           className="pointer-events-none absolute inset-x-0 z-30 flex justify-center"
@@ -41,16 +43,7 @@ export default function SceneFxLayer({ event, seq, sceneHasMonster = false }: Sc
         >
           {/* 스테이지는 scale 변환 안에 있어 스프라이트가 함께 커진다 — 대역도 같은 배율 적용 */}
           <span className="origin-bottom" style={{ transform: 'scale(var(--scene-scale, 1))' }}>
-            {event.monsterId ? (
-              <MonsterSprite monsterId={event.monsterId} />
-            ) : (
-              <span className="flex h-32 w-32 flex-col items-center justify-center gap-1 bg-[oklch(0.24_0.03_300)] shadow-[inset_0_0_0_2px_var(--line-hard)]">
-                <Ghost size={40} className="text-[oklch(0.7_0.06_300)]" aria-hidden />
-                {event.monsterName && (
-                  <span className="font-pixel text-[11px] text-[oklch(0.7_0.06_300)]">{event.monsterName}</span>
-                )}
-              </span>
-            )}
+            <MonsterSprite monsterId={event.monsterId} />
           </span>
         </motion.div>
       )}
@@ -229,9 +222,11 @@ export default function SceneFxLayer({ event, seq, sceneHasMonster = false }: Sc
         </motion.div>
       )}
 
-      {event?.type === 'monster-hit' && !sceneHasMonster && (
-        // 피격 대역 — 씬에 실물 스프라이트가 없는 경로(FX 데모)만: 실게임에서 스프라이트
-        // 자체에 붙는 플래시+떨림(ScenePanel fx-monster-hit)을 같은 자리의 대역이 재생
+      {event?.type === 'monster-hit' && !sceneHasMonster && event.monsterId !== undefined && (
+        // 피격 대역 — 씬에 실물 스프라이트가 없는 경로(FX 데모 등)만: 실게임에서 스프라이트
+        // 자체에 붙는 플래시+떨림(ScenePanel fx-monster-hit)을 같은 자리의 대역이 재생.
+        // 실게임 피격 이벤트는 id가 없다 — 대역 없이 피해 숫자(아래 블록)만 재생한다
+        // (유령 플레이스홀더 노출 방지 — ali 리포트 2026-08-07 실플레이 2R)
         <motion.div
           key={`hit-standin-${seq}`}
           className="pointer-events-none absolute inset-x-0 z-20 flex justify-center"
@@ -243,13 +238,7 @@ export default function SceneFxLayer({ event, seq, sceneHasMonster = false }: Sc
         >
           <span className="origin-bottom" style={{ transform: 'scale(var(--scene-scale, 1))' }}>
             <span className="fx-monster-hit block">
-              {event.monsterId ? (
-                <MonsterSprite monsterId={event.monsterId} />
-              ) : (
-                <span className="flex h-32 w-32 items-center justify-center bg-[oklch(0.24_0.03_300)] shadow-[inset_0_0_0_2px_var(--line-hard)]">
-                  <Ghost size={40} className="text-[oklch(0.7_0.06_300)]" aria-hidden />
-                </span>
-              )}
+              <MonsterSprite monsterId={event.monsterId} />
             </span>
           </span>
         </motion.div>
@@ -279,10 +268,11 @@ export default function SceneFxLayer({ event, seq, sceneHasMonster = false }: Sc
         </motion.div>
       )}
 
-      {event?.type === 'monster-defeat' && (
+      {event?.type === 'monster-defeat' && event.monsterId !== undefined && (
         // 처치 — 씬의 실제 스프라이트는 이미 사라졌으므로(스토어 상태) 같은 위치에 대역
         // 스프라이트를 세워 플래시 → 붕괴(찌부러지며 침몰)로 퇴장시킨다. 막타 피해 숫자와
-        // 파편(스파클)이 종결감을 만든다 (전투 종료가 싱겁다는 피드백 — ali)
+        // 파편(스파클)이 종결감을 만든다 (전투 종료가 싱겁다는 피드백 — ali).
+        // id 없는 이벤트는 대역 없음 — 유령 플레이스홀더 노출 방지 (ali 리포트 2026-08-07 실플레이 2R)
         <motion.div
           key={`defeat-${seq}`}
           className="fx-monster-defeat pointer-events-none absolute inset-x-0 z-30 flex justify-center"
@@ -305,18 +295,8 @@ export default function SceneFxLayer({ event, seq, sceneHasMonster = false }: Sc
               transition={{ duration: 0.9, times: [0, 0.35, 1], ease: 'easeIn' }}
               aria-hidden
             >
-              {/* 살아있는 동안과 같은 틴트·반전으로 붕괴해야 대역임이 안 들킨다 (MonsterSprite 공유).
-                  id가 없는 경로(데모 등)만 구 플레이스홀더 폴백 */}
-              {event.monsterId ? (
-                <MonsterSprite monsterId={event.monsterId} />
-              ) : (
-                <span className="flex h-32 w-32 flex-col items-center justify-center gap-1 bg-[oklch(0.24_0.03_300)] shadow-[inset_0_0_0_2px_var(--line-hard)]">
-                  <Ghost size={40} className="text-[oklch(0.7_0.06_300)]" aria-hidden />
-                  {event.monsterName && (
-                    <span className="font-pixel text-[11px] text-[oklch(0.7_0.06_300)]">{event.monsterName}</span>
-                  )}
-                </span>
-              )}
+              {/* 살아있는 동안과 같은 틴트·반전으로 붕괴해야 대역임이 안 들킨다 (MonsterSprite 공유) */}
+              <MonsterSprite monsterId={event.monsterId} />
             </motion.div>
           </span>
           {event.amount !== undefined && (
@@ -393,6 +373,44 @@ export default function SceneFxLayer({ event, seq, sceneHasMonster = false }: Sc
             transition={{ duration: 0.85, ease: 'easeOut' }}
           >
             +{event.amount} HP
+          </motion.span>
+          {SPARKS.slice(0, 9).map((spark) => (
+            <motion.span
+              key={`${spark.x},${spark.y}`}
+              className="fx-spark fx-spark--heal"
+              style={{
+                left: `calc(50% + ${spark.x}px)`,
+                top: `calc(50% + ${spark.y + 40}px)`,
+                width: spark.size,
+                height: spark.size,
+              }}
+              initial={{ opacity: 0, scale: 0 }}
+              animate={{ opacity: [0, 1, 0], scale: [0, 1.2, 0.5], y: -60 }}
+              transition={{ delay: spark.delay + 0.06, duration: 0.85, ease: 'easeOut' }}
+              aria-hidden
+            />
+          ))}
+        </motion.div>
+      )}
+
+      {event?.type === 'stat-gain' && (
+        // 능력치 상승 — 회복과 같은 연출 어휘(녹색 팝 + 스파클 상승)로 좋은 일임을 말하되
+        // HP 표기를 쓰지 않는다 ("+2 HP" 오표기 — ali 리포트 2026-08-07 실플레이 2R. 표기는 "+2 말빨")
+        <motion.div
+          key={`stat-gain-${seq}`}
+          className="absolute inset-0 z-30 flex items-center justify-center"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.1 }}
+        >
+          <motion.span
+            className="fx-amount font-pixel-display text-3xl text-[oklch(0.78_0.15_140)] [text-shadow:0_3px_0_var(--line-hard)]"
+            initial={{ opacity: 0, y: 26, scale: 0.8 }}
+            animate={{ opacity: [0, 1, 1, 0], y: -34, scale: 1 }}
+            transition={{ duration: 0.85, ease: 'easeOut' }}
+          >
+            +{event.amount} {event.label}
           </motion.span>
           {SPARKS.slice(0, 9).map((spark) => (
             <motion.span

@@ -269,4 +269,11 @@ describe('보조 규칙', () => {
     // firing 중 — 현재 묶음은 연출 재생 측이 이어받는다 (이중 계산 방지)
     expect(statAdjustOfEntries(unfiredEntries(s))).toEqual({ player: 0, monster: 4 })
   })
+
+  it('능력치 상승(statGain) 라인은 HP 역보정 대상이 아니다 — heal 태그지만 HP가 아니다 (ali 리포트 2026-08-07 실플레이 2R)', () => {
+    const statLine = entry({ kind: 'event', tokens: ['말빨의 비약 사용 — ', L.statGain('tongue', 2), ' (영구)'] })
+    expect(statAdjustOfEntries([statLine])).toEqual({ player: 0, monster: 0 })
+    // 진짜 회복은 그대로 역보정된다 (게이트 대조)
+    expect(statAdjustOfEntries([entry({ kind: 'event', tokens: [L.heal(2)] })])).toEqual({ player: -2, monster: 0 })
+  })
 })

@@ -102,6 +102,12 @@ describe('fxEventsFromEntry — 피해·회복·피격', () => {
     expect(fxEventsFromEntry(entry({ tokens: [L.hp(24)] }), CTX)).toEqual([])
   })
 
+  it('능력치 상승(statGain)은 stat-gain — 회복 어휘를 빌리되 HP 표기·미터 반영이 없다 (ali 리포트 2026-08-07 실플레이 2R)', () => {
+    expect(fxEventsFromEntry(entry({ tokens: ['말빨의 비약 사용 — ', L.statGain('tongue', 2)] }), CTX)).toEqual([
+      { type: 'stat-gain', amount: 2, label: '말빨' },
+    ])
+  })
+
   it('한 라인의 굴림→발동→피해 순서는 토큰 순서를 따른다 (재생 순서 보장)', () => {
     const dice = L.dice({ kind: 'trapDisarm', roll: 3, modifier: 0, total: 3, dc: 12, success: false })
     const events = fxEventsFromEntry(entry({ tokens: ['해제 실패 (', dice, ') — ', L.damage(4, 'player')] }), CTX)

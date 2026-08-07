@@ -311,7 +311,8 @@ export function statAdjustOfEntries(entries: LogEntry[]): { player: number; mons
         if (token.target === 'monster') monster += token.amount
         else player += token.amount
       }
-      if (token.tag === 'heal') player -= token.amount
+      // stat 동봉 heal 토큰은 능력치 상승 — HP가 아니므로 미터 역보정 대상이 아니다
+      if (token.tag === 'heal' && token.stat === undefined) player -= token.amount
     }
   }
   return { player, monster }
