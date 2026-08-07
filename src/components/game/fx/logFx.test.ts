@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { L, type LogEntry } from '@/core/log'
 import type { Monster } from '@/core/types'
-import { collectNewLogFx, fxEventsFromEntry } from './logFx'
+import { fxEventsFromEntry } from './logFx'
 
 const CTX = { bossName: '갱도 밑의 왕' }
 
@@ -172,18 +172,5 @@ describe('fxEventsFromEntry — cue·채널', () => {
       CTX,
     )
     expect(events).toEqual([])
-  })
-})
-
-describe('collectNewLogFx — 소비 포인터', () => {
-  it('id ≤ afterId 백로그는 재생하지 않는다 (가이드 4절 — fxCutoffId 기준)', () => {
-    const log: LogEntry[] = [
-      entry({ id: 3, tokens: [L.damage(2, 'player')] }),
-      entry({ id: 4, tokens: [L.heal(3)] }),
-      entry({ id: 5, tokens: [L.damage(6, 'player')] }),
-    ]
-    expect(collectNewLogFx(log, 4, CTX)).toEqual([{ type: 'damage', amount: 6 }])
-    expect(collectNewLogFx(log, 5, CTX)).toEqual([])
-    expect(collectNewLogFx(log, -1, CTX)).toHaveLength(3)
   })
 })

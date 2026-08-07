@@ -108,13 +108,3 @@ export function fxEventsFromEntry(entry: LogEntry, ctx: LogFxContext): FxEvent[]
   }
   return events
 }
-
-/** 소비 포인터(afterId) 이후의 로그 diff만 연출로 변환한다 — id는 전역 단조증가 */
-export function collectNewLogFx(log: LogEntry[], afterId: number, ctx: LogFxContext): FxEvent[] {
-  const events: FxEvent[] = []
-  for (const entry of log) {
-    if (entry.id <= afterId) continue
-    events.push(...fxEventsFromEntry(entry, ctx))
-  }
-  return events
-}
