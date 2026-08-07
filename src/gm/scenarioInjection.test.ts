@@ -21,6 +21,7 @@ import {
   normalizeAdjudication,
   type D20Ruleset,
 } from '@tongue-knight/prompt-engine/presets/d20'
+import { ITEM_CATALOG } from '@/core/itemCatalog'
 import { TONGUE_KNIGHT_RULESET as TK } from './ruleset'
 
 const ctx = { sessionId: 's', turnId: 't' }
@@ -164,6 +165,51 @@ describe('룰셋 주입 — 프롬프트 본문에 반영된다', () => {
     // 거절 잣대는 물리·논리·세계관 3축 (khai 2026-08-06 — 반복 시도 관찰 후 확대)
     expect(tkText).toContain('물리적으로 불가능**한 것')
     expect(tkText).toContain('논리적으로 성립하지 않는')
+  })
+
+  // RULES.md 7절 창작 아이템 정의 (khai 결정 2026-08-07, decisions/0025)
+  it('아이템 창작 규칙이 프롬프트에 실린다 — 정의 형태·한계값·솔직함·ID 구분', () => {
+    expect(tkText).toContain('아이템 창작')
+    // 정의 필드가 전부 형태로 제시된다 (이름만 던지지 않게)
+    for (const field of ['"id"', '"type"', '"effect"', '"stackable"', '"maxCount"', '"desc"']) {
+      expect(tkText, field).toContain(field)
+    }
+    expect(tkText).toContain(`${TK.itemCreation!.descMaxChars}자 이내`)
+    expect(tkText).toContain(`${TK.itemCreation!.effectMax} 이하`)
+    expect(tkText).toContain(`${TK.itemCreation!.stackLimit} 이하`)
+    expect(tkText).toContain('모른다고 솔직히')
+    // "용도가 다르면 다른 아이템"은 ID로 지킨다 (설명·이름은 기준이 아니다)
+    expect(tkText).toContain('같은 물건에는 늘 같은 id')
+    expect(tkText).toContain('id를 달리 지어라')
+    // 사전 정의 품목에 사족을 달지 않는다 (khai 지시)
+    expect(tkText).toContain('사전 정의 품목에는 이름만 쓴다')
+  })
+
+  // RULES.md 7절 stat 아이템 (khai 2026-08-07) — GM도 줄 수 있지만 판을 기울이는 값이라
+  // 목록에 이름만 실으면 흔한 보상이 된다. 효과와 지급 기준이 함께 가야 한다
+  it('능력치 영구 상승 품목은 효과와 지급 기준이 함께 실린다', () => {
+    const elixir = ITEM_CATALOG.find((d) => d.useKind === 'stat')!
+    const line = tkText.split('\n').find((l) => l.startsWith(`- ${elixir.name}`))!
+    expect(line).toContain('영구히')
+    expect(line).toContain('흔하게 주지 않는다')
+    // 회복량 표기로 오해되면 안 된다 — 이 품목의 effect는 회복이 아니다
+    expect(line).not.toContain('회복량')
+  })
+
+  // 실호출에서 GM이 창작 규칙 절을 놔두고 effects 예시를 그대로 베껴 반려됐다
+  // (khai 2026-08-07) — 정산 채널 설명 자체가 정의 형태를 보여줘야 한다
+  it('effects의 items 예시가 창작 정의 형태를 그대로 보여준다', () => {
+    const effectsLine = tkText.split('\n').find((l) => l.startsWith('- {"type":"items"'))!
+    for (const field of ['"id"', '"type"', '"desc"']) {
+      expect(effectsLine, field).toContain(field)
+    }
+  })
+
+  it('창작 규정이 없는 룰셋에는 창작 규칙이 실리지 않는다', () => {
+    const without = d20StableSections({ ...TK, itemCreation: undefined })
+      .map((s) => s.body)
+      .join('\n')
+    expect(without).not.toContain('아이템 창작')
   })
 
   it('다른 룰셋은 다른 프롬프트를 만든다', () => {

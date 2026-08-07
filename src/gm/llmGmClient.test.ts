@@ -285,7 +285,7 @@ describe('턴 요청 aux — 인벤토리 수량 동봉', () => {
         hp: 20,
         inventory: [
           { id: 'gold', name: '골드', type: 'gold', stackable: true, effect: 1, maxCount: 999, count: 7 },
-          { id: 'potion-5', name: '회복 물약(소)', type: 'potion', stackable: true, effect: 5, maxCount: 10 },
+          { id: 'potion-5', name: '회복 물약(소)', type: 'usable', stackable: true, effect: 5, maxCount: 10 },
           null,
         ],
       },
@@ -505,7 +505,7 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
             diceRoll: { required: true, stat: 'tongue', dc: 12 },
             difficulty: 'medium',
             outcomes: {
-              success: { narration: '길이 열린다.', effects: [JSON.stringify({ type: 'items', add: ['수정 조각'] })] },
+              success: { narration: '길이 열린다.', effects: [JSON.stringify({ type: 'items', add: [{ id: 'crystal-shard', name: '수정 조각', type: 'normal', stackable: true, desc: '희미하게 빛나는 조각. 쓰임새는 모른다.' }] })] },
               failure: { narration: '등을 돌린다.', effects: [] },
             },
           }
@@ -526,7 +526,7 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
       history: [],
     })
     expect(r.outcomes).toEqual({
-      success: { narration: '길이 열린다.', effects: [{ type: 'items', add: ['수정 조각'] }] },
+      success: { narration: '길이 열린다.', effects: [{ type: 'items', add: [{ id: 'crystal-shard', name: '수정 조각', type: 'normal', stackable: true, desc: '희미하게 빛나는 조각. 쓰임새는 모른다.' }] }] },
       // 빈 effects는 계약으로 넘기지 않는다 — GM이 "정산 없음"을 명시해도 소비자에겐 같다
       failure: { narration: '등을 돌린다.' },
     })

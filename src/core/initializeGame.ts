@@ -18,7 +18,7 @@ import type {
 import { randomInt, type Rng } from './rng'
 import { generateFloorMap } from './mapGenerator'
 import { placeNodeContents } from './contentPlacement'
-import { instantiateItem } from './itemCatalog'
+import { catalogItem, instantiateItem } from './itemCatalog'
 
 export type InitLogger = (message: string) => void
 
@@ -44,6 +44,14 @@ const INVENTORY_SIZE = 6
  * GM effects items 채널(remove)로 소비된다. 지급량은 밸런싱 과정에서 변경 가능
  */
 export const STARTING_GOLD = 10
+
+/**
+ * 시작 지급 회복 물약 (RULES.md 7절 — khai 결정 2026-08-07).
+ * 카탈로그 `potion-10`(회복량 10) 3개. 골드와 함께 인벤 2칸을 스택으로 점유한다.
+ * 지급량은 밸런싱 과정에서 변경 가능
+ */
+export const STARTING_POTION_ID = 'potion-10'
+export const STARTING_POTION_COUNT = 3
 
 /** 게임 시작 버튼 → 여기. 던전 한 판에 필요한 전체 상태를 생성한다. */
 export function initializeGame({ rng, log = console.log }: InitializeOptions): GameState {
@@ -104,6 +112,7 @@ export function initializeGame({ rng, log = console.log }: InitializeOptions): G
 function createPlayer(log: InitLogger): PlayerState {
   const inventory = Array<Item | null>(INVENTORY_SIZE).fill(null)
   inventory[0] = instantiateItem('gold', STARTING_GOLD)
+  inventory[1] = instantiateItem(STARTING_POTION_ID, STARTING_POTION_COUNT)
   const player: PlayerState = {
     stats: { ...PLAYER_BASE_STATS },
     hp: PLAYER_BASE_STATS.vitality,
@@ -112,7 +121,8 @@ function createPlayer(log: InitLogger): PlayerState {
   log(
     `[init] 플레이어 생성 — 스탯(생명력 ${player.stats.vitality}/공격력 ${player.stats.attack}` +
       `/방어력 ${player.stats.defense}/말빨 ${player.stats.tongue}/운 ${player.stats.luck}), ` +
-      `HP ${player.hp}, 인벤토리 ${INVENTORY_SIZE}칸(골드 ${STARTING_GOLD} 지급)`,
+      `HP ${player.hp}, 인벤토리 ${INVENTORY_SIZE}칸(골드 ${STARTING_GOLD} · ` +
+      `${catalogItem(STARTING_POTION_ID)!.name} ${STARTING_POTION_COUNT}개 지급)`,
   )
   return player
 }

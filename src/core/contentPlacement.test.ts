@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_DESCRIPTION_DEPTH, placeNodeContents } from './contentPlacement'
 import { generateFloorMap } from './mapGenerator'
+import { catalogItem } from './itemCatalog'
 import { createSeededRng } from './rng'
 import type { FollowUpContent, MapNode, Monster } from './types'
 import type { Rng } from './rng'
@@ -64,6 +65,27 @@ describe('placeNodeContents — 스펙 게이트 (시드 fan-out, RULES.md 0·8�
       const topLevelTypes = new Set(nodes.map((n) => n.content.type))
       expect(topLevelTypes.has('event' as never), `seed=${seed}`).toBe(false)
     }
+  })
+
+  // RULES.md 7절 — 이벤트 보상은 카탈로그 품목이다 (khai 지시 2026-08-07,
+  // 이전에는 노드별 고유 ID의 placeholder라 인벤을 한 칸씩 잡아먹고 이름도 'mock'이었다)
+  it('시드 50개: 이벤트 보상은 카탈로그 품목이고 스택으로 쌓인다', () => {
+    let eventSeen = 0
+    for (let seed = 0; seed < 50; seed++) {
+      const { nodes } = placedFloor(seed)
+      for (const node of nodes) {
+        if (node.content.type !== 'description') continue
+        for (const f of collectFollowUps(node.content.followUp)) {
+          if (f.type !== 'event') continue
+          eventSeen++
+          const ctx = `seed=${seed} node=${node.id}`
+          expect(catalogItem(f.reward.id), ctx).toBeDefined()
+          expect(f.reward.stackable, ctx).toBe(true)
+          expect(f.reward.name, ctx).not.toContain('mock')
+        }
+      }
+    }
+    expect(eventSeen, '시드 50판에 이벤트가 한 번도 안 나오면 이 게이트는 아무것도 안 잠근다').toBeGreaterThan(0)
   })
 
   it('시드 50개: 전투 인카운터(노드·후속 모두)는 밸런싱된 상대 몬스터가 등록된다 (RULES.md 4절, 3절 살펴보기)', () => {

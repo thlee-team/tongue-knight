@@ -743,7 +743,13 @@ export const useGameStore = create<GameStore>((set, get) => {
       const result = consumeItem(game, slot)
       if (result.ok) {
         // 스택이라도 사용은 1개 — L.item에 잔량(×N)이 붙지 않게 count를 벗긴다 (셀프리뷰 P2)
-        pushLog('event', item ? L.item({ ...item, count: undefined }) : '아이템', ' 사용 — ', L.heal(result.healed ?? 0), ' (', L.hp(result.state.player.hp), ')')
+        const used = item ? L.item({ ...item, count: undefined }) : '아이템'
+        // 능력치 상승 아이템은 회복량·HP가 아니라 오른 능력치를 적는다 (RULES 7절 stat)
+        if (result.gained) {
+          pushLog('event', used, ' 사용 — ', L.statGain(result.gained.stat, result.gained.amount), ' (영구)')
+        } else {
+          pushLog('event', used, ' 사용 — ', L.heal(result.healed ?? 0), ' (', L.hp(result.state.player.hp), ')')
+        }
         if (inCombat) {
           // 전투 중 아이템은 1 AP 행동 — 대기 굴림 파기 (RULES.md 4절 개정: 소비 후
           // 잔여 AP로는 굴림 3 AP가 불가해 죽은 대기 상태가 되므로. 전투 밖 유지 규약과 구분)

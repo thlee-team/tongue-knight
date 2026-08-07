@@ -9,7 +9,7 @@
 import { describe, expect, it } from 'vitest'
 import { initializeGame } from '@/core/initializeGame'
 import { createSeededRng } from '@/core/rng'
-import type { GameState } from '@/core/types'
+import type { FollowUpContent, GameState } from '@/core/types'
 import { buildMapBrief, mapSections } from './mapBrief'
 
 const newGame = (seed: number): GameState => initializeGame({ rng: createSeededRng(seed), log: () => {} })
@@ -76,6 +76,29 @@ describe('buildMapBrief — 배치 라벨', () => {
     const labelOf = (id: string) => brief.floors.flatMap((f) => f.nodes).find((n) => n.id === id)!.label
     expect(labelOf(withTreasure.id)).toContain(`보물:${withTreasure.treasure[0].name}`)
     expect(labelOf(withClue.id)).toContain('단서')
+  })
+
+  // 이벤트 보상이 카탈로그 품목이 되면서 이름을 싣는다 (khai 2026-08-07) —
+  // placeholder 시절에는 'mock' 문구가 서술로 샐 여지 때문에 이름을 뺐다
+  it('묘사 후속의 이벤트 보상은 품목 이름까지 라벨에 실린다', () => {
+    for (let seed = 0; seed < 30; seed++) {
+      const state = newGame(seed)
+      const brief = buildMapBrief(state)
+      for (const floor of state.map) {
+        for (const node of floor.nodes) {
+          if (node.content.type !== 'description') continue
+          let step: FollowUpContent | null = node.content.followUp
+          while (step) {
+            if (step.type === 'event') {
+              const label = brief.floors.flatMap((f) => f.nodes).find((n) => n.id === node.id)!.label
+              expect(label, `seed=${seed} node=${node.id}`).toContain(`보상:${step.reward.name}`)
+              expect(label, `seed=${seed} node=${node.id}`).not.toContain('mock')
+            }
+            step = step.type === 'description' ? step.followUp : null
+          }
+        }
+      }
+    }
   })
 
   it('마지막 층의 끝은 보스방이다 (계단이 아니다)', () => {

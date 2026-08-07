@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { advanceFollowUp } from './followUp'
 import { markEncounterResolved, moveToNode } from './exploration'
 import { addItem } from './inventory'
+import { stackLimit } from './itemCatalog'
 import { initializeGame } from './initializeGame'
 import { loadSave } from './snapshot'
 import { createSeededRng } from './rng'
@@ -34,6 +35,22 @@ function stateAtFollowUp(type: FollowUpContent['type'], startSeed = 0): GameStat
   throw new Error(`${type} 후속을 가진 시드를 찾지 못함`)
 }
 
+/** 같은 판에서 이벤트 후속을 가진 **다른** 묘사 노드로 옮긴다 (진행 포인터는 노드별이다) */
+function pickAnotherEventNode(
+  state: GameState,
+  exclude: string,
+): Pick<GameState, 'currentFloor' | 'currentNodeId'> {
+  for (const floor of state.map) {
+    for (const node of floor.nodes) {
+      if (node.id === exclude || node.content.type !== 'description') continue
+      if (chainSteps(node.content.followUp).some((s) => s.type === 'event')) {
+        return { currentFloor: floor.floor, currentNodeId: node.id }
+      }
+    }
+  }
+  throw new Error('이벤트 후속을 가진 다른 노드를 찾지 못함')
+}
+
 /** 체인을 끝(소진 또는 인카운터)까지 진행 */
 function drainChain(state: GameState): { state: GameState; outcomes: ReturnType<typeof advanceFollowUp>['outcome'][] } {
   const outcomes: ReturnType<typeof advanceFollowUp>['outcome'][] = []
@@ -58,6 +75,32 @@ describe('advanceFollowUp — 스펙 게이트 (RULES.md 0절)', () => {
     const again = advanceFollowUp(after)
     expect(again.outcome.type).toBe('exhausted')
     expect(again.state.player.inventory.filter(Boolean).length).toBe(after.player.inventory.filter(Boolean).length)
+  })
+
+  // Codex 리뷰 P1 (PR #52): 보상을 빈 칸에 직접 꽂으면 같은 보상을 두 번 받을 때
+  // 한 칸씩 먹으면서 스택 상한도 여러 슬롯으로 우회한다. addItem 경로를 타야 한다
+  it('같은 보상을 두 번 받으면 한 칸에 쌓이고, 상한을 슬롯으로 우회하지 못한다', () => {
+    const first = stateAtFollowUp('event')
+    const { state: afterFirst, outcomes } = drainChain(first)
+    const reward = outcomes.find((o) => o.type === 'event')!
+    if (reward.type !== 'event') throw new Error('이벤트 보상을 찾지 못함')
+    expect(afterFirst.player.inventory.filter(Boolean)).toHaveLength(1)
+
+    // 같은 판의 다른 이벤트 노드를 밟은 셈 치고 한 번 더 지급 — 진행 포인터는 노드별이라
+    // 같은 상태에서 다른 노드로 옮겨 체인을 돌린다
+    const another: GameState = { ...afterFirst, ...pickAnotherEventNode(afterFirst, afterFirst.currentNodeId) }
+    const { state: afterSecond } = drainChain(another)
+    const slots = afterSecond.player.inventory.filter(Boolean)
+    expect(slots, '같은 품목이 두 칸을 먹으면 병합 경로를 안 탄 것이다').toHaveLength(1)
+    expect(slots[0]!.count).toBe(2)
+
+    // 상한까지 채운 뒤 또 받아도 상한을 넘지 않는다
+    const full = afterSecond
+    full.player.inventory[0]!.count = stackLimit(full.player.inventory[0]!)
+    const third: GameState = { ...full, ...pickAnotherEventNode(full, full.currentNodeId) }
+    const { state: afterThird } = drainChain(third)
+    const stacked = afterThird.player.inventory.find((s) => s?.id === reward.reward.id)!
+    expect(stacked.count).toBe(stackLimit(stacked))
   })
 
   it('인벤토리가 가득 차면 보상이 현재 노드에 남는다 (7절 6칸 상한)', () => {

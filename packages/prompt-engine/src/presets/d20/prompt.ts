@@ -137,18 +137,35 @@ export function rulesetSection(r: D20Ruleset): PromptSection {
         ? [
             '재화:',
             `- 재화는 '${r.currency.name}' — 아이템의 하나로 인벤토리 한 칸에 수량으로 쌓인다. 시작 소지금은 ${r.currency.startingAmount}${r.currency.name}.`,
-            `- 지급·회수에는 '${r.currency.name}' 이름만 쓴다. 다른 이름(금화 등)은 별개 아이템로 취급돼 쌓이지 않는다.`,
+            `- 돈을 주고받을 때는 '${r.currency.name}' 이름을 쓰거나, 창작 아이템에 type을 gold로 적는다 — 어느 쪽이든 이 재화로 들어간다. 서술은 "낡은 금화 몇 닢"이든 자유다.`,
             ...r.currency.guidance.map((line) => `- ${line}`),
             '',
           ]
         : []),
       ...(r.itemCatalog && r.itemCatalog.length > 0
         ? [
-            '사전 정의 아이템 (지급 시 이 이름을 그대로 쓰면 같은 종류로 쌓인다. 목록 밖 창작도 허용, 창작 스택 상한 10):',
-            ...r.itemCatalog.map(
-              (d) =>
-                `- ${d.name}${d.type === 'potion' ? ` — 회복량 ${d.effect}` : ''}${d.maxCount !== undefined ? ` (스택 상한 ${d.maxCount})` : ''}`,
-            ),
+            // 창작 규정이 있으면 상한은 아래 「아이템 창작」 절이 말한다 (한 곳에서만)
+            `사전 정의 아이템 (지급 시 이 이름을 그대로 쓰면 같은 종류로 쌓인다. 목록 밖 창작도 허용${r.itemCreation ? '' : ', 창작 스택 상한 10'}):`,
+            ...r.itemCatalog.map((d) => {
+              // note가 있으면 그 문구가 효과 설명을 대신한다 (회복량 표기로 못 담는 품목)
+              const effect = d.note ?? (d.type === 'usable' ? `회복량 ${d.effect}` : '')
+              return `- ${d.name}${effect ? ` — ${effect}` : ''}${d.maxCount !== undefined ? ` (스택 상한 ${d.maxCount})` : ''}`
+            }),
+            '',
+          ]
+        : []),
+      ...(r.itemCreation
+        ? [
+            '아이템 창작 — 목록에 없는 물건은 **정의를 갖춰서** 준다. 이름만 던지면 지급되지 않는다:',
+            '{"id":"식별자","name":"이름","type":"usable|normal","effect":효과값,"stackable":true,"maxCount":상한,"desc":"설명","count":수량}',
+            '- **id·name·type·desc는 빠뜨릴 수 없다. type이 usable이면 effect까지.** 하나라도 없으면 그 지급은 반려된다.',
+            '- id: 영문 소문자와 하이픈으로 짓는다 (crystal-shard, rusty-key). **같은 물건에는 늘 같은 id**를 써라 — id가 같으면 한 칸에 쌓이고, 다르면 이름이 같아도 다른 물건이다. 용도나 쓰이는 자리가 다르면 id를 달리 지어라.',
+            `- type: 인벤에서 눌러 쓰는 물건이면 usable, 지니고만 있는 물건이면 normal.${r.currency ? ` 돈으로 주려면 type을 gold로 — 이름을 뭐라 붙이든 '${r.currency.name}'으로 들어간다 (값은 규칙이 정한다). 사연 있는 동전을 물건으로 남기고 싶으면 normal로 만들되, 그건 통화가 아니다.` : ''}`,
+            `- effect: usable을 썼을 때 회복되는 체력 (${r.itemCreation.effectMax} 이하). 쓰면 사라지고 그만큼 체력이 돈다. normal에는 쓰지 않는다 — 그런 물건의 효과는 쓰는 순간 네가 정산으로 적는다.`,
+            `- stackable·maxCount: 여러 개가 한 칸에 쌓이는 물건인가, 최대 몇 개까지인가 (${r.itemCreation.stackLimit} 이하). 하나뿐인 물건은 stackable을 false로.`,
+            `- desc: ${r.itemCreation.descMaxChars}자 이내 1~2문장. 그 물건이 무엇에 쓰이는지, 지금 상황에서 왜 쓸모 있는지를 적는다.`,
+            '  용도를 감추고 싶거나 너 자신도 확실치 않으면 모른다고 솔직히 적는다. 아는 척 지어내지 않는다.',
+            '- 위 사전 정의 품목에는 이름만 쓴다. 정의를 덧붙여도 무시된다 — 이미 정해져 있다.',
             '',
           ]
         : []),
@@ -201,7 +218,9 @@ export function effectsChannelSection(r: D20Ruleset): PromptSection {
       '판정 응답에서는 outcomes의 각 갈래(success/failure) 안에 effects를 넣는다 — 굴리기 전에 양 갈래의 결과를 정산까지 확정하는 것이다. 응답 최상위 effects는 재판단(rejudge) 응답에서만 쓴다.',
       'effects의 각 항목은 아래 형태 중 하나의 JSON 객체를 **그대로 문자열로** 담는다:',
       `- {"type":"stats","changes":{"hp":-2}} — 플레이어 수치 정산. 키: ${r.stateChange.numericKeys.join('/')}, 각각·합산 ±${clamp} 이내`,
-      '- {"type":"items","add":["이름", {"name":"이름","count":수량,"heal":회복량}],"remove":["이름", {"name":"이름","count":수량}]} — 아이템 지급/회수. 항목은 이름 문자열(1개) 또는 객체. 수량은 반드시 count로 적는다 — 이름 뒤 괄호 숫자("이름(N)")는 수량이 아니라 회복량으로 해석된다. 문자열 remove는 1개만 차감된다. 자유행동에서 쓴 아이템의 소모도 여기로 정산한다',
+      // 창작 예시를 이 줄에 그대로 박아 둔다 — 모델은 가장 가까운 예시를 베낀다. 창작
+      // 규칙을 위 절에만 두었더니 여기 예시(`{name, count}`)를 따라 이름만 보내 반려됐다
+      `- {"type":"items","add":["사전정의이름", {"id":"식별자","name":"이름","type":"usable|normal","effect":효과값,"stackable":true,"maxCount":상한,"desc":"설명","count":수량}],"remove":["이름", {"name":"이름","count":수량}]} — 아이템 지급/회수. 사전 정의 품목은 이름 문자열(1개)로 족하다.${r.itemCreation ? ' **목록에 없는 물건은 위 형태의 정의를 전부 채워 준다** (id·name·type·desc 필수, usable이면 effect까지 — 「아이템 창작」 절). 회수(remove)에는 이름과 수량만 쓰되, **줄 때 id를 지은 물건은 그 id로 회수한다** — 이름이 같고 id가 다른 물건이 둘 있으면 이름만으로는 어느 쪽인지 정해지지 않는다.' : ''} 수량은 반드시 count로 적는다 — 이름 뒤 괄호 숫자("이름(N)")는 수량이 아니라 효과값으로 해석된다. 문자열 remove는 1개만 차감된다. 자유행동에서 쓴 아이템의 소모도 여기로 정산한다`,
       '- {"type":"flags","set":{"상대이름-경고받음":true}} — 사실 기록. 판정이 남긴 흔적(경고, 약점 노출, 거래 성립, 태도 변화, 사물·장소의 변형이나 소진)을 새긴다. 대상은 사람만이 아니다 — 손댄 사물, 뒤진 자리도 같은 형식으로 남긴다. 키는 "대상-사실" 형태의 세계 안 서술로 짓는다. 기록은 다음 턴 요청에 그대로 동봉되어 네 기억이 된다',
       '- {"type":"note","text":"문구"} — 플레이어 노트에 한 줄',
       `- {"type":"adjust-monster-hp","monsterId":"...","delta":-3} — 몬스터 HP ±${clamp}. 처치 불가(하한 1)`,

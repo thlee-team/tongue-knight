@@ -14,14 +14,18 @@ import { abilityKeys } from './ruleset'
 const str = (description: string) => ({ type: 'string', description })
 const strArray = (description: string) => ({ type: 'array', items: { type: 'string' }, description })
 /**
- * items 항목 — 이름 문자열 또는 {name, count, heal} 객체.
+ * items 항목 — 이름 문자열(사전 정의 품목) 또는 아이템 정의 객체(창작).
  * "1 이상 정수" 제약은 description과 검증기(isItemSpec·RULE_ITEMS_SHAPE)로만 강제한다 —
  * minimum 같은 수치 제약 키워드는 구조화 출력 스키마에서 실호출 400을 만든다
- * (이 파일 상단 규약, Codex 리뷰 PR #41 P2)
+ * (이 파일 상단 규약, Codex 리뷰 PR #41 P2).
+ *
+ * 창작 필드를 `required`로 걸 수는 없다 — 같은 배열이 사전 정의 품목(이름만)과 회수도
+ * 담기 때문이다. 실제 지급 경로인 effects는 아예 JSON 문자열이라 스키마가 닿지도 않는다.
+ * 그래서 **필드 설명에 "창작이면 필수"를 박고**, 강제는 검증기가 한다
  */
 const itemSpecArray = (description: string) => ({
   type: 'array',
-  description: `${description}. 항목: 이름 문자열 또는 {name, count, heal} 객체 — 수량은 count로만 (이름 뒤 괄호 숫자는 회복량). count·heal은 1 이상 정수`,
+  description: `${description}. 항목: 사전 정의 품목은 이름 문자열(또는 {name, count}), 창작 아이템은 id·name·type·desc를 갖춘 정의 객체 — 수량은 count로만 (이름 뒤 괄호 숫자는 효과값). 회수(remove)에는 이름과 수량만 쓴다`,
   items: {
     anyOf: [
       { type: 'string' },
@@ -31,8 +35,18 @@ const itemSpecArray = (description: string) => ({
         required: ['name'],
         properties: {
           name: { type: 'string' },
-          count: { type: 'integer', description: '수량 (1 이상)' },
-          heal: { type: 'integer', description: '회복량 (1 이상)' },
+          count: { type: 'integer', description: '지급·회수 수량 (1 이상)' },
+          // 아래는 창작 아이템의 정의 — 사전 정의 품목·회수에는 쓰지 않는다 (게임 코어가 버린다)
+          id: { type: 'string', description: '창작 아이템 식별자 — 창작 지급이면 필수. 같은 물건엔 늘 같은 값을' },
+          type: {
+            type: 'string',
+            enum: ['usable', 'normal', 'gold'],
+            description: '아이템 종류 — 창작 지급이면 필수. gold는 재화 지급(이름과 무관하게 그 판의 재화로 들어간다)',
+          },
+          effect: { type: 'integer', description: 'usable이 회복시키는 체력 (1 이상) — type이 usable이면 필수' },
+          stackable: { type: 'boolean', description: '같은 아이템끼리 한 칸에 쌓이는가' },
+          maxCount: { type: 'integer', description: '한 칸에 쌓이는 최대 수량 (1 이상)' },
+          desc: { type: 'string', description: '창작 아이템의 설명 — 창작 지급이면 필수' },
         },
       },
     ],

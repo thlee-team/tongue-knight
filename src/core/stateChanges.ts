@@ -4,9 +4,11 @@
 //   미승인 사유를 붙여 GM에 재판단을 요청한다. 재판단조차 실패하면 reject 처리 (호출자 몫).
 // - GM 응답은 외부 입력이므로 키·값의 런타임 검증까지 여기서 한다.
 
-import type { GameState, Item, Stats } from './types'
+import type { GameState, Item, ItemType, Stats } from './types'
 import { itemCount, stacksWith } from './inventory'
 import { resolveItemDef, stackLimit } from './itemCatalog'
+
+const ITEM_TYPES: readonly ItemType[] = ['gold', 'usable', 'normal']
 
 export const STATE_CHANGE_LIMIT = 5
 
@@ -16,9 +18,28 @@ export type StatChangeKey = keyof Stats | 'hp'
  * items add/remove 항목 — 문자열 또는 구조화 객체 (RULES.md 7절 재화·중첩, khai 결정 2026-08-05).
  * - 문자열: 기존 표기 그대로 — "이름(N)"은 회복량 N인 회복 아이템, 수량은 1.
  *   "골드(10)"이 회복 아이템으로 오인되는 충돌 때문에 수량은 문자열로 표현할 수 없다.
- * - 객체: { name, count?, heal? } — 수량·회복량을 구조화로. count 없으면 1.
+ * - 객체: 아이템 정의 그대로 — { id?, name, type?, effect?, stackable?, maxCount?, desc?, count? }
+ *   (khai 결정 2026-08-07, decisions/0025). id는 GM이 짓되 `gm-` 네임스페이스로 들어간다.
+ *   heal은 `type:'usable' + effect`의 구 표기 (mock·폴백·"이름(N)" 문자열 경로).
+ *   창작 아이템에만 쓰이고 카탈로그 품목에서는 통째로 버려진다.
+ *   여기서 **정의 누락을 반려하지 않는다**: mock·폴백 GM은 이름만으로 지급하는데 core가
+ *   막으면 mock만으로 도는 전체 플로우가 죽는다. 누락은 LLM 응답 관문인 엔진 검증기
+ *   (RULE_ITEM_DESCRIPTION)가 재요청으로 잡는다. core가 막는 것은 **상태를 망가뜨리는
+ *   값**뿐이다 — 재화 창작(type:'gold')과 형태 위반
  */
-export type ItemSpec = string | { name: string; count?: number; heal?: number }
+export type ItemSpec =
+  | string
+  | {
+      id?: string
+      name: string
+      count?: number
+      type?: ItemType
+      effect?: number
+      stackable?: boolean
+      maxCount?: number
+      desc?: string
+      heal?: number
+    }
 
 /** GMResponse.stateChanges 형태 (PROJECT.md 초안 + RULES.md 10절 스탯 변화) */
 export interface StateChanges extends Partial<Record<StatChangeKey, number>> {
@@ -58,10 +79,18 @@ export function isValidItemSpec(value: unknown): value is ItemSpec {
     return heal === null || Number(heal[2]) >= 1
   }
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
-  const spec = value as { name?: unknown; count?: unknown; heal?: unknown }
+  const spec = value as Record<string, unknown>
   if (typeof spec.name !== 'string' || spec.name.trim().length === 0) return false
-  if (spec.count !== undefined && !(Number.isInteger(spec.count) && (spec.count as number) >= 1)) return false
-  if (spec.heal !== undefined && !(Number.isInteger(spec.heal) && (spec.heal as number) >= 1)) return false
+  for (const key of ['count', 'heal', 'effect', 'maxCount'] as const) {
+    const v = spec[key]
+    if (v !== undefined && !(Number.isInteger(v) && (v as number) >= 1)) return false
+  }
+  if (spec.type !== undefined && !ITEM_TYPES.includes(spec.type as ItemType)) return false
+  if (spec.stackable !== undefined && typeof spec.stackable !== 'boolean') return false
+  if (spec.id !== undefined && (typeof spec.id !== 'string' || spec.id.trim().length === 0)) return false
+  // desc는 있으면 비지 않은 문자열이어야 한다. 길이 상한 초과는 형태 위반이 아니다 —
+  // 자르기로 흡수한다 (itemCatalog.ITEM_DESC_MAX_CHARS)
+  if (spec.desc !== undefined && (typeof spec.desc !== 'string' || spec.desc.trim().length === 0)) return false
   return true
 }
 
@@ -98,10 +127,10 @@ function isValidItems(value: unknown): boolean {
 export function resolveItemSpec(spec: ItemSpec): Item {
   if (typeof spec === 'string') {
     const heal = spec.match(HEAL_NOTATION)
-    const def = heal ? resolveItemDef(heal[1].trim(), Number(heal[2])) : resolveItemDef(spec)
+    const def = heal ? resolveItemDef({ name: heal[1].trim(), heal: Number(heal[2]) }) : resolveItemDef({ name: spec })
     return { ...def }
   }
-  const def = resolveItemDef(spec.name, spec.heal)
+  const def = resolveItemDef(spec)
   return spec.count !== undefined && spec.count !== 1 ? { ...def, count: spec.count } : { ...def }
 }
 
@@ -125,7 +154,8 @@ export function validateStateChanges(changes: StateChanges | Record<string, unkn
         violations.push({ key, value, reason: 'invalid-shape' })
       } else {
         // 형태가 유효할 때만 상한 검증 — 지급 수량은 종류별 스택 상한 이내 (khai 2026-08-06)
-        for (const message of itemStackViolations((value as { add?: ItemSpec[] }).add ?? [])) {
+        const add = (value as { add?: ItemSpec[] }).add ?? []
+        for (const message of itemStackViolations(add)) {
           violations.push({ key: 'items', value: message, reason: 'stack-limit' })
         }
       }
@@ -186,9 +216,13 @@ export function applyStateChanges(state: GameState, changes: StateChanges): Game
   for (const spec of changes.items?.remove ?? []) {
     // 문자열 remove도 add와 같은 "이름(N)" 해석을 탄다 (셀프리뷰 P2 — GM이 지급 때 쓴
     // 표기 그대로 회수해도 매칭되도록). 매칭 후보: 원문·해석된 ID·해석된 이름
-    const resolved = resolveItemSpec(typeof spec === 'string' ? spec : { name: spec.name, heal: spec.heal })
+    const resolved = resolveItemSpec(typeof spec === 'string' ? spec : { ...spec, count: undefined })
     const raw = typeof spec === 'string' ? spec : spec.name
-    const keys = new Set([raw, resolved.id, resolved.name])
+    // **ID를 적었으면 그것만 본다** (Codex 리뷰 P1 PR #52): 이름은 같고 ID가 다른 물건이
+    // 둘 있을 때(이번 계약이 허용한다) 이름으로 찾으면 앞 슬롯이 먼저 걸려 엉뚱한 것이
+    // 차감된다. ID를 안 적은 경로는 종전대로 이름까지 본다
+    const byId = typeof spec === 'string' ? undefined : spec.id
+    const keys = new Set(byId ? [resolved.id] : [raw, resolved.id, resolved.name])
     let remaining = typeof spec === 'string' ? 1 : (spec.count ?? 1)
     for (let slot = 0; slot < next.player.inventory.length && remaining > 0; slot++) {
       const s = next.player.inventory[slot]

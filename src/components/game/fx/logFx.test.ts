@@ -138,7 +138,7 @@ describe('fxEventsFromEntry — cue·채널', () => {
     expect(events).toEqual([{ type: 'item-gain', names: ['골드 ×10', '은 조각'] }])
     // cue 없는 item 토큰(사용·제거 라인)은 획득 연출이 아니다
     expect(
-      fxEventsFromEntry(entry({ tokens: [L.item({ id: 'i-1', name: '회복 물약', type: 'potion', stackable: true, effect: 5 }), ' 사용'] }), CTX),
+      fxEventsFromEntry(entry({ tokens: [L.item({ id: 'i-1', name: '회복 물약', type: 'usable', stackable: true, effect: 5 }), ' 사용'] }), CTX),
     ).toEqual([])
   })
 

@@ -11,6 +11,7 @@ import { createSeededRng, randomInt, type Rng } from '@/core/rng'
 import {
   countSentences,
   d20GmValidators,
+  d20RichValidators,
   type AdjudicationLike,
 } from '@tongue-knight/prompt-engine/presets/d20'
 import type { ValidatorContext, Violation } from '@tongue-knight/prompt-engine'
@@ -406,6 +407,136 @@ describe('RULES.md 10절 — 스탯 변화 클램프 ±5', () => {
       stateChanges: { items: { add: [{ name: '골드', count: 999 }] } },
     })
     expect(fine).not.toContain('RULE_STACK_LIMIT')
+  })
+
+  // RULES.md 7절 창작 아이템 정의 (khai 결정 2026-08-07, decisions/0025)
+  // 빠진 것은 재요청으로 잡고, 한계값 초과는 잡지 않는다 (게임 코어가 클램프한다)
+  describe('창작 아이템 정의', () => {
+    const CREATED = {
+      id: 'odd-mushroom',
+      name: '수상한 버섯',
+      type: 'normal',
+      stackable: true,
+      maxCount: 5,
+      desc: '축축한 갓. 먹어도 되는지는 모르겠다.',
+    }
+    const withItems = (items: unknown) => ({
+      verdict: 'approve' as const,
+      narration: SAFE_NARRATIONS[0],
+      diceRoll: { required: true, stat: 'tongue', dc: 12 },
+      stateChanges: { items },
+    })
+
+    it('사전 정의 목록 밖 아이템을 정의 없이 주면 잡아낸다', () => {
+      for (const bad of [
+        { add: ['수상한 버섯'] }, // 문자열은 정의를 담을 자리가 없다
+        { add: [{ name: '수상한 버섯' }] },
+        { add: [{ ...CREATED, id: undefined }] }, // 식별자가 없다
+        { add: [{ ...CREATED, type: undefined }] }, // 종류가 없다
+        { add: [{ ...CREATED, desc: undefined }] }, // 설명이 없다
+        { add: [{ id: 'herb-juice', name: '약초즙', type: 'usable', desc: '쓴 물.' }] }, // usable인데 효과값이 없다
+      ]) {
+        expect(codes(withItems(bad)), JSON.stringify(bad)).toContain('RULE_ITEM_DESCRIPTION')
+      }
+    })
+
+    it('정의를 갖추면 통과한다 — 이름이 카탈로그와 겹쳐도 효과값이 다르면 창작으로 본다', () => {
+      for (const fine of [
+        { add: [CREATED] },
+        { add: [{ id: 'herb-juice', name: '약초즙', type: 'usable', effect: 7, stackable: true, desc: '쓴 물. 상처가 아문다.' }] },
+        { add: [{ id: 'thin-potion', name: '회복 물약', type: 'usable', effect: 7, stackable: true, desc: '묽은 물약. 덜 듣는다.' }] },
+      ]) {
+        expect(codes(withItems(fine)), JSON.stringify(fine)).not.toContain('RULE_ITEM_DESCRIPTION')
+      }
+    })
+
+    it('구 표기(heal)는 usable 선언과 효과값을 겸한다 — mock·폴백 경로 하위호환', () => {
+      const legacy = { add: [{ id: 'herb-juice', name: '약초즙', heal: 7, desc: '쓴 물. 상처가 아문다.' }] }
+      expect(codes(withItems(legacy))).not.toContain('RULE_ITEM_DESCRIPTION')
+    })
+
+    it('사전 정의 품목은 이름만 써도 통과한다 (정의가 이미 확정)', () => {
+      for (const fine of [
+        { add: ['골드'] },
+        { add: [{ name: '골드', count: 5 }] },
+        { add: [{ name: '회복 물약', effect: 10 }] },
+        { add: ['회복 물약(소)'] },
+      ]) {
+        expect(codes(withItems(fine)), JSON.stringify(fine)).not.toContain('RULE_ITEM_DESCRIPTION')
+      }
+    })
+
+    // 셀프리뷰 (2026-08-07): 엔진이 효과값으로 카탈로그를 무조건 좁혀 core와 기준이
+    // 갈렸다 — core는 usable 선언이 있을 때만 좁힌다. 엔진만 엄격하면 core가 그냥
+    // 지급했을 응답에 재요청 왕복이 붙는다 (실측으로 확인한 불일치)
+    it('종류 없이 붙은 effect로는 카탈로그 매칭을 좁히지 않는다 — core와 같은 기준', () => {
+      for (const fine of [
+        { add: [{ name: '회복 물약', effect: 3 }] }, // core는 '회복 물약'(effect 10)을 지급한다
+        { add: [{ name: '골드', effect: 5 }] }, // core는 골드를 지급한다
+      ]) {
+        expect(codes(withItems(fine)), JSON.stringify(fine)).not.toContain('RULE_ITEM_DESCRIPTION')
+      }
+      // usable을 선언하면 그때는 효과값까지 봐서 창작으로 가른다 (회복량이 다르면 다른 물건)
+      const created = { add: [{ name: '회복 물약', type: 'usable', effect: 3 }] }
+      expect(codes(withItems(created))).toContain('RULE_ITEM_DESCRIPTION')
+    })
+
+    it('회수(remove)에는 정의를 요구하지 않는다 — 이미 가진 물건이다', () => {
+      expect(codes(withItems({ remove: ['수상한 버섯', { name: '낡은 곡괭이', count: 1 }] }))).not.toContain(
+        'RULE_ITEM_DESCRIPTION',
+      )
+    })
+
+    // khai 지시 2026-08-07 (앞선 결정 뒤집음): 돈을 발견하는 판정도 있어야 한다.
+    // 재화 선언은 이름과 무관하게 그 판의 재화 하나로 수렴하므로 정의를 요구하지 않는다
+    it('재화(gold) 지급은 이름이 무엇이든 통과하고 정의를 요구하지 않는다', () => {
+      for (const fine of [
+        { add: [{ name: '금화', type: 'gold', count: 5 }] },
+        { add: [{ name: '녹슨 동전', type: 'gold' }] },
+        { add: [{ name: '골드', count: 5 }] },
+      ]) {
+        const c = codes(withItems(fine))
+        expect(c, JSON.stringify(fine)).not.toContain('RULE_ITEM_DESCRIPTION')
+        expect(c, JSON.stringify(fine)).not.toContain('RULE_ITEMS_SHAPE')
+      }
+      // 재화의 스택 상한은 그 판의 재화 품목 규격을 따른다 (창작 기본 상한 10이 아니다)
+      expect(codes(withItems({ add: [{ name: '금화', type: 'gold', count: 50 }] }))).not.toContain('RULE_STACK_LIMIT')
+    })
+
+    it('GM이 스스로 정한 maxCount를 넘겨 주면 잡아낸다 (core 반려로 새지 않게)', () => {
+      const over = { add: [{ ...CREATED, maxCount: 3, count: 5 }] }
+      expect(codes(withItems(over))).toContain('RULE_STACK_LIMIT')
+      // stackable=false면 상한은 1이다
+      expect(codes(withItems({ add: [{ ...CREATED, stackable: false, count: 2 }] }))).toContain('RULE_STACK_LIMIT')
+    })
+
+    it('한계값(설명 길이·회복량)을 넘겨도 반려하지 않는다 — 게임 코어가 클램프한다', () => {
+      const long = '가'.repeat(R.itemCreation!.descMaxChars * 3)
+      expect(codes(withItems({ add: [{ ...CREATED, desc: long }] }))).not.toContain('RULE_ITEM_DESCRIPTION')
+      const huge = { id: 'cure-all', name: '만병통치약', type: 'usable', effect: R.itemCreation!.effectMax * 50, desc: '만병을 다스린다.' }
+      expect(codes(withItems({ add: [huge] }))).not.toContain('RULE_ITEM_DESCRIPTION')
+    })
+
+    it('갈래 effects의 지급에도 같은 규칙이 걸린다 (정산은 대부분 이쪽으로 온다)', () => {
+      const bad = {
+        verdict: 'approve' as const,
+        narration: SAFE_NARRATIONS[0],
+        diceRoll: { required: true, stat: 'tongue', dc: 12 },
+        difficulty: 'medium',
+        outcomes: {
+          success: { narration: SAFE_NARRATIONS[1], effects: [{ type: 'items', add: ['수상한 버섯'] }] },
+          failure: { narration: SAFE_NARRATIONS[2], effects: [] },
+        },
+      }
+      // 갈래 effects는 리치 검증기 소관 (d20GmValidators는 stateChanges만 본다)
+      const found = runValidators(bad, d20RichValidators(R), ctx({ turnType: 'free-action' })).find(
+        (v) => v.code === 'RULE_ITEM_DESCRIPTION',
+      )
+      expect(found?.field).toBe('outcomes.success.effects[0].add')
+      // 교정 지시가 정의 형태를 그대로 보여줘야 GM이 무엇을 채울지 안다
+      expect(found?.fix).toContain('"type"')
+      expect(found?.fix).toContain(`${R.itemCreation!.descMaxChars}자`)
+    })
   })
 
   it(`RULES.md 7절 — 인벤토리 ${R.inventory.slots}칸 초과 지급을 잡아낸다`, () => {
