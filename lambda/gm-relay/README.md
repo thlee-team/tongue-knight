@@ -138,7 +138,11 @@ aws lambda add-permission --function-name tongue-knight-gm-relay \
 
 설정에서 반드시 함께 잡을 것:
 
-- **Reserved concurrency 3~5** — 동시 폭주 차단
+- **Reserved concurrency ≥ 엔진 동시성 × 예상 동시 플레이어.** 엔진이 시작 생성을 8개씩
+  병렬로 던지므로(`policy.concurrency` — src/gm/llmGmSetup.ts) 이 값이 8보다 작으면 한
+  사람의 한 판만으로도 초과분이 스로틀(429)된다. SDK 재시도로 복구되긴 하지만 시작
+  생성이 눈에 띄게 느려진다. 운영 30 / 개발 10으로 잡았다.
+  비용 통제의 주력은 이 값이 아니라 판당 예산·일일 상한이다
 - 타임아웃 60초 이상 (시작 생성은 호출이 길다)
 - 실행 역할에 해당 테이블 `dynamodb:UpdateItem` 권한
 - Anthropic 콘솔에서 **이 프로젝트 전용 키 + spend limit**. 사고가 나면 이 키만 폐기한다
