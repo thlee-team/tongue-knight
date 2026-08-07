@@ -222,7 +222,13 @@ export function applyStateChanges(state: GameState, changes: StateChanges): Game
     // 둘 있을 때(이번 계약이 허용한다) 이름으로 찾으면 앞 슬롯이 먼저 걸려 엉뚱한 것이
     // 차감된다. ID를 안 적은 경로는 종전대로 이름까지 본다
     const byId = typeof spec === 'string' ? undefined : spec.id
-    const keys = new Set(byId ? [resolved.id] : [raw, resolved.id, resolved.name])
+    // **적힌 ID 자체도 후보다** (셀프리뷰 P1 2026-08-07). resolved.id는 *이름*으로 카탈로그를
+    // 찾아 나온 값이라, GM이 카탈로그 ID를 정확히 적고 이름만 흘려 썼을 때("potion-10" +
+    // "물약") 이름 매칭이 빗나가 `gm-potion-10`이 발급되고 회수가 **조용히 증발**한다.
+    // 소지품 목록에 ID를 실어 보내면서(turnAux) GM이 카탈로그 ID를 쓸 수 있게 됐으므로
+    // 열린 구멍이다. add에는 같은 처리를 하지 않는다 — 그쪽에서 ID로 카탈로그를 집으면
+    // GM이 'gold'를 적어 재화를 참칭할 수 있다(`gm-` 접두가 막던 것). 회수는 참칭이 없다
+    const keys = new Set(byId ? [byId, resolved.id] : [raw, resolved.id, resolved.name])
     let remaining = typeof spec === 'string' ? 1 : (spec.count ?? 1)
     for (let slot = 0; slot < next.player.inventory.length && remaining > 0; slot++) {
       const s = next.player.inventory[slot]

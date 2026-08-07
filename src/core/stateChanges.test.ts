@@ -212,6 +212,17 @@ describe('applyStateChanges', () => {
       expect(left[0]!.id, '앞 슬롯(녹슨 열쇠)이 아니라 지목한 놋쇠 열쇠가 빠져야 한다').toBe('gm-rusty-key')
     })
 
+    // 셀프리뷰 P1 (2026-08-07): 소지품 목록에 ID를 실어 보내면서(llmGmClient turnAux) GM이
+    // **카탈로그 ID**를 회수에 쓸 수 있게 됐다. 그런데 매칭 키는 *이름*으로 카탈로그를 찾아
+    // 나온 값이라, ID는 정확한데 이름을 흘려 쓰면 창작 발급(gm-)으로 새어 회수가 증발한다
+    it('회수는 적힌 ID 자체로도 찾는다 — 카탈로그 ID + 흘려 쓴 이름', () => {
+      const state = applyStateChanges(newGame(), { items: { add: [{ name: '회복 물약', heal: 10, count: 2 }] } })
+      expect(state.player.inventory.find((s) => s?.id === 'potion-10')?.count).toBe(2)
+
+      const after = applyStateChanges(state, { items: { remove: [{ id: 'potion-10', name: '물약', count: 2 }] } })
+      expect(after.player.inventory.find((s) => s?.id === 'potion-10'), '이름이 빗나가도 ID로 차감된다').toBeUndefined()
+    })
+
     it('회수에 ID가 없으면 종전대로 이름으로 찾는다 (mock·폴백 경로)', () => {
       const state = applyStateChanges(newGame(), { items: { add: ['횃불'] } })
       expect(applyStateChanges(state, { items: { remove: ['횃불'] } }).player.inventory.filter(Boolean)).toHaveLength(0)
