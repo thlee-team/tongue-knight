@@ -223,6 +223,20 @@ describe('룰셋 주입 — 프롬프트 본문에 반영된다', () => {
     expect(effectsLine).toContain('소지품 목록에 실린 id로 한다')
   })
 
+  // 2차 실패 후 (khai 2026-08-07): 소모 규정은 「소모 판단」 절에만 있고 정작 정산을 적는
+  // 이 줄에는 지급 예시뿐이었다. 0025와 같은 처방 — 모델은 가장 가까운 예시를 베낀다
+  it('effects의 items 줄이 소모 정산 형태를 직접 보여준다', () => {
+    const effectsLine = tkText.split('\n').find((l) => l.startsWith('- {"type":"items"'))!
+    expect(effectsLine).toContain('자유행동에서 손을 떠난 물건도 여기로 뺀다')
+    expect(effectsLine).toContain('"remove":[{"id":"소지품id","name":"소지품이름","count":1}]')
+  })
+
+  // 서술로 행동을 축소해 소모를 피하던 자리 (2차 실플레이) — 판정 절차·세계 운용 양쪽에 건다
+  it('처분 축소 금지가 실린다 — 붙였으면 붙은 것이다', () => {
+    expect(tkText).toContain('처분은 플레이어가 정한다')
+    expect(tkText, '판정 절차의 행동 대행 금지에도 걸린다').toContain('물건을 어떻게 했는지도 그 행동에 든다')
+  })
+
   it('창작 규정이 없는 룰셋에는 창작 규칙이 실리지 않는다', () => {
     const without = d20StableSections({ ...TK, itemCreation: undefined })
       .map((s) => s.body)
