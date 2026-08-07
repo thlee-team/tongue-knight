@@ -2,17 +2,17 @@ import { Backpack } from 'lucide-react'
 import type { Item } from '@/core/types'
 import { itemDescription } from '@/core/itemCatalog'
 import { ITEM_CATEGORY_ICONS } from './gameAssets'
-import { itemCategoryOf } from './itemVisual'
+import { itemCategoryOf, itemUsageLabel } from './itemVisual'
 
 // 슬롯 내부 공통 구성 — 아이콘 존(고정 64px 기준, 좁은 창에서만 균등 축소)과 텍스트 존
 // (고정 예약: 이름 2행 + 보조 줄은 없어도 자리를 지킨다)의 2행 구조. 두 존 모두 높이가
 // 내용과 무관하게 일정해 모든 슬롯의 아이콘이 같은 높이에 정렬되고, 긴 이름은 슬롯
 // 폭(w-full) 안에서 2행까지 줄바꿈 후 말줄임된다 — 폭 제약 없는 truncate가 콘텐츠
 // 폭만큼 늘어나 슬롯을 벗어나던 문제의 수정.
-// 보조 줄 = 회복량(HP +N) · 스택 수량(×N — 골드·포션 중첩, RULES 7절 gold 트랙)
+// 보조 줄 = 사용 효과(HP +N · 말빨 +N) · 스택 수량(×N — 골드·물약 중첩, RULES 7절 gold 트랙)
 function SlotContent({ item }: { item: Item }) {
   const sub = [
-    item.type === 'usable' ? `HP +${item.effect}` : null,
+    itemUsageLabel(item),
     (item.count ?? 1) > 1 ? `×${item.count}` : null,
   ]
     .filter(Boolean)
@@ -43,7 +43,7 @@ function SlotContent({ item }: { item: Item }) {
 
 interface InventoryPanelProps {
   inventory: (Item | null)[]
-  /** 회복 아이템 슬롯 클릭 → 즉시 사용 (RULES.md 7절 — 회복량은 core가 기계 적용) */
+  /** 사용 아이템 슬롯 클릭 → 즉시 사용 (RULES.md 7절 — 효과는 core가 기계 적용) */
   onUse: (slot: number) => void
   /** 획득 연출 재생 중인 아이템 이름 목록 (item-gain FX — 일치 슬롯에 글로우, UI 폴리싱 ⑦).
       표기는 로그 그대로라 스택은 '골드 ×10' — 이름 비교 전에 ×N 꼬리를 벗긴다 */
@@ -73,12 +73,12 @@ export default function InventoryPanel({ inventory, onUse, gainNames = null }: I
       <div className="grid min-h-0 flex-1 grid-cols-3 grid-rows-2 gap-2">
         {inventory.map((item, i) =>
           item?.type === 'usable' ? (
-            // 회복 아이템만 사용 가능 — 클릭 = 사용 (그 외 아이템은 표시 전용)
+            // usable만 사용 가능 — 클릭 = 사용 (그 외 아이템은 표시 전용)
             <button
               key={item.id}
               type="button"
               className={slotClass(item, 'inv-slot !aspect-auto cursor-pointer hover:shadow-[inset_0_0_0_2px_var(--lantern)]')}
-              title={`${tooltip(item)} — 클릭해서 사용 (HP +${item.effect})`}
+              title={`${tooltip(item)} — 클릭해서 사용 (${itemUsageLabel(item)})`}
               onClick={() => onUse(i)}
             >
               <SlotContent item={item} />
@@ -95,7 +95,7 @@ export default function InventoryPanel({ inventory, onUse, gainNames = null }: I
         )}
       </div>
       <p className="font-pixel mt-2 shrink-0 text-[11px] text-[--ink-dim]">
-        회복 아이템은 클릭해서 바로 사용
+        쓸 수 있는 아이템은 클릭해서 바로 사용
       </p>
     </section>
   )
