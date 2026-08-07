@@ -143,10 +143,23 @@ describe('GM이 쓴 아이템 정의', () => {
     expect(huge.id).toBe(`gm-만병통치약-${CREATED_EFFECT_MAX}`)
   })
 
-  it('재화는 창작되지 않는다 — type:gold로 써도 normal로 내려앉는다', () => {
-    expect(issueItemDef({ name: '은화', type: 'gold', effect: 5 })).toMatchObject({ type: 'normal' })
-    // normal에 붙은 effect는 버린다 (RULES 7절 — normal의 효과는 GM stateChanges 경유)
-    expect(issueItemDef({ name: '은화', type: 'gold', effect: 5 }).effect).toBeUndefined()
+  // khai 지시 2026-08-07 — 돈은 얼마든지 줄 수 있되, 통화의 값은 규칙이 쥔다
+  it('type:gold는 이름·ID·값이 무엇이든 그 판의 재화 품목으로 수렴한다', () => {
+    for (const draft of [
+      { name: '금화', type: 'gold' as const },
+      { id: 'silver-coin', name: '은화', type: 'gold' as const, effect: 5, maxCount: 3, desc: '한 닢에 다섯 값.' },
+    ]) {
+      expect(resolveItemDef(draft), JSON.stringify(draft)).toEqual(catalogItem('gold'))
+    }
+    // 개당 가치가 GM 말대로 붙지 않는다 — 붙으면 다음 턴 인벤 목록으로 GM에게 되돌아가
+    // "한 닢 5골드"를 사실로 믿고 셈한다
+    expect(resolveItemDef({ name: '은화', type: 'gold', effect: 5 }).effect).toBe(catalogItem('gold')!.effect)
+  })
+
+  it('사연 있는 동전은 normal로 얼마든지 만든다 — 통화 가치는 없다', () => {
+    const coin = resolveItemDef({ id: 'dead-miner-coin', name: '죽은 광부의 동전', type: 'normal', desc: '이름이 새겨져 있다.' })
+    expect(coin).toMatchObject({ id: 'gm-dead-miner-coin', type: 'normal' })
+    expect(coin.effect, '통화가 아니므로 개당 가치가 없다').toBeUndefined()
   })
 
   it('정의를 안 쓴 경로(mock·폴백 GM)는 종전대로 동작한다', () => {

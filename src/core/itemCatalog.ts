@@ -101,6 +101,12 @@ export const CREATED_EFFECT_MAX = Math.max(
 /** GM이 지은 ID가 들어가는 네임스페이스 — 카탈로그 ID('gold')를 참칭할 수 없게 한다 */
 export const CREATED_ID_PREFIX = 'gm-'
 
+/**
+ * 규칙이 아는 유일한 재화 (RULES.md 7절). GM이 `type:'gold'`로 무엇을 적든 이 품목으로
+ * 수렴한다 — 통화의 값은 규칙이 쥔다 (khai 지시 2026-08-07)
+ */
+export const CURRENCY_DEF: ItemDef = ITEM_CATALOG.find((d) => d.type === 'gold')!
+
 function clampInt(value: number, min: number, max: number): number {
   return Math.min(Math.max(Math.round(value), min), max)
 }
@@ -168,8 +174,12 @@ export function issueItemDef(draft: ItemDraft): ItemDef {
  * 설명·상한이 판마다 흔들리면 인벤 표시가 실제 효과와 어긋난다 (khai 결정 2026-08-07)
  */
 export function resolveItemDef(draft: ItemDraft): ItemDef {
-  // 효과값으로 카탈로그를 좁히는 건 usable일 때뿐이다 — 다른 종류의 effect(골드의 개당
-  // 가치 등)를 회복량으로 넘기면 이름이 맞는 품목을 못 찾고 창작으로 새어 나간다
+  // **재화는 하나뿐이다** (khai 지시 2026-08-07). type이 'gold'면 이름·ID가 무엇이든
+  // 카탈로그 골드 그대로 지급한다 — 통화의 값은 규칙이 쥔다(개당 1). 사연 있는 동전은
+  // normal로 얼마든지 만들 수 있고, 그건 통화가 아니라 소품이다
+  if (draft.type === 'gold') return CURRENCY_DEF
+  // 효과값으로 카탈로그를 좁히는 건 usable일 때뿐이다 — 다른 종류의 effect를 회복량으로
+  // 넘기면 이름이 맞는 품목을 못 찾고 창작으로 새어 나간다
   const healLike = isUsableDraft(draft) ? (draft.effect ?? draft.heal) : undefined
   return matchCatalog(draft.name, healLike) ?? issueItemDef(draft)
 }
