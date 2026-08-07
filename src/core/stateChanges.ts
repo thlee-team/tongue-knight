@@ -4,9 +4,11 @@
 //   미승인 사유를 붙여 GM에 재판단을 요청한다. 재판단조차 실패하면 reject 처리 (호출자 몫).
 // - GM 응답은 외부 입력이므로 키·값의 런타임 검증까지 여기서 한다.
 
-import type { GameState, Item, Stats } from './types'
+import type { GameState, Item, ItemType, Stats } from './types'
 import { itemCount, stacksWith } from './inventory'
-import { resolveItemDef, stackLimit } from './itemCatalog'
+import { matchCatalog, resolveItemDef, stackLimit } from './itemCatalog'
+
+const ITEM_TYPES: readonly ItemType[] = ['gold', 'usable', 'normal']
 
 export const STATE_CHANGE_LIMIT = 5
 
@@ -16,9 +18,28 @@ export type StatChangeKey = keyof Stats | 'hp'
  * items add/remove 항목 — 문자열 또는 구조화 객체 (RULES.md 7절 재화·중첩, khai 결정 2026-08-05).
  * - 문자열: 기존 표기 그대로 — "이름(N)"은 회복량 N인 회복 아이템, 수량은 1.
  *   "골드(10)"이 회복 아이템으로 오인되는 충돌 때문에 수량은 문자열로 표현할 수 없다.
- * - 객체: { name, count?, heal? } — 수량·회복량을 구조화로. count 없으면 1.
+ * - 객체: 아이템 정의 그대로 — { id?, name, type?, effect?, stackable?, maxCount?, desc?, count? }
+ *   (khai 결정 2026-08-07, decisions/0025). id는 GM이 짓되 `gm-` 네임스페이스로 들어간다.
+ *   heal은 `type:'usable' + effect`의 구 표기 (mock·폴백·"이름(N)" 문자열 경로).
+ *   창작 아이템에만 쓰이고 카탈로그 품목에서는 통째로 버려진다.
+ *   여기서 **정의 누락을 반려하지 않는다**: mock·폴백 GM은 이름만으로 지급하는데 core가
+ *   막으면 mock만으로 도는 전체 플로우가 죽는다. 누락은 LLM 응답 관문인 엔진 검증기
+ *   (RULE_ITEM_DESCRIPTION)가 재요청으로 잡는다. core가 막는 것은 **상태를 망가뜨리는
+ *   값**뿐이다 — 재화 창작(type:'gold')과 형태 위반
  */
-export type ItemSpec = string | { name: string; count?: number; heal?: number }
+export type ItemSpec =
+  | string
+  | {
+      id?: string
+      name: string
+      count?: number
+      type?: ItemType
+      effect?: number
+      stackable?: boolean
+      maxCount?: number
+      desc?: string
+      heal?: number
+    }
 
 /** GMResponse.stateChanges 형태 (PROJECT.md 초안 + RULES.md 10절 스탯 변화) */
 export interface StateChanges extends Partial<Record<StatChangeKey, number>> {
@@ -31,7 +52,7 @@ const NUMERIC_KEYS: readonly string[] = ['vitality', 'attack', 'defense', 'tongu
 export interface ChangeViolation {
   key: string
   value: unknown
-  reason: 'out-of-range' | 'unknown-key' | 'not-a-number' | 'invalid-shape' | 'stack-limit'
+  reason: 'out-of-range' | 'unknown-key' | 'not-a-number' | 'invalid-shape' | 'stack-limit' | 'currency-forgery'
 }
 
 export type ValidationResult =
@@ -58,10 +79,18 @@ export function isValidItemSpec(value: unknown): value is ItemSpec {
     return heal === null || Number(heal[2]) >= 1
   }
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
-  const spec = value as { name?: unknown; count?: unknown; heal?: unknown }
+  const spec = value as Record<string, unknown>
   if (typeof spec.name !== 'string' || spec.name.trim().length === 0) return false
-  if (spec.count !== undefined && !(Number.isInteger(spec.count) && (spec.count as number) >= 1)) return false
-  if (spec.heal !== undefined && !(Number.isInteger(spec.heal) && (spec.heal as number) >= 1)) return false
+  for (const key of ['count', 'heal', 'effect', 'maxCount'] as const) {
+    const v = spec[key]
+    if (v !== undefined && !(Number.isInteger(v) && (v as number) >= 1)) return false
+  }
+  if (spec.type !== undefined && !ITEM_TYPES.includes(spec.type as ItemType)) return false
+  if (spec.stackable !== undefined && typeof spec.stackable !== 'boolean') return false
+  if (spec.id !== undefined && (typeof spec.id !== 'string' || spec.id.trim().length === 0)) return false
+  // desc는 있으면 비지 않은 문자열이어야 한다. 길이 상한 초과는 형태 위반이 아니다 —
+  // 자르기로 흡수한다 (itemCatalog.ITEM_DESC_MAX_CHARS)
+  if (spec.desc !== undefined && (typeof spec.desc !== 'string' || spec.desc.trim().length === 0)) return false
   return true
 }
 
@@ -98,11 +127,25 @@ function isValidItems(value: unknown): boolean {
 export function resolveItemSpec(spec: ItemSpec): Item {
   if (typeof spec === 'string') {
     const heal = spec.match(HEAL_NOTATION)
-    const def = heal ? resolveItemDef(heal[1].trim(), Number(heal[2])) : resolveItemDef(spec)
+    const def = heal ? resolveItemDef({ name: heal[1].trim(), heal: Number(heal[2]) }) : resolveItemDef({ name: spec })
     return { ...def }
   }
-  const def = resolveItemDef(spec.name, spec.heal)
+  const def = resolveItemDef(spec)
   return spec.count !== undefined && spec.count !== 1 ? { ...def, count: spec.count } : { ...def }
+}
+
+/**
+ * 재화 창작 검증 (khai 결정 2026-08-07) — GM은 아이템 정의를 쓰지만 **재화는 못 만든다**.
+ * 규칙이 아는 재화는 카탈로그 '골드' 하나이고, 소지금은 그 품목의 수량이다. 다른 이름에
+ * type:'gold'를 달면 개당 가치가 붙은 제2의 화폐가 생겨 교섭 밸런스가 무너진다
+ */
+export function itemForgeryViolations(add: ItemSpec[]): string[] {
+  const out: string[] = []
+  for (const spec of add) {
+    if (typeof spec === 'string' || spec.type !== 'gold') continue
+    if (matchCatalog(spec.name) === undefined) out.push(`${spec.name}: 재화(gold)는 창작할 수 없다`)
+  }
+  return out
 }
 
 function isValidFlags(value: unknown): boolean {
@@ -125,8 +168,12 @@ export function validateStateChanges(changes: StateChanges | Record<string, unkn
         violations.push({ key, value, reason: 'invalid-shape' })
       } else {
         // 형태가 유효할 때만 상한 검증 — 지급 수량은 종류별 스택 상한 이내 (khai 2026-08-06)
-        for (const message of itemStackViolations((value as { add?: ItemSpec[] }).add ?? [])) {
+        const add = (value as { add?: ItemSpec[] }).add ?? []
+        for (const message of itemStackViolations(add)) {
           violations.push({ key: 'items', value: message, reason: 'stack-limit' })
+        }
+        for (const message of itemForgeryViolations(add)) {
+          violations.push({ key: 'items', value: message, reason: 'currency-forgery' })
         }
       }
     } else if (key === 'flags') {
@@ -141,7 +188,7 @@ export function validateStateChanges(changes: StateChanges | Record<string, unkn
       if (v.reason === 'out-of-range') return `${v.key}=${v.value} (허용범위 ±${STATE_CHANGE_LIMIT})`
       if (v.reason === 'unknown-key') return `${v.key} (알 수 없는 키)`
       if (v.reason === 'not-a-number') return `${v.key}=${String(v.value)} (숫자 아님)`
-      if (v.reason === 'stack-limit') return `items: ${String(v.value)}`
+      if (v.reason === 'stack-limit' || v.reason === 'currency-forgery') return `items: ${String(v.value)}`
       return `${v.key} (형태 불일치)`
     })
     .join(', ')

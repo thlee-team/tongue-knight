@@ -9,8 +9,12 @@ export interface Stats {
   luck: number
 }
 
-/** 아이템 종류 — 기계 효과의 분기 기준 (RULES.md 7절, khai 결정 2026-08-05) */
-export type ItemType = 'gold' | 'potion' | 'normal'
+/**
+ * 아이템 종류 — 기계 효과의 분기 기준 (RULES.md 7절, khai 결정 2026-08-05).
+ * `usable`은 **쓸 수 있는 물건** (khai 2026-08-07 — 구 'potion'을 개명):
+ * 인벤에서 눌러 소비하며 effect만큼 체력이 돈다. 회복 물약이 그 한 종류일 뿐이다
+ */
+export type ItemType = 'gold' | 'usable' | 'normal'
 
 /**
  * 아이템 (RULES.md 7절 재화·중첩 — khai 결정 2026-08-05).

@@ -533,7 +533,7 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     await useGameStore.getState().newGame(9)
     const game = structuredClone(useGameStore.getState().game!)
     game.player.hp = Math.max(1, game.player.hp - 5) // 회복 여지 확보
-    game.player.inventory[0] = { id: 'potion-test', name: '시험용 물약', type: 'potion', stackable: true, effect: 3 }
+    game.player.inventory[0] = { id: 'potion-test', name: '시험용 물약', type: 'usable', stackable: true, effect: 3 }
     const monsterId = Object.keys(game.monsters)[0]
     const combat = { nodeId: game.currentNodeId, monsterId, turn: 'player' as const, ap: 3, status: 'ongoing' as const }
     useGameStore.setState({ game, combat, freeAction: null, trapSession: null, pendingRoll: null, ending: null })
@@ -572,7 +572,7 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     await useGameStore.getState().newGame(9)
     const game = structuredClone(useGameStore.getState().game!)
     game.player.hp = Math.max(1, game.player.hp - 5)
-    game.player.inventory[0] = { id: 'potion-test', name: '시험용 물약', type: 'potion', stackable: true, effect: 3 }
+    game.player.inventory[0] = { id: 'potion-test', name: '시험용 물약', type: 'usable', stackable: true, effect: 3 }
     const monsterId = Object.keys(game.monsters)[0]
     const combat = { nodeId: game.currentNodeId, monsterId, turn: 'player' as const, ap: 3, status: 'ongoing' as const }
     useGameStore.setState({ game, combat, freeAction: null, trapSession: null, pendingRoll: null, ending: null })
@@ -659,7 +659,7 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     await useGameStore.getState().newGame(9)
     const game = structuredClone(useGameStore.getState().game!)
     game.player.hp = Math.max(1, game.player.hp - 5)
-    game.player.inventory[0] = { id: 'potion-test', name: '시험용 물약', type: 'potion', stackable: true, effect: 3 }
+    game.player.inventory[0] = { id: 'potion-test', name: '시험용 물약', type: 'usable', stackable: true, effect: 3 }
     const monsterId = Object.keys(game.monsters)[0]
     const pendingRoll = {
       dc: 10,
@@ -1040,7 +1040,7 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
       staged.currentFloor = found.floor
       staged.currentNodeId = found.neighbor
       staged.resolvedNodeIds.push(found.neighbor)
-      staged.player.inventory[0] = { id: 'test-potion', name: '회복 물약', type: 'potion', stackable: true, effect: 5 }
+      staged.player.inventory[0] = { id: 'test-potion', name: '회복 물약', type: 'usable', stackable: true, effect: 5 }
       staged.player.hp = 20 // 아이템 사용이 가능하도록
       useGameStore.setState({ game: staged, combat: null, trapSession: null, freeAction: null, ending: null })
       useGameStore.getState().move(found.nodeId)

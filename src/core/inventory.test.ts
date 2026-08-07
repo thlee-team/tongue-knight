@@ -15,7 +15,7 @@ function newGame(seed = 42): GameState {
 /** 카탈로그 밖 임시 아이템 — 기본 중첩 불가 normal (이벤트 보상류) */
 function item(id: string, heal?: number): Item {
   return heal !== undefined
-    ? { id, name: `테스트 아이템 ${id}`, type: 'potion', stackable: true, effect: heal }
+    ? { id, name: `테스트 아이템 ${id}`, type: 'usable', stackable: true, effect: heal }
     : { id, name: `테스트 아이템 ${id}`, type: 'normal', stackable: false }
 }
 

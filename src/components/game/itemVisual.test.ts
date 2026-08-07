@@ -6,8 +6,8 @@ import { ITEM_CATEGORIES, itemCategoryOf } from './itemVisual'
 
 describe('itemCategoryOf — 구조화 type 우선 + 이름 키워드 매칭', () => {
   it('potion·gold 타입은 이름과 무관하게 해당 카테고리 (구조화 필드 우선 — RULES.md 7절)', () => {
-    expect(itemCategoryOf({ name: '이상한 돌멩이', type: 'potion' })).toBe('potion')
-    expect(itemCategoryOf({ name: '회복 물약(소)', type: 'potion' })).toBe('potion')
+    expect(itemCategoryOf({ name: '이상한 돌멩이', type: 'usable' })).toBe('potion')
+    expect(itemCategoryOf({ name: '회복 물약(소)', type: 'usable' })).toBe('potion')
     expect(itemCategoryOf({ name: '골드', type: 'gold' })).toBe('gold')
   })
 

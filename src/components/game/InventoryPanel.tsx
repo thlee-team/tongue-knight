@@ -12,7 +12,7 @@ import { itemCategoryOf } from './itemVisual'
 // 보조 줄 = 회복량(HP +N) · 스택 수량(×N — 골드·포션 중첩, RULES 7절 gold 트랙)
 function SlotContent({ item }: { item: Item }) {
   const sub = [
-    item.type === 'potion' ? `HP +${item.effect}` : null,
+    item.type === 'usable' ? `HP +${item.effect}` : null,
     (item.count ?? 1) > 1 ? `×${item.count}` : null,
   ]
     .filter(Boolean)
@@ -55,6 +55,12 @@ interface InventoryPanelProps {
 export default function InventoryPanel({ inventory, onUse, gainNames = null }: InventoryPanelProps) {
   const itemCount = inventory.filter((item) => item !== null).length
   const gaining = new Set((gainNames ?? []).map((name) => name.replace(/ ×\d+$/, '')))
+  // 슬롯 이름은 2줄에서 잘리므로 툴팁에 이름을 남긴다. 설명은 카탈로그 문구이거나
+  // GM이 쓴 창작 아이템 설명이다 (RULES.md 7절, decisions/0025)
+  const tooltip = (item: Item) => {
+    const desc = itemDescription(item)
+    return desc ? `${item.name} — ${desc}` : item.name
+  }
   const slotClass = (item: Item, base: string) =>
     gaining.has(item.name) ? `${base} fx-slot-gain` : base
 
@@ -66,13 +72,13 @@ export default function InventoryPanel({ inventory, onUse, gainNames = null }: I
       </h2>
       <div className="grid min-h-0 flex-1 grid-cols-3 grid-rows-2 gap-2">
         {inventory.map((item, i) =>
-          item?.type === 'potion' ? (
+          item?.type === 'usable' ? (
             // 회복 아이템만 사용 가능 — 클릭 = 사용 (그 외 아이템은 표시 전용)
             <button
               key={item.id}
               type="button"
               className={slotClass(item, 'inv-slot !aspect-auto cursor-pointer hover:shadow-[inset_0_0_0_2px_var(--lantern)]')}
-              title={`${itemDescription(item) ?? item.name} — 클릭해서 사용 (HP +${item.effect})`}
+              title={`${tooltip(item)} — 클릭해서 사용 (HP +${item.effect})`}
               onClick={() => onUse(i)}
             >
               <SlotContent item={item} />
@@ -81,7 +87,7 @@ export default function InventoryPanel({ inventory, onUse, gainNames = null }: I
             <div
               key={item ? item.id : `empty-${i}`}
               className={item ? slotClass(item, 'inv-slot !aspect-auto') : 'inv-slot inv-slot--empty !aspect-auto'}
-              title={item ? (itemDescription(item) ?? item.name) : undefined}
+              title={item ? tooltip(item) : undefined}
             >
               {item && <SlotContent item={item} />}
             </div>

@@ -13,7 +13,7 @@
     {
       "id": "potion-5",
       "name": "회복 물약(소)",
-      "type": "potion",
+      "type": "usable",
       "stackable": true,
       "effect": 5,
       "description": "체력을 {n} 만큼 회복시킵니다",
@@ -22,7 +22,7 @@
     {
       "id": "potion-10",
       "name": "회복 물약",
-      "type": "potion",
+      "type": "usable",
       "stackable": true,
       "effect": 10,
       "description": "체력을 {n} 만큼 회복시킵니다",
@@ -31,7 +31,7 @@
     {
       "id": "potion-20",
       "name": "회복 물약(대)",
-      "type": "potion",
+      "type": "usable",
       "stackable": true,
       "effect": 20,
       "description": "체력을 {n} 만큼 회복시킵니다",
