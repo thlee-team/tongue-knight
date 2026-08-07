@@ -38,7 +38,11 @@ const itemSpecArray = (description: string) => ({
           count: { type: 'integer', description: '지급·회수 수량 (1 이상)' },
           // 아래는 창작 아이템의 정의 — 사전 정의 품목·회수에는 쓰지 않는다 (게임 코어가 버린다)
           id: { type: 'string', description: '창작 아이템 식별자 — 창작 지급이면 필수. 같은 물건엔 늘 같은 값을' },
-          type: { type: 'string', enum: ['usable', 'normal'], description: '창작 아이템 종류 — 창작 지급이면 필수' },
+          type: {
+            type: 'string',
+            enum: ['usable', 'normal', 'gold'],
+            description: '아이템 종류 — 창작 지급이면 필수. gold는 재화 지급(이름과 무관하게 그 판의 재화로 들어간다)',
+          },
           effect: { type: 'integer', description: 'usable이 회복시키는 체력 (1 이상) — type이 usable이면 필수' },
           stackable: { type: 'boolean', description: '같은 아이템끼리 한 칸에 쌓이는가' },
           maxCount: { type: 'integer', description: '한 칸에 쌓이는 최대 수량 (1 이상)' },

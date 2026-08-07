@@ -56,8 +56,8 @@ function isItemSpec(v: unknown): boolean {
     const n = v[key]
     if (n !== undefined && !(Number.isInteger(n) && (n as number) >= 1)) return false
   }
-  // 재화는 창작 대상이 아니다 — 스키마 enum과 같은 기준 (core는 normal로 내려앉힌다)
-  if (v.type !== undefined && v.type !== 'usable' && v.type !== 'normal') return false
+  // 재화(gold)도 쓸 수 있다 — 게임 코어가 그 판의 재화 품목 하나로 수렴시킨다
+  if (v.type !== undefined && v.type !== 'usable' && v.type !== 'normal' && v.type !== 'gold') return false
   if (v.stackable !== undefined && typeof v.stackable !== 'boolean') return false
   if (v.desc !== undefined && (typeof v.desc !== 'string' || v.desc.trim().length === 0)) return false
   return true
@@ -98,6 +98,9 @@ function readItemSpec(spec: unknown): {
  * 품목(회복 물약)을 지급한다. 엔진만 엄격하면 통과했을 응답에 재요청 왕복이 붙는다
  */
 function matchCatalogEntry(catalog: D20Ruleset['itemCatalog'], spec: { name: string; type?: string; effect?: number; heal?: number }) {
+  // 재화 선언은 이름을 보지 않는다 — 게임 코어가 그 판의 재화 품목 하나로 수렴시키므로
+  // (khai 지시 2026-08-07), 이름이 무엇이든 그 품목의 규격(스택 상한 등)을 따른다
+  if (spec.type === 'gold') return catalog?.find((d) => d.type === 'gold')
   const usableDeclared = spec.type === 'usable' || spec.heal !== undefined
   const heal = usableDeclared ? (spec.effect ?? spec.heal) : undefined
   return catalog?.find((d) => d.name === spec.name && (heal === undefined || (d.type === 'usable' && d.effect === heal)))

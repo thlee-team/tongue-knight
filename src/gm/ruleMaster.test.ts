@@ -487,8 +487,20 @@ describe('RULES.md 10절 — 스탯 변화 클램프 ±5', () => {
       )
     })
 
-    it('재화(gold) 창작은 형태 위반으로 막는다 — 규칙이 아는 재화는 카탈로그 하나뿐', () => {
-      expect(codes(withItems({ add: [{ ...CREATED, name: '은화', type: 'gold' }] }))).toContain('RULE_ITEMS_SHAPE')
+    // khai 지시 2026-08-07 (앞선 결정 뒤집음): 돈을 발견하는 판정도 있어야 한다.
+    // 재화 선언은 이름과 무관하게 그 판의 재화 하나로 수렴하므로 정의를 요구하지 않는다
+    it('재화(gold) 지급은 이름이 무엇이든 통과하고 정의를 요구하지 않는다', () => {
+      for (const fine of [
+        { add: [{ name: '금화', type: 'gold', count: 5 }] },
+        { add: [{ name: '녹슨 동전', type: 'gold' }] },
+        { add: [{ name: '골드', count: 5 }] },
+      ]) {
+        const c = codes(withItems(fine))
+        expect(c, JSON.stringify(fine)).not.toContain('RULE_ITEM_DESCRIPTION')
+        expect(c, JSON.stringify(fine)).not.toContain('RULE_ITEMS_SHAPE')
+      }
+      // 재화의 스택 상한은 그 판의 재화 품목 규격을 따른다 (창작 기본 상한 10이 아니다)
+      expect(codes(withItems({ add: [{ name: '금화', type: 'gold', count: 50 }] }))).not.toContain('RULE_STACK_LIMIT')
     })
 
     it('GM이 스스로 정한 maxCount를 넘겨 주면 잡아낸다 (core 반려로 새지 않게)', () => {
