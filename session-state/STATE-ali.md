@@ -68,6 +68,11 @@
   워터마크)를 단일 소스로 전환** — 탈동기화가 구조적으로 불가능해짐 (feed 멱등이라
   같은 배치 재시도 무해). 임시 신호 주석도 멱등 가드 추가. __uttState에 fedUpTo·
   boundary 등 계측 확장
+- **실플레이 4R — 씬 몬스터 표시 정비 (2026-08-07 ali 리포트)**: ① 처치 연출 재생
+  시작 시 실물 스프라이트 즉시 하차(잔류는 대기까지만 — 대역과 이중 표시 해소)
+  ② 우물쭈물 땀방울을 스테이지 절대 좌표로(일반/보스 `--boss` 모디파이어 — 보스
+  256에서 화면 이탈 해소) ③ 몬스터 HP바를 스프라이트 아래로 이동(보스 화면 이탈
+  해소, 바닥선 40→47px — 처치 대역·데모 팝인 오프셋 정합 보정)
 - **컴포넌트 테스트 환경 추가 (ali 승인)** — jsdom + @testing-library/react
   (devDependency). 파일 단위 `@vitest-environment jsdom` docblock — 기본 환경은
   node 유지. useUtterancePlayer 훅 테스트 4건 (StrictMode 이중 렌더·dice prelude·

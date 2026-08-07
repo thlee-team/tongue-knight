@@ -378,9 +378,10 @@ export function useUtterancePlayer(input: UtterancePlayerInput): UtterancePlayer
   // 획득 연출 미발사 아이템 — 인벤토리 선반영 방지 (HP 역보정과 같은 원칙)
   const pendingGainItemIds = pendingItemGainIds(unfired)
 
-  // 처치 잔류 — 재생 대기·미발사 주석의 defeat 대상 몬스터
+  // 처치 잔류 — **대기 중**의 defeat 대상 몬스터만. 재생이 시작되면 대역 스프라이트
+  // (SceneFxLayer)가 이어받으므로 실물은 즉시 내린다 (이중 표시 방지 — ali 리포트)
   let pendingDefeatMonsterId: string | null = null
-  for (const e of [...(currentFx ? [currentFx] : []), ...futureEvents]) {
+  for (const e of futureEvents) {
     if (e.type === 'monster-defeat') pendingDefeatMonsterId = e.monsterId ?? null
   }
   if (pendingDefeatMonsterId === null) {

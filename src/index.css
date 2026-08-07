@@ -1391,14 +1391,20 @@
 
   /* 몬스터 우물쭈물 — 우측 상단 땀방울 루프 (monsterIdleStreak 유지 동안 infinite,
      상태 해제 시 요소 제거로 종료). reduced-motion에서는 정지 표시 */
+  /* 우물쭈물 땀방울 — 스테이지(640×360) 절대 좌표 (스프라이트 상대 배치는 보스 256에서
+     화면 밖으로 나간다 — ali 확정 2026-08-07). 기준: 몬스터 머리 우측 */
   .monster-sweat {
     position: absolute;
-    top: -10px;
-    right: -14px;
+    left: calc(50% + 52px);
+    bottom: 166px;
     z-index: 2;
     width: 24px;
     height: 30px;
     pointer-events: none;
+  }
+  .monster-sweat--boss {
+    left: calc(50% + 104px);
+    bottom: 278px;
   }
   .monster-sweat > span {
     position: absolute;

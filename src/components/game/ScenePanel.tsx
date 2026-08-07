@@ -204,26 +204,7 @@ export default function ScenePanel({
             />
           )}
           {scene.monster && (
-            <div className="absolute inset-x-0 bottom-10 flex flex-col items-center gap-1.5">
-              {/* 몬스터 체력바 — 생명력은 공개 정보 (RULES.md 3절), 바 + 현재/최대 표기 */}
-              <div className="flex w-32 flex-col items-center gap-0.5">
-                <div
-                  className="hp-bar h-2 w-full"
-                  role="meter"
-                  aria-label={`${scene.monster.name} 생명력`}
-                  aria-valuenow={scene.monster.hp}
-                  aria-valuemin={0}
-                  aria-valuemax={scene.monster.maxHp}
-                >
-                  <div
-                    className="hp-bar-fill hp-bar-fill--monster"
-                    style={{ width: `${(scene.monster.hp / scene.monster.maxHp) * 100}%` }}
-                  />
-                </div>
-                <span className="font-pixel text-[10px] text-[--ink-pale] [text-shadow:0_1px_0_var(--line-hard)]">
-                  {scene.monster.name} {scene.monster.hp}/{scene.monster.maxHp}
-                </span>
-              </div>
+            <div className="absolute inset-x-0 bottom-4 flex flex-col items-center gap-1.5">
               {/* 피격 재생: 래퍼 리마운트로 플래시+떨림 애니메이션 재시작 (연속 피격 대응).
                   팝인 재생 시 리마운트되어 위에서 스프링 낙하 (씬 안의 스프라이트 자체가 등장).
                   클릭 = 개체 살펴보기 (RULES.md 3절) */}
@@ -269,17 +250,43 @@ export default function ScenePanel({
                     </motion.span>
                   )}
                 </AnimatePresence>
-                {/* 우물쭈물 — 우측 상단 땀방울 루프 (monsterIdleStreak > 0 동안 infinite,
-                    상태 해제로 요소 제거 = 애니메이션 종료 — ali 지정 방식) */}
-                {scene.monster.fidgeting && (
-                  <span className="monster-sweat" aria-label="우물쭈물하는 중" role="img">
-                    <span />
-                    <span />
-                    <span />
-                  </span>
-                )}
+              </div>
+              {/* 몬스터 체력바 — 스프라이트 아래 (보스 256이 위 배치를 화면 밖으로 밀어냄 —
+                  ali 확정 2026-08-07). 생명력은 공개 정보 (RULES.md 3절) */}
+              <div className="flex w-32 flex-col items-center gap-0.5">
+                <div
+                  className="hp-bar h-2 w-full"
+                  role="meter"
+                  aria-label={`${scene.monster.name} 생명력`}
+                  aria-valuenow={scene.monster.hp}
+                  aria-valuemin={0}
+                  aria-valuemax={scene.monster.maxHp}
+                >
+                  <div
+                    className="hp-bar-fill hp-bar-fill--monster"
+                    style={{ width: `${(scene.monster.hp / scene.monster.maxHp) * 100}%` }}
+                  />
+                </div>
+                <span className="font-pixel text-[10px] text-[--ink-pale] [text-shadow:0_1px_0_var(--line-hard)]">
+                  {scene.monster.name} {scene.monster.hp}/{scene.monster.maxHp}
+                </span>
               </div>
             </div>
+          )}
+          {/* 우물쭈물 — 땀방울 루프. 스프라이트 상대가 아니라 **스테이지 절대 좌표**로 둔다
+              (보스 256 스프라이트 기준 상대 배치는 화면 밖으로 나간다 — ali 확정 2026-08-07) */}
+          {scene.monster?.fidgeting && (
+            <span
+              className={
+                scene.monster.isBoss ? 'monster-sweat monster-sweat--boss' : 'monster-sweat'
+              }
+              aria-label="우물쭈물하는 중"
+              role="img"
+            >
+              <span />
+              <span />
+              <span />
+            </span>
           )}
 
           {/* 함정 경고 팻말 — trap-choice 씬 마커 (몬스터 팝인과 같은 스프링 물리, 한 단계

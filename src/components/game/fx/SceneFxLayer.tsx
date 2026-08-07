@@ -31,8 +31,8 @@ export default function SceneFxLayer({ event, seq, sceneHasMonster = false }: Sc
         <motion.div
           key={`pop-in-${seq}`}
           className="pointer-events-none absolute inset-x-0 z-30 flex justify-center"
-          // 인게임 스프라이트와 같은 바닥선 — 스테이지 바닥 + bottom-10(40px)의 스케일 반영
-          style={{ bottom: 'calc(var(--stage-bottom, 0px) + 40px * var(--scene-scale, 1))' }}
+          // 인게임 스프라이트와 같은 바닥선 — HP바 하단 배치로 바닥 47px (ScenePanel과 정합)
+          style={{ bottom: 'calc(var(--stage-bottom, 0px) + 47px * var(--scene-scale, 1))' }}
           initial={{ y: -200, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -235,7 +235,8 @@ export default function SceneFxLayer({ event, seq, sceneHasMonster = false }: Sc
         <motion.div
           key={`hit-standin-${seq}`}
           className="pointer-events-none absolute inset-x-0 z-20 flex justify-center"
-          style={{ bottom: 'calc(var(--stage-bottom, 0px) + 40px * var(--scene-scale, 1))' }}
+          // 실물 스프라이트 바닥선 — HP바가 아래로 이동해 바닥이 47px로 올라왔다 (ScenePanel)
+          style={{ bottom: 'calc(var(--stage-bottom, 0px) + 47px * var(--scene-scale, 1))' }}
           initial={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           aria-hidden
@@ -286,7 +287,8 @@ export default function SceneFxLayer({ event, seq, sceneHasMonster = false }: Sc
           key={`defeat-${seq}`}
           className="fx-monster-defeat pointer-events-none absolute inset-x-0 z-30 flex justify-center"
           // 실물 스프라이트가 사라진 자리를 그대로 잇는다 — 같은 바닥선·같은 배율 (아래 span)
-          style={{ bottom: 'calc(var(--stage-bottom, 0px) + 40px * var(--scene-scale, 1))' }}
+          // 실물 스프라이트 바닥선 — HP바가 아래로 이동해 바닥이 47px로 올라왔다 (ScenePanel)
+          style={{ bottom: 'calc(var(--stage-bottom, 0px) + 47px * var(--scene-scale, 1))' }}
           initial={{ opacity: 1 }}
           exit={{ opacity: 0 }}
         >
