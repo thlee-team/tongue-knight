@@ -107,6 +107,24 @@ describe('전투 밸런스 (RULES.md 1·4절 — decisions/0027)', () => {
     expect(strong.max - weak.max).toBeGreaterThanOrEqual(4)
   })
 
+  it('② 보스의 위압은 버티는 힘에서 온다 — 한 방은 일반 몬스터 상한을 안 넘는다 (9절)', () => {
+    // 셀프리뷰에서 잡은 회귀: 공격력 상한을 12 → 14로 넓히면서 보스(14)가 일반 몬스터
+    // 최강과 **같은 값**이 됐다. 보스를 더 아프게 만드는 건 답이 아니다 — 16이면
+    // 평균 7.7이라 3대 컷이고 6턴짜리 보스전이 성립하지 않는다. 보스는 생명력·방어력,
+    // 즉 **길이**로 갈라야 한다. 이 게이트가 그 방향을 고정한다
+    const state = initializeGame({ rng: createSeededRng(1), log: () => {} })
+    const boss = state.monsters[state.boss.monsterId]
+
+    expect(boss.stats.attack).toBeLessThanOrEqual(MONSTER_ATTACK.max)
+    expect(boss.stats.vitality).toBeGreaterThan(MONSTER_VITALITY.max * 2)
+    expect(boss.stats.defense).toBeGreaterThan(MONSTER_DEFENSE.max)
+
+    // 보스 앞에서도 평균 4대 이상 버틴다 — 일반 몬스터와 같은 잣대
+    const hit = profile(boss.stats.attack, player.stats.defense)
+    expect(Math.floor(player.stats.vitality / hit.avg)).toBeGreaterThanOrEqual(4)
+    expect(hit.max).toBeLessThan(player.stats.vitality * 0.6)
+  })
+
   it('③ 플레이어 피해·몬스터 생명력은 그대로 — 처치는 여전히 1~2방 (밸런싱 범위 밖)', () => {
     const seen = { vitality: new Set<number>(), defense: new Set<number>() }
     for (let seed = 0; seed < 500; seed++) {
