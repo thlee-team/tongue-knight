@@ -731,6 +731,9 @@ export const useGameStore = create<GameStore>((set, get) => {
       commit(result.state, '설득 실패의 대가')
       // spawn-encounter·teleport가 발동시킨 인카운터 — 엔딩이 아니면 세션 시작
       if (result.triggered && !get().ending) onTriggered(result.triggered)
+      // teleport도 이동류다 — 목적지 묘사를 도착 발화로 낸다 (Codex 리뷰 P2 PR #59).
+      // 인카운터가 발동했으면 그 돌입 서술이 도착 서술을 겸한다 (onTriggered가 방출)
+      if (result.teleported && !result.triggered && !get().ending) pushArrival()
       // 굴림 실행이 3 AP를 소진했으므로 (RULES.md 4절 개정) 전투가 아직 진행 중이면
       // 턴을 넘긴다 (성공 해소·엔딩이면 무대상)
       const combatAfterRoll = get().combat
