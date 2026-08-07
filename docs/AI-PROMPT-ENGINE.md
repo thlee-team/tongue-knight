@@ -261,7 +261,7 @@ RULES.md 10절이 "인카운터 생성시 fallback 값도 함께 생성됨 … v
 
 - **키는 서버(Lambda) 전용.** `VITE_` 접두사를 붙이면 브라우저 번들에 노출되므로 절대 금지
 - 클라이언트가 아는 것은 `VITE_GM_RELAY_URL`(Lambda 함수 URL)뿐
-- `VITE_GM_USE_MOCK=true`면 LLM 없이 mock 드라이버로 전체 플로우가 돈다
+- `VITE_GM_MODE=mock`(기본)이면 LLM 없이 mock 드라이버로 전체 플로우가 돈다
 
 ## 8. 검증 현황
 

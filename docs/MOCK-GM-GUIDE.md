@@ -20,7 +20,7 @@ pnpm dev
 
 ## mock 모드는 실호출 캡처 콘텐츠를 재생한다 (2026-08-05부터)
 
-`VITE_GM_USE_MOCK=true`(기본)면 mock GM이 **실제 LLM(claude-sonnet-5)이 생성한 캡처
+`VITE_GM_MODE=mock`(기본)이면 mock GM이 **실제 LLM(claude-sonnet-5)이 생성한 캡처
 콘텐츠**를 재생한다 (fixtureGm, decisions/0014) — 프롤로그·페르소나·인카운터 인트로·
 묘사·단서·에필로그가 실제 생성물이고, 판정 DC도 캡처 분포를 따른다. **턴 서술(판정·
 굴림 결과)만 mock 고정 문구**다 (캡처 서술은 캡처 당시 입력이 박혀 있어 재생 불가).

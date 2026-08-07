@@ -1,41 +1,97 @@
 // GM 클라이언트 선택 — mock ↔ LLM(중계 경유).
 //
-// LLM은 **중계가 있을 때만** 켤 수 있다: dev 서버 로컬 중계(vite.config.ts /gm-relay)
-// 또는 VITE_GM_RELAY_URL(Lambda — ray 예정). 브라우저 번들에 키가 들어갈 경로는 없다.
-// 켜는 방법: .env에 VITE_GM_USE_MOCK=false (+ dev 서버 프로세스에 ANTHROPIC_API_KEY).
+// 어느 쪽으로 갈지는 **`VITE_GM_MODE` 하나로 명시**한다 (mock | local | relay).
+// 예전에는 `VITE_GM_USE_MOCK`과 `VITE_GM_RELAY_URL`의 조합으로 암묵 결정했는데, 둘 다
+// 지정했을 때 무엇이 이기는지가 코드를 읽어야만 보였다.
+//
+//   mock   기본. LLM 없이 전체 플로우 (AGENTS.md — mock만으로 게임이 돌아야 한다)
+//   local  dev 서버의 로컬 중계 /gm-relay. 자격증명은 dev 프로세스의 .env에만 있고
+//          유형(oauth/api-key)은 vite.config.ts가 자동 판별한다. 접근 코드 불필요
+//   relay  VITE_GM_RELAY_URL의 원격 중계(API Gateway → Lambda). 접근 코드 필요
+//
+// 어느 경로든 브라우저 번들에 키가 들어갈 길은 없다.
 
 import { DEV_MOCK_GM_DELAY_MS, DEV_MOCK_GM_EPILOGUE_DELAY_MS, IS_DEV } from '@/lib/dev'
 import type { GmClient } from './types'
 import { createMockGm } from './mockGm'
 import { createFixtureGm } from './fixtureGm'
 import { MOCK_CONTENT } from './fixtures/mockContent'
+import { hasAccessCode } from './relayAuth'
 
 export type GmProgress = (stage: string, detail: string) => void
 
 export type GmMode = 'mock' | 'llm'
 
-/**
- * 선택 규칙 (순수 함수 — 게이트 테스트 대상).
- * 기본은 mock — LLM은 명시적 선언(useMock === 'false') + 중계 존재가 모두 필요하다.
- * localRelay는 "dev 서버가 실제로 중계를 세웠는가"다 — dev라도 .env에 자격증명이 없으면
- * 중계가 없어서(vite.config.ts) LLM을 켜면 매 턴 404→폴백으로 조용히 강등된다 (셀프리뷰 P2).
- * 테스트 환경은 .env 값과 무관하게 mock 고정 (오프라인 전체 플로우 보장 — AGENTS.md)
- */
-export function resolveGmMode(env: { useMock?: string; relayUrl?: string; localRelay: boolean; test: boolean }): GmMode {
-  if (env.test) return 'mock'
-  if (env.useMock !== 'false') return 'mock'
-  if (env.relayUrl || env.localRelay) return 'llm'
-  return 'mock'
+/** 선언한 모드가 성립하지 못한 이유 — 화면이 "왜 체험 모드인지"를 말할 수 있어야 한다 */
+export type GmBlockReason =
+  | 'none'
+  /** relay 선언인데 접근 코드가 없다 — 링크 없이 들어온 방문. 코드 입력으로 풀린다 */
+  | 'missing-access-code'
+  /** relay 선언인데 VITE_GM_RELAY_URL이 비었다 — 빌드 설정 실수 */
+  | 'missing-relay-url'
+  /** local 선언인데 dev 서버가 중계를 못 세웠다 — .env에 자격증명이 없다 */
+  | 'missing-local-relay'
+  /** mock을 선언했거나 테스트 환경 */
+  | 'by-config'
+
+export interface GmSetup {
+  mode: GmMode
+  reason: GmBlockReason
 }
 
-export function createGmClient(onProgress?: GmProgress): GmClient {
-  const mode = resolveGmMode({
-    useMock: import.meta.env.VITE_GM_USE_MOCK as string | undefined,
+export interface GmEnv {
+  /** VITE_GM_MODE */
+  mode?: string
+  relayUrl?: string
+  /** dev 서버가 실제로 /gm-relay를 세웠는가 (vite.config.ts define) */
+  localRelay: boolean
+  accessCode?: boolean
+  test: boolean
+}
+
+/**
+ * 선택 규칙 (순수 함수 — 게이트 테스트 대상).
+ *
+ * `relay`는 접근 코드까지 있어야 LLM이다. 코드 없이 켜면 세션 발급이 막혀 매 호출
+ * 401→폴백으로 강등되는데, 그건 화면상 mock과 구별되지 않으면서 왕복만 낭비한다.
+ * 코드가 없는 것은 오류가 아니라 정상 상태다 — 링크 없이 들어온 방문이다.
+ *
+ * `local`은 loopback 전용 프록시라 그 자체가 접근 통제이므로 코드를 요구하지 않는다.
+ * 단 dev 서버에 자격증명이 없으면 중계가 서지 않으므로(vite.config.ts) mock으로 내린다 —
+ * 켜두면 매 턴 404→폴백으로 조용히 강등된다 (셀프리뷰 P2).
+ *
+ * 모르는 값은 mock이다. 오타로 실 LLM이 켜지는 방향의 사고는 만들지 않는다.
+ * 테스트 환경은 .env와 무관하게 mock 고정 (오프라인 전체 플로우 보장 — AGENTS.md)
+ */
+export function resolveGmSetup(env: GmEnv): GmSetup {
+  if (env.test) return { mode: 'mock', reason: 'by-config' }
+
+  switch (env.mode) {
+    case 'relay':
+      if (!env.relayUrl) return { mode: 'mock', reason: 'missing-relay-url' }
+      if (!env.accessCode) return { mode: 'mock', reason: 'missing-access-code' }
+      return { mode: 'llm', reason: 'none' }
+    case 'local':
+      return env.localRelay ? { mode: 'llm', reason: 'none' } : { mode: 'mock', reason: 'missing-local-relay' }
+    default:
+      return { mode: 'mock', reason: 'by-config' }
+  }
+}
+
+/** 현재 .env·접근 코드 상태로 본 설정 — 화면(체험 모드 배지·코드 입력)이 읽는다 */
+export function currentGmSetup(): GmSetup {
+  return resolveGmSetup({
+    mode: import.meta.env.VITE_GM_MODE as string | undefined,
     relayUrl: import.meta.env.VITE_GM_RELAY_URL as string | undefined,
     // VITE_GM_AUTH_MODE는 dev 서버가 중계를 세울 때만 채워진다 (vite.config.ts define)
     localRelay: IS_DEV && Boolean(import.meta.env.VITE_GM_AUTH_MODE),
+    accessCode: hasAccessCode(),
     test: import.meta.env.MODE === 'test',
   })
+}
+
+export function createGmClient(onProgress?: GmProgress): GmClient {
+  const { mode } = currentGmSetup()
   if (mode === 'llm') {
     return lazyGm(() => import('./llmGmSetup').then((m) => m.createRelayLlmGm(onProgress)))
   }
