@@ -5,6 +5,7 @@
 import { ambientTextFor } from '@/core/ambient'
 import { AP_COST, canAfford, type CombatSession } from '@/core/combat'
 import { currentFloorMap } from '@/core/exploration'
+import { isHealingItem } from '@/core/inventory'
 import type { FreeActionState } from '@/core/freeAction'
 import { plainText, type LogEntry } from '@/core/log'
 import type { GameState, MapNode, Monster } from '@/core/types'
@@ -342,8 +343,9 @@ function deriveEncounterActions(
       if (!isBossFight && canAfford(combat, 'flee')) {
         actions.push({ id: 'flee', label: '도망친다', cost: AP_COST.flee })
       }
-      // 회복 아이템 보유 시 전투 행동에도 노출 — 인벤토리 패널까지 가는 동선 단축
-      if (canAfford(combat, 'item') && game.player.inventory.some((item) => item?.type === 'usable')) {
+      // 회복 아이템 보유 시 전투 행동에도 노출 — 인벤토리 패널까지 가는 동선 단축.
+      // 능력치 상승 품목(말빨의 비약)은 회복이 아니므로 세지 않는다 (isHealingItem)
+      if (canAfford(combat, 'item') && game.player.inventory.some(isHealingItem)) {
         actions.push({ id: 'use-heal-item', label: '회복 물약을 마신다', cost: AP_COST.item })
       }
       // 대기는 항상 마지막 (ali 확정 2026-08-07) — 0 AP는 배지 생략 (비용 없음 표기 소음)

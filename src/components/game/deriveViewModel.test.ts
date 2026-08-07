@@ -204,6 +204,24 @@ describe('deriveViewModel — 전투 국면 (RULES.md 4절)', () => {
     expect(vm.scene.encounterActions.map((a) => a.id)).toEqual(['attack', 'defend', 'flee', 'use-heal-item', 'combat-wait'])
   })
 
+  it('능력치 상승 품목만 있으면 회복 사용 버튼이 뜨지 않는다 (RULES.md 7절 useKind)', () => {
+    const { input } = combatInput(1)
+    input.game.player.inventory[0] = {
+      id: 'i-tongue-elixir',
+      name: '말빨의 비약',
+      type: 'usable',
+      stackable: false,
+      effect: 2,
+      useKind: 'stat',
+      useStat: 'tongue',
+    }
+    const vm = deriveGameScreenVM(input)
+    expect(vm.scene.encounterActions.map((a) => a.id)).toEqual(['attack', 'defend', 'flee', 'combat-wait'])
+    // 회복 물약이 함께 있으면 다시 노출된다 (비약이 앞 슬롯이어도 판정 기준은 회복 보유 여부)
+    input.game.player.inventory[1] = { id: 'i-potion', name: '회복 물약', type: 'usable', stackable: true, effect: 5 }
+    expect(deriveGameScreenVM(input).scene.encounterActions.map((a) => a.id)).toContain('use-heal-item')
+  })
+
   it('몬스터 턴에는 인카운터 행동이 비워진다 (자동 진행은 컨테이너 소유)', () => {
     const { input } = combatInput(1)
     const vm = deriveGameScreenVM({ ...input, combat: { ...input.combat!, turn: 'monster' } })

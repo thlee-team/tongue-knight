@@ -50,6 +50,17 @@ export function addItem(state: GameState, item: Item): InventoryResult {
 }
 
 /**
+ * 회복 아이템 여부 — 쓰면 체력이 도는 물건 (RULES.md 7절 useKind 'heal', 기본값).
+ * `usable`은 회복 물약만이 아니라 쓸 수 있는 물건 전부라(2026-08-07 개명) 능력치 상승
+ * 품목(말빨의 비약 등)을 회복으로 세면 안 된다 — 전투 "회복 물약을 마신다"가 비약을
+ * 태우고 회복 0으로 끝난다 (ali 리포트 2026-08-07). effect 없는 정의는 consumeItem이
+ * not-consumable로 거절하므로 여기서도 회복으로 세지 않는다
+ */
+export function isHealingItem(item: Item | null): boolean {
+  return item !== null && item.type === 'usable' && item.useKind !== 'stat' && item.effect !== undefined
+}
+
+/**
  * 사용 아이템(type 'usable') 사용 — 효과를 기계 적용하고 1개 차감 (스택 소진 시 슬롯 비움).
  *
  * 효과는 두 갈래다 (RULES.md 7절, khai 결정 2026-08-07):

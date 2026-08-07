@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addItem, dropItem, pickupTreasure, consumeItem } from './inventory'
+import { addItem, dropItem, isHealingItem, pickupTreasure, consumeItem } from './inventory'
 import { instantiateItem, stackLimit } from './itemCatalog'
 import { initializeGame } from './initializeGame'
 import { createSeededRng } from './rng'
@@ -89,6 +89,19 @@ describe('addItem', () => {
     const result = addItem(state, instantiateItem('gold', 2))
     expect(result.ok).toBe(true)
     expect(result.state.player.inventory[0]).toMatchObject({ id: 'gold', count: 7 })
+  })
+})
+
+describe('isHealingItem', () => {
+  // 전투 "회복 물약을 마신다"의 노출·슬롯 해석이 공유하는 판정 (UI 양쪽이 어긋나면
+  // 능력치 아이템을 대신 태운다 — ali 리포트 2026-08-07)
+  it('회복 품목만 참 — 능력치 상승·비사용 아이템·빈 슬롯은 거짓', () => {
+    expect(isHealingItem(instantiateItem('potion-10'))).toBe(true)
+    expect(isHealingItem(instantiateItem('elixir-tongue'))).toBe(false)
+    expect(isHealingItem(instantiateItem('gold'))).toBe(false)
+    expect(isHealingItem(null)).toBe(false)
+    // effect 없는 usable은 consumeItem이 not-consumable로 거절한다 — 회복으로 세지 않는다
+    expect(isHealingItem({ id: 'x', name: '수상한 병', type: 'usable', stackable: false })).toBe(false)
   })
 })
 
