@@ -5,9 +5,22 @@
 //   외부 텍스트에 구분 문자가 들어와도 오파싱될 수 없는 구조가 이 모델을 고른 이유)
 // - ref는 엔티티 id — hover popup 등 확장 시 조회 키로 쓴다 (렌더에 필수 아님)
 
-import type { Item, Monster, Verdict } from './types'
+import { CHECK_STAT, type CheckKind } from './dice'
+import type { Item, Monster, Stats, Verdict } from './types'
 
 export type LogTag = 'monster' | 'item' | 'damage' | 'heal' | 'dice' | 'node' | 'clue'
+
+/**
+ * 능력치의 표시 이름 (RULES.md 1절) — 로그·아이템 표시가 같은 말을 쓰도록 core에 둔다.
+ * UI가 따로 문자열을 들면 규칙 개명 때 한쪽만 남는다
+ */
+export const STAT_LABELS: Record<keyof Stats, string> = {
+  vitality: '생명력',
+  attack: '공격력',
+  defense: '방어력',
+  tongue: '말빨',
+  luck: '운',
+}
 
 /** d20 판정 상세 — 연출(FX)이 소비하는 구조화 데이터 (core dice CheckResult 호환) */
 export interface DiceTokenData {
@@ -101,10 +114,30 @@ export const L = {
   hp(value: number): TaggedToken {
     return { text: `HP ${value}`, tag: 'heal' }
   },
+  /**
+   * 능력치 영구 상승 (RULES.md 7절 stat 아이템 — khai 2026-08-07).
+   * 회복과 같은 'heal' 태그를 쓴다 — 플레이어에게 좋은 일이라는 표시 층위는 같다
+   */
+  statGain(stat: keyof Stats, amount: number): TaggedToken {
+    return { text: `${STAT_LABELS[stat]} +${amount}`, tag: 'heal', amount }
+  },
+  /**
+   * DC 판정 굴림 (RULES.md 2절) — 공격 굴림(attackRoll)과 **같은 표기 문법**을 쓴다
+   * (khai 2026-08-07): 굴림, 보너스, 그리고 그 굴림이 겨룬 상대. 공격이 피격자
+   * 방어력을 적는 자리에 판정은 DC를 적는다.
+   *
+   * 보너스 앞에 **어느 능력치인지**를 박는 이유: 판정마다 쓰는 스탯이 다른데(2절 —
+   * 교섭·해제는 말빨, 회피는 운) 로그 어디에도 그게 안 적혀서, 함정 회피가 운 판정인
+   * 걸 줄만 보고는 알 수 없었다. kind를 모르면 스탯 없이 "보너스"로만 적는다.
+   * 합계(total)는 적지 않는다 — 세 항이 다 있으면 유도되고, 성공/실패는 같은 줄의
+   * 결과 문구와 판정 스탬프가 이미 말한다
+   */
   dice(check: CheckLike): TaggedToken {
     const sign = check.modifier >= 0 ? '+' : ''
+    const stat = CHECK_STAT[check.kind as CheckKind] as keyof Stats | undefined
+    const bonus = stat ? `${STAT_LABELS[stat]} 보너스` : '보너스'
     return {
-      text: `${check.roll}${sign}${check.modifier}=${check.total} vs DC${check.dc}`,
+      text: `주사위 ${check.roll}, ${bonus} ${sign}${check.modifier}, DC ${check.dc}`,
       tag: 'dice',
       check: {
         kind: check.kind ?? 'unknown',
@@ -124,12 +157,19 @@ export const L = {
    * 전투 공격 굴림 — check.kind='attack', dc는 명중 최소치(피격자 방어력 + 1),
    * success는 명중. 공격치 == 방어력은 회피(피해 0)라 dc를 방어력 그대로 쓰면
    * total === dc에서 "total ≥ dc = 성공" 관례와 어긋난다 (Codex 리뷰 PR #22).
-   * d20 데이터가 있는 굴림은 전부 check를 동봉한다
+   * d20 데이터가 있는 굴림은 전부 check를 동봉한다.
+   *
+   * 표기는 **피해를 만든 세 항을 그대로 나열**한다 (khai 2026-08-07):
+   * 이전 형태 `14+0=14`는 던전 내 성장이 없어 보너스가 늘 0이라 항등식이었고
+   * (RULES.md 1절 — 성장의 유일한 예외는 능력치 상승 아이템), 정작 피해를 가른
+   * 피격자 방어력은 어디에도 안 보였다. 방어력은 방어 태세(+5) 보정을 반영한
+   * 실효값이라 "왜 이만큼 맞았나"가 이 줄에서 읽힌다. 피해량(z)은 같은 로그 줄의
+   * damage 토큰이 잇는다 — 회피면 그 자리가 "회피됨"이 된다 (gameStore.logAttack)
    */
   attackRoll(data: { roll: number; modifier: number; total: number; defense: number; hit: boolean }): TaggedToken {
     const sign = data.modifier >= 0 ? '+' : ''
     return {
-      text: `${data.roll}${sign}${data.modifier}=${data.total}`,
+      text: `주사위 ${data.roll}, 공격력 보너스 ${sign}${data.modifier}, 방어력 ${data.defense}`,
       tag: 'dice',
       check: { kind: 'attack', roll: data.roll, modifier: data.modifier, total: data.total, dc: data.defense + 1, success: data.hit },
     }

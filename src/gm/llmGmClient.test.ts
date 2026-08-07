@@ -259,8 +259,8 @@ describe('긴 서술은 잘라서 내보낸다', () => {
 
 // 셀프리뷰 P1 (2026-08-06): 이름만 보내면 GM이 시작 소지금 기준으로 잔액을 가정한다 —
 // 골드 회수(remove) 수량 판단의 근거는 요청에 실린 현재 잔량이다
-describe('턴 요청 aux — 인벤토리 수량 동봉', () => {
-  it('인벤토리가 {name, count}로 실린다 (골드 잔량을 GM이 본다)', async () => {
+describe('턴 요청 aux — 인벤토리 동봉', () => {
+  it('인벤토리가 {id, name, type, count}로 실린다 (잔량·회수 id·소모 판단 근거)', async () => {
     const driver = createMockDriver({
       script: {
         respond(req) {
@@ -285,7 +285,7 @@ describe('턴 요청 aux — 인벤토리 수량 동봉', () => {
         hp: 20,
         inventory: [
           { id: 'gold', name: '골드', type: 'gold', stackable: true, effect: 1, maxCount: 999, count: 7 },
-          { id: 'potion-5', name: '회복 물약(소)', type: 'potion', stackable: true, effect: 5, maxCount: 10 },
+          { id: 'potion-10', name: '회복 물약', type: 'usable', stackable: true, effect: 10, maxCount: 10 },
           null,
         ],
       },
@@ -296,7 +296,12 @@ describe('턴 요청 aux — 인벤토리 수량 동봉', () => {
     })
     const sent = driver.calls.flatMap((c) => c.messages).map((m) => m.content).join('\n')
     expect(sent).toMatch(/"name":\s*"골드"[\s\S]*?"count":\s*7/)
-    expect(sent).toMatch(/"name":\s*"회복 물약\(소\)"[\s\S]*?"count":\s*1/)
+    expect(sent).toMatch(/"name":\s*"회복 물약"[\s\S]*?"count":\s*1/)
+    // id — 프롬프트가 "소지품 목록에 실린 id로 회수한다"고 요구한다. 안 실으면 GM이
+    // 몇 턴 전에 자기가 지은 id를 기억해야만 회수할 수 있다 (khai 실플레이 2026-08-07)
+    expect(sent, '회수 대조용 id').toMatch(/"id":\s*"potion-10"[\s\S]*?"name":\s*"회복 물약"/)
+    // type — 소모 판단의 근거. normal도 쓰면 없어진다는 규칙이 성립하려면 GM이 성격을 봐야 한다
+    expect(sent, '소모 판단용 type').toMatch(/"name":\s*"회복 물약"[\s\S]*?"type":\s*"usable"/)
   })
 })
 
@@ -505,7 +510,7 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
             diceRoll: { required: true, stat: 'tongue', dc: 12 },
             difficulty: 'medium',
             outcomes: {
-              success: { narration: '길이 열린다.', effects: [JSON.stringify({ type: 'items', add: ['수정 조각'] })] },
+              success: { narration: '길이 열린다.', effects: [JSON.stringify({ type: 'items', add: [{ id: 'crystal-shard', name: '수정 조각', type: 'normal', stackable: true, desc: '희미하게 빛나는 조각. 쓰임새는 모른다.' }] })] },
               failure: { narration: '등을 돌린다.', effects: [] },
             },
           }
@@ -526,7 +531,7 @@ describe('턴 판정 (submitPersuasion → rollPersuasionDice)', () => {
       history: [],
     })
     expect(r.outcomes).toEqual({
-      success: { narration: '길이 열린다.', effects: [{ type: 'items', add: ['수정 조각'] }] },
+      success: { narration: '길이 열린다.', effects: [{ type: 'items', add: [{ id: 'crystal-shard', name: '수정 조각', type: 'normal', stackable: true, desc: '희미하게 빛나는 조각. 쓰임새는 모른다.' }] }] },
       // 빈 effects는 계약으로 넘기지 않는다 — GM이 "정산 없음"을 명시해도 소비자에겐 같다
       failure: { narration: '등을 돌린다.' },
     })

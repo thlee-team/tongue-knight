@@ -343,7 +343,7 @@ function deriveEncounterActions(
         actions.push({ id: 'flee', label: '도망친다', cost: AP_COST.flee })
       }
       // 회복 아이템 보유 시 전투 행동에도 노출 — 인벤토리 패널까지 가는 동선 단축
-      if (canAfford(combat, 'item') && game.player.inventory.some((item) => item?.type === 'potion')) {
+      if (canAfford(combat, 'item') && game.player.inventory.some((item) => item?.type === 'usable')) {
         actions.push({ id: 'use-heal-item', label: '회복 물약을 마신다', cost: AP_COST.item })
       }
       // 대기는 항상 마지막 (ali 확정 2026-08-07) — 0 AP는 배지 생략 (비용 없음 표기 소음)

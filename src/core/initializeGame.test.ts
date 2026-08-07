@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { STARTING_GOLD, initializeGame } from './initializeGame'
+import { STARTING_GOLD, STARTING_POTION_COUNT, STARTING_POTION_ID, initializeGame } from './initializeGame'
 import { createSeededRng } from './rng'
 
 // 로그를 vitest 출력으로도 보여주고, 검증용으로도 수집한다
@@ -18,14 +18,21 @@ describe('initializeGame — 스펙 게이트 (시드 fan-out)', () => {
       const ctx = `seed=${seed}`
       const state = initializeGame({ rng: createSeededRng(seed), log: () => {} })
 
-      // 1절: 캐릭터 고정 스탯 30/10/1/10/10, HP = 생명력
-      expect(state.player.stats, ctx).toEqual({ vitality: 30, attack: 10, defense: 1, tongue: 10, luck: 10 })
+      // 1절: 캐릭터 고정 스탯 30/10/6/10/10, HP = 생명력
+      // (방어력 1 → 6은 밸런싱 2026-08-07 — 근거·게이트는 combatBalance.test.ts)
+      expect(state.player.stats, ctx).toEqual({ vitality: 30, attack: 10, defense: 6, tongue: 10, luck: 10 })
       expect(state.player.hp, ctx).toBe(30)
 
-      // 7절: 인벤토리 6칸 — 시작 골드 스택 1칸(재화, khai 결정 2026-08-05), 나머지 빈 칸
+      // 7절: 인벤토리 6칸 — 시작 지급은 골드 스택 1칸(재화, khai 2026-08-05)과
+      // 회복 물약 스택 1칸(khai 2026-08-07), 나머지 빈 칸
       expect(state.player.inventory, ctx).toHaveLength(6)
       expect(state.player.inventory[0], ctx).toMatchObject({ name: '골드', count: STARTING_GOLD })
-      expect(state.player.inventory.slice(1).every((slot) => slot === null), ctx).toBe(true)
+      expect(state.player.inventory[1], ctx).toMatchObject({
+        id: STARTING_POTION_ID,
+        type: 'usable',
+        count: STARTING_POTION_COUNT,
+      })
+      expect(state.player.inventory.slice(2).every((slot) => slot === null), ctx).toBe(true)
 
       // 8절: 3층 구조, 1·2층 10~15칸, 3층 2칸
       expect(state.map, ctx).toHaveLength(3)

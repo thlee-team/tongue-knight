@@ -590,8 +590,10 @@ export const useGameStore = create<GameStore>((set, get) => {
       // 갈래 서술도 컨텍스트 대화에 축적 — 굴림 전 상태의 키로 기록 (소환 해소·이동 시 새 키.
       // 노드 해소는 키 불변 — 해소 후 같은 노드의 대화가 이어진다, 의도된 연속성)
       appendDialogue(game, ...result.narrations.map((text) => ({ role: 'gm' as const, text })))
-      // 구조화 판정 라인 — 굴림 연출의 데이터원 (유저의 굴림 확정 시점에 방출)
-      pushLog(result.check.success ? 'check-success' : 'check-fail', '판정 — 말빨 (', L.dice(result.check), ')')
+      // 구조화 판정 라인 — 굴림 연출의 데이터원 (유저의 굴림 확정 시점에 방출).
+      // 스탯 이름은 L.dice가 판정 종류에서 뽑아 보너스 앞에 박으므로 여기서 겹쳐 쓰지 않는다
+      // ('판정 — 말빨 (주사위 14, 말빨 보너스 …)'가 되던 중복 — khai 2026-08-07)
+      pushLog(result.check.success ? 'check-success' : 'check-fail', '판정 (', L.dice(result.check), ')')
       // 승인 후 재판단 최종 거절이면 마지막 서술이 거절 안내 — 거기에 reject cue (Codex 리뷰 PR #22)
       const overturned = result.verdict === 'reject'
       result.narrations.forEach((narration, i) => {
@@ -755,7 +757,13 @@ export const useGameStore = create<GameStore>((set, get) => {
       const result = consumeItem(game, slot)
       if (result.ok) {
         // 스택이라도 사용은 1개 — L.item에 잔량(×N)이 붙지 않게 count를 벗긴다 (셀프리뷰 P2)
-        pushLog('event', item ? L.item({ ...item, count: undefined }) : '아이템', ' 사용 — ', L.heal(result.healed ?? 0), ' (', L.hp(result.state.player.hp), ')')
+        const used = item ? L.item({ ...item, count: undefined }) : '아이템'
+        // 능력치 상승 아이템은 회복량·HP가 아니라 오른 능력치를 적는다 (RULES 7절 stat)
+        if (result.gained) {
+          pushLog('event', used, ' 사용 — ', L.statGain(result.gained.stat, result.gained.amount), ' (영구)')
+        } else {
+          pushLog('event', used, ' 사용 — ', L.heal(result.healed ?? 0), ' (', L.hp(result.state.player.hp), ')')
+        }
         if (inCombat) {
           // 전투 중 아이템은 1 AP 행동 — 대기 굴림 파기 (RULES.md 4절 개정: 소비 후
           // 잔여 AP로는 굴림 3 AP가 불가해 죽은 대기 상태가 되므로. 전투 밖 유지 규약과 구분)

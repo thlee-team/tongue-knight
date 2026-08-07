@@ -150,6 +150,10 @@ describe('deriveViewModel — 전투 국면 (RULES.md 4절)', () => {
     // 보스가 아닌 일반 몬스터로 전투 세션 합성 (없으면 생성 자체가 스펙 위반)
     const monsterId = Object.keys(game.monsters).find((id) => id !== game.boss.monsterId)!
     expect(monsterId).toBeDefined()
+    // 시작 지급에 회복 물약이 들어오면서(khai 2026-08-07) 기본 상태에도 사용 버튼이 뜬다.
+    // 아래 시드 팬아웃은 **회복 아이템이 없을 때의** 행동 구성을 잠그는 자리라 비워 둔다
+    // (보유 시 버튼이 붙는 것은 바로 다음 테스트가 잠근다)
+    game.player.inventory = game.player.inventory.map((item) => (item?.type === 'usable' ? null : item))
     const combat: CombatSession = { nodeId: game.currentNodeId, monsterId, turn: 'player', ap: 3, status: 'ongoing' }
     return {
       input: { ...baseInput(game), phase: 'combat', combat, canMove: false, canPersuade: true },
@@ -195,7 +199,7 @@ describe('deriveViewModel — 전투 국면 (RULES.md 4절)', () => {
 
   it('회복 아이템 보유 시 전투 행동에 사용 버튼이 추가된다 (인벤토리 동선 단축)', () => {
     const { input } = combatInput(1)
-    input.game.player.inventory[0] = { id: 'i-potion', name: '회복 물약', type: 'potion', stackable: true, effect: 5 }
+    input.game.player.inventory[0] = { id: 'i-potion', name: '회복 물약', type: 'usable', stackable: true, effect: 5 }
     const vm = deriveGameScreenVM(input)
     expect(vm.scene.encounterActions.map((a) => a.id)).toEqual(['attack', 'defend', 'flee', 'use-heal-item', 'combat-wait'])
   })

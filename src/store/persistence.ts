@@ -27,8 +27,10 @@ import type { DialogueEntry } from '@/gm/types'
  *     구세이브의 아이템이 사용 불가(not-consumable)가 되므로 폐기한다
  * v5: 전투 AP + 몬스터 성격 수치 (decisions/0017) — CombatSession.ap·Persona.traits가
  *     필수가 되어 구세이브의 전투 세션·페르소나가 형태 불일치이므로 폐기한다
+ * v6: 아이템 종류 'potion' → 'usable' 개명 (decisions/0025) — 구세이브 인벤의 회복
+ *     아이템이 사용 불가(not-consumable)가 되므로 폐기한다
  */
-export const SAVE_SCHEMA_VERSION = 5
+export const SAVE_SCHEMA_VERSION = 6
 
 const STORAGE_KEY = 'tongue-knight:save'
 

@@ -249,7 +249,7 @@ type LogTag = 'monster' | 'item' | 'damage' | 'heal' | 'dice' | 'node' | 'clue'
 | `item` | 아이템 이름 (ref=아이템 id) | 획득: **회복 물약** |
 | `damage` | 피해량 | — **피해 7** |
 | `heal` | HP·회복 수치 | 사용 — **HP 24** |
-| `dice` | 판정·굴림 수치 | (**12+2=14 vs DC10**) |
+| `dice` | 판정·굴림 수치 | (**주사위 12, 말빨 보너스 +2, DC 10**) |
 | `node` | 층·위치 | **2층**으로 내려간다 |
 | `clue` | 단서 문구 (ref=단서 id) | 단서 획득 — **…** |
 

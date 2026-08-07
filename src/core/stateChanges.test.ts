@@ -92,11 +92,11 @@ describe('applyStateChanges', () => {
     expect(overflow.player.inventory.map((i) => i?.name)).not.toContain('넘침')
   })
 
-  it('items.add의 "이름(N)" 표기는 회복량 N인 회복 아이템(potion)으로 구조화된다 (RULES.md 7절)', () => {
+  it('items.add의 "이름(N)" 표기는 회복량 N인 회복 아이템(usable)으로 구조화된다 (RULES.md 7절)', () => {
     const state = applyStateChanges(newGame(), { items: { add: ['회복 물약(5)', '밧줄'] } })
     const [potion, rope] = state.player.inventory.filter(Boolean)
     // 카탈로그 '회복 물약'은 effect 10 — 회복량 5는 불일치라 신규 발급된다 (potion)
-    expect(potion).toMatchObject({ name: '회복 물약', type: 'potion', effect: 5 })
+    expect(potion).toMatchObject({ name: '회복 물약', type: 'usable', effect: 5 })
     expect(rope).toMatchObject({ name: '밧줄', type: 'normal' })
     expect(rope!.effect).toBeUndefined()
     // 회복량 표기로 넣은 아이템도 표시 이름으로 제거 가능해야 한다
@@ -107,12 +107,12 @@ describe('applyStateChanges', () => {
   // RULES.md 7절 — 카탈로그 우선 해석 (khai 결정 2026-08-05: 이름·회복량 일치 시 발급된 ID 사용)
   it('카탈로그와 일치하는 이름·회복량은 사전 발급 ID로 해석된다', () => {
     const state = applyStateChanges(newGame(), {
-      items: { add: ['회복 물약(10)', '골드', { name: '회복 물약(소)' }] },
+      items: { add: ['회복 물약(10)', '골드', { name: '말빨의 비약' }] },
     })
     const ids = state.player.inventory.filter(Boolean).map((i) => i!.id)
     expect(ids).toContain('potion-10')
     expect(ids).toContain('gold')
-    expect(ids).toContain('potion-5')
+    expect(ids).toContain('elixir-tongue')
   })
 
   it('items.remove는 id 또는 이름이 일치하는 첫 슬롯을 비운다 (없으면 무시)', () => {
@@ -136,9 +136,9 @@ describe('applyStateChanges', () => {
       expect(more.player.inventory[0]).toMatchObject({ name: '골드', count: 13 })
     })
 
-    it('객체 표기의 heal은 회복량(potion·effect)으로 해석된다 — "골드(10)" 오인 문제의 구조화 대체', () => {
+    it('객체 표기의 heal은 회복량(usable·effect)으로 해석된다 — "골드(10)" 오인 문제의 구조화 대체', () => {
       const state = applyStateChanges(newGame(), { items: { add: [{ name: '물약', heal: 5, count: 2 }] } })
-      expect(state.player.inventory[0]).toMatchObject({ name: '물약', type: 'potion', effect: 5, count: 2 })
+      expect(state.player.inventory[0]).toMatchObject({ name: '물약', type: 'usable', effect: 5, count: 2 })
     })
 
     it('만석이어도 중첩 가능한 항목은 병합으로 지급된다 (뒤 항목도 중단 없이 시도)', () => {
@@ -148,6 +148,98 @@ describe('applyStateChanges', () => {
       const after = applyStateChanges(state, { items: { add: ['넘침', { name: '골드', count: 2 }] } })
       expect(after.player.inventory.map((i) => i?.name)).not.toContain('넘침')
       expect(after.player.inventory[0]).toMatchObject({ name: '골드', count: 7 })
+    })
+
+    // RULES.md 7절 — GM이 쓴 아이템 정의 (khai 결정 2026-08-07, decisions/0025)
+    it('GM이 쓴 정의가 그대로 지급되고, 카탈로그 품목에서는 버려진다', () => {
+      const state = applyStateChanges(newGame(), {
+        items: {
+          add: [
+            { id: 'miners-pick', name: '낡은 곡괭이', type: 'normal', stackable: false, desc: '광부의 연장. 굳은 흙을 파낼 수 있다.' },
+            { name: '골드', desc: '사족' },
+          ],
+        },
+      })
+      expect(state.player.inventory[0]).toMatchObject({
+        id: 'gm-miners-pick',
+        type: 'normal',
+        stackable: false,
+        description: '광부의 연장. 굳은 흙을 파낼 수 있다.',
+      })
+      expect(state.player.inventory[1]).toMatchObject({ id: 'gold', description: '반짝이는 금화. 던전에서 쓸일이 있을까..?' })
+    })
+
+    it('같은 이름이라도 ID가 다르면 다른 아이템이다 (용도가 다르면 다른 물건 — khai)', () => {
+      const state = applyStateChanges(newGame(), {
+        items: {
+          add: [
+            { id: 'rusty-key', name: '열쇠', desc: '녹슨 열쇠. 창고 것 같다.' },
+            { id: 'brass-key', name: '열쇠', desc: '놋쇠 열쇠. 어디 것인지 모른다.' },
+          ],
+        },
+      })
+      expect(state.player.inventory.filter(Boolean)).toHaveLength(2)
+    })
+
+    it('같은 ID면 설명이 달라도 한 칸에 쌓이고, 먼저 온 설명이 남는다', () => {
+      const spec = { id: 'silver-key', name: '은 열쇠' }
+      let state = applyStateChanges(newGame(), { items: { add: [{ ...spec, desc: '작은 열쇠. 맞는 자물쇠는 모른다.' }] } })
+      state = applyStateChanges(state, { items: { add: [{ ...spec, desc: '은빛 열쇠. 창고 문을 열 것 같다.' }] } })
+      expect(state.player.inventory.filter(Boolean)).toHaveLength(1)
+      expect(state.player.inventory[0]).toMatchObject({ count: 2, description: '작은 열쇠. 맞는 자물쇠는 모른다.' })
+    })
+
+    it('desc 누락은 core에서 반려하지 않는다 — mock·폴백 GM 경로가 설명 없이 지급한다', () => {
+      expect(validateStateChanges({ items: { add: ['은 조각', { name: '밧줄' }] } }).ok).toBe(true)
+      // 빈 문자열 desc는 형태 위반 (설명을 쓴 척만 한 값)
+      expect(validateStateChanges({ items: { add: [{ name: '밧줄', desc: '  ' }] } }).ok).toBe(false)
+    })
+
+    // Codex 리뷰 P1 (PR #52): ID로 구분되는 계약이 됐는데 회수는 이름으로만 찾았다 —
+    // 이름이 같고 ID가 다른 물건이 둘 있으면 앞 슬롯이 먼저 걸려 엉뚱한 것이 차감된다
+    it('회수에 ID를 적으면 그 ID만 차감한다 (이름이 같은 다른 물건은 건드리지 않는다)', () => {
+      const state = applyStateChanges(newGame(), {
+        items: {
+          add: [
+            { id: 'rusty-key', name: '열쇠', desc: '녹슨 열쇠. 창고 것 같다.' },
+            { id: 'brass-key', name: '열쇠', desc: '놋쇠 열쇠. 어디 것인지 모른다.' },
+          ],
+        },
+      })
+      const after = applyStateChanges(state, { items: { remove: [{ id: 'brass-key', name: '열쇠' }] } })
+      const left = after.player.inventory.filter(Boolean)
+      expect(left).toHaveLength(1)
+      expect(left[0]!.id, '앞 슬롯(녹슨 열쇠)이 아니라 지목한 놋쇠 열쇠가 빠져야 한다').toBe('gm-rusty-key')
+    })
+
+    // 셀프리뷰 P1 (2026-08-07): 소지품 목록에 ID를 실어 보내면서(llmGmClient turnAux) GM이
+    // **카탈로그 ID**를 회수에 쓸 수 있게 됐다. 그런데 매칭 키는 *이름*으로 카탈로그를 찾아
+    // 나온 값이라, ID는 정확한데 이름을 흘려 쓰면 창작 발급(gm-)으로 새어 회수가 증발한다
+    it('회수는 적힌 ID 자체로도 찾는다 — 카탈로그 ID + 흘려 쓴 이름', () => {
+      const state = applyStateChanges(newGame(), { items: { add: [{ name: '회복 물약', heal: 10, count: 2 }] } })
+      expect(state.player.inventory.find((s) => s?.id === 'potion-10')?.count).toBe(2)
+
+      const after = applyStateChanges(state, { items: { remove: [{ id: 'potion-10', name: '물약', count: 2 }] } })
+      expect(after.player.inventory.find((s) => s?.id === 'potion-10'), '이름이 빗나가도 ID로 차감된다').toBeUndefined()
+    })
+
+    // Codex 리뷰 P1 (PR #53): 이름에서 해석한 ID를 후보에 함께 두면 id·name이 어긋난 회수
+    // 하나가 두 품목을 차례로 비운다. ID를 적었으면 키는 언제나 하나다
+    it('회수에 ID를 적으면 이름이 가리키는 품목은 건드리지 않는다', () => {
+      // 수량은 Codex가 든 그대로 — 골드가 요청량을 못 채워야 다음 후보(이름이 가리키는
+      // 물약)로 넘어가는 것이 드러난다. 골드가 넉넉하면 첫 슬롯에서 끝나 버그가 안 보인다
+      const state = applyStateChanges(newGame(), {
+        items: { add: [{ name: '골드', count: 2 }, { name: '회복 물약', heal: 10, count: 3 }] },
+      })
+
+      const after = applyStateChanges(state, { items: { remove: [{ id: 'gold', name: '회복 물약', count: 5 }] } })
+      expect(after.player.inventory.find((s) => s?.id === 'potion-10')?.count, '물약은 그대로').toBe(3)
+      expect(after.player.inventory.find((s) => s?.id === 'gold'), '골드만 소진').toBeUndefined()
+    })
+
+    it('회수에 ID가 없으면 종전대로 이름으로 찾는다 (mock·폴백 경로)', () => {
+      const state = applyStateChanges(newGame(), { items: { add: ['횃불'] } })
+      expect(applyStateChanges(state, { items: { remove: ['횃불'] } }).player.inventory.filter(Boolean)).toHaveLength(0)
     })
 
     it('remove 수량은 스택에서 차감되고, 보유 부족이면 있는 만큼 제거된다', () => {

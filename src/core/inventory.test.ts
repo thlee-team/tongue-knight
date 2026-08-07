@@ -15,7 +15,7 @@ function newGame(seed = 42): GameState {
 /** 카탈로그 밖 임시 아이템 — 기본 중첩 불가 normal (이벤트 보상류) */
 function item(id: string, heal?: number): Item {
   return heal !== undefined
-    ? { id, name: `테스트 아이템 ${id}`, type: 'potion', stackable: true, effect: heal }
+    ? { id, name: `테스트 아이템 ${id}`, type: 'usable', stackable: true, effect: heal }
     : { id, name: `테스트 아이템 ${id}`, type: 'normal', stackable: false }
 }
 
@@ -46,16 +46,18 @@ describe('addItem', () => {
 
   it('count 없는 아이템은 1개로 취급되어 병합된다', () => {
     let state = newGame()
-    state = addItem(state, instantiateItem('potion-5')).state
-    state = addItem(state, instantiateItem('potion-5')).state
-    expect(state.player.inventory[0]).toMatchObject({ id: 'potion-5', count: 2 })
+    state = addItem(state, instantiateItem('potion-10')).state
+    state = addItem(state, instantiateItem('potion-10')).state
+    expect(state.player.inventory[0]).toMatchObject({ id: 'potion-10', count: 2 })
     expect(state.player.inventory[1]).toBeNull()
   })
 
+  // 카탈로그가 회복 물약 한 종류로 줄어(2026-08-07 khai) 임시 아이템으로 대조한다 —
+  // 잠그려는 규칙은 "ID가 스택의 기준"이지 특정 품목이 아니다
   it('ID가 다르면 별도 슬롯이다 (회복량이 다른 물약은 다른 종류)', () => {
     let state = newGame()
-    state = addItem(state, instantiateItem('potion-5')).state
-    state = addItem(state, instantiateItem('potion-10')).state
+    state = addItem(state, item('draught-a', 5)).state
+    state = addItem(state, item('draught-b', 10)).state
     expect(state.player.inventory.filter(Boolean)).toHaveLength(2)
   })
 
@@ -70,14 +72,14 @@ describe('addItem', () => {
   // 클램프는 초과분을 소실시킨다 — Codex 리뷰 PR #41 P1 계열)
   it('병합이 스택 상한을 넘으면 실패한다 (포션 10, 원본 유지)', () => {
     let state = newGame()
-    state = addItem(state, instantiateItem('potion-5', 9)).state
-    const over = addItem(state, instantiateItem('potion-5', 4))
+    state = addItem(state, instantiateItem('potion-10', 9)).state
+    const over = addItem(state, instantiateItem('potion-10', 4))
     expect(over).toMatchObject({ ok: false, reason: 'full' })
-    expect(over.state.player.inventory[0]).toMatchObject({ id: 'potion-5', count: 9 })
+    expect(over.state.player.inventory[0]).toMatchObject({ id: 'potion-10', count: 9 })
 
-    const fit = addItem(state, instantiateItem('potion-5'))
+    const fit = addItem(state, instantiateItem('potion-10'))
     expect(fit.ok).toBe(true)
-    expect(fit.state.player.inventory[0]).toMatchObject({ id: 'potion-5', count: 10 })
+    expect(fit.state.player.inventory[0]).toMatchObject({ id: 'potion-10', count: 10 })
   })
 
   it('인벤토리가 가득 차도 중첩 가능한 아이템은 병합으로 획득된다', () => {
@@ -100,6 +102,38 @@ describe('consumeItem', () => {
     expect(result.healed).toBe(10)
     expect(result.state.player.hp).toBe(25)
     expect(result.state.player.inventory[0]).toBeNull()
+  })
+
+  // RULES.md 7절 stat 아이템 (khai 결정 2026-08-07) — 1절 "성장 없음"의 유일한 예외
+  it('능력치 아이템은 해당 능력치를 영구히 올린다 (체력은 건드리지 않는다)', () => {
+    let state = newGame()
+    state.player.hp = 20
+    const before = state.player.stats.tongue
+    const elixir = instantiateItem('elixir-tongue')
+    state = addItem(state, elixir).state
+
+    const result = consumeItem(state, 0)
+    expect(result.ok).toBe(true)
+    expect(result.gained).toEqual({ stat: 'tongue', amount: elixir.effect })
+    expect(result.healed).toBeUndefined()
+    expect(result.state.player.stats.tongue).toBe(before + elixir.effect!)
+    expect(result.state.player.hp).toBe(20) // 회복은 회복 아이템의 몫
+    expect(result.state.player.inventory[0]).toBeNull()
+    // 다른 능력치는 손대지 않는다
+    expect(result.state.player.stats.attack).toBe(state.player.stats.attack)
+  })
+
+  it('능력치 상승은 누적된다 — 스택을 연달아 쓰면 그만큼 오른다', () => {
+    let state = newGame()
+    const elixir = instantiateItem('elixir-tongue', 2)
+    state = addItem(state, elixir).state
+    const before = state.player.stats.tongue
+
+    const first = consumeItem(state, 0)
+    expect(first.state.player.inventory[0]).toMatchObject({ count: 1 }) // 스택은 1개만 소모
+    const second = consumeItem(first.state, 0)
+    expect(second.state.player.stats.tongue).toBe(before + elixir.effect! * 2)
+    expect(second.state.player.inventory[0]).toBeNull()
   })
 
   it('HP 상한(생명력 30)을 넘지 않는다', () => {
@@ -129,10 +163,10 @@ describe('consumeItem', () => {
   it('스택 회복 아이템은 1개만 차감되고 슬롯이 유지된다', () => {
     let state = newGame()
     state.player.hp = 10
-    state = addItem(state, instantiateItem('potion-5', 3)).state
+    state = addItem(state, instantiateItem('potion-10', 3)).state
     const result = consumeItem(state, 0)
-    expect(result.healed).toBe(5)
-    expect(result.state.player.inventory[0]).toMatchObject({ id: 'potion-5', count: 2 })
+    expect(result.healed).toBe(10)
+    expect(result.state.player.inventory[0]).toMatchObject({ id: 'potion-10', count: 2 })
 
     const last = consumeItem(consumeItem(result.state, 0).state, 0)
     expect(last.state.player.inventory[0]).toBeNull()

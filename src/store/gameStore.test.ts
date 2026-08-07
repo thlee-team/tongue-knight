@@ -522,6 +522,18 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
           if (typeof token === 'string') continue
           expect(token.check!.success).toBe(token.check!.total >= token.check!.dc)
         }
+        // 공격 줄 표기 — 피해를 만든 세 항(주사위·공격력 보너스·피격자 방어력)이 그대로
+        // 실리고 결과가 뒤를 잇는다 (khai 2026-08-07, decisions/0027). 이전 형태
+        // `14+0=14`는 보너스가 늘 0이라 항등식이었고 방어력은 어디에도 안 보였다.
+        // 토큰 단위가 아니라 **조립된 줄**을 본다 — 유저가 읽는 건 이 문장이다
+        const attackLines = s.log
+          .filter((e) => e.channel === 'player')
+          .map(plainText)
+          .filter((line) => line.includes('의 공격 ('))
+        expect(attackLines.length).toBeGreaterThan(0)
+        for (const line of attackLines) {
+          expect(line).toMatch(/의 공격 \(주사위 \d+, 공격력 보너스 [+-]\d+, 방어력 \d+\) — (피해 \d+|회피됨)/)
+        }
         return
       }
       // 사망이면 다음 시드에서 재시도
@@ -533,7 +545,7 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     await useGameStore.getState().newGame(9)
     const game = structuredClone(useGameStore.getState().game!)
     game.player.hp = Math.max(1, game.player.hp - 5) // 회복 여지 확보
-    game.player.inventory[0] = { id: 'potion-test', name: '시험용 물약', type: 'potion', stackable: true, effect: 3 }
+    game.player.inventory[0] = { id: 'potion-test', name: '시험용 물약', type: 'usable', stackable: true, effect: 3 }
     const monsterId = Object.keys(game.monsters)[0]
     const combat = { nodeId: game.currentNodeId, monsterId, turn: 'player' as const, ap: 3, status: 'ongoing' as const }
     useGameStore.setState({ game, combat, freeAction: null, trapSession: null, pendingRoll: null, ending: null })
@@ -572,7 +584,7 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     await useGameStore.getState().newGame(9)
     const game = structuredClone(useGameStore.getState().game!)
     game.player.hp = Math.max(1, game.player.hp - 5)
-    game.player.inventory[0] = { id: 'potion-test', name: '시험용 물약', type: 'potion', stackable: true, effect: 3 }
+    game.player.inventory[0] = { id: 'potion-test', name: '시험용 물약', type: 'usable', stackable: true, effect: 3 }
     const monsterId = Object.keys(game.monsters)[0]
     const combat = { nodeId: game.currentNodeId, monsterId, turn: 'player' as const, ap: 3, status: 'ongoing' as const }
     useGameStore.setState({ game, combat, freeAction: null, trapSession: null, pendingRoll: null, ending: null })
@@ -659,7 +671,7 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
     await useGameStore.getState().newGame(9)
     const game = structuredClone(useGameStore.getState().game!)
     game.player.hp = Math.max(1, game.player.hp - 5)
-    game.player.inventory[0] = { id: 'potion-test', name: '시험용 물약', type: 'potion', stackable: true, effect: 3 }
+    game.player.inventory[0] = { id: 'potion-test', name: '시험용 물약', type: 'usable', stackable: true, effect: 3 }
     const monsterId = Object.keys(game.monsters)[0]
     const pendingRoll = {
       dc: 10,
@@ -1040,7 +1052,7 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
       staged.currentFloor = found.floor
       staged.currentNodeId = found.neighbor
       staged.resolvedNodeIds.push(found.neighbor)
-      staged.player.inventory[0] = { id: 'test-potion', name: '회복 물약', type: 'potion', stackable: true, effect: 5 }
+      staged.player.inventory[0] = { id: 'test-potion', name: '회복 물약', type: 'usable', stackable: true, effect: 5 }
       staged.player.hp = 20 // 아이템 사용이 가능하도록
       useGameStore.setState({ game: staged, combat: null, trapSession: null, freeAction: null, ending: null })
       useGameStore.getState().move(found.nodeId)

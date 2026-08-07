@@ -21,6 +21,7 @@ import {
   normalizeAdjudication,
   type D20Ruleset,
 } from '@tongue-knight/prompt-engine/presets/d20'
+import { ITEM_CATALOG } from '@/core/itemCatalog'
 import { TONGUE_KNIGHT_RULESET as TK } from './ruleset'
 
 const ctx = { sessionId: 's', turnId: 't' }
@@ -164,6 +165,83 @@ describe('룰셋 주입 — 프롬프트 본문에 반영된다', () => {
     // 거절 잣대는 물리·논리·세계관 3축 (khai 2026-08-06 — 반복 시도 관찰 후 확대)
     expect(tkText).toContain('물리적으로 불가능**한 것')
     expect(tkText).toContain('논리적으로 성립하지 않는')
+  })
+
+  // RULES.md 7절 창작 아이템 정의 (khai 결정 2026-08-07, decisions/0025)
+  it('아이템 창작 규칙이 프롬프트에 실린다 — 정의 형태·한계값·솔직함·ID 구분', () => {
+    expect(tkText).toContain('아이템 창작')
+    // 정의 필드가 전부 형태로 제시된다 (이름만 던지지 않게)
+    for (const field of ['"id"', '"type"', '"effect"', '"stackable"', '"maxCount"', '"desc"']) {
+      expect(tkText, field).toContain(field)
+    }
+    expect(tkText).toContain(`${TK.itemCreation!.descMaxChars}자 이내`)
+    expect(tkText).toContain(`${TK.itemCreation!.effectMax} 이하`)
+    expect(tkText).toContain(`${TK.itemCreation!.stackLimit} 이하`)
+    expect(tkText).toContain('모른다고 솔직히')
+    // "용도가 다르면 다른 아이템"은 ID로 지킨다 (설명·이름은 기준이 아니다)
+    expect(tkText).toContain('같은 물건에는 늘 같은 id')
+    expect(tkText).toContain('id를 달리 지어라')
+    // 사전 정의 품목에 사족을 달지 않는다 (khai 지시)
+    expect(tkText).toContain('사전 정의 품목에는 이름만 쓴다')
+  })
+
+  // RULES.md 7절 stat 아이템 (khai 2026-08-07) — GM도 줄 수 있지만 판을 기울이는 값이라
+  // 목록에 이름만 실으면 흔한 보상이 된다. 효과와 지급 기준이 함께 가야 한다
+  it('능력치 영구 상승 품목은 효과와 지급 기준이 함께 실린다', () => {
+    const elixir = ITEM_CATALOG.find((d) => d.useKind === 'stat')!
+    const line = tkText.split('\n').find((l) => l.startsWith(`- ${elixir.name}`))!
+    expect(line).toContain('영구히')
+    expect(line).toContain('흔하게 주지 않는다')
+    // 회복량 표기로 오해되면 안 된다 — 이 품목의 effect는 회복이 아니다
+    expect(line).not.toContain('회복량')
+  })
+
+  // 실호출에서 GM이 창작 규칙 절을 놔두고 effects 예시를 그대로 베껴 반려됐다
+  // (khai 2026-08-07) — 정산 채널 설명 자체가 정의 형태를 보여줘야 한다
+  it('effects의 items 예시가 창작 정의 형태를 그대로 보여준다', () => {
+    const effectsLine = tkText.split('\n').find((l) => l.startsWith('- {"type":"items"'))!
+    for (const field of ['"id"', '"type"', '"desc"']) {
+      expect(effectsLine, field).toContain(field)
+    }
+  })
+
+  // 실플레이: "경고 팻말을 배치한다"가 승인됐는데 소모 정산이 없었다 (khai 2026-08-07).
+  // 판단 축이 프롬프트에 없었고, normal이 "지니고만 있는 물건"으로 적혀 있어 소모 불가로
+  // 읽혔다. 플레이어 입력은 대조할 수 없으므로(지시 표현·띄어쓰기) 프롬프트가 유일한 수단
+  it('소모 판단 기준이 실린다 — 손을 떠났는가, type과 무관', () => {
+    expect(tkText).toContain('손을 떠났는가')
+    expect(tkText, '실패 갈래도 소모').toContain('시도가 어긋나도')
+    expect(tkText, 'usable/normal은 소모의 기준이 아니다').toContain('normal도 쓰면 없어진다')
+    expect(tkText, 'normal을 소모 불가로 읽히게 하던 문구').not.toContain('지니고만 있는 물건')
+  })
+
+  // 회수 id 계약은 소지품 목록에 id가 실려야 성립한다 (llmGmClient turnAux) — 예시 줄에
+  // id 자리가 없어 GM이 이름만으로 회수하던 자리
+  it('회수(remove) 예시에 id 자리가 있다', () => {
+    const effectsLine = tkText.split('\n').find((l) => l.startsWith('- {"type":"items"'))!
+    expect(effectsLine).toContain('"remove":["이름", {"id":"식별자"')
+    expect(effectsLine).toContain('소지품 목록에 실린 id로 한다')
+  })
+
+  // 2차 실패 후 (khai 2026-08-07): 소모 규정은 「소모 판단」 절에만 있고 정작 정산을 적는
+  // 이 줄에는 지급 예시뿐이었다. 0025와 같은 처방 — 모델은 가장 가까운 예시를 베낀다
+  it('effects의 items 줄이 소모 정산 형태를 직접 보여준다', () => {
+    const effectsLine = tkText.split('\n').find((l) => l.startsWith('- {"type":"items"'))!
+    expect(effectsLine).toContain('자유행동에서 손을 떠난 물건도 여기로 뺀다')
+    expect(effectsLine).toContain('"remove":[{"id":"소지품id","name":"소지품이름","count":1}]')
+  })
+
+  // 서술로 행동을 축소해 소모를 피하던 자리 (2차 실플레이) — 판정 절차·세계 운용 양쪽에 건다
+  it('처분 축소 금지가 실린다 — 붙였으면 붙은 것이다', () => {
+    expect(tkText).toContain('처분은 플레이어가 정한다')
+    expect(tkText, '판정 절차의 행동 대행 금지에도 걸린다').toContain('물건을 어떻게 했는지도 그 행동에 든다')
+  })
+
+  it('창작 규정이 없는 룰셋에는 창작 규칙이 실리지 않는다', () => {
+    const without = d20StableSections({ ...TK, itemCreation: undefined })
+      .map((s) => s.body)
+      .join('\n')
+    expect(without).not.toContain('아이템 창작')
   })
 
   it('다른 룰셋은 다른 프롬프트를 만든다', () => {

@@ -33,23 +33,115 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
 
+/** "이름(회복량)" 문자열 표기 — core(stateChanges.HEAL_NOTATION)와 같은 규칙 */
+const HEAL_NOTATION = /^(.+?)\s*\((\d+)\)$/
+
 /**
  * items add/remove 항목 — 문자열("이름", 회복 아이템은 "이름(회복량)") 또는
- * 구조화 객체 {name, count?, heal?} (수량·회복량 — RULES 7절 재화·중첩).
+ * 아이템 정의 객체 {name, count?, type?, effect?, stackable?, maxCount?, desc?}
+ * (RULES 7절 재화·중첩 + 창작 정의).
  * core 검증(isValidItemSpec)과 기준 일치 — 어긋나면 엔진 통과 후 core 반려로 왕복만 낭비된다.
- * count·heal 모두 1 이상 정수, 문자열의 "이름(0)" 표기도 거부 (core와 동일)
+ * 수치는 전부 1 이상 정수, 문자열의 "이름(0)" 표기도 거부 (core와 동일).
+ * desc는 있으면 비지 않은 문자열 — 길이·회복량 한계는 여기서 보지 않는다 (코어가 클램프)
  */
 function isItemSpec(v: unknown): boolean {
   if (typeof v === 'string') {
     if (v.trim().length === 0) return false
-    const heal = v.match(/^(.+?)\s*\((\d+)\)$/)
+    const heal = v.match(HEAL_NOTATION)
     return heal === null || Number(heal[2]) >= 1
   }
   if (!isRecord(v)) return false
   if (typeof v.name !== 'string' || v.name.trim().length === 0) return false
-  if (v.count !== undefined && !(Number.isInteger(v.count) && (v.count as number) >= 1)) return false
-  if (v.heal !== undefined && !(Number.isInteger(v.heal) && (v.heal as number) >= 1)) return false
+  for (const key of ['count', 'heal', 'effect', 'maxCount']) {
+    const n = v[key]
+    if (n !== undefined && !(Number.isInteger(n) && (n as number) >= 1)) return false
+  }
+  // 재화(gold)도 쓸 수 있다 — 게임 코어가 그 판의 재화 품목 하나로 수렴시킨다
+  if (v.type !== undefined && v.type !== 'usable' && v.type !== 'normal' && v.type !== 'gold') return false
+  if (v.stackable !== undefined && typeof v.stackable !== 'boolean') return false
+  if (v.desc !== undefined && (typeof v.desc !== 'string' || v.desc.trim().length === 0)) return false
   return true
+}
+
+/** add 항목에서 정의 필드를 뽑는다 — 문자열 표기와 객체 표기를 한 형태로 */
+function readItemSpec(spec: unknown): {
+  id?: string
+  name: string
+  heal?: number
+  type?: string
+  effect?: number
+  stackable?: boolean
+  desc?: string
+} | null {
+  if (typeof spec === 'string') {
+    const m = spec.match(HEAL_NOTATION)
+    return m ? { name: m[1].trim(), heal: Number(m[2]) } : { name: spec.trim() }
+  }
+  if (!isRecord(spec) || typeof spec.name !== 'string') return null
+  return {
+    id: typeof spec.id === 'string' ? spec.id : undefined,
+    name: spec.name,
+    heal: typeof spec.heal === 'number' ? spec.heal : undefined,
+    type: typeof spec.type === 'string' ? spec.type : undefined,
+    effect: typeof spec.effect === 'number' ? spec.effect : undefined,
+    stackable: typeof spec.stackable === 'boolean' ? spec.stackable : undefined,
+    desc: typeof spec.desc === 'string' ? spec.desc : undefined,
+  }
+}
+
+/**
+ * 카탈로그 매칭 — core(itemCatalog.resolveItemDef)와 **같은 기준이어야 한다**.
+ * 이름 일치 + (효과값이 usable 선언과 함께 왔을 때만 effect 일치까지).
+ *
+ * 효과값으로 좁히는 것은 usable일 때뿐이다 — core가 그렇게 한다. 여기서 무조건 좁히면
+ * `{name:'회복 물약', effect:3}`을 창작으로 보고 반려하는데, core는 이름만으로 카탈로그
+ * 품목(회복 물약)을 지급한다. 엔진만 엄격하면 통과했을 응답에 재요청 왕복이 붙는다
+ */
+function matchCatalogEntry(catalog: D20Ruleset['itemCatalog'], spec: { name: string; type?: string; effect?: number; heal?: number }) {
+  // 재화 선언은 이름을 보지 않는다 — 게임 코어가 그 판의 재화 품목 하나로 수렴시키므로
+  // (khai 지시 2026-08-07), 이름이 무엇이든 그 품목의 규격(스택 상한 등)을 따른다
+  if (spec.type === 'gold') return catalog?.find((d) => d.type === 'gold')
+  const usableDeclared = spec.type === 'usable' || spec.heal !== undefined
+  const heal = usableDeclared ? (spec.effect ?? spec.heal) : undefined
+  return catalog?.find((d) => d.name === spec.name && (heal === undefined || (d.type === 'usable' && d.effect === heal)))
+}
+
+/** 위반에 붙일 교정 지시 — 프롬프트의 아이템 창작 규칙과 같은 말을 한다 */
+function itemCreationFix(rule: NonNullable<D20Ruleset['itemCreation']>): string {
+  return `사전 정의 목록에 없는 아이템은 정의를 갖춘 객체로 지급한다: {"id":"식별자","name":"이름","type":"usable|normal","effect":효과값,"stackable":true,"maxCount":상한,"desc":"설명"}. id·name·type·desc는 반드시 쓰고(id는 영문 소문자·하이픈, 같은 물건엔 늘 같은 값. desc는 ${rule.descMaxChars}자 이내 1~2문장, 확실치 않으면 모른다고 솔직히), type이 usable이면 effect도 쓴다.`
+}
+
+/**
+ * 창작 아이템 정의 누락 검증 (khai 결정 2026-08-07, decisions/0025).
+ *
+ * 카탈로그 품목은 면제다 — 정의가 이미 확정되어 있고 게임 코어가 GM이 쓴 값을 버린다.
+ * 문자열 항목은 정의를 담을 자리가 없으므로, 창작 아이템을 문자열로 지급하면 그 자체가
+ * 위반이다 (프롬프트가 "창작은 정의 객체로"를 요구한다).
+ *
+ * **한계값(설명 길이·회복량·스택 상한)은 보지 않는다** — 넘겨도 게임 코어가 클램프한다.
+ * LLM이 정확히 맞추지 못하는 수치를 반려로 걸면 재요청 루프만 생긴다.
+ * 잡는 것은 **빠진 것**뿐이다: 종류(type)·설명(desc), 그리고 potion의 회복량(effect)
+ */
+function itemCreationViolations(catalog: D20Ruleset['itemCatalog'], add: unknown[]): string[] {
+  const out: string[] = []
+  for (const spec of add) {
+    const read = readItemSpec(spec)
+    if (read === null) continue // 형태 위반은 RULE_ITEMS_SHAPE가 잡는다
+    if (matchCatalogEntry(catalog, read)) continue
+
+    const missing: string[] = []
+    // heal 표기는 그 자체로 usable 선언이라 type·effect를 대신한다 (구 경로 하위호환)
+    const legacy = read.heal !== undefined
+    const declaredUsable = read.type === 'usable' || legacy
+    if (read.id === undefined || read.id.trim().length === 0) missing.push('id')
+    if (read.type === undefined && !legacy) missing.push('type')
+    if (declaredUsable && read.effect === undefined && !legacy) missing.push('effect')
+    if (read.desc === undefined || read.desc.trim().length === 0) missing.push('desc')
+    if (missing.length > 0) {
+      out.push(`'${read.name}'은 사전 정의 품목이 아닌데 정의가 없음 (빠진 것: ${missing.join(', ')})`)
+    }
+  }
+  return out
 }
 
 /**
@@ -61,6 +153,10 @@ const DEFAULT_STACK_LIMIT = 10
 /**
  * add 항목의 지급 수량 상한 검증 (RULES 7절 스택 상한 — 게임이 카탈로그로 정한다).
  * 카탈로그 매칭은 core(resolveItemDef)와 같은 기준: 이름 일치 + (heal 지정 시 effect 일치).
+ *
+ * 창작 아이템의 상한은 **GM이 쓴 maxCount**다 (기본 상한 이내로 클램프된 값 — core가
+ * 그렇게 발급한다). 여기서 기본 상한만 보면 GM이 스스로 3으로 정한 물건을 5개 줘도
+ * 엔진은 통과시키고 core가 반려해 rejudge 왕복이 낭비된다.
  * 위반 메시지 목록 반환 (없으면 빈 배열)
  */
 function itemStackViolations(catalog: D20Ruleset['itemCatalog'], add: unknown[]): string[] {
@@ -68,13 +164,19 @@ function itemStackViolations(catalog: D20Ruleset['itemCatalog'], add: unknown[])
   for (const spec of add) {
     if (!isRecord(spec) || typeof spec.name !== 'string') continue // 문자열 항목은 수량 1
     const count = (spec.count as number | undefined) ?? 1
-    const entry = catalog?.find(
-      (d) => d.name === spec.name && (spec.heal === undefined || (d.type === 'potion' && d.effect === spec.heal)),
-    )
-    const limit = entry?.maxCount ?? DEFAULT_STACK_LIMIT
+    const entry = matchCatalogEntry(catalog, spec as { name: string; type?: string; effect?: number; heal?: number })
+    const limit = entry?.maxCount ?? createdStackLimit(spec)
     if (count > limit) out.push(`${spec.name} 지급 ${count}개 (스택 상한 ${limit})`)
   }
   return out
+}
+
+/** 창작 아이템의 스택 상한 — core issueItemDef와 같은 규칙 (못 쌓으면 1, 아니면 클램프) */
+function createdStackLimit(spec: Record<string, unknown>): number {
+  if (spec.stackable === false) return 1
+  const written = spec.maxCount
+  if (typeof written !== 'number' || !Number.isFinite(written)) return DEFAULT_STACK_LIMIT
+  return Math.min(Math.max(Math.round(written), 1), DEFAULT_STACK_LIMIT)
 }
 
 /** 한국어·영문 혼용 서술의 문장 수. 종결부호 기준. */
@@ -293,6 +395,16 @@ export function stateChangesWithinRuleset(ruleset: D20Ruleset): Validator<Adjudi
                   detail: message,
                   fix: '지급 수량은 품목별 스택 상한 이내로 줄여라.',
                 })
+              }
+              if (ruleset.itemCreation) {
+                for (const message of itemCreationViolations(ruleset.itemCatalog, add)) {
+                  out.push({
+                    code: 'RULE_ITEM_DESCRIPTION',
+                    field: 'stateChanges.items.add',
+                    detail: message,
+                    fix: itemCreationFix(ruleset.itemCreation),
+                  })
+                }
               }
             }
             if (Array.isArray(add) && add.length > ruleset.inventory.slots) {
@@ -677,7 +789,7 @@ function checkEffectsArray(
   prefix: string,
   clamp: number,
   numericKeys: string[],
-  itemCatalog: D20Ruleset['itemCatalog'],
+  items: { catalog: D20Ruleset['itemCatalog']; creation: D20Ruleset['itemCreation'] },
   candidates: { monsters?: unknown; nodes?: unknown } | null,
   inCombat: boolean,
 ): Violation[] {
@@ -740,8 +852,20 @@ function checkEffectsArray(
         }
         const add = raw.add
         if (Array.isArray(add) && add.every(isItemSpec)) {
-          for (const message of itemStackViolations(itemCatalog, add)) {
+          for (const message of itemStackViolations(items.catalog, add)) {
             push(`${field}.add`, message, '지급 수량은 품목별 스택 상한 이내로 줄여라.')
+          }
+          if (items.creation) {
+            // 공용 push()가 아니라 코드를 살려 담는다 — 실호출 로그에서 "설명 누락"만
+            // 따로 세어야 프롬프트가 먹히는지 판단할 수 있다 (decisions/0020 반복 시도 추적)
+            for (const message of itemCreationViolations(items.catalog, add)) {
+              out.push({
+                code: 'RULE_ITEM_DESCRIPTION',
+                field: `${field}.add`,
+                detail: message,
+                fix: itemCreationFix(items.creation),
+              })
+            }
           }
         }
         break
@@ -859,13 +983,13 @@ export function effectsWithinRuleset(ruleset: D20Ruleset): Validator<RichAdjudic
           fix: '판정 턴에서 정산은 outcomes.success.effects / outcomes.failure.effects 안에 넣는다. 최상위 effects는 재판단(rejudge) 응답에서만 쓴다.',
         })
       }
-      out.push(...checkEffectsArray(value.effects, 'effects', clamp, numericKeys, ruleset.itemCatalog, candidates, inCombat))
+      out.push(...checkEffectsArray(value.effects, 'effects', clamp, numericKeys, { catalog: ruleset.itemCatalog, creation: ruleset.itemCreation }, candidates, inCombat))
       const o = value.outcomes
       if (isRecord(o)) {
         for (const key of ['success', 'failure'] as const) {
           const branch = o[key]
           if (isRecord(branch)) {
-            out.push(...checkEffectsArray(branch.effects, `outcomes.${key}.effects`, clamp, numericKeys, ruleset.itemCatalog, candidates, inCombat))
+            out.push(...checkEffectsArray(branch.effects, `outcomes.${key}.effects`, clamp, numericKeys, { catalog: ruleset.itemCatalog, creation: ruleset.itemCreation }, candidates, inCombat))
           }
         }
       }

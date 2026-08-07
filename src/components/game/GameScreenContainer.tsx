@@ -206,7 +206,7 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
         return dispatchMove(goNextFloor)
       case 'use-heal-item': {
         // 버튼 노출 조건(회복 아이템 존재)은 derive가 판정 — 여기선 첫 슬롯 해석만
-        const slot = game!.player.inventory.findIndex((item) => item?.type === 'potion')
+        const slot = game!.player.inventory.findIndex((item) => item?.type === 'usable')
         return slot >= 0 ? applyInventoryItem(slot) : undefined
       }
       default:

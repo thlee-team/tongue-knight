@@ -49,9 +49,10 @@ function followUpLabel(node: MapNode): string {
   const parts: string[] = []
   let step: FollowUpContent | null = node.content.followUp
   while (step) {
-    // 이름은 싣지 않는다 — 이벤트 보상은 core의 placeholder('이벤트 보상(mock)',
-    // contentPlacement)라 GM에게 줄 정보가 없고, 그 문구가 서술로 샐 여지만 만든다
-    if (step.type === 'event') parts.push('보상')
+    // 보상 이름을 싣는다 — 보물(`보물:이름`)과 같은 층위다. 2026-08-07 전에는 core의
+    // placeholder('이벤트 보상(mock)')라 이름이 줄 정보가 없었고 그 문구가 서술로 샐
+    // 여지만 있었다. 미발견 노드의 내용을 흘리지 않는 것은 이 섹션의 열람 규율이 맡는다
+    if (step.type === 'event') parts.push(`보상:${step.reward.name}`)
     if (step.type === 'encounter') parts.push(`후속:${step.kind === 'trap' ? '함정' : '전투'}`)
     step = step.type === 'description' ? step.followUp : null
   }
