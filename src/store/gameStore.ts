@@ -476,10 +476,22 @@ export const useGameStore = create<GameStore>((set, get) => {
       const combat = get().combat
       if (!game || !combat || combat.status !== 'ongoing' || combat.turn !== 'player' || get().busy || get().ending) return
       if (!canAfford(combat, 'flee')) return // 도망 2 AP (RULES.md 4절)
-      const fled = fleeCombat(game, combat)
-      set({ combat: null, freeAction: createFreeActionStateFor(fled.state), pendingRoll: null })
-      pushLog('event', '전투에서 도망쳤다.')
-      commit(fled.state)
+      // 도망 = 운 판정 (RULES.md 4절 개정, ali 확정 2026-08-07) — 성공 시에만 이탈.
+      // 보스전 이탈 금지는 core 가드 + UI 버튼 미노출 (9절 개정)
+      const result = fleeCombat(get().rng, game, combat)
+      if (!result.check.success) {
+        // 실패 — AP만 소모하고 전투 지속. 도망 시도도 장면 진행 행동이라 대기 굴림은 파기
+        set({ combat: result.combat, pendingRoll: null })
+        pushLog('check-fail', '도망 실패 (', L.dice(result.check), ') — 퇴로가 막혔다.')
+        if (result.combat.ap === 0) {
+          set({ combat: passPlayerTurn(result.combat) })
+          pushLog('event', '달아날 틈을 놓쳤다 — 상대의 차례.')
+        }
+        return
+      }
+      set({ combat: null, freeAction: createFreeActionStateFor(result.state), pendingRoll: null })
+      pushLog('check-success', '도망 성공 (', L.dice(result.check), ') — 전투에서 벗어났다.')
+      commit(result.state)
     },
 
     resolveTrapHere(attemptDisarm) {

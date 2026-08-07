@@ -17,6 +17,7 @@ const DICE_FX: Record<string, { label: string; variant: 'full' | 'quick' }> = {
   trapDisarm: { label: '해제', variant: 'full' },
   attack: { label: '공격', variant: 'quick' },
   trapEvade: { label: '회피', variant: 'quick' },
+  flee: { label: '도망', variant: 'full' }, // 유저 결정 굴림 — 정식 롤 (4절 개정)
 }
 
 export interface LogFxContext {

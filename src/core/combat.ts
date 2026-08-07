@@ -13,10 +13,9 @@
 // (설득의 3 AP는 approve 시점 차감 — 주사위 대기 중 턴 종료 유예는 스토어가 관장, 3절)
 
 import type { GameState } from './types'
-import { modifier, rollD20 } from './dice'
+import { modifier, performCheck, rollD20, type CheckResult } from './dice'
 import { decideMonsterAction, DEFAULT_TRAITS, type MonsterAction } from './monsterAi'
 import { markEncounterResolved, resolveSpawnedEncounter } from './exploration'
-import { captureState } from './snapshot'
 import type { Rng } from './rng'
 
 export type CombatSide = 'player' | 'monster'
@@ -254,26 +253,35 @@ export function performDefend(combat: CombatSession): CombatSession {
   return { ...spendAp(combat, 'defend'), defendActive: true }
 }
 
+/** 도망 판정 DC — d20 + 운 수정치 ≥ 10 (RULES.md 4절 개정, ali 확정 2026-08-07) */
+export const FLEE_DC = 10
+
 /**
- * 도망 (2 AP) — 일반 전투는 벗어나면 해당 인카운터가 해소된 것으로 판정 (4절).
- * 보스전은 해소하면 클리어 수단이 사라지므로(9절) 해소하지 않고 직전 노드로 후퇴한다
- * (재진입 시 재발동). 잔여 AP < 2면 이번 턴에는 도망칠 수 없다 (spendAp가 거부)
+ * 도망 (2 AP) — **운 판정 성공 시에만** 이탈한다 (4절 개정, ali 확정 2026-08-07):
+ * `d20 + 운 수정치 ≥ FLEE_DC`. 실패하면 AP만 소모하고 전투가 지속된다 (AP 소진 시
+ * 자동 턴 전환은 기존 규약 — 스토어 소유). 성공 시 해당 인카운터는 해소 판정 (기존 4절).
+ * **보스전에는 이탈이 없다** (9절 개정 — UI가 버튼을 내리지만 core도 가드한다).
+ * 잔여 AP < 2면 이번 턴에는 도망칠 수 없다 (spendAp가 거부)
  */
-export function fleeCombat(state: GameState, combat: CombatSession): { state: GameState; combat: CombatSession } {
-  const fled: CombatSession = { ...spendAp(combat, 'flee'), status: 'fled' }
-
-  if (combat.monsterId !== state.boss.monsterId) {
-    // 소환 전투 도망도 해당 소환만 해소 — 노드에 원래 배치된 조우는 남는다 (RULES.md 10절)
-    return {
-      state: combat.spawnId ? resolveSpawnedEncounter(state, combat.spawnId) : markEncounterResolved(state, combat.nodeId),
-      combat: fled,
-    }
+export function fleeCombat(
+  rng: Rng,
+  state: GameState,
+  combat: CombatSession,
+): { state: GameState; combat: CombatSession; check: CheckResult } {
+  if (combat.monsterId === state.boss.monsterId) {
+    throw new Error('보스전에는 이탈이 없다 (RULES.md 9절)')
   }
-
-  // 보스전 후퇴 — 미해소 인카운터 위에서는 이동이 차단되므로 core가 직접 물린다
-  const next = structuredClone(state)
-  const bossNode = next.map.flatMap((f) => f.nodes).find((n) => n.id === combat.nodeId)!
-  next.currentNodeId = bossNode.adjacent[0] // 3층은 시작→보스 2칸 — 인접은 시작 노드뿐 (8절)
-  next.saves.lastNodeEntry = captureState(next)
-  return { state: next, combat: fled }
+  const spent = spendAp(combat, 'flee')
+  const check = performCheck(rng, 'flee', state.player.stats, FLEE_DC)
+  if (!check.success) {
+    // 실패 — 퇴로가 막혔다: AP만 소모, 전투 지속 (턴 전환은 AP 규약대로 스토어가)
+    return { state, combat: spent, check }
+  }
+  const fled: CombatSession = { ...spent, status: 'fled' }
+  // 소환 전투 도망도 해당 소환만 해소 — 노드에 원래 배치된 조우는 남는다 (RULES.md 10절)
+  return {
+    state: combat.spawnId ? resolveSpawnedEncounter(state, combat.spawnId) : markEncounterResolved(state, combat.nodeId),
+    combat: fled,
+    check,
+  }
 }
