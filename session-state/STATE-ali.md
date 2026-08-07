@@ -1,9 +1,25 @@
 # STATE-ali
 
-마지막 갱신: 2026-08-07 (**표시 재설계 실플레이 재검증 완료** — 미검증 흐름 포함 전 항목
-정상. 재검증에서 나온 표시 결함 2건 수정: 씬 중앙 액션 노출 시점·전투 회복 아이템 판정)
+마지막 갱신: 2026-08-08 (**신설 cue 확정·구현 완료** — 표시 계층의 임시 상태 diff
+어댑터를 걷어냈다. 연출 계기는 전부 로그 cue에서 온다)
 
 ## 지금 하는 일
+**신설 cue 정식화 완료 (2026-08-08, 브랜치 display-cue-followup).** 사양은 ali 단독
+결정으로 확정 — khai 협의 항목에서 내렸다. 정본은 DISPLAY-SPEC 5절:
+- **신설 4종**: arrival / floor{floor} / encounter-start{monsterId} /
+  defeat{monsterId, hpLoss}. item-gain은 GM stateChanges 지급 경로에 방출 지점 추가
+- **move 폐기** — 이동 암전은 UI 인풋 시점이 액션→방출→렌더보다 빠르고 정확하다.
+  해제는 arrival이 담당하므로 계약은 완결된다
+- **encounter-end 폐기** — 비처치 해소에 무대 정리 연출을 두지 않는다
+- 페이로드 원칙: 표시 문구(층 이름·몬스터 이름)는 UI 조회, 상태 조회로 대신할 수 없는
+  값만 싣는다 (defeat.hpLoss는 UI가 알 수조차 없다 — 스토어 HP는 이미 0)
+- 빈 노드 앰비언트도 스토어가 방출 → 모험 기록에 남는다. UI 합성 발화 경로 폐지,
+  도착 서술 계산은 store/arrivalText 단일 소스 (씬 묘사와 로그 발화가 같은 문장)
+- **함께 고친 것**: isAttachmentLine의 "cue 없음 = 수치 라인" 판정 — 신설 cue가 붙는
+  순간 뒤집히는 자리였다. isFloorLine·isInitiativeLine(토큰 개수 추론)은 삭제
+- 선행 정리: fx 죽은 코드 제거(collectNewLogFx·isNarrationGatedFx·pendingHpAdjust),
+  fxQueue를 DEV 데모 전용으로 축소 (게이트·공개 마커 경로 삭제)
+
 **재검증 완료 (2026-08-07, 브랜치 display-recheck).** 5R 수정분·Codex P1 3건·미검증
 흐름(자유행동 승인→굴림·몬스터 턴 자동 진행·보스 배너·엔딩 진입) 전부 정상 확인.
 재검증에서 나온 수정 2건:
@@ -20,9 +36,8 @@ docs/DISPLAY-SPEC.md·decisions/0022·git log. 요지:
   수치 라인은 직전 서술 발화에 부착(1a절), 승인 서술은 판정 대기 카드 전담,
   이동 암전은 도착 서술 발화의 발사가 해제
 - 구현: `src/components/game/narration/` — utterancePlayer(순수 상태 기계) +
-  useUtterancePlayer 훅. 기존 나레이션 게이트·R1~R3·useLiveFx 전부 삭제.
-  **신설 cue 협의 전 임시 상태 diff 어댑터 내장** (층 전환·인카운터 개시·처치 —
-  khai cue 합류 시 삭제 대상)
+  useUtterancePlayer 훅. 기존 나레이션 게이트·R1~R3·useLiveFx 전부 삭제
+  (임시 상태 diff 어댑터도 2026-08-08 cue 정식화로 함께 삭제됐다)
 - 실플레이 1R~5R + Codex 리뷰 P1 3건 반영 완료: 주사위 선반영 해소(공개 게이트),
   공급 정지(fedUpTo 단일 소스), 씬 몬스터 표시 정비, 픽스처 묘사 체인 길이 적응,
   능력치 상승 stat-gain FX 분리, 처치 주석 틈 봉합(유령 대역 제거), 베일 해제를
@@ -34,11 +49,10 @@ docs/DISPLAY-SPEC.md·decisions/0022·git log. 요지:
 - 용어 합의: 한글 표기에서 cue = "신호(cue)", "큐"는 queue(대기열) 전용
 
 ## 다음 할 일 (우선순위순)
-- [ ] 스토어 신호(cue) 신설분 khai 협의 (DISPLAY-SPEC 5절 표 6종 — ali-0807b).
-      협의 전까지 useUtterancePlayer 임시 상태 diff 어댑터가 대행, cue 합류 시 삭제
-- [ ] 재설계 후처리: docs/DISPLAY-FLOW-ANALYSIS.md 폐기(명시된 규약), UI-STORE-GUIDE
-      4절 FX 소비 규약 갱신(신호 협의 결과와 함께), fx/fxQueue 게이트 파라미터·
-      collectNewLogFx 등 잔여 정리
+- [ ] **cue 정식화 실플레이 검증** — 도착 서술이 스토어 로그가 되면서 모험 기록에
+      앰비언트가 남는다. 이동·층 이동·전투 개시·처치 연출 타이밍 재확인
+- [ ] 재설계 후처리 잔여: docs/DISPLAY-FLOW-ANALYSIS.md 폐기(명시된 규약),
+      UI-STORE-GUIDE 4절 FX 소비 규약 갱신 (신설 cue 4종 반영)
 - [ ] **픽스처 실플레이 3층 완주** — 재미·개연성 문제 수집 (decisions/0014 방식).
       보스 256 일러스트·엔딩 삽화 실렌더 확인 겸함
 - [ ] UI 폴리싱 잔여 계속
@@ -49,16 +63,16 @@ docs/DISPLAY-SPEC.md·decisions/0022·git log. 요지:
   운 판정(d20+운 ≥ DC 10) 성공 시에만 이탈, 실패는 2 AP만 소모·전투 지속.
   보스전 이탈 불가(fleeCombat 가드). RULES 2·4·9절 개정 반영 — core 변경분 리뷰
   요망 (CheckKind 'flee' 추가, fleeCombat 시그니처에 rng 주입)
-- ali-0807b **표시 계층 신설 신호(cue) 협의** — DISPLAY-SPEC 5절 표 6종
-  (move/arrival/floor/encounter-start/defeat/encounter-end). 협의 전까지
-  useUtterancePlayer의 임시 상태 diff 어댑터가 대행 중 — cue 합류 시 어댑터 삭제
+- ali-0807b **신설 cue — ali 단독 결정으로 확정·구현 완료 (공유)** — 협의 항목에서
+  내렸다. LogCue에 4종 추가(arrival/floor/encounter-start/defeat), move·encounter-end
+  폐기, item-gain 방출 지점 추가. 계약·방출 지점이 늘었으니 리뷰 요망 (core/log.ts
+  LogCue, store/arrivalText 신설 — 도착 서술 계산이 UI에서 스토어로 왔다)
 - ali-0807c **노드 내부 위치 묘사 논의 폐기 (ali 결정 2026-08-07)** — khai-0806b
   답변 확인. 조사·획득의 노드 내 위치 배치는 계약 필드·서술 규율 어느 쪽으로도
   진행하지 않는다 (해당 항목 수신 완료 — 지워도 된다)
-- ali-0806b **GM stateChanges 아이템 지급은 획득 로그 라인이 없다** — HP 변동은
-  rollDice가 수치 토큰 라인을 방출하는데 items add/remove는 인벤토리 diff 로그가
-  없어 획득 연출(item-gain cue)도 붙지 않는다. HP와 같은 원칙으로 아이템 변동
-  로그 라인 방출 검토 요청 (로그 계약 보강 — 방출은 스토어 소유)
+- ali-0806b **GM stateChanges 아이템 획득 라인 — ali가 직접 구현 완료 (해소)** —
+  인벤토리 슬롯 합계 diff로 증가분만 획득 라인으로 방출하고 item-gain cue를 붙인다
+  (HP 변동과 같은 원칙). 해당 항목 수신 완료 — 지워도 된다
 - ali-0806a **판정 대기 카드 실연동 방식 공유** — persuade 왕복 추적을 스토어가 아니라
   UI 경계(GameScreenContainer awaitingVerdict)에 뒀다 (busy가 rollDice·newGame과
   공유라서). 스토어에 별도 대기 상태를 둘 계획이 있으면 그 셀렉터로 교체 환영

@@ -15,7 +15,7 @@ import {
   sceneBackgroundKindOf,
   type DeriveGameScreenInput,
 } from './deriveViewModel'
-import { FLOOR_AMBIENT } from './gameText'
+import { FLOOR_AMBIENT } from '@/store/arrivalText'
 import { computeAutoMapVM } from './mapLayout'
 
 const SEEDS = Array.from({ length: 20 }, (_, i) => i * 7 + 1)

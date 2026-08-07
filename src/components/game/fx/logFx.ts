@@ -4,6 +4,7 @@
 // 해석한다 (docs/UI-STORE-GUIDE.md 4절 FX 소비 규약).
 
 import { STAT_LABELS, type LogEntry, type TaggedToken } from '@/core/log'
+import { FLOOR_NAMES } from '../gameText'
 import type { FxEvent } from './fxEvents'
 
 /**
@@ -23,6 +24,8 @@ const DICE_FX: Record<string, { label: string; variant: 'full' | 'quick' }> = {
 export interface LogFxContext {
   /** boss-intro cue 라인에는 몬스터 토큰이 없다 — 이름은 게임 상태에서 공급받는다 */
   bossName: string
+  /** 몬스터 표시 이름 조회 — cue는 id만 나른다 (표기는 UI 소유, DISPLAY-SPEC 5절) */
+  monsterName?: (monsterId: string) => string | undefined
 }
 
 /** 로그 항목 하나가 유발하는 연출 — 토큰 순서가 곧 재생 순서다 */
@@ -40,6 +43,34 @@ export function fxEventsFromEntry(entry: LogEntry, ctx: LogFxContext): FxEvent[]
   // teleport cue — 위치 전환을 이 줄의 순서(원인 판정·서술 뒤)에서 재생한다. 상태 diff의
   // 선두 전환 큐잉은 useLiveFx가 이 cue를 보고 양보한다 (Codex 리뷰 PR #45 — 결과 선공개 방지)
   if (entry.cue?.type === 'teleport') events.push({ type: 'move-transition' })
+  // 층 전환 cue — 암전·타이틀 카드를 이 줄의 자리에서 재생한다. 층 이름은 표시 문구라
+  // UI가 정한다 (cue는 층 번호만 나른다 — DISPLAY-SPEC 5절)
+  if (entry.cue?.type === 'floor') {
+    events.push({ type: 'floor-transition', floor: entry.cue.floor, floorName: FLOOR_NAMES[entry.cue.floor] })
+  }
+  // 전투 개시 cue — 경고(인지) → 팝인(등장) 순. 같은 줄의 주도권 굴림은 아래 토큰 매핑이
+  // 이어받으므로 "경고 → 팝인 → 주도권"이 한 줄의 재생 순서가 된다
+  if (entry.cue?.type === 'encounter-start') {
+    const monsterId = entry.cue.monsterId
+    events.push({ type: 'encounter-alert' })
+    events.push({
+      type: 'encounter-start',
+      kind: 'combat',
+      monsterId,
+      monsterName: ctx.monsterName?.(monsterId),
+    })
+  }
+  // 처치 cue — 붕괴 연출. hpLoss는 미터 역보정 상한(오버킬 방지)이라 cue가 나른다.
+  // 막타 원시 피해(amount)는 같은 줄이 아니라 직전 공격 라인에 있다
+  if (entry.cue?.type === 'defeat') {
+    const monsterId = entry.cue.monsterId
+    events.push({
+      type: 'monster-defeat',
+      monsterId,
+      monsterName: ctx.monsterName?.(monsterId),
+      hpLoss: entry.cue.hpLoss,
+    })
+  }
 
   const tagged = entry.tokens.filter((t): t is TaggedToken => typeof t !== 'string')
   // 획득 cue — 같은 줄의 item 토큰 표기가 곧 연출 데이터 (스택 ×N 표기 포함, UI 폴리싱 ⑦)
@@ -105,16 +136,6 @@ export function fxEventsFromEntry(entry: LogEntry, ctx: LogFxContext): FxEvent[]
       if (token.stat !== undefined) events.push({ type: 'stat-gain', amount: token.amount, label: STAT_LABELS[token.stat] })
       else events.push({ type: 'heal', amount: token.amount }) // amount 없는 heal 토큰은 HP 표시용
     }
-  }
-  return events
-}
-
-/** 소비 포인터(afterId) 이후의 로그 diff만 연출로 변환한다 — id는 전역 단조증가 */
-export function collectNewLogFx(log: LogEntry[], afterId: number, ctx: LogFxContext): FxEvent[] {
-  const events: FxEvent[] = []
-  for (const entry of log) {
-    if (entry.id <= afterId) continue
-    events.push(...fxEventsFromEntry(entry, ctx))
   }
   return events
 }

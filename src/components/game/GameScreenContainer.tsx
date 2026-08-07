@@ -18,8 +18,7 @@ import {
   selectHasUnseenNotes,
   selectPhase,
 } from '@/store/selectors'
-import { deriveArrivalNarration, deriveGameScreenVM } from './deriveViewModel'
-import { FLOOR_NAMES } from './gameText'
+import { deriveGameScreenVM } from './deriveViewModel'
 import { useUtterancePlayer } from './narration/useUtterancePlayer'
 import GameScreen from './GameScreen'
 import type { GameActionId } from './viewModel'
@@ -68,27 +67,14 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
   // 이름이 use*라 react-hooks 린트가 훅으로 오인 — 지역 별칭으로 회피 (core consumeItem 개명과 동일 사유)
   const applyInventoryItem = useGameStore((s) => s.useInventoryItem)
 
-  // 활성 인카운터 식별 — 스토어 세션 상태에서 직접 유도한다 (보스 제외: 보스 등장은
-  // boss-intro cue 전용 연출). 재생기의 임시 신호 어댑터 입력 (cue 신설 협의 전)
-  const activeCombatMonsterId = combat !== null && combat.status === 'ongoing' ? combat.monsterId : null
-  const isBossCombat = game !== null && activeCombatMonsterId === game.boss.monsterId
-  const encounterKey =
-    activeCombatMonsterId !== null && !isBossCombat ? `combat:${activeCombatMonsterId}` : null
-
   // ── 발화 재생기 — 표시 계층 단일 페이스 (DISPLAY-SPEC 1·8절) ──
+  // 연출 계기는 전부 로그 cue에서 온다 (5절 확정) — 상태 diff 입력은 없다.
+  // 이름 조회만 넘긴다: cue는 monsterId만 나르고 표기는 UI가 정한다
   const player = useUtterancePlayer({
     log,
     fxCutoffId,
     bossName: (game && game.monsters[game.boss.monsterId]?.persona?.name) ?? '보스',
-    floor: game?.currentFloor ?? null,
-    floorName: game ? FLOOR_NAMES[game.currentFloor] : '',
-    encounterKey,
-    monsterId: encounterKey !== null ? activeCombatMonsterId : null,
-    monsterName:
-      encounterKey !== null && game !== null && activeCombatMonsterId !== null
-        ? (game.monsters[activeCombatMonsterId]?.persona?.name ?? null)
-        : null,
-    monsterHpById: game?.monsters ?? null,
+    monsterName: (id) => game?.monsters[id]?.persona?.name,
     endingActive,
   })
 
@@ -133,32 +119,12 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
     return () => window.clearTimeout(timer)
   }, [veilBaseline, player.idle])
 
-  // ── 빈 노드 도착 앰비언트 — arrival cue 신설(5절 협의) 전 임시 경로: 이동이 서술
-  // 라인을 방출하지 않았으면 다음 렌더의 씬 묘사를 합성 발화로 공급한다 (기록 미공개).
-  // 토큰은 무장마다 증가 — feedAmbient의 멱등 가드 (StrictMode 이중 렌더 무해화) ──
-  const [ambientReq, setAmbientReq] = useState({ token: 0, armed: false })
-  if (ambientReq.armed) {
-    // 렌더 중 조정 — 이동 디스패치 다음 렌더에서 새 노드의 묘사를 공급한다.
-    // 텍스트는 스토어 스냅샷에서 직접 계산 — 뷰모델 파생 타이밍과 무관 (도착 묘사가
-    // 직전 노드 것으로 남는 계열의 어긋남 차단, ali 리포트 2026-08-07)
-    setAmbientReq({ token: ambientReq.token, armed: false })
-    const st = useGameStore.getState()
-    const text = st.game
-      ? deriveArrivalNarration(st.game, st.narrative, selectPhase(st), selectCanAdvanceFloor(st))
-      : ''
-    player.feedAmbient(text, ambientReq.token)
-  }
-
-  /** 이동류 디스패치 공통 — 암전 + 방출 결과에 서술이 없으면 앰비언트 합성 무장 */
+  /** 이동류 디스패치 공통 — 암전을 켜고 액션을 쏜다. 해제는 도착 발화(arrival cue)의
+      발사가 한다 — 스토어가 이동류마다 도착 서술을 반드시 하나 방출한다 (5절 확정).
+      빈 노드 앰비언트를 UI가 합성해 밀어 넣던 임시 경로는 그와 함께 폐지됐다 */
   const dispatchMove = (action: () => void) => {
     setVeilBaseline(player.fireSeq)
-    const before = useGameStore.getState().log.length
     action()
-    const emitted = useGameStore.getState().log.slice(before)
-    const hasNarratable = emitted.some(
-      (e) => e.channel === 'player' && (e.kind === 'narration' || e.cue?.type === 'trap-found'),
-    )
-    if (!hasNarratable) setAmbientReq((r) => ({ token: r.token + 1, armed: true }))
   }
 
   // 몬스터 턴 자동 진행 — 발화 대기열이 비어야 다음 행동이 방출된다 (2절 순차 실행).

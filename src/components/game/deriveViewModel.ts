@@ -2,7 +2,6 @@
 // 국면·가능 액션 같은 게임 규칙 판단은 셀렉터 결과를 입력으로 받는다 — 여기서 재판정하지
 // 않는다 (docs/UI-STORE-GUIDE.md). core는 읽기 전용 유틸만 사용한다.
 
-import { ambientTextFor } from '@/core/ambient'
 import { AP_COST, canAfford, type CombatSession } from '@/core/combat'
 import { currentFloorMap } from '@/core/exploration'
 import { isHealingItem } from '@/core/inventory'
@@ -11,7 +10,8 @@ import { plainText, type LogEntry } from '@/core/log'
 import type { GameState, MapNode, Monster } from '@/core/types'
 import type { WorldNarrative } from '@/gm/session'
 import type { GamePhase } from '@/store/selectors'
-import { backgroundHintOf, FLOOR_AMBIENT, FLOOR_NAMES, OBJECTIVE } from './gameText'
+import { arrivalTextFor, FLOOR_AMBIENT } from '@/store/arrivalText'
+import { backgroundHintOf, FLOOR_NAMES, OBJECTIVE } from './gameText'
 import { computeAutoMapVM } from './mapLayout'
 import { formatNarration } from './narrationFormat'
 import type {
@@ -103,7 +103,7 @@ export function deriveGameScreenVM(input: DeriveGameScreenInput): GameScreenVM {
     scene: {
       locationLabel: `${floor}층 ${FLOOR_NAMES[floor]}`,
       background: { floor, kind: sceneBackgroundKindOf(node, floorMap.nodes) },
-      description: deriveSceneDescription(input, node, encounterNodeId),
+      description: deriveSceneDescription(input, encounterNodeId),
       backgroundHint: backgroundHintOf(floor),
       monster: deriveMonsterSprite(monster, isBossFight, input.monsterHpAdjust, combat),
       // 굴림 가능 판정은 셀렉터(canRollDice) 소유 — 여기서는 표시 데이터만 조립한다.
@@ -203,26 +203,9 @@ export function sceneBackgroundKindOf(node: MapNode, nodes: readonly MapNode[]):
   return code === '' ? 'dead' : (code as SceneBackgroundKind)
 }
 
-/**
- * 도착 나레이션 텍스트 — 발화 재생기의 합성 도착 발화용 (arrival cue 신설 협의 전
- * 임시 경로 — DISPLAY-SPEC 5절). 이동 디스패치 직후 스토어 스냅샷에서 직접 계산해
- * 뷰모델 파생 타이밍과 무관하게 새 노드의 묘사를 얻는다
- */
-export function deriveArrivalNarration(
-  game: GameState,
-  narrative: DeriveGameScreenInput['narrative'],
-  phase: GamePhase,
-  canAdvanceFloor: boolean,
-): string {
-  const node = currentFloorMap(game).nodes.find((n) => n.id === game.currentNodeId)
-  if (!node) return ''
-  return deriveSceneDescription({ game, phase, narrative, canAdvanceFloor }, node, null)
-}
-
 /** 인카운터 돌입 서술은 GM 시작 생성물(intro)을 쓰고, 없으면 유형별 폴백 (RULES.md 10절 폴백 계층) */
 function deriveSceneDescription(
   input: Pick<DeriveGameScreenInput, 'game' | 'phase' | 'narrative' | 'canAdvanceFloor'>,
-  node: MapNode,
   encounterNodeId: string | null,
 ): string {
   const { game, phase, narrative } = input
@@ -238,22 +221,9 @@ function deriveSceneDescription(
     if (phase === 'trap-choice') return '발밑이 수상하다. 잘못 디디면 큰일이 날 것 같다.'
     return FLOOR_AMBIENT[game.currentFloor]
   }
-  if (node.content.type === 'description') {
-    // 살펴보기 결과는 로그만이 아니라 나레이션이 읽어준다 (ali UI 폴리싱 ⑤) —
-    // 마지막으로 공개된 스텝 서술을 표시하고, 체인 소진 후에도 노드에 있는 동안 유지한다
-    const progress = game.followUpProgress[node.id] ?? 0
-    const revealed = progress > 0 ? narrative?.descriptionDetails[node.id]?.[progress - 1] : undefined
-    if (revealed) return revealed
-    if (phase === 'description') return '눈길을 끄는 것이 있다. 더 살펴볼 수 있을 것 같다.'
-  }
-  if (node.content.type === 'start' && game.currentFloor === 1)
-    return '광산 입구다. 갱도가 어둠 속으로 이어진다.'
-  if (node.content.type === 'end' && input.canAdvanceFloor)
-    return '아래층으로 내려가는 길이 열려 있다.'
-  // 특징 없는 자리 — GM이 판마다 만든 3줄을 맵이 나눠 쓴다 (decisions/0022).
-  // 어느 노드가 어느 줄인지는 nodeId로 계산하므로 재방문에도 같은 줄이 나온다.
-  // 생성이 비면(구세이브·mock 실패) 층별 고정 문구로 되돌아간다
-  return ambientTextFor(node.id, narrative?.ambientTexts) ?? FLOOR_AMBIENT[game.currentFloor]
+  // 도착 서술은 스토어(arrival cue 방출)와 같은 계산을 쓴다 — 씬 묘사와 로그 발화가
+  // 어긋나면 같은 자리에서 다른 문장이 보인다 (단일 소스: store/arrivalText)
+  return arrivalTextFor(game, narrative, phase === 'description', input.canAdvanceFloor)
 }
 
 function deriveMonsterSprite(

@@ -61,6 +61,21 @@ export type LogCue =
   | { type: 'note-gain' } // 이 줄의 clue 토큰이 노트에 실제로 기록된 획득이라는 사실
   | { type: 'trap-found' } // 이 줄이 함정 발견이라는 사실 (지각 판정 폐지 후 유일한 돌입 신호 — 5절)
   | { type: 'teleport' } // 이 줄이 GM teleport의 위치 변경 서술이라는 사실 (같은 노드 재진입 포함)
+  // ── 표시 계층 재설계 신설 4종 (DISPLAY-SPEC 5절 확정 2026-08-08) ──
+  // 페이로드는 사실만 — 표시 문구(층 이름·몬스터 이름)는 UI가 상태에서 조회한다.
+  // 발화는 지연 재생되므로 "지금 상태"가 그 줄의 사실과 어긋난다: 조회로 대신할 수 없는
+  // 값만 싣는다
+  | { type: 'arrival' } // 이 줄이 도착 장소 묘사라는 사실 (여러 줄이면 마지막 줄 — 씬 렌더 경계)
+  | { type: 'floor'; floor: 1 | 2 | 3 } // 이 줄이 층 이동이라는 사실 + 도착 층
+  | { type: 'encounter-start'; monsterId: string } // 이 줄이 전투 개시라는 사실 + 상대 (함정·보스 제외)
+  | {
+      type: 'defeat'
+      monsterId: string
+      /** 이번 처치로 실제 감소한 HP — UI는 알 수 없다 (스토어 HP는 이미 0).
+          오버킬 막타의 원시 피해로 역보정하면 굴림 중 체력바가 피격 전 수치 너머로
+          차오른다 (Codex 리뷰 P1 PR #55) */
+      hpLoss: number
+    }
 
 /** 줄 수준 톤 — 토큰 태그와 독립적으로 줄 전체의 색/스타일을 정한다 */
 export type LogEntryKind =

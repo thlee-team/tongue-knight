@@ -78,8 +78,14 @@ const taggedTokens = (entry: LogEntry): TaggedToken[] =>
  * 전투 공격 라인(attack 굴림)·함정 정산 라인(trapDisarm/trapEvade)은 서술+수치 융합형
  * — kind가 check-*지만 negotiation이 아니므로 여기 걸리지 않는다 (자체 발화).
  * 전투 개시 라인은 event지만 amount 토큰이 없어(주도권은 dice 토큰) 걸리지 않는다.
+ *
+ * **cue가 있으면 자체 발화다** — 사건 신호가 붙은 줄은 그 자체가 사건의 통지이고
+ * (획득·처치·층 이동 …), 부착되면 자기 연출을 낼 자리를 잃는다. "cue 없음"을 조건으로
+ * 두면 신설 cue가 붙는 순간 판정이 뒤집히므로 cue 유무를 명시적 근거로 남긴다
+ * (DISPLAY-SPEC 5절 — 부착 판정은 cue 목록 기반)
  */
 export function isAttachmentLine(entry: LogEntry): boolean {
+  if (entry.cue !== undefined) return false
   const tagged = taggedTokens(entry)
   if (
     (entry.kind === 'check-success' || entry.kind === 'check-fail') &&
@@ -89,7 +95,6 @@ export function isAttachmentLine(entry: LogEntry): boolean {
   }
   return (
     entry.kind === 'event' &&
-    entry.cue === undefined &&
     tagged.some((t) => (t.tag === 'damage' || t.tag === 'heal') && t.amount !== undefined)
   )
 }

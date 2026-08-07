@@ -44,12 +44,7 @@ const baseInput = (log: LogEntry[]): UtterancePlayerInput => ({
   log,
   fxCutoffId: 0,
   bossName: '보스',
-  floor: 1,
-  floorName: '입구 갱도',
-  encounterKey: null,
-  monsterId: null,
-  monsterName: null,
-  monsterHpById: null,
+  monsterName: () => '뭉투리',
   endingActive: false,
 })
 
@@ -132,17 +127,20 @@ describe('useUtterancePlayer — React 결합부', () => {
   })
 
   it('같은 문구의 연속 도착 발화도 각각 사이클을 돈다 (panelSeq 재낭독 신호)', () => {
-    const { result, rerender } = renderPlayer([])
-    act(() => result.current.feedAmbient('발소리만 낮게 울린다.', 1))
+    // 도착 앰비언트는 스토어가 arrival cue와 함께 방출한다 (DISPLAY-SPEC 5절) —
+    // 같은 문구라도 로그 라인이 다르면 각각 낭독되어야 한다
+    const first = entry({ cue: { type: 'arrival' }, tokens: ['발소리만 낮게 울린다.'] })
+    const second = entry({ cue: { type: 'arrival' }, tokens: ['발소리만 낮게 울린다.'] })
+    const { result, rerender } = renderPlayer([first])
     const firstSeq = result.current.panelSeq
     act(() => result.current.onTypingDone('발소리만 낮게 울린다.'))
     act(() => result.current.next())
     expect(result.current.idle).toBe(true)
 
-    act(() => result.current.feedAmbient('발소리만 낮게 울린다.', 2))
+    rerender(baseInput([first, second]))
     expect(result.current.typing).toBe(true)
     expect(result.current.panelSeq).not.toBe(firstSeq) // 같은 문구 — 새 발화 신호로 재낭독
-    rerender(baseInput([])) // 재렌더에도 사이클이 유지된다 (StrictMode 멱등)
+    rerender(baseInput([first, second])) // 재렌더에도 사이클이 유지된다 (StrictMode 멱등)
     expect(result.current.typing).toBe(true)
   })
 })

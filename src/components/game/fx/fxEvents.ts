@@ -77,56 +77,10 @@ export type FxEvent =
       GM 발화가 담당한다 — 중복 표기 제거, ali 확정 2026-08-07) */
   | { type: 'boss-intro'; monsterName: string }
 
-/**
- * 나레이션 게이트 대상 — 씬 서술이 빌드업이고 이 연출이 그 결말인 이벤트들 (ali 기획:
- * 서술이 긴장을 깔고 → 타이핑이 끝나면 → 경고·팝인·획득이 터진다. 인트로 서술에
- * 등장·발견이 포함되어 있어 연출이 먼저 나가면 서사가 스포일러된다).
- * 판정·피해·이동/층 전환은 게이트 대상이 아니다 — 이동은 반대로 "도착 후 서술"이 맞다
- */
-export function isNarrationGatedFx(event: FxEvent): boolean {
-  switch (event.type) {
-    case 'encounter-alert':
-    case 'encounter-start':
-    case 'trap-alert':
-    case 'boss-intro':
-    case 'item-gain':
-    case 'note-gain':
-      return true
-    default:
-      return false
-  }
-}
-
-/**
- * 대기 중(미재생) 이벤트가 나를 HP 변화량의 역적용 값 — 미터 표시를 연출 시점에
- * 동기화한다: 표시 HP = 실제 HP + 대기 피해 − 대기 회복 (클램프는 표시 측 책임).
- * 해당 연출이 시작되는 순간 대기에서 빠지므로 바가 연출과 동시에 움직인다.
- * 큐가 비면 조정 0 — 표시가 실제값과 항상 재수렴한다 (드리프트 없음)
- */
-export function pendingHpAdjust(events: FxEvent[]): { player: number; monster: number } {
-  let player = 0
-  let monster = 0
-  for (const event of events) {
-    switch (event.type) {
-      case 'damage':
-        player += event.amount
-        break
-      case 'heal':
-        player -= event.amount
-        break
-      case 'monster-hit':
-        monster += event.amount
-        break
-      case 'monster-defeat':
-        // 막타 — 처치 연출 전까지 피격 전 수치 유지. 역적용은 실제 감소량(hpLoss) 기준
-        monster += event.hpLoss ?? event.amount ?? 0
-        break
-      default:
-        break
-    }
-  }
-  return { player, monster }
-}
+// 나레이션 게이트 판정(isNarrationGatedFx)·대기 HP 역적용(pendingHpAdjust)은 표시 계층
+// 재설계로 폐지됐다 (PR #55) — 게이트는 발화 사이클이, HP 역적용은 발화 재생기의
+// statAdjustOfEntries(미재생 발화의 수치 토큰 기준)가 대신한다. 원칙은 그대로다:
+// 표시 HP = 실제 HP + 미재생 피해 − 미재생 회복, 큐가 비면 실제값과 재수렴
 
 /** 엔딩은 오버레이 연출이 아니라 전용 화면(EndingScreen)으로 재생된다 */
 export interface EndingSequenceProps {

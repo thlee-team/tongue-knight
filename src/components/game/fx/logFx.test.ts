@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { L, type LogEntry } from '@/core/log'
 import type { Monster } from '@/core/types'
-import { collectNewLogFx, fxEventsFromEntry } from './logFx'
+import { fxEventsFromEntry } from './logFx'
 
 const CTX = { bossName: '갱도 밑의 왕' }
 
@@ -166,24 +166,51 @@ describe('fxEventsFromEntry — cue·채널', () => {
     expect(events).toEqual([{ type: 'move-transition' }])
   })
 
+  // ── 신설 cue 4종 (DISPLAY-SPEC 5절 확정 2026-08-08) ──
+  // 페이로드는 사실만 나르고 표시 문구는 여기서 붙인다 (층 이름·몬스터 이름)
+
+  it('floor cue → 층 전환 — 층 이름은 cue가 아니라 UI 표기에서 온다', () => {
+    const events = fxEventsFromEntry(
+      entry({ kind: 'event', cue: { type: 'floor', floor: 2 }, tokens: [L.floor(2), '으로 내려간다.'] }),
+      CTX,
+    )
+    expect(events).toEqual([{ type: 'floor-transition', floor: 2, floorName: '중앙 갱도' }])
+  })
+
+  it('encounter-start cue → 경고 → 팝인 → 주도권 굴림 순 (인지 먼저, 등장은 다음)', () => {
+    const events = fxEventsFromEntry(
+      entry({
+        kind: 'event',
+        cue: { type: 'encounter-start', monsterId: 'm-1' },
+        tokens: ['전투 개시! ', L.monster(MONSTER), ' — 주도권: 플레이어 (', L.roll(14), ' vs ', L.roll(9), ')'],
+      }),
+      { ...CTX, monsterName: () => '골골이' },
+    )
+    expect(events.map((e) => e.type)).toEqual(['encounter-alert', 'encounter-start', 'initiative-roll'])
+    expect(events[1]).toMatchObject({ kind: 'combat', monsterId: 'm-1', monsterName: '골골이' })
+  })
+
+  it('defeat cue → 붕괴 연출 — hpLoss는 cue가 나른다 (UI가 알 수 없는 사실)', () => {
+    const events = fxEventsFromEntry(
+      entry({ kind: 'event', cue: { type: 'defeat', monsterId: 'm-1', hpLoss: 3 }, tokens: [L.monster(MONSTER), '를 쓰러뜨렸다!'] }),
+      { ...CTX, monsterName: () => '골골이' },
+    )
+    expect(events).toEqual([{ type: 'monster-defeat', monsterId: 'm-1', monsterName: '골골이', hpLoss: 3 }])
+  })
+
+  it('arrival cue는 연출을 만들지 않는다 — 씬 렌더 경계 표시일 뿐', () => {
+    const events = fxEventsFromEntry(
+      entry({ cue: { type: 'arrival' }, tokens: ['버려진 갱도가 어둠 속으로 이어진다.'] }),
+      CTX,
+    )
+    expect(events).toEqual([])
+  })
+
   it('dev 채널은 연출 계기가 아니다 (채널 게이트)', () => {
     const events = fxEventsFromEntry(
       entry({ channel: 'dev', cue: { type: 'verdict', verdict: 'approve' }, tokens: [L.damage(9, 'player')] }),
       CTX,
     )
     expect(events).toEqual([])
-  })
-})
-
-describe('collectNewLogFx — 소비 포인터', () => {
-  it('id ≤ afterId 백로그는 재생하지 않는다 (가이드 4절 — fxCutoffId 기준)', () => {
-    const log: LogEntry[] = [
-      entry({ id: 3, tokens: [L.damage(2, 'player')] }),
-      entry({ id: 4, tokens: [L.heal(3)] }),
-      entry({ id: 5, tokens: [L.damage(6, 'player')] }),
-    ]
-    expect(collectNewLogFx(log, 4, CTX)).toEqual([{ type: 'damage', amount: 6 }])
-    expect(collectNewLogFx(log, 5, CTX)).toEqual([])
-    expect(collectNewLogFx(log, -1, CTX)).toHaveLength(3)
   })
 })
