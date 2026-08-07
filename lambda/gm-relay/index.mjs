@@ -116,7 +116,10 @@ export const handler = async (event) => {
   const path = event?.rawPath ?? '/'
   const origin = event?.headers?.origin ?? ''
 
-  if (method === 'OPTIONS') return { statusCode: 204, headers: corsHeaders(origin) }
+  if (method === 'OPTIONS') {
+    const requested = event?.headers?.['access-control-request-headers']
+    return { statusCode: 204, headers: corsHeaders(origin, requested) }
+  }
 
   try {
     if (method === 'POST' && path === '/session') return await handleSession(event, origin)
@@ -410,11 +413,22 @@ function safeJson(text) {
 
 const b64url = (text) => Buffer.from(text, 'utf8').toString('base64url')
 
-function corsHeaders(origin) {
+/**
+ * 프리플라이트가 헤더를 묻지 않았을 때 돌려줄 기본 목록.
+ * 실제로는 아래 `requested` 반사가 거의 항상 쓰인다.
+ */
+const DEFAULT_ALLOWED_HEADERS = 'content-type,x-api-key,x-gm-session,anthropic-version,anthropic-beta'
+
+function corsHeaders(origin, requested) {
   if (!ALLOWED_ORIGINS.includes(origin)) return {}
   return {
     'access-control-allow-origin': origin,
-    'access-control-allow-headers': 'content-type,x-api-key,x-gm-session,anthropic-version,anthropic-beta',
+    // **요청한 헤더를 그대로 반사한다.** Anthropic SDK는 x-stainless-os·-lang·-runtime 등
+    // 진단 헤더를 붙이고 그 목록이 SDK 버전마다 늘어난다. 열거해 두면 SDK가 올라갈 때마다
+    // 프리플라이트가 조용히 깨진다 (실제로 깨졌다 — /session은 평범한 fetch라 통과하고
+    // /v1/messages만 막혀서 증상이 "일부만 CORS 오류"로 나타난다).
+    // 헤더 허용은 어차피 방어가 아니다 — 접근 코드·세션 토큰이 방어다.
+    'access-control-allow-headers': requested || DEFAULT_ALLOWED_HEADERS,
     'access-control-allow-methods': 'POST,OPTIONS',
     'access-control-max-age': '86400',
   }

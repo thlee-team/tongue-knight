@@ -346,3 +346,33 @@ describe('판당 예산 — 실패한 호출은 되돌린다', () => {
     expect(updates.some((u) => u.includes(':minusOne'))).toBe(false)
   })
 })
+
+describe('프리플라이트 — SDK 헤더', () => {
+  const preflight = (requested) => ({
+    rawPath: '/v1/messages',
+    requestContext: { http: { method: 'OPTIONS' } },
+    headers: { origin: ORIGIN, ...(requested ? { 'access-control-request-headers': requested } : {}) },
+  })
+
+  it('요청한 헤더를 그대로 반사한다 — SDK의 x-stainless-* 계열이 버전마다 늘어난다', async () => {
+    const handler = await loadHandler()
+    const asked = 'content-type,x-api-key,x-stainless-os,x-stainless-lang,x-stainless-runtime-version'
+    const res = await handler(preflight(asked))
+    expect(res.statusCode).toBe(204)
+    expect(res.headers['access-control-allow-headers']).toBe(asked)
+  })
+
+  it('묻지 않으면 기본 목록을 돌려준다', async () => {
+    const handler = await loadHandler()
+    expect((await handler(preflight())).headers['access-control-allow-headers']).toContain('x-gm-session')
+  })
+
+  it('허용 Origin이 아니면 반사하지 않는다', async () => {
+    const handler = await loadHandler()
+    const res = await handler({
+      ...preflight('x-stainless-os'),
+      headers: { origin: 'https://evil.example', 'access-control-request-headers': 'x-stainless-os' },
+    })
+    expect(res.headers['access-control-allow-headers']).toBeUndefined()
+  })
+})
