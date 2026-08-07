@@ -44,7 +44,22 @@ const ACCESS_CODES = parseJsonEnv('ACCESS_CODES', {})
  */
 const TIER_LIMITS = parseJsonEnv('TIER_LIMITS', {})
 
-const DEFAULT_LIMITS = { dailySessions: 20, sessionCalls: 300, sessionOutputTokens: 200_000 }
+const DEFAULT_LIMITS = {
+  dailySessions: 20,
+  sessionCalls: 300,
+  sessionOutputTokens: 200_000,
+  /**
+   * **캐시되지 않은** 입력 토큰의 판당 상한 (Codex 리뷰 P1).
+   *
+   * 출력만 세면 입력 비용이 무방비다 — 코드를 가진 사람이 판당 호출 수만큼 컨텍스트
+   * 한도까지 채워 보내면 출력 상한과 무관하게 큰 비용이 난다.
+   *
+   * 캐시 읽기는 세지 않는다. 안정 구간(규칙·세계관)은 매 호출 다시 실려도 0.1배로
+   * 청구되는 캐시 읽기라, 포함하면 정상 플레이가 먼저 상한에 걸린다. 반대로 공격자가
+   * 밀어 넣는 큰 프롬프트는 캐시에 없으므로 전액이 여기 잡힌다.
+   */
+  sessionInputTokens: 200_000,
+}
 
 /** 통과시킬 모델. opus를 빼면 주워간 사람이 쓸 값어치가 크게 떨어진다 */
 const ALLOWED_MODELS = (process.env.ALLOWED_MODELS ?? 'claude-sonnet-5,claude-haiku-4-5')
@@ -153,6 +168,12 @@ async function handleSession(event) {
   }
 
   const limits = limitsFor(tier)
+
+  // 코드 입력 화면의 사전 확인 — 토큰을 발급하지 않고 일일 카운터도 건드리지 않는다.
+  // 발급까지 해버리면 직접 입력 경로가 일일 할당을 **두 배로** 먹고, 마지막 1건만 남은
+  // 상태에서는 "확인은 성공했는데 실제 게임은 전부 폴백"이 된다 (Codex 리뷰 P1)
+  if (body?.verifyOnly === true) return ok({ tier, verified: true })
+
   const withinDaily = await consumeDailySession(tier, limits.dailySessions)
   if (!withinDaily) {
     console.warn(`[gm-relay] 일일 상한 소진 — tier=${tier}`)
@@ -203,8 +224,7 @@ async function handleMessages(event) {
 
   // 실제로 쓴 출력 토큰을 세션 예산에서 뺀다. 호출 수만 세면 긴 응답이 상한을 빠져나간다.
   if (upstream.ok) {
-    const used = safeJson(text)?.usage?.output_tokens
-    if (typeof used === 'number') await recordUsage(claims.sid, used)
+    await recordUsage(claims.sid, safeJson(text)?.usage)
   } else if (isRetryableUpstream(upstream.status)) {
     // 재시도로 살아날 실패는 예산을 돌려준다 — 안 돌려주면 엔진의 재판단 1회(maxRetries)가
     // 예산을 두 배로 먹고, 상류 순단 한 번이 그대로 판당 한도를 갉는다.
@@ -326,18 +346,21 @@ async function consumeDailySession(tier, cap) {
   })
 }
 
-/** 판당 호출 수 — 출력 토큰이 이미 예산을 넘었으면 여기서 함께 막는다 */
+/** 판당 호출 수 — 입력·출력 토큰이 이미 예산을 넘었으면 여기서 함께 막는다 */
 async function consumeCall(sid, limits) {
   if (!USAGE_TABLE) return { ok: true }
   const allowed = await updateItem({
     Key: { pk: { S: `sess#${sid}` } },
     UpdateExpression: 'ADD calls :one SET expiresAt = if_not_exists(expiresAt, :ttl)',
     ConditionExpression:
-      '(attribute_not_exists(calls) OR calls < :maxCalls) AND (attribute_not_exists(outputTokens) OR outputTokens < :maxOut)',
+      '(attribute_not_exists(calls) OR calls < :maxCalls)' +
+      ' AND (attribute_not_exists(outputTokens) OR outputTokens < :maxOut)' +
+      ' AND (attribute_not_exists(inputTokens) OR inputTokens < :maxIn)',
     ExpressionAttributeValues: {
       ':one': { N: '1' },
       ':maxCalls': { N: String(limits.sessionCalls) },
       ':maxOut': { N: String(limits.sessionOutputTokens) },
+      ':maxIn': { N: String(limits.sessionInputTokens) },
       ':ttl': { N: String(nowSeconds() + SESSION_TTL_SECONDS + 3600) },
     },
   })
@@ -361,13 +384,19 @@ async function refundCall(sid) {
   })
 }
 
-/** 실제 출력 토큰 기록 — 다음 호출의 조건 검사가 이 값을 본다 */
-async function recordUsage(sid, outputTokens) {
+/**
+ * 실제 사용량 기록 — 다음 호출의 조건 검사가 이 값들을 본다.
+ * 입력은 **캐시되지 않은 분**만 센다 (input_tokens + cache_creation, 캐시 읽기 제외)
+ */
+async function recordUsage(sid, usage) {
   if (!USAGE_TABLE) return
+  const out = Number(usage?.output_tokens) || 0
+  const fresh = (Number(usage?.input_tokens) || 0) + (Number(usage?.cache_creation_input_tokens) || 0)
+  if (out === 0 && fresh === 0) return
   await updateItem({
     Key: { pk: { S: `sess#${sid}` } },
-    UpdateExpression: 'ADD outputTokens :used',
-    ExpressionAttributeValues: { ':used': { N: String(outputTokens) } },
+    UpdateExpression: 'ADD outputTokens :out, inputTokens :in',
+    ExpressionAttributeValues: { ':out': { N: String(out) }, ':in': { N: String(fresh) } },
   })
 }
 

@@ -71,6 +71,10 @@ export default function AccessCodeDialog({ relayUrl, onClose }: AccessCodeDialog
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.18 }}
         onMouseDown={(e) => e.stopPropagation()}
+        // TitleScreen이 window에 건 Enter 핸들러가 버튼만 제외하므로, 막지 않으면 코드
+        // 제출용 Enter가 그대로 "모험 시작"까지 실행한다 — 검증이 끝나기도 전에 mock
+        // 모험으로 넘어가고 이 모달은 언마운트된다 (Codex 리뷰 P1)
+        onKeyDown={(e) => e.stopPropagation()}
         onSubmit={submit}
       >
         <h2 id="code-gate-title" className="code-gate-title">

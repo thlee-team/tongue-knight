@@ -13,6 +13,9 @@ import {
   adoptAccessCodeFromUrl,
   authorizeRelay,
   clearAccessCode,
+  getRelayStatus,
+  subscribeRelayStatus,
+  verifyAccessCode,
   getAccessCode,
   hasAccessCode,
   resetSessionGrant,
@@ -163,5 +166,68 @@ describe('authorizeRelay — 발급 실패 백오프', () => {
     expect(b).toBe('tok')
     expect(await authorizeRelay(RELAY)).toBe('tok')
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('중계 연결 상태 — 코드 존재 ≠ 연결됨 (Codex 리뷰 P1)', () => {
+  const RELAY = 'https://example.execute-api.ap-northeast-2.amazonaws.com'
+
+  beforeEach(() => {
+    resetSessionGrant()
+    setAccessCode('code-abc123')
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    resetSessionGrant()
+  })
+
+  it('발급 성공이라야 ok — 그 전에는 unknown이다', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ token: 'tok', expiresAt: Math.floor(Date.now() / 1000) + 3600 }), { status: 200 }),
+      ),
+    )
+    expect(getRelayStatus()).toBe('unknown')
+    await authorizeRelay(RELAY)
+    expect(getRelayStatus()).toBe('ok')
+  })
+
+  it('폐기·오타 코드(403)는 failed — 코드가 있어도 체험 모드다', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status: 403 })))
+    await authorizeRelay(RELAY)
+    expect(getRelayStatus()).toBe('failed')
+  })
+
+  it('일일 상한 소진(429)도 failed', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status: 429 })))
+    await authorizeRelay(RELAY)
+    expect(getRelayStatus()).toBe('failed')
+  })
+
+  it('코드가 아예 없으면 발급 시도 없이 failed', async () => {
+    clearAccessCode()
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    await authorizeRelay(RELAY)
+    expect(getRelayStatus()).toBe('failed')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('상태 변화만 구독자에게 알린다', async () => {
+    const listener = vi.fn()
+    const unsubscribe = subscribeRelayStatus(listener)
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status: 403 })))
+    await authorizeRelay(RELAY)
+    await authorizeRelay(RELAY) // 백오프로 재요청 없음 — 상태도 그대로
+    expect(listener).toHaveBeenCalledTimes(1)
+    unsubscribe()
+  })
+
+  it('검증은 세션을 소비하지 않는다 — verifyOnly로 묻는다', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{"verified":true}', { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    expect(await verifyAccessCode('code-abc123', RELAY)).toBe('ok')
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ code: 'code-abc123', verifyOnly: true })
   })
 })

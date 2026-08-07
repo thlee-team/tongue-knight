@@ -329,8 +329,74 @@ describe('판당 예산 — 실패한 호출은 되돌린다', () => {
     const token = await issueToken(handler)
     updates.length = 0
     await handler(post('/v1/messages', REQUEST, { 'x-gm-session': token }))
-    expect(updates.some((u) => u.includes('ADD outputTokens :used'))).toBe(true)
+    expect(updates.some((u) => u.includes('ADD outputTokens'))).toBe(true)
     expect(updates.some((u) => u.includes(':minusOne'))).toBe(false)
   })
 })
 
+
+describe('Codex 리뷰 P1 — 입력 토큰 상한 / 세션 없는 검증', () => {
+  const REQUEST = { model: 'claude-sonnet-5', max_tokens: 10, messages: [{ role: 'user', content: 'hi' }] }
+
+  async function loadWithUsageTable() {
+    const updates = []
+    vi.doMock('@aws-sdk/client-dynamodb', () => ({
+      DynamoDBClient: class {
+        send(cmd) {
+          updates.push(cmd.input)
+          return Promise.resolve({})
+        }
+      },
+      UpdateItemCommand: class {
+        constructor(input) {
+          this.input = input
+        }
+      },
+    }))
+    const handler = await loadHandler({ USAGE_TABLE: 'test-table' })
+    return { handler, updates }
+  }
+
+  afterEach(() => {
+    vi.doUnmock('@aws-sdk/client-dynamodb')
+  })
+
+  it('판당 예산 조건에 입력 토큰도 들어간다 — 출력만 세면 입력 비용이 무방비다', async () => {
+    const { handler, updates } = await loadWithUsageTable()
+    stubUpstream()
+    const token = await issueToken(handler)
+    updates.length = 0
+    await handler(post('/v1/messages', REQUEST, { 'x-gm-session': token }))
+    const consume = updates.find((u) => u.UpdateExpression.includes('ADD calls'))
+    expect(consume.ConditionExpression).toContain('inputTokens < :maxIn')
+  })
+
+  it('캐시되지 않은 입력만 기록한다 — 캐시 읽기를 세면 정상 플레이가 먼저 걸린다', async () => {
+    const { handler, updates } = await loadWithUsageTable()
+    stubUpstream({
+      content: [],
+      usage: { output_tokens: 100, input_tokens: 30, cache_creation_input_tokens: 20, cache_read_input_tokens: 9000 },
+    })
+    const token = await issueToken(handler)
+    updates.length = 0
+    await handler(post('/v1/messages', REQUEST, { 'x-gm-session': token }))
+    const record = updates.find((u) => u.UpdateExpression.includes('ADD outputTokens'))
+    expect(record.ExpressionAttributeValues[':in'].N).toBe('50') // 30 + 20, 캐시 읽기 9000 제외
+    expect(record.ExpressionAttributeValues[':out'].N).toBe('100')
+  })
+
+  it('verifyOnly는 토큰도 일일 카운터도 건드리지 않는다', async () => {
+    const { handler, updates } = await loadWithUsageTable()
+    updates.length = 0
+    const res = await handler(post('/session', { code: CODE, verifyOnly: true }))
+    expect(res.statusCode).toBe(200)
+    expect(bodyOf(res)).toEqual({ tier: 'submission', verified: true })
+    expect(bodyOf(res).token).toBeUndefined()
+    expect(updates).toHaveLength(0)
+  })
+
+  it('verifyOnly라도 코드가 틀리면 403', async () => {
+    const handler = await loadHandler()
+    expect((await handler(post('/session', { code: 'nope', verifyOnly: true }))).statusCode).toBe(403)
+  })
+})

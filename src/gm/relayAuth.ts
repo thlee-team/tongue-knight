@@ -43,6 +43,36 @@ let inflight: Promise<string | null> | null = null
 /** 마지막 발급 실패 시각(ms) — 백오프 창 동안 재시도하지 않는다 */
 let lastFailureAt = 0
 
+/**
+ * 중계 연결 상태 — **화면이 "AI가 실제로 붙었는가"를 말하기 위한 것**.
+ *
+ * 코드 문자열이 있다는 것과 그 코드가 통한다는 것은 다르다. 폐기·오타·일일 상한 소진이면
+ * 발급이 실패하고 모든 호출이 mock으로 폴백하는데, 화면이 그걸 모르면 심사자가 mock을
+ * AI 결과로 오해한다 — 이 기능 전체에서 가장 위험한 실패 모드다 (Codex 리뷰 P1).
+ *
+ *   unknown  아직 발급을 시도하지 않았다
+ *   ok       토큰을 받았다. 실제로 AI가 붙어 있다
+ *   failed   발급이 실패했다. 코드가 있어도 체험 모드다
+ */
+export type RelayStatus = 'unknown' | 'ok' | 'failed'
+
+let relayStatus: RelayStatus = 'unknown'
+const statusListeners = new Set<() => void>()
+
+export const getRelayStatus = (): RelayStatus => relayStatus
+
+/** useSyncExternalStore용 — 상태가 바뀔 때만 알린다 */
+export function subscribeRelayStatus(listener: () => void): () => void {
+  statusListeners.add(listener)
+  return () => statusListeners.delete(listener)
+}
+
+function setRelayStatus(next: RelayStatus): void {
+  if (relayStatus === next) return
+  relayStatus = next
+  for (const listener of statusListeners) listener()
+}
+
 // ── 접근 코드 ───────────────────────────────────────────────────────────────
 
 /**
@@ -149,6 +179,7 @@ export function resetSessionGrant(): void {
   inflight = null
   // 새 판은 사람이 다시 시도한 것이므로 백오프도 푼다
   lastFailureAt = 0
+  setRelayStatus('unknown')
 }
 
 /**
@@ -165,7 +196,10 @@ export async function authorizeRelay(baseURL: string): Promise<string | null> {
   if (grant && grant.expiresAt - TOKEN_RENEW_MARGIN_SECONDS > Date.now() / 1000) return grant.token
 
   const code = getAccessCode()
-  if (!code) return null
+  if (!code) {
+    setRelayStatus('failed')
+    return null
+  }
   // 직전 실패로부터 백오프 창 안이면 두드리지 않는다 (일일 상한 소진은 그날 안 풀린다)
   if (Date.now() - lastFailureAt < GRANT_RETRY_BACKOFF_MS) return null
 
@@ -190,15 +224,18 @@ async function requestGrant(baseURL: string, code: string): Promise<string | nul
       // 상한 소진과 코드 오류는 대응이 다르다 — 전자는 시간이 지나면 풀리고 후자는 아니다
       console.warn(`[relay] 세션 발급 실패 (${response.status} ${payload?.error?.type ?? '알 수 없음'})`)
       lastFailureAt = Date.now()
+      setRelayStatus('failed')
       return null
     }
 
     grant = { token: payload.token, expiresAt: payload.expiresAt ?? Math.floor(Date.now() / 1000) + 3600 }
     lastFailureAt = 0
+    setRelayStatus('ok')
     return grant.token
   } catch (error) {
     console.warn('[relay] 세션 발급 요청 실패', error)
     lastFailureAt = Date.now()
+    setRelayStatus('failed')
     return null
   }
 }
@@ -217,7 +254,8 @@ export type AccessCodeCheck = 'ok' | 'invalid' | 'limit' | 'unreachable'
  * 그 상태가 mock과 구별되지 않아서, 심사자가 체험 모드를 AI 결과로 오해하는 최악의
  * 실패 모드로 곧장 이어진다. 여기서 한 번 왕복해 확실히 갈라놓는다.
  *
- * 발급까지 성공하므로 일일 세션 1건을 소비한다. 코드 입력은 드문 행동이라 감수한다.
+ * `verifyOnly`로 물어보므로 **일일 세션을 소비하지 않는다** (중계가 카운터를 건드리지 않고
+ * 코드 대조 결과만 돌려준다).
  */
 export async function verifyAccessCode(code: string, baseURL: string): Promise<AccessCodeCheck> {
   const trimmed = code.trim()
@@ -226,7 +264,9 @@ export async function verifyAccessCode(code: string, baseURL: string): Promise<A
     const response = await fetch(new URL('session', ensureTrailingSlash(baseURL)), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ code: trimmed }),
+      // 세션을 발급받지 않는다 — 발급까지 하면 직접 입력 경로가 일일 할당을 두 배로
+      // 먹고, 마지막 1건만 남았을 때 "확인은 성공했는데 게임은 전부 폴백"이 된다
+      body: JSON.stringify({ code: trimmed, verifyOnly: true }),
     })
     if (response.ok) return 'ok'
     // 429는 코드가 맞는데 오늘 몫이 없는 것 — "틀렸다"고 말하면 사용자가 엉뚱한 걸 고친다

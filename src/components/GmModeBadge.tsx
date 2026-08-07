@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { Flame } from 'lucide-react'
 import { currentGmSetup, type GmBlockReason } from '@/gm/gmClientFactory'
+import { getRelayStatus, subscribeRelayStatus } from '@/gm/relayAuth'
 import AccessCodeDialog from './AccessCodeDialog'
 
 // 체험 모드 표시 — GM이 mock으로 돌고 있음을 화면에 상시 고정한다.
@@ -32,11 +33,16 @@ export default function GmModeBadge({ variant }: GmModeBadgeProps) {
   // 정리)까지 할 수 있어 렌더마다 부르면 렌더 중 부작용이 된다. 코드가 바뀌는 유일한
   // 경로(입력 성공)는 재기동을 동반하므로 값이 낡을 일도 없다
   const [setup] = useState(currentGmSetup)
+  // **실제 발급 결과**를 함께 본다. 코드가 있다는 것과 그 코드가 통한다는 것은 다르다 —
+  // 폐기·오타·상한 소진이면 모든 호출이 mock으로 폴백하는데, 그때도 배지가 숨어 있으면
+  // 심사자가 mock을 AI 결과로 오해한다 (Codex 리뷰 P1)
+  const relayStatus = useSyncExternalStore(subscribeRelayStatus, getRelayStatus, () => 'unknown' as const)
 
-  // 연결돼 있으면 아무것도 말하지 않는다 — 정상 상태에 배지를 붙이면 신호가 죽는다
-  if (setup.mode === 'llm') return null
+  // 연결됐을 때만 아무것도 말하지 않는다 — 정상 상태에 배지를 붙이면 신호가 죽는다
+  if (setup.mode === 'llm' && relayStatus !== 'failed') return null
 
-  const canEnterCode = setup.reason === 'missing-access-code'
+  // 발급이 실패했다면 코드가 있어도 다시 입력할 길을 열어 준다
+  const canEnterCode = setup.reason === 'missing-access-code' || relayStatus === 'failed'
   const relayUrl = (import.meta.env.VITE_GM_RELAY_URL as string | undefined) ?? ''
 
   if (variant === 'compact') {
@@ -55,7 +61,11 @@ export default function GmModeBadge({ variant }: GmModeBadgeProps) {
           <Flame size={13} className="mr-1.5 inline-block align-[-2px]" aria-hidden />
           체험 모드
         </span>
-        <p className="gm-mode-reason">{REASON_TEXT[setup.reason]}</p>
+        <p className="gm-mode-reason">
+          {relayStatus === 'failed' && setup.reason !== 'missing-access-code'
+            ? '접근 코드가 거부되었거나 오늘 사용량을 모두 썼습니다'
+            : REASON_TEXT[setup.reason]}
+        </p>
         {canEnterCode && (
           <button type="button" className="btn-pixel btn-pixel-sm" onClick={() => setDialogOpen(true)}>
             접근 코드 입력
