@@ -151,11 +151,14 @@ export default function GameScreen({ vm, awaitingVerdict = false, narration, liv
   }
   // 함정 팻말도 같은 문법 — 경고(trap-alert) 재생 전·중 숨기고 종료 후 팝인 (ScenePanel)
   const signHidden = trapSignHidden || fxEvent?.type === 'trap-alert'
-  // 발화 진행 중에는 인카운터 행동 패널(전투·함정 선택지)을 숨긴다 — 돌입 연출이 끝나기
-  // 전에 선택지가 먼저 떠서 결과를 앞지르면 안 된다 (ali 리포트 2026-08-07).
-  // 유휴가 되는 순간 패널이 나타난다 (1절 — 대기열이 비어야 행동 가능)
-  if (!narration.idle && scene.encounterActions.length > 0) {
-    scene = { ...scene, encounterActions: [] }
+  // 발화 진행 중에는 씬 행동을 숨긴다 — 인카운터 패널(전투·함정 선택지)과 중앙 액션
+  // (줍기·살펴본다·단서·아래층) 모두. 돌입 연출이 끝나기 전에 선택지가 먼저 떠서 결과를
+  // 앞지르면 안 되고(ali 리포트 2026-08-07), 처치 붕괴 연출 중에 "떨어진 것을 줍는다"가
+  // 먼저 뜨는 것도 같은 결함이다 (ali 리포트 2026-08-07 재검증 — 실드가 클릭은 삼키지만
+  // 버튼은 보였다). 유휴가 되는 순간 나타난다 (1절 — 대기열이 비어야 행동 가능).
+  // 방위 이동 버튼은 상시 노출 유지 (ali 결정 — 실드가 클릭을 삼키므로 오작동은 없다)
+  if (!narration.idle && (scene.encounterActions.length > 0 || scene.centerActions.length > 0)) {
+    scene = { ...scene, encounterActions: [], centerActions: [] }
   }
   // 발화 진행 중에는 자유행동 제출·아이템 사용도 잠근다 — 진행 중 인풋은 스킵/다음뿐
   // (DISPLAY-SPEC 1절: 대기열이 비어야 행동 가능. Codex 리뷰 P1 PR #55 — 씬 실드가
