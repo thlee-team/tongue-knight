@@ -28,7 +28,10 @@ interface GmModeBadgeProps {
 
 export default function GmModeBadge({ variant }: GmModeBadgeProps) {
   const [dialogOpen, setDialogOpen] = useState(false)
-  const setup = currentGmSetup()
+  // 마운트 시 1회만 읽는다. currentGmSetup()은 접근 코드를 조회하면서 URL 회수(주소창
+  // 정리)까지 할 수 있어 렌더마다 부르면 렌더 중 부작용이 된다. 코드가 바뀌는 유일한
+  // 경로(입력 성공)는 재기동을 동반하므로 값이 낡을 일도 없다
+  const [setup] = useState(currentGmSetup)
 
   // 연결돼 있으면 아무것도 말하지 않는다 — 정상 상태에 배지를 붙이면 신호가 죽는다
   if (setup.mode === 'llm') return null

@@ -1670,7 +1670,7 @@
     font-family: 'Galmuri9';
     font-size: 0.75rem;
     line-height: 1.25rem;
-    color: var(--danger, oklch(0.68 0.17 25));
+    color: var(--alert-ink); /* 경고 배너와 같은 붉은 잉크 — 새 토큰을 만들지 않는다 */
   }
 
   .code-gate-actions {

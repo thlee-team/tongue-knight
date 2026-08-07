@@ -23,6 +23,15 @@ const CODE_STORAGE_KEY = 'tk.relay.code'
 /** 만료 직전 토큰으로 요청을 시작해 도중에 만료되는 것을 막는 여유 */
 const TOKEN_RENEW_MARGIN_SECONDS = 60
 
+/**
+ * 발급 실패 후 재시도까지 쉬는 시간.
+ *
+ * 없으면 실패가 매 호출마다 `/session`을 다시 두드린다 — 특히 일일 상한 소진(429)은
+ * 그날 안에 절대 풀리지 않는데도 한 판 내내 재시도한다. LLM 비용은 0이지만 왕복과
+ * 중계 로그가 그만큼 낭비된다.
+ */
+const GRANT_RETRY_BACKOFF_MS = 60_000
+
 interface SessionGrant {
   token: string
   /** epoch seconds */
@@ -31,6 +40,8 @@ interface SessionGrant {
 
 let grant: SessionGrant | null = null
 let inflight: Promise<string | null> | null = null
+/** 마지막 발급 실패 시각(ms) — 백오프 창 동안 재시도하지 않는다 */
+let lastFailureAt = 0
 
 // ── 접근 코드 ───────────────────────────────────────────────────────────────
 
@@ -136,6 +147,8 @@ function storeAccessCode(code: string): void {
 export function resetSessionGrant(): void {
   grant = null
   inflight = null
+  // 새 판은 사람이 다시 시도한 것이므로 백오프도 푼다
+  lastFailureAt = 0
 }
 
 /**
@@ -153,6 +166,8 @@ export async function authorizeRelay(baseURL: string): Promise<string | null> {
 
   const code = getAccessCode()
   if (!code) return null
+  // 직전 실패로부터 백오프 창 안이면 두드리지 않는다 (일일 상한 소진은 그날 안 풀린다)
+  if (Date.now() - lastFailureAt < GRANT_RETRY_BACKOFF_MS) return null
 
   inflight ??= requestGrant(baseURL, code).finally(() => {
     inflight = null
@@ -174,13 +189,16 @@ async function requestGrant(baseURL: string, code: string): Promise<string | nul
     if (!response.ok || !payload?.token) {
       // 상한 소진과 코드 오류는 대응이 다르다 — 전자는 시간이 지나면 풀리고 후자는 아니다
       console.warn(`[relay] 세션 발급 실패 (${response.status} ${payload?.error?.type ?? '알 수 없음'})`)
+      lastFailureAt = Date.now()
       return null
     }
 
     grant = { token: payload.token, expiresAt: payload.expiresAt ?? Math.floor(Date.now() / 1000) + 3600 }
+    lastFailureAt = 0
     return grant.token
   } catch (error) {
     console.warn('[relay] 세션 발급 요청 실패', error)
+    lastFailureAt = Date.now()
     return null
   }
 }

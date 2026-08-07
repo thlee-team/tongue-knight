@@ -236,6 +236,12 @@ function sanitizeBody(raw) {
     if (field === 'model' || field === 'max_tokens') continue
     if (raw[field] !== undefined) body[field] = raw[field]
   }
+
+  // 버린 필드를 로그로 남긴다 — 엔진이 새 필드를 쓰기 시작하면 조용히 사라져
+  // "왜 동작이 다르지"를 추적할 단서가 없어진다
+  const dropped = Object.keys(raw).filter((k) => !ALLOWED_BODY_FIELDS.includes(k))
+  if (dropped.length > 0) console.warn(`[gm-relay] 미허용 필드 폐기: ${dropped.join(', ')}`)
+
   return body
 }
 

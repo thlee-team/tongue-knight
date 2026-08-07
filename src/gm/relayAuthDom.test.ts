@@ -9,7 +9,15 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { adoptAccessCodeFromUrl, clearAccessCode, getAccessCode, hasAccessCode, setAccessCode } from './relayAuth'
+import {
+  adoptAccessCodeFromUrl,
+  authorizeRelay,
+  clearAccessCode,
+  getAccessCode,
+  hasAccessCode,
+  resetSessionGrant,
+  setAccessCode,
+} from './relayAuth'
 
 const gotoWithSearch = (search: string) => window.history.replaceState(null, '', `/${search}`)
 
@@ -107,5 +115,53 @@ describe('.env 폴백 (VITE_GM_ACCESS_CODE)', () => {
     setAccessCode('manual-abc123')
     clearAccessCode()
     expect(getAccessCode()).toBe('env-abc123')
+  })
+})
+
+describe('authorizeRelay — 발급 실패 백오프', () => {
+  const RELAY = 'https://example.execute-api.ap-northeast-2.amazonaws.com'
+
+  beforeEach(() => {
+    resetSessionGrant()
+    setAccessCode('code-abc123')
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    resetSessionGrant()
+  })
+
+  it('상한 소진(429) 뒤에는 다시 두드리지 않는다 — 그날 안에 풀리지 않는 실패다', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ error: { type: 'gm_relay_limit' } }), { status: 429 }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    expect(await authorizeRelay(RELAY)).toBeNull()
+    expect(await authorizeRelay(RELAY)).toBeNull()
+    expect(await authorizeRelay(RELAY)).toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('새 판을 시작하면 백오프가 풀린다 — 사람이 다시 시도한 것이다', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 429 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await authorizeRelay(RELAY)
+    resetSessionGrant()
+    await authorizeRelay(RELAY)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('성공한 토큰은 재발급 없이 재사용한다 — 한 판이 세션을 여러 개 먹지 않는다', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ token: 'tok', expiresAt: Math.floor(Date.now() / 1000) + 3600 }), { status: 200 }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const [a, b] = await Promise.all([authorizeRelay(RELAY), authorizeRelay(RELAY)])
+    expect(a).toBe('tok')
+    expect(b).toBe('tok')
+    expect(await authorizeRelay(RELAY)).toBe('tok')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 })
