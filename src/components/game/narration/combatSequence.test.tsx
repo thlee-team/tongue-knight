@@ -27,23 +27,21 @@ const entry = (o: Partial<LogEntry>): LogEntry => ({ id: nextId++, channel: 'pla
 const monster = { id: 'm1', persona: { name: '뭉투리' } } as Parameters<typeof L.monster>[0]
 
 const input = (log: LogEntry[], over: Partial<UtterancePlayerInput> = {}): UtterancePlayerInput => ({
-  log, fxCutoffId: 0, bossName: '보스', floor: 1, floorName: '입구',
-  encounterKey: null, monsterId: null, monsterName: null, monsterHpById: null, endingActive: false, ...over,
+  log, fxCutoffId: 0, bossName: '보스', monsterName: () => '뭉투리', endingActive: false, ...over,
 })
 
 describe('재현 — 몬스터 턴 우물쭈물 후 패널 후퇴', () => {
   it('우물쭈물 전달 후 패널은 우물쭈물을 유지해야 한다', () => {
     const intro = entry({ kind: 'narration', tokens: ['저장고 안쪽에서 쇳소리가 울린다. 녀석이 다가온다.'] })
-    const start = entry({ kind: 'event', tokens: ['전투 개시! ', L.monster(monster), ' — 주도권: 몬스터 (', L.roll(6), ' vs ', L.roll(16), ')'] })
+    const start = entry({ kind: 'event', cue: { type: 'encounter-start', monsterId: 'm1' }, tokens: ['전투 개시! ', L.monster(monster), ' — 주도권: 몬스터 (', L.roll(6), ' vs ', L.roll(16), ')'] })
     const dev = entry({ channel: 'dev', kind: 'event', tokens: ['몬스터 성격 수치'] })
-    const combatCtx = { encounterKey: 'combat:m1', monsterId: 'm1', monsterName: '뭉투리', monsterHpById: { m1: { hp: 11 } } }
 
     const { result, rerender } = renderHook((p: UtterancePlayerInput) => useUtterancePlayer(p), {
       initialProps: input([]),
       wrapper: StrictMode,
     })
-    // 이동 배치 도착 (전투 상태도 함께 — 임시 어댑터가 alert/popin 주석을 단다)
-    rerender(input([intro, start, dev], combatCtx))
+    // 이동 배치 도착 — 전투 개시 cue가 경고·팝인을 만든다 (DISPLAY-SPEC 5절)
+    rerender(input([intro, start, dev]))
     const log1 = [intro, start, dev]
 
     // 인트로 사이클
@@ -68,7 +66,7 @@ describe('재현 — 몬스터 턴 우물쭈물 후 패널 후퇴', () => {
 
     // 몬스터 턴 — 우물쭈물 라인 방출
     const idle1 = entry({ kind: 'event', tokens: [L.monster(monster), '가 우물쭈물하며 딴청을 피운다.'] })
-    rerender(input([...log1, idle1], combatCtx))
+    rerender(input([...log1, idle1]))
     expect(result.current.typing).toBe(true)
     expect(result.current.panelText).toContain('우물쭈물')
     act(() => result.current.onTypingDone(result.current.panelText))
@@ -95,8 +93,10 @@ describe('재현 — 몬스터 턴 우물쭈물 후 패널 후퇴', () => {
     expect(result.current.idle).toBe(true)
     expect(result.current.deliveredUpTo).toBe(flee.id) // ← 기록이 여기서 멈춘다는 리포트
 
-    // 다음 노드 이동 — 도착 앰비언트가 새 발화로 재생되어야 한다
-    act(() => result.current.feedAmbient('발소리만 낮게 울린다.', 1))
+    // 다음 노드 이동 — 도착 앰비언트(arrival cue)가 새 발화로 재생되어야 한다.
+    // 스토어가 방출하므로 UI 합성 경로는 없다 (DISPLAY-SPEC 5절 확정)
+    const arrival = entry({ cue: { type: 'arrival' }, tokens: ['발소리만 낮게 울린다.'] })
+    rerender(input([...log1, idle1, flee, arrival]))
     expect(result.current.typing).toBe(true)
     expect(result.current.panelText).toBe('발소리만 낮게 울린다.')
   })

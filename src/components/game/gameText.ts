@@ -12,12 +12,8 @@ export const FLOOR_NAMES: Record<1 | 2 | 3, string> = {
 /** 의뢰 목표 폴백 — 정본은 GM 생성물(prologue.objective), 이건 방어적 기본값 */
 export const OBJECTIVE = '광산의 몬스터 문제를 해결하라'
 
-/** 특이사항 없는 노드의 층별 분위기 서술 — GM 계약에 평상시 씬 묘사가 없어 폴백으로 사용 */
-export const FLOOR_AMBIENT: Record<1 | 2 | 3, string> = {
-  1: '버려진 갱도가 어둠 속으로 이어진다. 벽의 곡괭이 자국이 아직 선명하다.',
-  2: '광차 선로가 어지럽게 갈라진다. 무너진 구간 사이로 찬 바람이 새어 나온다.',
-  3: '천장이 보이지 않는 거대한 공동. 발소리가 오래 울린다.',
-}
+// FLOOR_AMBIENT는 store/arrivalText로 옮겼다 — 도착 서술을 스토어가 방출하면서
+// (arrival cue, DISPLAY-SPEC 5절) 폴백 문구도 그 계산과 같은 자리에 있어야 한다
 
 /** 씬 배경 플레이스홀더 표기 (에셋 도입 전 — ART.md 층별 배경) */
 export function backgroundHintOf(floor: 1 | 2 | 3): string {
