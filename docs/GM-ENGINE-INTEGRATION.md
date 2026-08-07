@@ -7,13 +7,13 @@
 > - 계약 적합성·풀 플로우 (오프라인, `pnpm test`): `src/gm/llmGmClient.test.ts`
 > - 실호출 한 판 (`LIVE=1`): `scripts/live-playthrough.test.ts`
 >
-> **스토어 배선 완료 (khai, 2026-08-05). 남은 것은 Lambda 중계다.**
+> **스토어 배선 완료 (khai, 2026-08-05). Lambda 중계 배포 완료 (khai, 2026-08-07).**
 > `gameStore`는 `createGmClient()`(src/gm/gmClientFactory.ts)로 mock ↔ LLM을 고른다.
 > 브라우저에 키를 둘 수 없으므로 LLM은 **중계 경유로만** 돈다:
 > - dev — vite dev 서버의 로컬 중계 `/gm-relay` (vite.config.ts가 .env 키를 주입.
 >   `.env`에 `VITE_GM_MODE=local`로 켠다)
-> - 프로덕션 — **Lambda 중계 (ray, 남은 작업)**. `VITE_GM_RELAY_URL`이 서면 그 주소로
->   바뀔 뿐 클라이언트 배선(src/gm/llmGmSetup.ts)은 그대로다
+> - 프로덕션 — API Gateway → Lambda 중계 (`lambda/gm-relay`). `VITE_GM_MODE=relay` +
+>   `VITE_GM_RELAY_URL` + 접근 코드. 클라이언트 배선(src/gm/llmGmSetup.ts)은 주소만 다르다
 >
 > `src/gm/` 소유권은 khai이므로 어댑터를 고치거나 스토어에 꽂는 것은 khai가 판단한다 —
 > 엔진 쪽 문제는 ray에게 넘긴다.
@@ -44,34 +44,42 @@ gameStore  →  src/gm/session.ts  →  GmClient  ← gmClientFactory.ts가 선�
 
 ### 1-1. 엔진 생성 (앱 기동 시 1회)
 
+엔진은 **브라우저에서** 돈다. 중계(Lambda)는 엔진을 돌리지 않는 정책 게이트라 모델도
+라우팅도 고르지 않는다 — 클라이언트가 보낸 `model`을 화이트리스트로 검사할 뿐이다.
+그래서 모델·토큰·사고 강도는 서버 환경변수가 아니라 아래 코드가 정한다.
+
 ```ts
-import {
-  createAnthropicDriver, createPromptEngine, resolveAnthropicAuth,
-} from '@tongue-knight/prompt-engine'
-import { d20Routes, d20Skills, d20StableSections } from '@tongue-knight/prompt-engine/presets/d20'
-import { TONGUE_KNIGHT_RULESET as RULESET } from './ruleset'
-import world from '../../prompts/world.md?raw'
+// src/gm/llmGmSetup.ts (요지)
+const MODEL = (import.meta.env.VITE_GM_MODEL as string | undefined) || 'claude-sonnet-5'
 
-// 브라우저는 relay transport로 Lambda를 부른다. 아래는 서버(Lambda) 쪽 구성.
-const { clientOptions } = resolveAnthropicAuth(process.env.ANTHROPIC_API_KEY!)
-const client = new Anthropic(clientOptions)   // API 키·OAuth 토큰 자동 판별
+const client = new Anthropic({
+  baseURL,                      // 중계 주소 (dev /gm-relay 또는 VITE_GM_RELAY_URL)
+  apiKey: 'relay',              // 자리표시 — 실제 자격증명은 중계가 주입한다
+  dangerouslyAllowBrowser: true,
+})
 
-export const engine = createPromptEngine({
-  driver: createAnthropicDriver({ client, model: process.env.GM_MODEL }),
+createPromptEngine({
+  driver: createAnthropicDriver({ client, model: MODEL, maxTokens: 8000, authMode }),
   stable: [
     ...d20StableSections(RULESET),                        // 규칙·판정 절차·난이도 밴드
-    { id: 'world', title: '세계관', body: world },        // prompts/world.md
+    { id: 'world', title: '세계관', body: worldText },    // prompts/world.md
   ],
   skills: d20Skills(RULESET),                             // 지연 로드 지침 11종
-  routes: d20Routes({                                     // 요청 성격별 모델
-    craft: 'claude-opus-5',        // 월드빌드 — 크고 드물다
-    turn: 'claude-haiku-4-5',      // 턴 판정 — 짧고 잦다
-    epilogue: 'claude-opus-5',
-  }),
+  routes: [                                               // 요청 성격별 사고 강도·토큰
+    kindRule('craft', ['world', 'epilogue'], { effort: 'medium', maxTokens: 8000 }),
+    kindRule('turn', ['turn', 'combat', 'boss'], { effort: 'low', maxTokens: 2000 }),
+  ],
   policy: { maxRetries: 1, concurrency: 8 },
   onUnstable: 'throw',   // 안정 구간에 변동 값이 섞이면 기동 시점에 막는다
 })
 ```
+
+라우팅은 모델을 가르지 않고 **사고 강도와 토큰만** 가른다 — 전 호출이 한 모델
+(`VITE_GM_MODEL`, 기본 `claude-sonnet-5`)을 쓴다.
+
+> `policy.concurrency`는 전역 상한이 아니라 **`batch()` 호출마다** 적용된다. 시작
+> 생성은 여러 배치를 동시에 여니 실제 피크는 그 배수다 — 중계 동시성을 잡을 때
+> 이 값을 상한으로 읽으면 안 된다 (lambda/gm-relay/README.md).
 
 **주의** — `stable`에 타임스탬프·랜덤 ID를 넣으면 프롬프트 캐시가 매번 깨진다.
 `onUnstable: 'throw'`가 이를 기동 시점에 잡는다.
