@@ -578,8 +578,10 @@ export const useGameStore = create<GameStore>((set, get) => {
       // 갈래 서술도 컨텍스트 대화에 축적 — 굴림 전 상태의 키로 기록 (소환 해소·이동 시 새 키.
       // 노드 해소는 키 불변 — 해소 후 같은 노드의 대화가 이어진다, 의도된 연속성)
       appendDialogue(game, ...result.narrations.map((text) => ({ role: 'gm' as const, text })))
-      // 구조화 판정 라인 — 굴림 연출의 데이터원 (유저의 굴림 확정 시점에 방출)
-      pushLog(result.check.success ? 'check-success' : 'check-fail', '판정 — 말빨 (', L.dice(result.check), ')')
+      // 구조화 판정 라인 — 굴림 연출의 데이터원 (유저의 굴림 확정 시점에 방출).
+      // 스탯 이름은 L.dice가 판정 종류에서 뽑아 보너스 앞에 박으므로 여기서 겹쳐 쓰지 않는다
+      // ('판정 — 말빨 (주사위 14, 말빨 보너스 …)'가 되던 중복 — khai 2026-08-07)
+      pushLog(result.check.success ? 'check-success' : 'check-fail', '판정 (', L.dice(result.check), ')')
       // 승인 후 재판단 최종 거절이면 마지막 서술이 거절 안내 — 거기에 reject cue (Codex 리뷰 PR #22)
       const overturned = result.verdict === 'reject'
       result.narrations.forEach((narration, i) => {

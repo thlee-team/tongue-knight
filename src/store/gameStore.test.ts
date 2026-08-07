@@ -522,6 +522,18 @@ describe('gameStore — 전체 플로우 스모크 (mock GM)', () => {
           if (typeof token === 'string') continue
           expect(token.check!.success).toBe(token.check!.total >= token.check!.dc)
         }
+        // 공격 줄 표기 — 피해를 만든 세 항(주사위·공격력 보너스·피격자 방어력)이 그대로
+        // 실리고 결과가 뒤를 잇는다 (khai 2026-08-07, decisions/0027). 이전 형태
+        // `14+0=14`는 보너스가 늘 0이라 항등식이었고 방어력은 어디에도 안 보였다.
+        // 토큰 단위가 아니라 **조립된 줄**을 본다 — 유저가 읽는 건 이 문장이다
+        const attackLines = s.log
+          .filter((e) => e.channel === 'player')
+          .map(plainText)
+          .filter((line) => line.includes('의 공격 ('))
+        expect(attackLines.length).toBeGreaterThan(0)
+        for (const line of attackLines) {
+          expect(line).toMatch(/의 공격 \(주사위 \d+, 공격력 보너스 [+-]\d+, 방어력 \d+\) — (피해 \d+|회피됨)/)
+        }
         return
       }
       // 사망이면 다음 시드에서 재시도
