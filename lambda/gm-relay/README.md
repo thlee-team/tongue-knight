@@ -104,7 +104,30 @@ aws dynamodb update-time-to-live \
 cd lambda/gm-relay && zip -r ../gm-relay.zip index.mjs
 ```
 
-핸들러는 `index.handler`. 함수 URL(AuthType `NONE`)로 노출한다.
+핸들러는 `index.handler`. 노출은 **API Gateway HTTP API**로 한다.
+
+```bash
+aws apigatewayv2 create-api --name tongue-knight-gm-relay --protocol-type HTTP \
+  --target arn:aws:lambda:ap-northeast-2:<계정>:function:tongue-knight-gm-relay \
+  --region ap-northeast-2
+```
+
+`--target`이 `$default` 라우트·AWS_PROXY 통합·`$default` 스테이지를 한 번에 만든다.
+페이로드 형식 2.0이 `rawPath`·`requestContext.http.method`·`headers`·`body`를 그대로 주므로
+핸들러는 손댈 것이 없다. **CLI로 만들면 호출 권한은 따로 붙여야 한다** (콘솔은 자동):
+
+```bash
+aws lambda add-permission --function-name tongue-knight-gm-relay \
+  --statement-id apigw-invoke --action lambda:InvokeFunction \
+  --principal apigateway.amazonaws.com \
+  --source-arn 'arn:aws:execute-api:ap-northeast-2:<계정>:<apiId>/*/*' \
+  --region ap-northeast-2
+```
+
+> Lambda 함수 URL은 쓰지 않는다 — 이 계정에서는 익명 접근이 계정 차원에서 차단되어
+> 리소스 정책이 정확해도 `403 AccessDeniedException`이 난다 (환경변수 없는 최소 함수로도
+> 재현). SCP·RCP·선언적 정책은 모두 비활성 상태였고 API로 보이는 범위에 원인이 없었다.
+> CORS는 API Gateway 쪽 설정을 두지 않고 핸들러가 직접 처리한다.
 
 설정에서 반드시 함께 잡을 것:
 
@@ -116,8 +139,8 @@ cd lambda/gm-relay && zip -r ../gm-relay.zip index.mjs
 
 ## 클라이언트 연결
 
-`.env`의 `VITE_GM_RELAY_URL`에 함수 URL을 넣는다. 값 자체는 비밀이 아니지만 공개 리포에
-커밋하지 않는다 — 배포는 GitHub Actions secret으로 주입한다.
+`.env`의 `VITE_GM_RELAY_URL`에 API 엔드포인트를 넣는다. 값 자체는 비밀이 아니지만 공개
+리포에 커밋하지 않는다 — 배포는 GitHub Actions secret으로 주입한다.
 
 접근 코드는 `?k=<코드>`로 받고, 받은 즉시 `history.replaceState`로 주소창에서 지운다.
 심사자가 플레이 영상(제출물 2번)을 녹화할 때 주소창에 코드가 남으면 안 된다.

@@ -46,9 +46,13 @@ AI 게임마스터 기반 인터랙티브 픽션 RPG, 핵심 판정 시스템은
 
 ## 인게임 AI 구조
 
-- 클라이언트 → **AWS Lambda(서울, 함수 URL, CORS Origin 제한)** → LLM API
-- Lambda는 키 은닉용 얇은 중계층. 게임 로직 없음
-- 비용 통제: 동시 실행 상한, IP당 호출 제한, LLM 월 예산 상한
+- 클라이언트 → **API Gateway HTTP API → AWS Lambda(서울)** → LLM API
+  (함수 URL은 이 계정에서 익명 접근이 차단되어 쓰지 못한다 — `lambda/gm-relay/README.md`)
+- Lambda는 키 은닉용 중계층이 아니라 **정책 게이트**다. 게임 로직은 없지만,
+  통과만 시키면 URL이 번들에서 읽히는 순간 누구나 쓰는 무료 API가 된다
+- 비용 통제: 접근 코드(등급별) · 세션 토큰의 판당 예산 · 등급별 일일 세션 상한 ·
+  모델/`max_tokens` 클램프 · Lambda 동시 실행 상한 · Anthropic spend limit.
+  **IP당 제한은 쓰지 않는다** — 심사자가 사내 공유 IP로 몰리면 서로를 막는다
 - **대체 동작 필수**: LLM 실패·한도 소진 시 에러 화면 대신 사전 준비된 응답으로 게임 계속 진행
 
 ### GMResponse 인터페이스 (초안)
