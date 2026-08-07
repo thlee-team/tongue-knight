@@ -33,6 +33,29 @@
 | 같은 이름·다른 용도 | **다른 아이템이다 — ID로 구분한다** |
 | 위반 처리 | **빠진 것은 재요청, 넘친 값은 클램프** (아래) |
 
+### 사용 효과가 둘이 됐다 — 배치 보상 `말빨의 비약` (khai)
+
+이벤트(판정 없는 확정 보상)가 주던 물건은 `이벤트 보상(mock)`이라는 이름의 placeholder였다.
+노드별 고유 ID라 여러 개를 얻으면 인벤을 한 칸씩 잡아먹었고, 이름 그대로 서술에 샐 여지도
+있었다. khai 지시로 **말빨의 비약**(카탈로그 `elixir-tongue`)으로 바꿨다 — 쓰면 말빨이
+**영구히 +2**.
+
+그래서 `usable`의 효과가 회복 하나에서 둘이 됐다: `useKind`가 `heal`(기본)이면 체력 회복,
+`stat`이면 `useStat` 능력치가 effect만큼 영구 상승한다.
+
+**RULES 1절 "던전 내 성장 — 없음"의 예외다.** 경험치·레벨은 여전히 없고, 예외는 이 아이템
+하나뿐이라 1절에 그렇게 적었다.
+
+**창작으로는 열지 않는다.** GM이 만드는 아이템은 언제나 `heal`이다 — 영구 상승을 창작에
+열면 상태 변화 ±5 클램프(10절)를 아이템으로 우회할 수 있다. 다만 **사전 정의 품목으로
+지급하는 것은 허용한다**(khai 판단: "GM이 지급할 수도 있다. 다만 밸런스에 영향이 크니
+획득 난이도가 어려울 뿐"). 그래서 막는 대신 **품목 줄에 지급 기준을 함께 싣는다** —
+"판을 기울이는 물건이라 흔하게 주지 않는다. 값비싼 대가를 치렀거나 어려운 성취를 이뤘을
+때만". 이름만 있는 목록은 흔한 보상으로 읽힌다.
+
+이를 위해 룰셋 카탈로그 항목에 `note`를 뒀다. 회복량 표기로 담기지 않는 효과는 게임 쪽
+(`src/gm/ruleset.ts`)이 문장으로 쓰고, 엔진은 그대로 싣는다.
+
 ### `potion` → `usable` 개명 (khai)
 
 기존 `type`은 `gold`/`potion`/`normal`이었는데, "포션만 effect를 쓰는 게 아니라 **포션처럼
@@ -118,10 +141,14 @@ GM이 ID를 지으면 "이름은 같아도 용도가 다르면 다른 아이템"
 | 층 | 내용 |
 |---|---|
 | game-core | `ItemType`의 `potion` → `usable` 개명. 세이브 스키마 v6 (구세이브 폐기) |
+| game-core | `useKind`/`useStat` — 사용 효과 2종(회복·능력치 영구 상승). 카탈로그에 `elixir-tongue` |
+| game-core | 이벤트 보상 placeholder → `말빨의 비약` (카탈로그 품목이라 스택으로 쌓인다) |
+| prompt | 룰셋 카탈로그 항목에 `note` — 회복량으로 못 담는 효과·지급 기준을 품목 줄에 싣는다 |
 | game-core | `ItemSpec`을 아이템 정의 형태로 확장. `heal`은 `type:'usable' + effect`의 구 표기로 계속 받는다 |
 | game-core | `issueItemDef(draft)` — GM이 쓴 정의를 클램프해 발급. ID는 `gm-` 네임스페이스로 |
 | game-core | `itemForgeryViolations` — 재화 창작 반려 (`currency-forgery`) |
-| ui | `itemCategoryOf`가 이름 키워드를 먼저 본다 — `usable`이 넓어져 물약 아이콘 오배정을 막는다 |
+| ui | `itemCategoryOf`가 이름 키워드를 먼저 본다 — `usable`이 넓어져 물약 아이콘 오배정을 막는다. 능력치 상승 아이템은 물약 아이콘을 쓰지 않는다(khai) — 회복 물약과 구분되지 않는다 |
+| ui | 슬롯 보조 줄·툴팁이 사용 효과를 종류별로 쓴다 (`HP +10` / `말빨 +2` — `itemUsageLabel`) |
 | prompt | 룰셋에 `itemCreation: { descMaxChars, effectMax, stackLimit }` — core에서 파생해 주입 |
 | prompt | 프롬프트에 「아이템 창작」 절, 스키마에 정의 필드, `RULE_ITEM_DESCRIPTION` 검증 |
 | prompt | 창작 아이템의 스택 상한 검증이 **GM이 쓴 maxCount**를 본다 (엔진 통과 후 core 반려 방지) |
