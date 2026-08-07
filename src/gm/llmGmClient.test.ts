@@ -285,7 +285,7 @@ describe('턴 요청 aux — 인벤토리 동봉', () => {
         hp: 20,
         inventory: [
           { id: 'gold', name: '골드', type: 'gold', stackable: true, effect: 1, maxCount: 999, count: 7 },
-          { id: 'potion-5', name: '회복 물약(소)', type: 'usable', stackable: true, effect: 5, maxCount: 10 },
+          { id: 'potion-10', name: '회복 물약', type: 'usable', stackable: true, effect: 10, maxCount: 10 },
           null,
         ],
       },
@@ -296,12 +296,12 @@ describe('턴 요청 aux — 인벤토리 동봉', () => {
     })
     const sent = driver.calls.flatMap((c) => c.messages).map((m) => m.content).join('\n')
     expect(sent).toMatch(/"name":\s*"골드"[\s\S]*?"count":\s*7/)
-    expect(sent).toMatch(/"name":\s*"회복 물약\(소\)"[\s\S]*?"count":\s*1/)
+    expect(sent).toMatch(/"name":\s*"회복 물약"[\s\S]*?"count":\s*1/)
     // id — 프롬프트가 "소지품 목록에 실린 id로 회수한다"고 요구한다. 안 실으면 GM이
     // 몇 턴 전에 자기가 지은 id를 기억해야만 회수할 수 있다 (khai 실플레이 2026-08-07)
-    expect(sent, '회수 대조용 id').toMatch(/"id":\s*"potion-5"[\s\S]*?"name":\s*"회복 물약\(소\)"/)
+    expect(sent, '회수 대조용 id').toMatch(/"id":\s*"potion-10"[\s\S]*?"name":\s*"회복 물약"/)
     // type — 소모 판단의 근거. normal도 쓰면 없어진다는 규칙이 성립하려면 GM이 성격을 봐야 한다
-    expect(sent, '소모 판단용 type').toMatch(/"name":\s*"회복 물약\(소\)"[\s\S]*?"type":\s*"usable"/)
+    expect(sent, '소모 판단용 type').toMatch(/"name":\s*"회복 물약"[\s\S]*?"type":\s*"usable"/)
   })
 })
 

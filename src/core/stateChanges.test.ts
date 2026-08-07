@@ -107,12 +107,12 @@ describe('applyStateChanges', () => {
   // RULES.md 7절 — 카탈로그 우선 해석 (khai 결정 2026-08-05: 이름·회복량 일치 시 발급된 ID 사용)
   it('카탈로그와 일치하는 이름·회복량은 사전 발급 ID로 해석된다', () => {
     const state = applyStateChanges(newGame(), {
-      items: { add: ['회복 물약(10)', '골드', { name: '회복 물약(소)' }] },
+      items: { add: ['회복 물약(10)', '골드', { name: '말빨의 비약' }] },
     })
     const ids = state.player.inventory.filter(Boolean).map((i) => i!.id)
     expect(ids).toContain('potion-10')
     expect(ids).toContain('gold')
-    expect(ids).toContain('potion-5')
+    expect(ids).toContain('elixir-tongue')
   })
 
   it('items.remove는 id 또는 이름이 일치하는 첫 슬롯을 비운다 (없으면 무시)', () => {
