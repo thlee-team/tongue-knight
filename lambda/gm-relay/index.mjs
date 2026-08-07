@@ -181,11 +181,18 @@ async function handleMessages(event, origin) {
     return fail(429, 'gm_relay_limit', '이번 모험의 AI 사용량을 모두 썼습니다', origin)
   }
 
-  const upstream = await fetch(`${ANTHROPIC_BASE}/v1/messages`, {
-    method: 'POST',
-    headers: upstreamHeaders(),
-    body: JSON.stringify(sanitized),
-  })
+  let upstream
+  try {
+    upstream = await fetch(`${ANTHROPIC_BASE}/v1/messages`, {
+      method: 'POST',
+      headers: upstreamHeaders(),
+      body: JSON.stringify(sanitized),
+    })
+  } catch (error) {
+    // 상류에 닿지도 못했다 — 예산은 소비되지 않은 것으로 되돌린다
+    await refundCall(claims.sid)
+    throw error
+  }
 
   const text = await upstream.text()
 
@@ -193,6 +200,11 @@ async function handleMessages(event, origin) {
   if (upstream.ok) {
     const used = safeJson(text)?.usage?.output_tokens
     if (typeof used === 'number') await recordUsage(claims.sid, used)
+  } else if (isRetryableUpstream(upstream.status)) {
+    // 재시도로 살아날 실패는 예산을 돌려준다 — 안 돌려주면 엔진의 재판단 1회(maxRetries)가
+    // 예산을 두 배로 먹고, 상류 순단 한 번이 그대로 판당 한도를 갉는다.
+    // 4xx는 돌려주지 않는다 — 재시도해도 같은 결과이고, 되돌리면 무한 시도의 문이 열린다
+    await refundCall(claims.sid)
   }
 
   // 상태 코드는 그대로 넘긴다 — SDK의 재시도 판단이 상류 의미 그대로 돌아야 한다
@@ -325,6 +337,23 @@ async function consumeCall(sid, limits) {
     },
   })
   return allowed ? { ok: true } : { ok: false, reason: 'session_budget' }
+}
+
+/** 재시도로 살아날 수 있는 상류 실패인가 — 429(한도)와 5xx(일시 장애) */
+const isRetryableUpstream = (status) => status === 429 || status >= 500
+
+/**
+ * 소비한 호출 1건을 되돌린다. 상류가 응답을 못 준 경우에만 부른다.
+ *
+ * 조건 없이 감산한다 — 이 호출이 방금 더한 1을 빼는 것이라 실제보다 낮아질 수 없다.
+ */
+async function refundCall(sid) {
+  if (!USAGE_TABLE) return
+  await updateItem({
+    Key: { pk: { S: `sess#${sid}` } },
+    UpdateExpression: 'ADD calls :minusOne',
+    ExpressionAttributeValues: { ':minusOne': { N: '-1' } },
+  })
 }
 
 /** 실제 출력 토큰 기록 — 다음 호출의 조건 검사가 이 값을 본다 */
