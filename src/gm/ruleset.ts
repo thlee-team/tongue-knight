@@ -5,7 +5,26 @@
 
 import type { D20Ruleset } from '@tongue-knight/prompt-engine/presets/d20'
 import { STARTING_GOLD } from '@/core/initializeGame'
-import { CREATED_EFFECT_MAX, DEFAULT_STACK_LIMIT, ITEM_CATALOG, ITEM_DESC_MAX_CHARS } from '@/core/itemCatalog'
+import {
+  CREATED_EFFECT_MAX,
+  DEFAULT_STACK_LIMIT,
+  ITEM_CATALOG,
+  ITEM_DESC_MAX_CHARS,
+  type ItemDef,
+} from '@/core/itemCatalog'
+import { STAT_LABELS } from '@/core/log'
+
+/**
+ * 품목 줄에 붙일 설명 — 회복량 표기로 담기지 않는 것만 쓴다 (RULES.md 7절).
+ *
+ * 능력치 영구 상승 품목에는 **지급 기준까지 적는다** (khai 2026-08-07). GM이 줄 수 있는
+ * 물건이지만 판을 통째로 기울이는 값이라, 목록에 이름만 있으면 흔한 보상으로 쓰인다 —
+ * 획득 난이도가 이 품목의 밸런스 장치다
+ */
+function catalogNote(def: ItemDef): string | undefined {
+  if (def.useKind !== 'stat' || !def.useStat) return undefined
+  return `쓰면 ${STAT_LABELS[def.useStat]}이 영구히 ${def.effect} 오른다. 판을 기울이는 물건이라 흔하게 주지 않는다 — 값비싼 대가를 치렀거나 어려운 성취를 이뤘을 때만`
+}
 
 export const TONGUE_KNIGHT_RULESET: D20Ruleset = {
   id: 'tongue-knight',
@@ -66,7 +85,13 @@ export const TONGUE_KNIGHT_RULESET: D20Ruleset = {
   },
 
   // RULES.md 7절 — 사전 정의 카탈로그 (출처: src/core/items.json — 여기서 파생, 복사 아님)
-  itemCatalog: ITEM_CATALOG.map((def) => ({ name: def.name, type: def.type, effect: def.effect, maxCount: def.maxCount })),
+  itemCatalog: ITEM_CATALOG.map((def) => ({
+    name: def.name,
+    type: def.type,
+    effect: def.effect,
+    maxCount: def.maxCount,
+    note: catalogNote(def),
+  })),
 
   // RULES.md 7절 — 창작 아이템의 정의는 GM이 쓴다 (khai 결정 2026-08-07, decisions/0025).
   // 한계값은 전부 core에서 가져온다 — 클램프하는 쪽과 요구하는 쪽이 같은 값을 봐야 한다

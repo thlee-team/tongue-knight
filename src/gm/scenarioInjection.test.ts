@@ -21,6 +21,7 @@ import {
   normalizeAdjudication,
   type D20Ruleset,
 } from '@tongue-knight/prompt-engine/presets/d20'
+import { ITEM_CATALOG } from '@/core/itemCatalog'
 import { TONGUE_KNIGHT_RULESET as TK } from './ruleset'
 
 const ctx = { sessionId: 's', turnId: 't' }
@@ -182,6 +183,17 @@ describe('룰셋 주입 — 프롬프트 본문에 반영된다', () => {
     expect(tkText).toContain('id를 달리 지어라')
     // 사전 정의 품목에 사족을 달지 않는다 (khai 지시)
     expect(tkText).toContain('사전 정의 품목에는 이름만 쓴다')
+  })
+
+  // RULES.md 7절 stat 아이템 (khai 2026-08-07) — GM도 줄 수 있지만 판을 기울이는 값이라
+  // 목록에 이름만 실으면 흔한 보상이 된다. 효과와 지급 기준이 함께 가야 한다
+  it('능력치 영구 상승 품목은 효과와 지급 기준이 함께 실린다', () => {
+    const elixir = ITEM_CATALOG.find((d) => d.useKind === 'stat')!
+    const line = tkText.split('\n').find((l) => l.startsWith(`- ${elixir.name}`))!
+    expect(line).toContain('영구히')
+    expect(line).toContain('흔하게 주지 않는다')
+    // 회복량 표기로 오해되면 안 된다 — 이 품목의 effect는 회복이 아니다
+    expect(line).not.toContain('회복량')
   })
 
   // 실호출에서 GM이 창작 규칙 절을 놔두고 effects 예시를 그대로 베껴 반려됐다

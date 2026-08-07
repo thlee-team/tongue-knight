@@ -64,7 +64,17 @@ export interface D20Ruleset {
    * 그대로 쓰면 같은 종류로 스택된다. 목록 밖 창작 아이템도 허용된다.
    * maxCount는 품목별 스택 상한 — 지급 수량 검증(RULE_STACK_LIMIT)의 근거
    */
-  itemCatalog?: { name: string; type: string; effect?: number; maxCount?: number }[]
+  itemCatalog?: {
+    name: string
+    type: string
+    effect?: number
+    maxCount?: number
+    /**
+     * 품목 한 줄 설명 (선택) — 회복량 표기로 담기지 않는 효과나 지급 기준을 적는다.
+     * 있으면 프롬프트의 품목 줄이 이 문구를 그대로 쓴다 (게임이 쓰는 자리)
+     */
+    note?: string
+  }[]
   /**
    * 창작 아이템 규정 (선택) — 있으면 카탈로그 **밖** 아이템을 지급할 때 GM이 아이템
    * 정의(종류·설명 등)를 쓰도록 프롬프트로 요구하고, 빠지면 검증기가 재요청한다

@@ -146,10 +146,11 @@ export function rulesetSection(r: D20Ruleset): PromptSection {
         ? [
             // 창작 규정이 있으면 상한은 아래 「아이템 창작」 절이 말한다 (한 곳에서만)
             `사전 정의 아이템 (지급 시 이 이름을 그대로 쓰면 같은 종류로 쌓인다. 목록 밖 창작도 허용${r.itemCreation ? '' : ', 창작 스택 상한 10'}):`,
-            ...r.itemCatalog.map(
-              (d) =>
-                `- ${d.name}${d.type === 'potion' ? ` — 회복량 ${d.effect}` : ''}${d.maxCount !== undefined ? ` (스택 상한 ${d.maxCount})` : ''}`,
-            ),
+            ...r.itemCatalog.map((d) => {
+              // note가 있으면 그 문구가 효과 설명을 대신한다 (회복량 표기로 못 담는 품목)
+              const effect = d.note ?? (d.type === 'usable' ? `회복량 ${d.effect}` : '')
+              return `- ${d.name}${effect ? ` — ${effect}` : ''}${d.maxCount !== undefined ? ` (스택 상한 ${d.maxCount})` : ''}`
+            }),
             '',
           ]
         : []),
