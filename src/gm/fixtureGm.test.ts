@@ -163,6 +163,50 @@ describe('fixtureGm — 시작 생성 오버레이', () => {
     }
   })
 
+  it('길이가 맞는 캡처 체인이 없어도 mock 폴백 문구가 노출되지 않는다 (긴 체인 절단)', async () => {
+    // 캡처 판 시드에 따라 특정 길이가 통째로 빌 수 있다 — 실제 발생 사례: 길이 2 공백으로
+    // mock 폴백("갱도의 공기가 바뀐다…")이 같은 문장으로 반복 노출 (ali 리포트 2026-08-07 실플레이 2R)
+    const gapPack: MockContentPack = {
+      ...PACK,
+      descriptionChains: [['캡처 묘사 1'], ['체인 A', '체인 B', '체인 C']],
+    }
+    const captured = new Set(gapPack.descriptionChains.flat())
+    const gm = createFixtureGm(gapPack)
+    for (let seed = 0; seed < 10; seed++) {
+      const ctx = `seed=${seed}`
+      const request = buildGenerateWorldRequest(newGame(seed))
+      const response = await gm.generateWorld(request)
+      for (const description of request.descriptions) {
+        const steps = response.descriptionDetails[description.nodeId]
+        // 길이 보존은 core 검증 계약 그대로, 문구는 전부 캡처 산출물이어야 한다
+        expect(steps, `${ctx} ${description.nodeId}`).toHaveLength(description.chain.length)
+        for (const step of steps) expect(captured.has(step), `${ctx} ${description.nodeId}: ${step}`).toBe(true)
+      }
+    }
+  })
+
+  it('짧은 체인뿐이면 스텝 풀에서 채운다 — 같은 문장 연속 반복 없음', async () => {
+    const shortPack: MockContentPack = {
+      ...PACK,
+      descriptionChains: [['외길 묘사 A'], ['외길 묘사 B']],
+    }
+    const captured = new Set(shortPack.descriptionChains.flat())
+    const gm = createFixtureGm(shortPack)
+    for (let seed = 0; seed < 10; seed++) {
+      const ctx = `seed=${seed}`
+      const request = buildGenerateWorldRequest(newGame(seed))
+      const response = await gm.generateWorld(request)
+      for (const description of request.descriptions) {
+        const steps = response.descriptionDetails[description.nodeId]
+        expect(steps, `${ctx} ${description.nodeId}`).toHaveLength(description.chain.length)
+        for (const [i, step] of steps.entries()) {
+          expect(captured.has(step), `${ctx} ${description.nodeId}`).toBe(true)
+          if (i > 0) expect(step, `${ctx} ${description.nodeId} 연속 중복`).not.toBe(steps[i - 1])
+        }
+      }
+    }
+  })
+
   it('빈 팩이면 mock GM 응답과 동일 (부분 캡처 안전망)', async () => {
     const request = buildGenerateWorldRequest(newGame(7))
     expect(await createFixtureGm(EMPTY_PACK).generateWorld(request)).toEqual(

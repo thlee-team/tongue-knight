@@ -75,10 +75,36 @@ export function createFixtureGm(pack: MockContentPack): GmClient {
       }
 
       for (const [nodeId, steps] of Object.entries(base.descriptionDetails)) {
-        // 체인 길이가 같은 캡처만 재생 대상 — 길이가 어긋나면 core 검증에 걸린다
+        // 체인 길이가 같은 캡처 우선 — 길이가 어긋나면 core 검증에 걸린다
         const matching = pack.descriptionChains.filter((chain) => chain.length === steps.length)
         const chain = hashPick(matching, nodeId)
-        if (chain) base.descriptionDetails[nodeId] = [...chain]
+        if (chain) {
+          base.descriptionDetails[nodeId] = [...chain]
+          continue
+        }
+        // 같은 길이가 없다 — 캡처 팩의 체인 길이 분포는 캡처 판의 시드에 달려 있어
+        // 특정 길이가 통째로 빌 수 있다 (mock 폴백 문구가 같은 문장으로 반복 노출되던
+        // 자리 — ali 리포트 2026-08-07 실플레이 2R). 긴 체인을 잘라 맞춘다: 앞 스텝들 +
+        // 마지막 스텝 (마지막 스텝이 보상·조우 공개의 마무리라 흐름이 자연스럽다)
+        const longer = hashPick(
+          pack.descriptionChains.filter((c) => c.length > steps.length),
+          nodeId,
+        )
+        if (longer) {
+          base.descriptionDetails[nodeId] = [...longer.slice(0, steps.length - 1), longer[longer.length - 1]]
+          continue
+        }
+        // 긴 체인도 없다 — 전체 스텝 풀에서 스텝별 해시로 채운다 (연속 중복만 회피)
+        const pool = pack.descriptionChains.flat()
+        if (pool.length > 0) {
+          const picked: string[] = []
+          for (let i = 0; i < steps.length; i++) {
+            let idx = fnv1a(`${nodeId}:${i}`) % pool.length
+            if (picked.length > 0 && pool[idx] === picked[picked.length - 1]) idx = (idx + 1) % pool.length
+            picked.push(pool[idx])
+          }
+          base.descriptionDetails[nodeId] = picked
+        }
       }
 
       const clueIds = Object.keys(base.clueTexts)
