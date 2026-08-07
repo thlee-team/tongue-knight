@@ -102,6 +102,38 @@ describe('consumeItem', () => {
     expect(result.state.player.inventory[0]).toBeNull()
   })
 
+  // RULES.md 7절 stat 아이템 (khai 결정 2026-08-07) — 1절 "성장 없음"의 유일한 예외
+  it('능력치 아이템은 해당 능력치를 영구히 올린다 (체력은 건드리지 않는다)', () => {
+    let state = newGame()
+    state.player.hp = 20
+    const before = state.player.stats.tongue
+    const elixir = instantiateItem('elixir-tongue')
+    state = addItem(state, elixir).state
+
+    const result = consumeItem(state, 0)
+    expect(result.ok).toBe(true)
+    expect(result.gained).toEqual({ stat: 'tongue', amount: elixir.effect })
+    expect(result.healed).toBeUndefined()
+    expect(result.state.player.stats.tongue).toBe(before + elixir.effect!)
+    expect(result.state.player.hp).toBe(20) // 회복은 회복 아이템의 몫
+    expect(result.state.player.inventory[0]).toBeNull()
+    // 다른 능력치는 손대지 않는다
+    expect(result.state.player.stats.attack).toBe(state.player.stats.attack)
+  })
+
+  it('능력치 상승은 누적된다 — 스택을 연달아 쓰면 그만큼 오른다', () => {
+    let state = newGame()
+    const elixir = instantiateItem('elixir-tongue', 2)
+    state = addItem(state, elixir).state
+    const before = state.player.stats.tongue
+
+    const first = consumeItem(state, 0)
+    expect(first.state.player.inventory[0]).toMatchObject({ count: 1 }) // 스택은 1개만 소모
+    const second = consumeItem(first.state, 0)
+    expect(second.state.player.stats.tongue).toBe(before + elixir.effect! * 2)
+    expect(second.state.player.inventory[0]).toBeNull()
+  })
+
   it('HP 상한(생명력 30)을 넘지 않는다', () => {
     let state = newGame()
     state.player.hp = 28

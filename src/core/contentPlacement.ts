@@ -14,6 +14,12 @@ export const MAX_DESCRIPTION_DEPTH = 2
 
 const ENCOUNTER_KINDS: EncounterKind[] = ['combat', 'trap']
 
+/**
+ * 이벤트(판정 없는 확정 보상)가 주는 품목 (khai 지시 2026-08-07).
+ * 말빨의 비약 — 쓰면 말빨이 영구히 오른다. 판정 없이 얻는 보상이라 값이 분명한 물건을 둔다
+ */
+const EVENT_REWARD_ID = 'elixir-tongue'
+
 export interface PlacementSummary {
   description: number
   encounter: Record<EncounterKind, number>
@@ -71,15 +77,10 @@ function generateFollowUp(rng: Rng, registries: Registries, nodeId: string, dept
     return { type: 'description', followUp: generateFollowUp(rng, registries, nodeId, depth + 1) }
   }
   if (roll < 0.5) {
-    // 이벤트 — 판정 없는 확정 보상 (디테일 서술은 GM 몫, mock 아이템).
-    // 카탈로그 밖 mock 품목 — 노드별 고유 ID 유지 (stackable=false, 병합 대상 아님)
-    const reward: Item = {
-      id: `item-event-${nodeId}-d${depth}`,
-      name: '이벤트 보상(mock)',
-      type: 'normal',
-      stackable: false,
-    }
-    return { type: 'event', reward }
+    // 이벤트 — 판정 없는 확정 보상 (디테일 서술은 GM 몫).
+    // 카탈로그 품목이라 여러 개를 얻어도 한 칸에 쌓인다 (khai 2026-08-07 —
+    // 이전에는 노드별 고유 ID의 placeholder라 인벤을 한 칸씩 잡아먹었다)
+    return { type: 'event', reward: instantiateItem(EVENT_REWARD_ID) }
   }
   if (roll < 0.75) {
     return { type: 'encounter', ...generateEncounter(rng, registries, `${nodeId}-d${depth}`) }

@@ -5,9 +5,21 @@
 //   외부 텍스트에 구분 문자가 들어와도 오파싱될 수 없는 구조가 이 모델을 고른 이유)
 // - ref는 엔티티 id — hover popup 등 확장 시 조회 키로 쓴다 (렌더에 필수 아님)
 
-import type { Item, Monster, Verdict } from './types'
+import type { Item, Monster, Stats, Verdict } from './types'
 
 export type LogTag = 'monster' | 'item' | 'damage' | 'heal' | 'dice' | 'node' | 'clue'
+
+/**
+ * 능력치의 표시 이름 (RULES.md 1절) — 로그·아이템 표시가 같은 말을 쓰도록 core에 둔다.
+ * UI가 따로 문자열을 들면 규칙 개명 때 한쪽만 남는다
+ */
+export const STAT_LABELS: Record<keyof Stats, string> = {
+  vitality: '생명력',
+  attack: '공격력',
+  defense: '방어력',
+  tongue: '말빨',
+  luck: '운',
+}
 
 /** d20 판정 상세 — 연출(FX)이 소비하는 구조화 데이터 (core dice CheckResult 호환) */
 export interface DiceTokenData {
@@ -100,6 +112,13 @@ export const L = {
   /** 현재 HP 표시 — 연출 데이터 없음 (amount 미동봉) */
   hp(value: number): TaggedToken {
     return { text: `HP ${value}`, tag: 'heal' }
+  },
+  /**
+   * 능력치 영구 상승 (RULES.md 7절 stat 아이템 — khai 2026-08-07).
+   * 회복과 같은 'heal' 태그를 쓴다 — 플레이어에게 좋은 일이라는 표시 층위는 같다
+   */
+  statGain(stat: keyof Stats, amount: number): TaggedToken {
+    return { text: `${STAT_LABELS[stat]} +${amount}`, tag: 'heal', amount }
   },
   dice(check: CheckLike): TaggedToken {
     const sign = check.modifier >= 0 ? '+' : ''

@@ -29,6 +29,17 @@
       "maxCount": 10
     },
     {
+      "id": "elixir-tongue",
+      "name": "말빨의 비약",
+      "type": "usable",
+      "stackable": true,
+      "effect": 2,
+      "useKind": "stat",
+      "useStat": "tongue",
+      "description": "마시면 혀가 트인다. 말빨이 {n} 오른다",
+      "maxCount": 3
+    },
+    {
       "id": "potion-20",
       "name": "회복 물약(대)",
       "type": "usable",

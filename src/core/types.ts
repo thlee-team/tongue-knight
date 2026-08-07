@@ -17,9 +17,19 @@ export interface Stats {
 export type ItemType = 'gold' | 'usable' | 'normal'
 
 /**
+ * `usable` 아이템을 썼을 때 일어나는 일 (RULES.md 7절 — khai 결정 2026-08-07).
+ * - `heal`(기본): effect만큼 체력 회복
+ * - `stat`: `useStat` 능력치가 effect만큼 **영구 상승** (1절 성장 없음의 유일한 예외)
+ *
+ * 사전 정의 카탈로그 전용이다 — GM 창작 아이템은 언제나 `heal`이다 (itemCatalog.ItemDraft).
+ * 영구 상승을 GM에게 열면 상태 변화 ±5 클램프(10절)를 아이템으로 우회할 수 있다
+ */
+export type ItemUseKind = 'heal' | 'stat'
+
+/**
  * 아이템 (RULES.md 7절 재화·중첩 — khai 결정 2026-08-05).
  * 사전 정의 아이템은 카탈로그(items.json)에서 종류별 ID를 발급받고, 미정의(GM 창작)
- * 아이템은 itemCatalog가 이름·효과 기반으로 결정적 ID를 새로 발급한다.
+ * 아이템은 itemCatalog가 GM이 쓴 정의로 새 ID를 발급한다.
  * 슬롯은 정의+count 자기완결 — 세이브에 카탈로그 참조 없이 그대로 실린다
  */
 export interface Item {
@@ -30,8 +40,12 @@ export interface Item {
   stackable: boolean
   /** 효과 설명 템플릿 — "{n}"은 effect 값으로 치환 (itemCatalog.itemDescription) */
   description?: string
-  /** 기계 효과 값 — gold=1(개당 가치), potion=회복량. normal은 없음 */
+  /** 기계 효과 값 — gold=1(개당 가치), usable=사용 효과의 크기. normal은 없음 */
   effect?: number
+  /** usable을 썼을 때의 효과 종류 — 없으면 'heal' (체력 회복) */
+  useKind?: ItemUseKind
+  /** useKind가 'stat'일 때 영구 상승할 능력치 */
+  useStat?: keyof Stats
   /** 보유 수량 — 없으면 1. stackable=false면 항상 1 */
   count?: number
   /**
