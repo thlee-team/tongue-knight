@@ -223,6 +223,20 @@ describe('applyStateChanges', () => {
       expect(after.player.inventory.find((s) => s?.id === 'potion-10'), '이름이 빗나가도 ID로 차감된다').toBeUndefined()
     })
 
+    // Codex 리뷰 P1 (PR #53): 이름에서 해석한 ID를 후보에 함께 두면 id·name이 어긋난 회수
+    // 하나가 두 품목을 차례로 비운다. ID를 적었으면 키는 언제나 하나다
+    it('회수에 ID를 적으면 이름이 가리키는 품목은 건드리지 않는다', () => {
+      // 수량은 Codex가 든 그대로 — 골드가 요청량을 못 채워야 다음 후보(이름이 가리키는
+      // 물약)로 넘어가는 것이 드러난다. 골드가 넉넉하면 첫 슬롯에서 끝나 버그가 안 보인다
+      const state = applyStateChanges(newGame(), {
+        items: { add: [{ name: '골드', count: 2 }, { name: '회복 물약', heal: 10, count: 3 }] },
+      })
+
+      const after = applyStateChanges(state, { items: { remove: [{ id: 'gold', name: '회복 물약', count: 5 }] } })
+      expect(after.player.inventory.find((s) => s?.id === 'potion-10')?.count, '물약은 그대로').toBe(3)
+      expect(after.player.inventory.find((s) => s?.id === 'gold'), '골드만 소진').toBeUndefined()
+    })
+
     it('회수에 ID가 없으면 종전대로 이름으로 찾는다 (mock·폴백 경로)', () => {
       const state = applyStateChanges(newGame(), { items: { add: ['횃불'] } })
       expect(applyStateChanges(state, { items: { remove: ['횃불'] } }).player.inventory.filter(Boolean)).toHaveLength(0)
