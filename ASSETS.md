@@ -14,7 +14,32 @@
 
 | 파일 경로 | 이름/출처(링크) | 라이선스 | 추가일 | 비고 |
 |---|---|---|---|---|
-| _(아직 없음)_ | | | | |
+| `src/assets/sfx/*.wav` (19종, 아래 표) | The Essential Retro Video Game Sound Effects Collection [512 sounds] — Juhani Junkala (SubspaceAudio), [OpenGameArt](https://opengameart.org/content/512-sound-effects-8-bit-style) | **CC0** (퍼블릭 도메인) | 2026-08-08 | 512개 팩에서 슬롯별 선별 (ali 청취 선택 2026-08-08, 2라운드 포함). 파일명은 게임 슬롯 기준으로 개명 — 원본 파일명은 아래 표 |
+
+**SFX 선별 대장** (원본 팩 내 경로 → 리포 파일):
+
+| 리포 파일 | 원본 파일명 (팩 내 폴더) | 용도 |
+|---|---|---|
+| `sfx/dice_roll.wav` | sfx_sounds_interaction12 (General Sounds/Interactions) | 주사위 굴림 |
+| `sfx/check_success.wav` | sfx_sounds_powerup2 (General Sounds/Positive Sounds) | 판정 성공 스팅 |
+| `sfx/check_fail.wav` | sfx_sounds_error11 (General Sounds/Negative Sounds) | 판정 실패 스팅 |
+| `sfx/monster_hit.wav` | sfx_sounds_impact12 (General Sounds/Impacts) | 타격 (내 공격 적중) |
+| `sfx/damage.wav` | sfx_damage_hit1 (General Sounds/Simple Damage Sounds) | 피격 |
+| `sfx/heal.wav` | sfx_sounds_powerup4 (General Sounds/Positive Sounds) | 회복 |
+| `sfx/monster_defeat.wav` | sfx_exp_short_soft9 (Explosions/Short) | 몬스터 처치 |
+| `sfx/boss_defeat.wav` | sfx_exp_long1 (Explosions/Long) | 보스 처치 |
+| `sfx/typing_blip.wav` | sfx_sounds_Blip4 (General Sounds/Simple Bleeps) | 타이핑 블립 |
+| `sfx/advance.wav` | sfx_menu_move3 (General Sounds/Menu Sounds) | ▼ 진행 인풋 |
+| `sfx/item_gain.wav` | sfx_coin_cluster5 (General Sounds/Coins) | 아이템 획득 |
+| `sfx/move_steps.wav` | sfx_movement_footsteps1b (Movement/Footsteps) | 맵 이동 발소리 (반복 재생) |
+| `sfx/floor_stairs.wav` | sfx_movement_stairs1loop (Movement/Climbing Stairs) | 층 전환 (연출 길이만큼 루프) |
+| `sfx/alert.wav` | sfx_alarm_loop5 (General Sounds/Alarms/Alarms) | 조우 경고·함정 발견 공용 (연출 길이 루프) |
+| `sfx/encounter_popin.wav` | sfx_movement_jump19 (Movement/Jumping and Landing) | 전투·보스 팝인 등장 |
+| `sfx/trap_spring.wav` | sfx_exp_shortest_hard6 (Explosions/Shortest) | 함정 발동 |
+| `sfx/verdict_approve.wav` | sfx_sounds_powerup6 (General Sounds/Positive Sounds) | GM 승인 스탬프 |
+| `sfx/verdict_reject.wav` | sfx_sounds_error8 (General Sounds/Negative Sounds) | GM 거절 스탬프 |
+| `sfx/note_gain.wav` | sfx_sounds_interaction5 (General Sounds/Interactions) | 단서 획득 |
+| _(파일 없음 — 재사용)_ | 능력치 상승 = `sfx/check_success.wav` 재사용 (ali 선택, 둘 다 sfx_sounds_powerup2) | 능력치 상승 |
 
 ## AI 생성 에셋
 
