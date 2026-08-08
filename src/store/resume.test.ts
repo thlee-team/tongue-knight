@@ -65,6 +65,23 @@ describe('localStorage 세이브 영속화', () => {
     expect(s.fxCutoffId).toBeGreaterThanOrEqual(maxRestoredId)
   })
 
+  it('복원 로그 꼬리가 이미 이어하기 줄이면 다시 방출하지 않는다 (연속 중복 방지)', () => {
+    // 이어하기 직후 저장된 세이브 재현 — 이어하기 줄은 방출 즉시 저장에 실리므로, 플레이
+    // 없이 이어하기만 반복하면 복원 로그 꼬리에 같은 줄이 연달아 쌓였다 (STATE 마이너)
+    const run = loadPersistedSave(fakeStorage)!
+    const maxId = run.log.reduce((max, e) => Math.max(max, e.id), -1)
+    const resumeLine = { id: maxId + 1, channel: 'player' as const, kind: 'event' as const, tokens: ['저장된 모험을 이어간다.'] }
+    persistSave({ ...run, log: [...run.log, resumeLine] }, fakeStorage)
+    const countBefore = run.log.filter((e) => e.tokens[0] === '저장된 모험을 이어간다.').length + 1
+    resetStoreMemory()
+
+    useGameStore.getState().resumeGame(23)
+    const countAfter = useGameStore
+      .getState()
+      .log.filter((e) => e.channel === 'player' && e.tokens[0] === '저장된 모험을 이어간다.').length
+    expect(countAfter).toBe(countBefore) // 꼬리 판정이 새 줄 방출을 생략했다
+  })
+
   it('승인 굴림 대기(awaiting-dice)가 세이브에 실려 복원된다', async () => {
     await useGameStore.getState().persuade('바닥의 돌판을 지렛대로 들어 올린다 !승인 15')
     const before = useGameStore.getState()

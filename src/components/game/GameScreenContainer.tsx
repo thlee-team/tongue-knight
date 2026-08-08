@@ -20,6 +20,8 @@ import {
 } from '@/store/selectors'
 import { deriveGameScreenVM } from './deriveViewModel'
 import { useUtterancePlayer } from './narration/useUtterancePlayer'
+import { playSfx } from './sfx/sfxPlayer'
+import { playBgm } from './sfx/bgmPlayer'
 import GameScreen from './GameScreen'
 import type { GameActionId } from './viewModel'
 
@@ -108,6 +110,23 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
         pendingItemGainIds: player.pendingGainItemIds,
       })
     : null
+
+  // ── 게임 화면 BGM — 탐사로 시작하고 **보스 등장 연출이 뜬 순간** 보스곡으로 넘어간다.
+  // 스토어의 보스 전투 세션은 근거가 될 수 없다: 도착 즉시(인트로 낭독 전에) 서기
+  // 때문에 음악이 등장을 앞질러 보스를 누설한다 (gameStore onTriggered).
+  // 한 번 넘어가면 되돌리지 않는다 — 보스전은 엔딩으로만 끝난다
+  // 전이는 렌더 중 파생 조정 (effect+setState 동기화 금지 — CODING-GUIDE, 베일과 같은 문법).
+  // **초기값은 복원된 전투에서 온다** — 보스전 도중 저장한 판을 이어하면 전투 세션은
+  // 그대로 살아나지만 복원 로그는 전부 FX 경계 이전이라 boss-intro가 재생되지 않고
+  // (gameStore resumeGame: fxCutoffId), 전투가 살아 있어 재발동도 건너뛴다. 연출만
+  // 근거로 삼으면 그 보스전 내내 탐사곡이 흐른다 (Codex 리뷰 P1 PR #65)
+  const [bossRevealed, setBossRevealed] = useState(
+    () => combat?.status === 'ongoing' && combat.monsterId === game?.boss.monsterId,
+  )
+  if (!bossRevealed && player.fxEvent?.type === 'boss-intro') setBossRevealed(true)
+  useEffect(() => {
+    playBgm(bossRevealed ? 'boss' : 'explore')
+  }, [bossRevealed])
 
   // ── 이동 암전 베일 (3절) — 이동 인풋에 켜지고, 도착 발화의 발사(③)가 씬을 공개한다.
   // 전이는 렌더 중 파생 조정 (effect+setState 동기화 금지 — CODING-GUIDE) ──
@@ -209,6 +228,10 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
         // 근거(moveTargets.visited)로 판정한다 (▼ 대기는 동일 — 3절)
         onMove: (nodeId) => {
           player.armInstantOnce(vm.scene.moveTargets.some((t) => t.nodeId === nodeId && t.visited))
+          // 발소리는 이동 인풋 = 암전 시작 시점 — 일반 이동은 arrival cue뿐이라 FX 이벤트가
+          // 없어 매핑 경로로는 소리 계기가 없다 (move-transition은 teleport·데모 전용).
+          // 층 전환(goNextFloor)은 floor-transition 계단 루프가 따로 울리므로 여기서만 낸다
+          playSfx('move-steps', { repeats: 5, intervalMs: 130 })
           dispatchMove(() => move(nodeId))
         },
         onFreeAction: (text) => {

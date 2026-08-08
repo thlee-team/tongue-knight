@@ -1,7 +1,9 @@
+import { useRef } from 'react'
 import { motion } from 'framer-motion'
 import { Terminal, X } from 'lucide-react'
 import { MOCK_CONTENT } from '@/gm/fixtures/mockContent'
 import { MOCK_APPROVE_MIN_LENGTH } from '@/gm/mockGm'
+import { useFocusTrap } from '@/lib/useFocusTrap'
 
 // DEV 전용 — mock GM 지시 입력 도우미 모달 (문법·정산 표기·레시피 치트시트).
 // 정본은 docs/MOCK-GM-GUIDE.md — 여기는 테스트 중 눈으로 보는 요약본이다.
@@ -86,14 +88,18 @@ const NOTES: string[] = [
 ]
 
 export default function DevGmDirectiveOverlay({ onClose, onUseRecipe }: DevGmDirectiveOverlayProps) {
+  const panelRef = useRef<HTMLDivElement>(null)
+  useFocusTrap(panelRef)
   return (
     <motion.div
+      ref={panelRef}
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 8 }}
       transition={{ duration: 0.15 }}
       className="overlay-panel overlay-dev"
       role="dialog"
+      aria-modal="true"
       aria-label="GM 지시 도우미 (DEV)"
     >
       <div className="mb-3 flex shrink-0 items-center gap-2">

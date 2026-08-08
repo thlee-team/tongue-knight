@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { motion } from 'framer-motion'
 import { setAccessCode, verifyAccessCode, type AccessCodeCheck } from '@/gm/relayAuth'
+import { useFocusTrap } from '@/lib/useFocusTrap'
 
 // 접근 코드 입력 — 링크의 `?k=`가 잘렸을 때의 안전망.
 //
@@ -27,6 +28,9 @@ export default function AccessCodeDialog({ relayUrl, onClose }: AccessCodeDialog
   const [checking, setChecking] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const formRef = useRef<HTMLFormElement>(null)
+  // Tab 순환·닫은 뒤 포커스 복원 — 초기 포커스는 아래 effect의 입력 포커스가 겸한다
+  useFocusTrap(formRef)
 
   useEffect(() => {
     inputRef.current?.focus()
@@ -63,6 +67,7 @@ export default function AccessCodeDialog({ relayUrl, onClose }: AccessCodeDialog
   return createPortal(
     <div className="code-gate-scrim" role="presentation" onMouseDown={onClose}>
       <motion.form
+        ref={formRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="code-gate-title"

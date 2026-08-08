@@ -18,6 +18,14 @@ export const DEV_MOCK_GM_DELAY_MS = 2500
 export const DEV_MOCK_GM_EPILOGUE_DELAY_MS = 6000
 
 /**
+ * 시작 생성(세계 빌드)만 별도 상향 — 이 대기는 이제 **프롤로그 화면이 겸한다**
+ * (WorldbuildProgress: 경과 카운터·진행 바·순환 멘트). 2.5초로는 도입부 첫 문단을
+ * 읽기도 전에 끝나서 대기 UI가 화면에 잡히지 않는다 (ali 요청 2026-08-08).
+ * 실 LLM은 1분 안팎이라 재현으로도 이쪽이 가깝다
+ */
+export const DEV_MOCK_GM_WORLDBUILD_DELAY_MS = 10_000
+
+/**
  * mock GM 지시 문법(!승인/!거절/정산/엔딩 직행 — mockDirective.ts) 허용 여부.
  * 지시는 테스터 치트라 DEV·테스트에서만 해석한다 — 프로덕션 mock 경로에서는 자유행동
  * 입력 문자열만으로 엔딩 강제·아이템 지급이 가능해진다 (Codex 리뷰 PR #42 P1)

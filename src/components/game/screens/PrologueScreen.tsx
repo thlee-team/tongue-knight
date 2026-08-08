@@ -2,20 +2,32 @@ import { useEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import type { WorldPrologue } from '@/gm/types'
 import { useTypewriter } from './useTypewriter'
+import WorldbuildProgress from './WorldbuildProgress'
 
-/** 프롤로그 뷰 계약 = GM 시작 생성물 (GenerateWorldResponse.prologue — khai-0804c) */
+/** 프롤로그 뷰 계약 — 고정 도입부 (src/gm/prologue.ts. GM이 생성하지 않는다, khai 2026-08-08) */
 export type PrologueContent = WorldPrologue
 
 interface PrologueScreenProps {
   prologue: PrologueContent
   onStart: () => void
+  /**
+   * 시작 생성이 끝났는가 — false면 CTA 대신 대기 스트립을 띄운다.
+   * 프롤로그가 고정 텍스트라 생성을 기다리지 않고 바로 뜨므로, 이 화면이 로딩 화면을
+   * 겸한다 (읽는 시간이 대기를 갚는다 — ali 결정 2026-08-08). 기본 true는 DEV 프리뷰·
+   * 테스트처럼 생성 개념이 없는 호출부를 위한 값이다
+   */
+  worldReady?: boolean
 }
 
-// 새 게임 시작 직후 — GM이 생성한 이번 판의 스토리를 보여주는 프롤로그 화면.
-// 문단을 순서대로 타이핑, 클릭 = 타이핑 중이면 강제 스킵 / 완료면 다음 문단 →
-// 마지막에 모험 시작 CTA. 버튼을 비활성화로 기다리게 하지 않는다 (빠른 확인 동선)
-export default function PrologueScreen({ prologue, onStart }: PrologueScreenProps) {
+// 새 게임 시작 직후 — 이번 판의 도입부이자 **시작 생성 대기 화면**.
+// 문단을 순서대로 타이핑, 클릭 = 타이핑 중이면 강제 스킵 / 완료면 다음 문단.
+// 다 읽은 뒤: 세계가 준비됐으면 모험 시작 CTA, 아직이면 대기 스트립(WorldbuildProgress).
+// CTA는 준비 완료 후에만 노출한다 (ali 결정) — 눌러도 안 되는 버튼이 더 답답하다
+export default function PrologueScreen({ prologue, onStart, worldReady = true }: PrologueScreenProps) {
   const [paragraphIndex, setParagraphIndex] = useState(0)
+  // 생성 시작 시각 = 이 화면의 마운트 (모험 시작 클릭과 같은 순간) — 스트립이 늦게
+  // 떠도 경과는 처음부터 센다
+  const [startedAt] = useState(() => Date.now())
   const currentText = prologue.paragraphs[paragraphIndex] ?? ''
   const { shown, done, skip } = useTypewriter(currentText)
   const isLast = paragraphIndex >= prologue.paragraphs.length - 1
@@ -60,7 +72,7 @@ export default function PrologueScreen({ prologue, onStart }: PrologueScreenProp
         {prologue.title}
       </motion.h1>
 
-      <div className="flex min-h-40 w-full max-w-2xl flex-col gap-4">
+      <div className="flex min-h-40 w-full max-w-4xl flex-col gap-4 text-center">
         {prologue.paragraphs.slice(0, paragraphIndex).map((paragraph) => (
           <p key={paragraph} className="text-[15px] leading-relaxed text-[--ink-dim]">
             {paragraph}
@@ -74,8 +86,11 @@ export default function PrologueScreen({ prologue, onStart }: PrologueScreenProp
 
       <p className="font-pixel text-sm text-[--lantern]">의뢰: {prologue.objective}</p>
 
-      <div className="flex h-14 items-center">
-        {finished ? (
+      <div className="flex min-h-14 w-full max-w-4xl items-center justify-center">
+        {finished && !worldReady ? (
+          // 다 읽었는데 세계가 아직 — 남은 대기를 이 자리가 맡는다 (CTA는 준비 후에만)
+          <WorldbuildProgress startedAt={startedAt} />
+        ) : finished ? (
           <motion.button
             type="button"
             className="btn-pixel btn-pixel-primary"

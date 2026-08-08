@@ -8,6 +8,7 @@ import { createFixtureGm } from './fixtureGm'
 import { buildGenerateWorldRequest, createMockGm, MOCK_APPROVE_MIN_LENGTH, MOCK_BOSS_DC } from './mockGm'
 import { MOCK_CONTENT } from './fixtures/mockContent'
 import { sanitizeResponse, type MockContentPack } from './fixtureContent'
+import { PROLOGUE } from './prologue'
 import { derivePersuasionTurn, rollPersuasionDice, runEpilogue, startNewGame, submitPersuasion } from './session'
 import { createFreeActionStateFor } from '@/core/freeAction'
 import { moveToNode } from '@/core/exploration'
@@ -58,7 +59,6 @@ const PACK: MockContentPack = {
   bossFallback: { verdict: 'approve', narration: '캡처 보스 폴백', diceRoll: { required: true, stat: 'tongue', dc: 19 } },
   descriptionChains: [['캡처 묘사 1'], ['캡처 묘사 1', '캡처 묘사 2'], ['캡처 묘사 1', '캡처 묘사 2', '캡처 묘사 3']],
   clueTexts: ['캡처 단서 하나', '캡처 단서 둘'],
-  prologues: [{ title: '캡처 프롤로그', paragraphs: ['첫 문단'], objective: '캡처 목표' }],
   judgeTurns: [
     { turnType: 'free-action', solo: false, verdict: 'approve', narration: '캡처 승인 서술', dc: 14, userInput: 'a' },
     { turnType: 'free-action', solo: false, verdict: 'reject', narration: '캡처 거절 서술', userInput: 'b' },
@@ -79,7 +79,6 @@ const EMPTY_PACK: MockContentPack = {
   bossFallback: null,
   descriptionChains: [],
   clueTexts: [],
-  prologues: [],
   judgeTurns: [],
   epilogues: [],
 }
@@ -123,7 +122,7 @@ describe('sanitizeResponse — 캡처 폴백 정제', () => {
 })
 
 describe('fixtureGm — 시작 생성 오버레이', () => {
-  it('시드 10개: 페르소나·인트로·묘사·단서·프롤로그가 캡처 풀에서 채워지고 계약을 지킨다', async () => {
+  it('시드 10개: 페르소나·인트로·묘사·단서가 캡처 풀에서 채워지고 계약을 지킨다 (프롤로그는 고정)', async () => {
     const gm = createFixtureGm(PACK)
     const poolNames = PACK.personas.map((p) => p.name)
     for (let seed = 0; seed < 10; seed++) {
@@ -159,7 +158,9 @@ describe('fixtureGm — 시작 생성 오버레이', () => {
       for (const clue of request.clues) {
         expect(PACK.clueTexts, `${ctx} ${clue.id}`).toContain(response.clueTexts[clue.id])
       }
-      expect(response.prologue.title, ctx).toBe('캡처 프롤로그')
+      // 프롤로그는 캡처를 재생하지 않는다 — 고정 텍스트가 단일 출처다 (src/gm/prologue.ts,
+      // khai 2026-08-08). 팩에 캡처 프롤로그가 남아 있어도 화면 도입부는 흔들리지 않아야 한다
+      expect(response.prologue.title, ctx).toBe(PROLOGUE.title)
     }
   })
 

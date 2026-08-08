@@ -125,9 +125,19 @@
     }
   body {
     @apply bg-background text-foreground;
+    /* 드래그·더블클릭 블록 선택 전역 차단 (ali) — 게임 UI 텍스트는 문서가 아니다.
+       예외는 모험 기록 패널(select-text — LogPanel)과 아래 입력 필드뿐 */
+    -webkit-user-select: none;
+    user-select: none;
     }
   html {
     @apply font-sans;
+    }
+  /* 입력 필드는 자기 텍스트 선택·수정이 필요하다 (자유행동 입력·접근 코드) */
+  input,
+  textarea {
+    -webkit-user-select: text;
+    user-select: text;
     }
 }
 

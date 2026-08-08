@@ -113,9 +113,10 @@ export function createFixtureGm(pack: MockContentPack): GmClient {
         if (pack.clueTexts.length > 0) base.clueTexts[clueId] = pack.clueTexts[i % pack.clueTexts.length]
       }
 
-      const prologue = hashPick(pack.prologues, request.boss.monsterId)
-      if (prologue) base.prologue = structuredClone(prologue)
-
+      // 캡처 프롤로그는 **재생하지 않는다** — 프롤로그는 고정 텍스트이고 "mock·LLM 어느
+      // 쪽으로 돌든 프롤로그 화면은 이 텍스트"가 규약이다 (src/gm/prologue.ts, khai 2026-08-08).
+      // 팩의 prologues는 그 결정 이전 캡처의 잔재다. 재생하면 화면이 고정 도입부와 어긋나고,
+      // 프롤로그를 생성 대기 중에 미리 띄우는 화면에서는 읽는 도중 글이 갈아끼워진다
       return base
     },
 

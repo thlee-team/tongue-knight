@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import D20Canvas from './D20Canvas'
 import { StampGlowFx, StampTearsFx } from './stampDecorFx'
+import { playSfx } from '../sfx/sfxPlayer'
 import type { FxEvent } from './fxEvents'
 
 type DiceEvent = Extract<FxEvent, { type: 'dice-roll' }>
@@ -43,6 +44,21 @@ export default function DiceRollFx({ event }: DiceRollFxProps) {
   }, [reducedMotion, timing.spin])
 
   const onSettled = useCallback(() => setStage((s) => (s === 'rolling' ? 'settled' : s)), [])
+
+  // 성공/실패 스팅 — **스탬프가 찍히는 순간**에 맞춘다. 굴림 시작에 울리면 애니메이션보다
+  // 결과가 먼저 새고, 결과 서술 낭독까지 미루면 스탬프와 어긋난다 (ali 리포트 2026-08-08).
+  //
+  // 소리의 기준은 굴림 자체의 성패가 아니라 **플레이어 입장의 득실**이다 — 몬스터의 공격
+  // 굴림은 성공이 곧 내가 맞은 것이라 톤이 뒤집힌다 (ali 리포트 2026-08-08). 스탬프 글자는
+  // 그 굴림의 성패 그대로 두고(아래 '성공'/'실패') 소리만 관점을 따른다.
+  // ref 가드는 StrictMode 이중 effect의 중복 재생 방지 (모션 감소는 마운트 즉시 stamp)
+  const goodForPlayer = event.roller === 'monster' ? !event.success : event.success
+  const stingPlayed = useRef(false)
+  useEffect(() => {
+    if (stage !== 'stamp' || stingPlayed.current) return
+    stingPlayed.current = true
+    playSfx(goodForPlayer ? 'check-success' : 'check-fail')
+  }, [stage, goodForPlayer])
 
   // 단계 체인 — 단계마다 다음 타이머 하나만 건다. 한 번에 두 개를 걸면 'sum' 전환 시
   // 이펙트 정리가 대기 중인 스탬프 타이머까지 지워 스탬프가 영영 안 나온다 (실플레이 재현)

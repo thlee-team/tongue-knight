@@ -11,7 +11,12 @@
 //
 // 어느 경로든 브라우저 번들에 키가 들어갈 길은 없다.
 
-import { DEV_MOCK_GM_DELAY_MS, DEV_MOCK_GM_EPILOGUE_DELAY_MS, IS_DEV } from '@/lib/dev'
+import {
+  DEV_MOCK_GM_DELAY_MS,
+  DEV_MOCK_GM_EPILOGUE_DELAY_MS,
+  DEV_MOCK_GM_WORLDBUILD_DELAY_MS,
+  IS_DEV,
+} from '@/lib/dev'
 import type { GmClient } from './types'
 import { createMockGm } from './mockGm'
 import { createFixtureGm } from './fixtureGm'
@@ -107,15 +112,18 @@ export function createGmClient(onProgress?: GmProgress): GmClient {
 
 /**
  * LLM 개입 3지점(세계 생성·턴 판정·에필로그)에 인위 지연을 끼운 데코레이터 —
- * 실 LLM의 대기 체감을 mock에서 재현한다 (ali 요청 2026-08-06). 에필로그는 선발주
- * (엔딩 확정 순간 요청)라 잔여 연출 활주로에 흡수되므로 더 길게 잡아야 "쓰는 중"
- * 대기 상태가 화면에 잡힌다 (dev.ts 상수 참조). 대화 스냅샷 계약은 동기 그대로 위임
+ * 실 LLM의 대기 체감을 mock에서 재현한다 (ali 요청 2026-08-06). 지점마다 대기가
+ * 흡수되는 사정이 달라 길이도 따로 잡는다 (전부 dev.ts 상수):
+ * - 턴 판정: 인자 ms — 판정 대기 카드가 곧바로 뜨는 자리라 기본값으로 충분
+ * - 세계 생성: 프롤로그 화면이 대기를 겸하므로 도입부를 읽는 동안 살아 있어야 한다
+ * - 에필로그: 선발주(엔딩 확정 순간)라 잔여 연출 활주로가 시간을 흡수한다
+ * 대화 스냅샷 계약은 동기 그대로 위임
  */
 function withDevLatency(gm: GmClient, ms: number): GmClient {
   const delay = (delayMs: number) => new Promise<void>((resolve) => window.setTimeout(resolve, delayMs))
   return {
     ...gm,
-    generateWorld: (request) => delay(ms).then(() => gm.generateWorld(request)),
+    generateWorld: (request) => delay(DEV_MOCK_GM_WORLDBUILD_DELAY_MS).then(() => gm.generateWorld(request)),
     turn: (request) => delay(ms).then(() => gm.turn(request)),
     epilogue: (request) => delay(DEV_MOCK_GM_EPILOGUE_DELAY_MS).then(() => gm.epilogue(request)),
   }
