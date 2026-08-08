@@ -48,7 +48,7 @@ export default function WorldbuildProgress({ startedAt, lines = LOADING_LINES }:
 
   return (
     <motion.div
-      className="flex w-full max-w-2xl items-center gap-4 border-2 border-[oklch(0.3_0.025_110)] px-4 py-3"
+      className="flex w-full max-w-4xl items-center gap-4 border-2 border-[oklch(0.3_0.025_110)] px-4 py-3"
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       role="status"

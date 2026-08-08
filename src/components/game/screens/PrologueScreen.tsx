@@ -72,7 +72,7 @@ export default function PrologueScreen({ prologue, onStart, worldReady = true }:
         {prologue.title}
       </motion.h1>
 
-      <div className="flex min-h-40 w-full max-w-2xl flex-col gap-4">
+      <div className="flex min-h-40 w-full max-w-4xl flex-col gap-4 text-center">
         {prologue.paragraphs.slice(0, paragraphIndex).map((paragraph) => (
           <p key={paragraph} className="text-[15px] leading-relaxed text-[--ink-dim]">
             {paragraph}
@@ -86,7 +86,7 @@ export default function PrologueScreen({ prologue, onStart, worldReady = true }:
 
       <p className="font-pixel text-sm text-[--lantern]">의뢰: {prologue.objective}</p>
 
-      <div className="flex min-h-14 w-full max-w-2xl items-center justify-center">
+      <div className="flex min-h-14 w-full max-w-4xl items-center justify-center">
         {finished && !worldReady ? (
           // 다 읽었는데 세계가 아직 — 남은 대기를 이 자리가 맡는다 (CTA는 준비 후에만)
           <WorldbuildProgress startedAt={startedAt} />
