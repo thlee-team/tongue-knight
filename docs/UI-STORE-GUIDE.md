@@ -169,13 +169,14 @@ interface LogEntry {
   channel: 'player' | 'dev'     // dev는 개발 모드 전용 (아래 게이트)
   kind: LogEntryKind            // 줄 톤: narration | event | check-success | check-fail | input
   tokens: LogToken[]            // 순서대로 이어 붙이면 한 줄
-  cue?: LogCue                  // 연출 계기 (verdict / boss-intro / trap-found 등) — 없으면 순수 텍스트 줄
+  cue?: LogCue                  // 연출 계기 10종 (아래 FX 소비 규약) — 이 줄이 무슨 사건인가
 }
 type LogToken = string | {
   text: string; tag: LogTag; ref?: string
   check?: DiceTokenData              // dice 토큰 — 굴림 상세
   amount?: number                    // damage/heal 토큰 — 피해·회복량
   target?: 'player' | 'monster'      // damage 토큰 — 피해를 받은 쪽
+  stat?: keyof Stats                 // heal 토큰 — 능력치 영구 상승 (HP 회복이 아니다)
 }
 type LogTag = 'monster' | 'item' | 'damage' | 'heal' | 'dice' | 'node' | 'clue'
 ```
@@ -209,7 +210,9 @@ type LogTag = 'monster' | 'item' | 'damage' | 'heal' | 'dice' | 'node' | 'clue'
 ### FX 소비 규약 — 로그 스트림이 연출의 단일 사실 소스다 (ali-0804c 합의)
 
 별도 FxEvent 채널은 없다. 스토어는 사실(로그)만 방출하고, **어떤 연출로 표현할지의
-매핑은 UI(GameScreen) 소유**다.
+매핑은 UI(GameScreen) 소유**다. 표시 계층 사양의 정본은 **docs/DISPLAY-SPEC.md**이며,
+소비 구현은 발화 재생기(`src/components/game/narration/`)와 매핑 테이블
+(`src/components/game/fx/logFx.ts`)이다 — 이 절은 그 둘이 읽는 **스토어 쪽 계약**만 정의한다.
 
 - **구조화 데이터의 의미** (어떤 연출로 쓸지는 전적으로 UI 소유 — 여기는 해석 정의만):
   - `dice.check` = 굴림 상세 (kind/roll/modifier/total/dc/success). 모든 kind에서
@@ -221,25 +224,54 @@ type LogTag = 'monster' | 'item' | 'damage' | 'heal' | 'dice' | 'node' | 'clue'
   - `damage.amount` = 피해량, `damage.target` = **피해를 받은 쪽** ('player' | 'monster')
   - `heal.amount` = **실제 회복량** — 현재 HP 표시 토큰에는 amount가 없다 (절대 HP와
     혼동 방지)
+  - `heal.stat` = 능력치 영구 상승 (RULES.md 7절 stat 아이템). 같은 heal 태그를 쓰지만
+    **HP가 아니다** — 회복 연출·HP 미터 반영에 섞으면 안 된다 (stat 동봉 여부가 분기 근거)
   - GM stateChanges로 인한 HP 변동(설득의 대가·보상)도 damage/heal 토큰 라인으로
     방출된다 — 클램프 반영된 실제 변화량
   - `text`는 렌더 폴백 — 구조화 데이터를 안 써도 줄은 항상 읽힌다
-- **cue** = 토큰으로 못 나르는 사실:
-  - `{ type: 'verdict', verdict }` = 이 줄이 GM 판정 서술이고 그 판정이 approve/reject
-    였다는 사실. 재판단으로 최종 거절로 뒤집히면 마지막 거절 안내 줄에 reject cue가
-    따로 붙는다 (첫 줄 cue는 최초 판정)
-  - `{ type: 'boss-intro' }` = 이 줄이 보스 등장 서술이라는 사실
-  - `{ type: 'trap-found' }` = 이 줄이 함정 발견이라는 사실. 지각 판정 폐지로 굴림
-    토큰이 없어 이 cue가 함정 돌입의 유일한 계기다 (RULES.md 5절)
-  - 설득 판정은 별도 판정 라인(dice 토큰 포함)으로 방출된다
+- **cue** = 토큰으로 못 나르는 사실 — "이 줄이 무슨 사건인가". 10종이며 **한 줄에 하나뿐**이다
+  (`src/core/log.ts` `LogCue`, 신설 4종은 DISPLAY-SPEC 5절 확정 2026-08-08):
+
+  | cue | 이 줄이 무엇인가 | 비고 |
+  |---|---|---|
+  | `{ verdict }` | GM 판정 서술 + approve/reject | 재판단으로 최종 거절이면 마지막 안내 줄에 reject가 따로 붙는다 (첫 줄 cue는 최초 판정) |
+  | `{ boss-intro }` | 보스 등장 서술 | 도착 서술을 겸한다 (씬 렌더 경계) |
+  | `{ trap-found }` | 함정 발견 | 지각 판정 폐지로 굴림 토큰이 없어 **돌입의 유일한 계기** (RULES.md 5절). 도착 서술을 겸한다 |
+  | `{ item-gain }` | 이 줄의 item 토큰이 인벤토리에 실제로 들어왔다 | GM stateChanges 지급 경로도 이 cue로 방출된다 |
+  | `{ note-gain }` | 이 줄의 clue 토큰이 노트에 실제로 기록됐다 | |
+  | `{ teleport }` | GM teleport의 위치 변경 서술 | 같은 노드 재진입 포함 |
+  | `{ arrival }` | 도착 장소 묘사 | **씬 렌더 경계** — 여러 줄이면 마지막 줄에만. 빈 노드 앰비언트도 스토어가 방출한다 |
+  | `{ floor, floor: 1\|2\|3 }` | 층 이동 + 도착 층 | |
+  | `{ encounter-start, monsterId }` | 전투 개시 + 상대 | **전투 전용** — 함정은 `trap-found`, 보스는 `boss-intro`가 맡는다 |
+  | `{ defeat, monsterId, hpLoss }` | 처치 + 이번 처치로 **실제 감소한** HP | `hpLoss`는 미터 역보정 상한 (오버킬 막타의 원시 피해로 되감으면 체력바가 피격 전 너머로 차오른다) |
+
+  - **페이로드는 사실만, 최소 필드로**: 표시 문구(층 이름·몬스터 이름)는 UI가 상태에서
+    조회한다 — `FLOOR_NAMES[floor]`, `game.monsters[id].persona.name`. cue는 표기를 나르지 않는다.
+  - **상태 조회로 대신할 수 없는 값만 싣는다**: 발화는 지연 재생되므로 재생 시점의
+    "지금 상태"(`game.currentFloor`·`combat.monsterId`)는 그 줄의 사실과 어긋난다.
+    `defeat.hpLoss`는 UI가 알 수조차 없다 (스토어 HP는 이미 0).
+  - **`cue === undefined`를 판정 근거로 삼지 말 것**: "cue가 없으면 수치 라인" 같은
+    조건은 신설 cue가 붙는 순간 오분류한다. 부착·경계 판정은 **cue 목록을 명시적으로
+    열거**한다 (DISPLAY-SPEC 5절 — `isAttachmentLine`·`ARRIVAL_CUES`가 그 형태다).
+  - 설득 판정은 별도 판정 라인(dice 토큰 포함)으로 방출된다 — cue 불요.
+  - 판정·피해·회복 연출은 토큰(check·amount·target·stat)에서 매핑한다 — cue 불요.
 - **소비 포인터**: `id`는 세션 내 전역 단조 증가라(새 게임·로드에도 리셋되지 않음)
-  마지막 소비 id 이후의 diff만 FX 큐에 넣으면 된다. **포인터 초기값·리셋 기준은
+  마지막 소비 id 이후의 diff만 발화 재생기에 공급하면 된다. **포인터 초기값·리셋 기준은
   스토어의 `fxCutoffId`** — `id ≤ fxCutoffId`인 로그는 백로그로 간주하고 재생하지
   않는다. 스토어가 새 게임·로드 시점에 갱신하며, 경계를 재발동 로그 방출 전에 긋기
   때문에 로드가 재발동시킨 인카운터 로그(보스 등장·함정 판정)의 FX는 보존된다.
   ("현재 마지막 id로 리셋"하면 로드 재발동 연출이 삼켜진다 — 반드시 fxCutoffId 기준)
-- 나머지 연출 계기(인카운터 돌입·층 전환·엔딩 등)는 selectPhase·게임 상태 diff로
-  유도한다 — 로그 텍스트 패턴 매칭은 금지 (문구는 바뀔 수 있다).
+- **사건 계기는 전부 로그에서 온다 — 상태 diff 추론은 폐지됐다** (DISPLAY-SPEC 4절,
+  2026-08-08). 이동·층 전환·인카운터 돌입·처치를 게임 상태 diff로 유도하던 경로는
+  신설 cue 4종으로 대체됐다: 상태 diff는 방출 순서를 모르기 때문에 같은 커밋에 쌓인
+  사건들의 재생 순서가 로그 순서와 어긋난다. **방출 순서 = 발화 순서 = 표시 순서**이고,
+  스토어는 사실과 순서만 책임진다.
+  - 상태(`selectPhase`·HP·인벤토리)는 **지금 무엇을 보여줄지**(스냅샷 표시)의 근거로만
+    쓴다 — 사건의 **계기**로 쓰지 않는다.
+  - 로그 텍스트 패턴 매칭은 여전히 금지 (문구는 바뀐다). 해석은 cue·토큰 구조화
+    데이터로만 한다.
+  - 예외는 이동 암전뿐이다: UI가 이동 인풋 시점에 켠다 (`move` cue는 폐기 — 액션→방출→
+    렌더보다 인풋이 한 박자 빠르고 정확하다). 해제는 `arrival` 계열 cue가 담당한다.
 
 ### 태그 의도 (스타일 방향 참고)
 
