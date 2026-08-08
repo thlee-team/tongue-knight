@@ -261,8 +261,9 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
   //   해석 boss  (보스·균열)     ─┘
   //   페르소나·묘사                      ← 원문만으로 만든다. 처음부터 같이 출발
   //
-  // 프롤로그는 화면에만 쓰이는데 출력의 약 30%를 차지했다. 떼어내면 인카운터가
-  // 그만큼 일찍 출발한다. 무대·보스를 다시 나누는 것은 `quality`가 정한다
+  // 제목·목표·프롤로그는 **아예 만들지 않는다** — 고정 텍스트이고 참고자료로 들어온다
+  // (extraStable). 예전에는 이 셋이 해석 출력의 약 30%를 차지해 인카운터 출발을 늦췄다.
+  // 무대·보스를 다시 나누는 것은 `quality`가 정한다
   // (`splitInterpretation` — 빠른 대신 층 테마와 보스가 서로를 못 본다).
   const baseStable = [
     ...d20StableSections(ruleset),

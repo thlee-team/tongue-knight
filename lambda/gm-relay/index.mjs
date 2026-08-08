@@ -432,7 +432,10 @@ async function refundCall(sid) {
  * 둘은 고칠 자리가 완전히 다르다. write가 read보다 크면 프리픽스가 매번 새로 쓰인다는
  * 뜻이고, 그건 워밍이나 프리픽스 안정성의 문제다.
  *
- * `pnpm logs:usage` 대신 CloudWatch에서 `cache=` 로 필터하면 한 판이 한눈에 들어온다.
+ * 같은 write 값이 여러 번 찍히면 그 배치가 프리픽스를 중복해서 쓰고 있다는 뜻이다 —
+ * 실제로 이 한 줄이 배치 7·7·8건의 중복 write를 드러냈다.
+ *
+ *   aws logs tail /aws/lambda/tongue-knight-gm-relay-dev --since 10m | grep 'cache='
  */
 function logUsage(sid, usage) {
   if (!usage) return
