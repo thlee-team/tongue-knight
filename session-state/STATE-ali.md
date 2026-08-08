@@ -136,9 +136,6 @@ docs/DISPLAY-SPEC.md·decisions/0022·git log. 요지:
   휘발성 오버레이는 수치·아이콘 전용 유지
 
 ## 막힌 것 / 주의
-- **씬 가로 풀블리드는 맥북 실화면 미검증** — 숨김 탭 rAF 동결로 브라우저 자동 검증
-  불가 (계산상 확실: 영역W=스테이지W). ali 실화면 확인 요망 (ef0292a)
 - 검증 팁: 헤드리스(숨김) 탭에서는 rAF가 얼어 framer-motion 전환이 완료되지 않는다 —
   자동 검증 시 MotionGlobalConfig.skipAnimations + 타이머 심 필요 (앱 버그 아님).
   dev 보조: `?skip-anim`·`window.__gameStore`·`window.__uttState` (전부 IS_DEV 게이트)
-- 실제 에셋 투입 시 씬 2× 크롭 범위·몬스터 배치 좌표 재검 필요 (플레이스홀더 기준 구현)
