@@ -62,13 +62,18 @@ export function costOf(c: Call, at: Date = new Date()): number {
 const fmt = (n: number) => n.toLocaleString('en-US')
 
 /**
- * 한 액션 = **호출 한 무리**.
+ * 한 묶음 = **호출 한 무리**. 프록시는 "지금이 자유행동인지 시작 생성인지" 알 수 없어
+ * 호출이 끊긴 자리를 경계로 삼는다.
  *
- * 프록시는 "지금이 자유행동인지 시작 생성인지" 알 수 없다. 대신 호출이 끊긴 자리를
- * 경계로 삼는다 — 시작 생성은 수십 건이 몰려 오고 자유행동은 한두 건이 오다가 조용해진다.
- * 사람이 화면 앞에서 하는 행동이라 그 사이 침묵이 항상 있다.
+ * **이 경계는 어림짐작이다.** 시작 생성은 한 덩어리인데도 중간에 침묵이 생긴다 —
+ * 배치의 첫 항목이 캐시를 세우는 동안 나머지가 기다리므로, 그 사이가 호출 한 번의
+ * 지연(실측 7초 안팎)만큼 빈다. 2.5초로 잡았더니 한 판이 네댓 묶음으로 쪼개져
+ * 묶음별 비용이 판당 비용보다 작게 보였다 (Codex 리뷰 P1).
+ *
+ * 그래서 두 가지를 함께 한다: 창을 그 지연보다 넉넉히 잡고, **누적 합계를 따로 센다.**
+ * 묶음은 참고용이고 판당 비용의 정본은 누적이다 — 어림짐작에 예산 판단을 맡기지 않는다.
  */
-const QUIET_MS = 2_500
+const QUIET_MS = 20_000
 
 /** 파싱 실패를 알릴 때 본문 앞부분을 이만큼 보여준다 */
 const PEEK = 80
@@ -77,6 +82,8 @@ export function createUsageMeter() {
   let batch: Call[] = []
   let timer: ReturnType<typeof setTimeout> | null = null
   let warned = false
+  /** dev 서버가 뜬 뒤 전부 — 묶음이 어떻게 쪼개지든 이 값은 맞는다 */
+  const total = { calls: 0, usd: 0, write: 0, read: 0 }
 
   function flush() {
     timer = null
@@ -95,14 +102,20 @@ export function createUsageMeter() {
       { model: calls[0].model, input: 0, write: 0, read: 0, output: 0 },
     )
     const usd = calls.reduce((n, c) => n + costOf(c), 0)
+    total.calls += calls.length
+    total.usd += usd
+    total.write += sum.write
+    total.read += sum.read
     const price = PRICES[Object.keys(PRICES).find((k) => sum.model.startsWith(k)) ?? '']
     const intro = price?.intro && rateAt(price, new Date()).intro ? ` (도입가 · ${price.intro.until}까지)` : ''
 
     console.log(
-      `\n[gm-usage] 액션 종료 — 호출 ${calls.length}건 · ${sum.model}\n` +
+      `\n[gm-usage] 묶음 종료 — 호출 ${calls.length}건 · ${sum.model}\n` +
         `  입력  순수 ${fmt(sum.input)} · 캐시쓰기 ${fmt(sum.write)} · 캐시읽기 ${fmt(sum.read)}\n` +
         `  출력  ${fmt(sum.output)}\n` +
-        `  람다(API 키)였다면 ≈ $${usd.toFixed(4)}${intro}\n`,
+        `  람다(API 키)였다면 ≈ $${usd.toFixed(4)}${intro}\n` +
+        `  ── 누적 ${total.calls}건 · $${total.usd.toFixed(4)} ` +
+        `(쓰기 ${fmt(total.write)} / 읽기 ${fmt(total.read)}) ──\n`,
     )
   }
 

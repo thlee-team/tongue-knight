@@ -502,9 +502,15 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
         aux: { task: 'persona', ids: [skeleton.boss.id] },
         validators: [completeCoverage('personas', 'monsterId'), personaTraitsValid()],
         remember: false,
-        transform: (v) => ({
-          personas: keepRequested((v as { personas?: PersonaOut[] }).personas, 'monsterId', [skeleton.boss.id]),
-        }),
+        transform: (v) => {
+          const personas = keepRequested((v as { personas?: PersonaOut[] }).personas, 'monsterId', [skeleton.boss.id])
+          // **이름은 해석 결과로 덮어쓴다.** 프롬프트로 "그대로 따르라"고만 하면 모델이
+          // 번역·변형하거나 새로 지을 수 있고, 그러면 brief.boss와 personas[boss]가 다시
+          // 서로 다른 보스를 가리킨다 (Codex 리뷰 P1). 이름은 해석이 이미 정한 값이라
+          // 물어볼 것이 없다 — 검증으로 반려하면 재요청만 쓰고 결과는 같다.
+          for (const p of personas) if (core?.boss?.name) p.name = core.boss.name
+          return { personas }
+        },
       })
     : null
 
