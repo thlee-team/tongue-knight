@@ -106,6 +106,24 @@ describe('모델 능력 분기', () => {
     expect(calls[0].params.output_config).toMatchObject({ effort: 'low' })
   })
 
+  // 이 세대는 thinking을 **생략하면 기본값이 adaptive**다. 그래서 "안 보낸다"로는
+  // 꺼지지 않고, 껐다고 믿는 자리가 조용히 켜진 채 돈다 — 시작 생성 지연·비용으로만
+  // 드러난다. 끌 때는 disabled를 명시해야 한다
+  it('thinking을 끄면 disabled를 명시한다 — 생략은 켜진 것과 같다', async () => {
+    const { client, calls } = fakeClient()
+    await createAnthropicDriver({ client, model: 'claude-sonnet-5' }).send({ ...base, thinking: false })
+
+    expect(calls[0].params.thinking).toEqual({ type: 'disabled' })
+  })
+
+  // Fable·Mythos는 사고를 끌 수 없어 disabled가 400이다 — 생략해야 한다
+  it('사고를 끌 수 없는 모델에는 disabled를 보내지 않는다', async () => {
+    const { client, calls } = fakeClient()
+    await createAnthropicDriver({ client, model: 'claude-fable-5' }).send({ ...base, thinking: false })
+
+    expect(calls[0].params.thinking).toBeUndefined()
+  })
+
   it('스키마를 주면 format이 실리고 name은 넣지 않는다 — name은 400이다', async () => {
     const { client, calls } = fakeClient()
     const schema = { type: 'object', properties: {} }
