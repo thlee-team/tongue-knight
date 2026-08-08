@@ -42,4 +42,24 @@ describe('람다(API 키) 비용 유추', () => {
   it('모르는 모델은 0을 낸다 — 틀린 단가로 추정하느니 침묵한다', () => {
     expect(costOf(call({ model: 'gpt-9', input: 1_000_000 }))).toBe(0)
   })
+
+  // 도입가는 만료된다. 값만 박아 두면 그날 이후로 조용히 33% 낮게 잡는다 —
+  // 비용을 재려고 만든 도구가 비용을 틀리게 말하는 것이 가장 나쁘다
+  describe('도입가 만료', () => {
+    const 백만 = call({ input: 1_000_000 })
+
+    it('만료일 당일까지는 도입가', () => {
+      expect(costOf(백만, new Date('2026-08-31T12:00:00Z'))).toBeCloseTo(2, 6)
+    })
+
+    it('만료 다음 날부터 정가', () => {
+      expect(costOf(백만, new Date('2026-09-01T00:00:00Z'))).toBeCloseTo(3, 6)
+    })
+
+    it('도입가가 없는 모델은 날짜와 무관하다', () => {
+      const opus = call({ model: 'claude-opus-5', input: 1_000_000 })
+      expect(costOf(opus, new Date('2026-01-01T00:00:00Z'))).toBeCloseTo(5, 6)
+      expect(costOf(opus, new Date('2027-01-01T00:00:00Z'))).toBeCloseTo(5, 6)
+    })
+  })
 })

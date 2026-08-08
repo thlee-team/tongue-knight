@@ -10,12 +10,32 @@
 // 로컬과 람다의 차이는 OAuth system 접두 한 문장(약 15토큰)뿐이고, 그것도 프리픽스가
 // 캐시되면 read로 붙는다 — 유추값을 흔들 크기가 아니다.
 
-/** API 키 기준 단가 ($/MTok). 도입가는 만료일을 함께 적는다 — 지나면 값이 조용히 틀린다 */
-const PRICES: Record<string, { input: number; output: number; note?: string }> = {
+interface Price {
+  input: number
+  output: number
+  /** 한시 도입가 — 만료일이 지나면 위 정가로 돌아간다 */
+  intro?: { until: string; input: number; output: number }
+}
+
+/**
+ * API 키 기준 단가 ($/MTok).
+ *
+ * 도입가는 **날짜로 가른다.** 값만 박아 두면 만료일이 지난 뒤에도 그 값을 쓰면서
+ * 조용히 낮게 잡는다 — 비용을 재려고 만든 도구가 비용을 틀리게 말하는 것이 가장 나쁘다.
+ */
+const PRICES: Record<string, Price> = {
   'claude-opus-5': { input: 5, output: 25 },
-  'claude-sonnet-5': { input: 2, output: 10, note: '도입가 · 2026-08-31 이후 3/15' },
+  'claude-sonnet-5': { input: 3, output: 15, intro: { until: '2026-08-31', input: 2, output: 10 } },
   'claude-sonnet-4-6': { input: 3, output: 15 },
   'claude-haiku-4-5': { input: 1, output: 5 },
+}
+
+/** 그 시점에 유효한 단가 */
+function rateAt(p: Price, at: Date): { input: number; output: number; intro: boolean } {
+  if (p.intro && at <= new Date(`${p.intro.until}T23:59:59Z`)) {
+    return { input: p.intro.input, output: p.intro.output, intro: true }
+  }
+  return { input: p.input, output: p.output, intro: false }
 }
 
 /** 캐시 쓰기는 1.25배, 읽기는 0.1배로 청구된다 */
@@ -31,11 +51,12 @@ export interface Call {
 }
 
 /** 이 호출이 **API 키 경로였다면** 들었을 비용($). 모르는 모델이면 0 */
-export function costOf(c: Call): number {
+export function costOf(c: Call, at: Date = new Date()): number {
   const p = PRICES[Object.keys(PRICES).find((k) => c.model.startsWith(k)) ?? '']
   if (!p) return 0
+  const rate = rateAt(p, at)
   const input = c.input + c.write * CACHE_WRITE + c.read * CACHE_READ
-  return (input * p.input + c.output * p.output) / 1_000_000
+  return (input * rate.input + c.output * rate.output) / 1_000_000
 }
 
 const fmt = (n: number) => n.toLocaleString('en-US')
@@ -75,12 +96,13 @@ export function createUsageMeter() {
     )
     const usd = calls.reduce((n, c) => n + costOf(c), 0)
     const price = PRICES[Object.keys(PRICES).find((k) => sum.model.startsWith(k)) ?? '']
+    const intro = price?.intro && rateAt(price, new Date()).intro ? ` (도입가 · ${price.intro.until}까지)` : ''
 
     console.log(
       `\n[gm-usage] 액션 종료 — 호출 ${calls.length}건 · ${sum.model}\n` +
         `  입력  순수 ${fmt(sum.input)} · 캐시쓰기 ${fmt(sum.write)} · 캐시읽기 ${fmt(sum.read)}\n` +
         `  출력  ${fmt(sum.output)}\n` +
-        `  람다(API 키)였다면 ≈ $${usd.toFixed(4)}${price?.note ? `  (${price.note})` : ''}\n`,
+        `  람다(API 키)였다면 ≈ $${usd.toFixed(4)}${intro}\n`,
     )
   }
 

@@ -360,7 +360,7 @@ describe.runIf(wants('world'))('월드빌드 파이프라인', () => {
     report('월드빌드', [
       `총 ${s.elapsedMs}ms · 호출 ${s.calls}회 · 폴백 ${s.fallbacks}`,
       `토큰 in ${s.inputTokens} / out ${s.outputTokens} / 캐시읽기 ${s.cacheReadTokens}`,
-      `제목: ${result.brief?.title ?? '(해석 실패)'}`,
+      `보스: ${result.brief?.boss.name ?? '(해석 실패)'}`,
       `페르소나 ${result.personas.length} · 인카운터 ${result.encounters.length} · 묘사 ${result.descriptions.length} · 단서 ${result.clues.length}`,
       `정합성 문제 ${result.issues.length}`,
       ...result.issues.slice(0, 10).map((i) => `  ✗ [${i.code}] ${i.field ?? ''} ${i.detail}`),
