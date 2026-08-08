@@ -7,7 +7,7 @@
 import type { FxEvent } from '../fx/fxEvents'
 import { fxDuration } from '../fx/fxEvents'
 // 음소거는 BGM과 공유한다 — 사용자에게 "소리"는 하나다 (audioMute)
-import { isAudioMuted } from './audioMute'
+import { isAudioMuted, subscribeAudioMuted } from './audioMute'
 import diceRoll from '@/assets/sfx/dice_roll.wav'
 import checkSuccess from '@/assets/sfx/check_success.wav'
 import checkFail from '@/assets/sfx/check_fail.wav'
@@ -67,8 +67,15 @@ async function ensureContext(): Promise<AudioContext | null> {
   if (ctx === null) {
     ctx = new AudioContext()
     master = ctx.createGain()
-    master.gain.value = MASTER_VOLUME
+    // 음소거는 **마스터 게인**으로 건다 — 재생 시작 시점만 보고 거르면 이미 시작된
+    // 루프(경고·계단 durationMs)나 예약된 반복(발걸음 5연타)이 끝까지 울려서 토글
+    // 표시와 실제 소리가 어긋난다 (Codex 리뷰 P2 PR #65). playSfx의 조기 반환은
+    // 새 노드를 만들지 않기 위한 것으로 그대로 둔다 — 둘은 다른 층위다
+    master.gain.value = isAudioMuted() ? 0 : MASTER_VOLUME
     master.connect(ctx.destination)
+    subscribeAudioMuted((muted) => {
+      if (master) master.gain.value = muted ? 0 : MASTER_VOLUME
+    })
     // 전량 선로드 — 합계 ~570KB. 첫 재생의 디코드 지연(소리 밀림)을 없앤다
     void Promise.all(
       (Object.keys(SFX_URLS) as SfxName[]).map(async (name) => {
