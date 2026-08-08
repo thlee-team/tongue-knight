@@ -12,6 +12,7 @@ import {
   countSentences,
   d20GmValidators,
   d20RichValidators,
+  LENGTH_REJECT_FACTOR,
   type AdjudicationLike,
 } from '@tongue-knight/prompt-engine/presets/d20'
 import type { ValidatorContext, Violation } from '@tongue-knight/prompt-engine'
@@ -593,16 +594,21 @@ describe('LORE.md 7절 — 서술 길이·메타 발언', () => {
     expect(countSentences('  ')).toBe(0)
   })
 
-  it(`평상시 ${R.narration.maxSentences}문장 상한 경계`, () => {
-    for (let n = 1; n <= R.narration.maxSentences + 3; n++) {
+  // 상한 자체는 그대로다(프롬프트가 요구하고, 화면에 나가기 전 transform이 잘라낸다).
+  // **반려 문턱만** 상한의 2배로 뒀다 (khai 결정 2026-08-08, LENGTH_REJECT_FACTOR).
+  // 한두 문장 넘었다고 반려하면 재요청이 임계 경로에 얹히고, 그것도 실패하면 그 항목을
+  // 통째로 잃어 하드코딩 문구가 나간다 — 잘라내면 그만인 것에 치를 대가가 아니다.
+  it(`평상시 ${R.narration.maxSentences}문장 — 반려는 ${LENGTH_REJECT_FACTOR}배 초과부터`, () => {
+    const reject = R.narration.maxSentences * LENGTH_REJECT_FACTOR
+    for (let n = 1; n <= reject + 2; n++) {
       const narration = Array.from({ length: n }, (_, i) => `문장${i}이다.`).join(' ')
       const c = codes({
         verdict: 'approve',
         narration,
         diceRoll: { required: true, stat: 'tongue', dc: 12 },
       })
-      if (n <= R.narration.maxSentences) expect(c, `${n}문장`).not.toContain('TONE_TOO_LONG')
-      else expect(c, `${n}문장`).toContain('TONE_TOO_LONG')
+      if (n <= reject) expect(c, `${n}문장 — 잘라내기가 담당한다`).not.toContain('TONE_TOO_LONG')
+      else expect(c, `${n}문장 — 심각한 초과`).toContain('TONE_TOO_LONG')
     }
   })
 

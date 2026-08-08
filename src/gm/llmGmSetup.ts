@@ -20,7 +20,14 @@ import {
   type AnthropicLike,
   type PromptEngine,
 } from '@tongue-knight/prompt-engine'
-import { d20Skills, d20StableSections } from '@tongue-knight/prompt-engine/presets/d20'
+import {
+  d20Skills,
+  d20StableSections,
+  qualityPolicy,
+  qualityProfile,
+  qualityRoutes,
+  type QualityLevel,
+} from '@tongue-knight/prompt-engine/presets/d20'
 import worldText from '../../prompts/world.md?raw'
 import scenarioSample from '../../prompts/scenario-sample.md?raw'
 import { TONGUE_KNIGHT_RULESET as RULESET } from './ruleset'
@@ -32,8 +39,32 @@ import type { GmProgress } from './gmClientFactory'
 /** 기본 시나리오 — 파일 머리의 설명 주석은 프롬프트에 넣지 않는다 */
 const SCENARIO = scenarioSample.replace(/^<!--[\s\S]*?-->\s*/, '').trim()
 
-/** ray 속도 실측 구성(PR #31)의 모델 — VITE_GM_MODEL로 덮어쓸 수 있다 (비밀 아님) */
-const MODEL = (import.meta.env.VITE_GM_MODEL as string | undefined) || 'claude-sonnet-5'
+/**
+ * 정확도 레벨 — **엔진과 월드빌드 양쪽에 같은 값을 건다.**
+ *
+ * 예전에는 buildWorld에만 걸려 chunkSize·해석 분할만 레벨을 따랐고, 엔진 정책
+ * (재요청·동시성·제한 시간·헤지)은 하드코딩된 다른 값이었다. 그래서 프로필이
+ * 실측으로 정해 둔 `maxRetries: 2`가 운영에 적용되지 않았다 — 그 주석이 적어 둔
+ * "1회로는 4판 중 1판이 항목 하나를 잃었다"가 그대로 새고 있었다.
+ */
+const QUALITY: QualityLevel = 'balanced'
+
+/**
+ * 모델은 **두 축으로 나눈다** (khai 결정, 2026-08-08). 성격이 다르기 때문이다:
+ *
+ *   world  시작 생성 — 수십 호출이 한 번에 나가고, 그 결과가 판 전체의 재료가 된다.
+ *          싼 모델로 바꾸면 비용은 크게 줄지만 페르소나·인카운터가 평평해진다
+ *   turn   판정 — 짧고 잦다. 플레이어가 매번 기다리므로 지연이 그대로 체감된다
+ *
+ * 개발 중에 시작 생성만 싼 모델로 돌려보는 식으로 따로 잡을 수 있어야 한다.
+ * 기본값은 둘 다 sonnet — ray 속도 실측 구성(PR #31, 턴 8.9초)이다.
+ *
+ * **중계의 ALLOWED_MODELS 안에 있어야 한다** — 밖이면 거부가 아니라 목록 첫 모델로
+ * 조용히 대체된다 (lambda/gm-relay/index.mjs).
+ */
+const DEFAULT_MODEL = 'claude-sonnet-5'
+const MODEL_WORLD = (import.meta.env.VITE_GM_MODEL_WORLD as string | undefined) || DEFAULT_MODEL
+const MODEL_TURN = (import.meta.env.VITE_GM_MODEL_TURN as string | undefined) || DEFAULT_MODEL
 
 function createEngine(baseURL: string, needsSession: boolean): PromptEngine {
   // OAuth 자격증명은 전용 system 접두가 필요하다. 누가 붙이는지가 중계 종류에 따라 다르다:
@@ -54,19 +85,19 @@ function createEngine(baseURL: string, needsSession: boolean): PromptEngine {
   }) as unknown as AnthropicLike
 
   return createPromptEngine({
-    driver: createAnthropicDriver({ client, model: MODEL, maxTokens: 8000, authMode }),
+    // 라우팅이 kind마다 모델을 고르므로 여기 값은 어디에도 걸리지 않은 kind의 기본값이다
+    driver: createAnthropicDriver({ client, model: MODEL_TURN, maxTokens: 8000, authMode }),
     stable: [...d20StableSections(RULESET), { id: 'world', title: '세계관', body: worldText }],
     skills: d20Skills(RULESET),
     routes: [
-      // 시작 생성은 **사고를 끈다** (khai 결정). 스키마가 형식을 강제하고 프롬프트가
-      // 개수·길이를 못박는 생성이라 다단 추론이 필요한 자리가 아닌데, 호출이 수십 건이라
-      // 사고 토큰이 시작 지연·비용에 그대로 얹힌다
-      kindRule('worldbuild', ['world'], { effort: 'medium', maxTokens: 8000, thinking: false }),
-      // 엔딩은 한 판의 서사를 회수하는 한 번뿐인 글이라 사고를 남긴다
-      kindRule('craft', ['epilogue'], { effort: 'medium', maxTokens: 8000 }),
-      kindRule('turn', ['turn', 'combat', 'boss'], { effort: 'low', maxTokens: 2000 }),
+      // **프로필보다 앞에 둔다** — resolveRoute는 첫 매칭을 쓴다.
+      // 엔딩은 한 판의 서사를 회수하는 한 번뿐인 글이라 사고를 남긴다 (khai 결정).
+      // 시작 생성의 사고를 끄는 것은 프로필이 이미 그렇게 정해 두었다 (craft.thinking)
+      // 에필로그는 판정이 아니라 **글쓰기**다 — 시작 생성과 같은 모델을 쓴다
+      kindRule('epilogue', ['epilogue'], { model: MODEL_WORLD, effort: 'medium', thinking: true, maxTokens: 8000 }),
+      ...qualityRoutes(qualityProfile(QUALITY), { craft: MODEL_WORLD, turn: MODEL_TURN }),
     ],
-    policy: { maxRetries: 1, concurrency: 8 },
+    policy: qualityPolicy(QUALITY),
     onUnstable: 'throw',
   })
 }
@@ -95,6 +126,7 @@ function makeClient(engine: PromptEngine, gameNo: number, onProgress?: GmProgres
     ruleset: RULESET,
     scenario: SCENARIO,
     sessionId: `game-${gameNo}`,
+    quality: QUALITY,
     chunkSize: 1,
     onProgress,
   })

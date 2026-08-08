@@ -3,6 +3,7 @@ import { loadEnv } from 'vite'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { createUsageMeter } from './vite/usageMeter'
 
 // GitHub Pages는 https://<org>.github.io/tongue-knight/ 하위 경로로 서빙됨
 export default defineConfig(({ mode, command }) => {
@@ -17,6 +18,7 @@ export default defineConfig(({ mode, command }) => {
   // OAuth 토큰(sk-ant-oat/ort)은 API 키와 전송 방식이 다르다 — Bearer + beta 헤더
   // (packages/prompt-engine/src/provider/anthropic-auth.ts)
   const isOauth = credential.startsWith('sk-ant-oat') || credential.startsWith('sk-ant-ort')
+  const meter = createUsageMeter()
 
   return {
     plugins: [react(), tailwindcss()],
@@ -51,6 +53,15 @@ export default defineConfig(({ mode, command }) => {
               changeOrigin: true,
               rewrite: (p) => p.replace(/^\/gm-relay/, ''),
               configure(proxy) {
+                // 상류 응답의 usage를 읽어 **람다였다면 얼마일지**를 터미널에 찍는다.
+                // 개발 중에는 local(구독)로 부담 없이 돌리고, 배포는 람다(API 키)라
+                // 크레딧을 태운다 — 로컬 실측으로 그쪽 비용을 유추할 수 있어야 한다.
+                // 본문은 **엿보기만** 한다. 파이프는 그대로 두므로 응답은 손대지 않는다
+                proxy.on('proxyRes', (proxyRes) => {
+                  const chunks: Buffer[] = []
+                  proxyRes.on('data', (c: Buffer) => chunks.push(c))
+                  proxyRes.on('end', () => meter.record(Buffer.concat(chunks).toString('utf8')))
+                })
                 proxy.on('proxyReq', (proxyReq, req, res) => {
                   // loopback 전용 — `--host`로 LAN에 열려도 타 기기는 이 중계를 못 쓴다.
                   // 자격증명 주입 전에 자르므로 거부된 요청은 키 근처에도 못 간다 (Codex 리뷰 P1)
@@ -73,6 +84,9 @@ export default defineConfig(({ mode, command }) => {
                   proxyReq.removeHeader('referer')
                   proxyReq.removeHeader('cookie')
                   proxyReq.removeHeader('anthropic-dangerous-direct-browser-access')
+                  // 압축을 끈다 — 계측기가 본문을 읽어야 한다. 압축된 채로 오면 파싱이
+                  // 실패하고 사용량이 통째로 사라진다 (로컬 왕복이라 대역폭은 무의미)
+                  proxyReq.setHeader('accept-encoding', 'identity')
                   for (const name of proxyReq.getHeaderNames()) {
                     if (name.startsWith('sec-')) proxyReq.removeHeader(name)
                   }

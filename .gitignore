@@ -39,3 +39,5 @@ yarn-error.log*
 
 # claude code 개인 설정 (공유 설정은 .claude/settings.json)
 .claude/settings.local.json
+# 실측 산출물 (MEASURE=1) — 생성물 품질 검수용, 커밋하지 않는다
+/.measure

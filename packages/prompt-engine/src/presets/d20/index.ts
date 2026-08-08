@@ -54,6 +54,7 @@ export {
   verdictRollConsistency,
   completeCoverage,
   d20RichValidators,
+  LENGTH_REJECT_FACTOR,
   difficultyMatchesDc,
   leverageSane,
   outcomesDeclared,

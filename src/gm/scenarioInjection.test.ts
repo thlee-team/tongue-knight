@@ -100,8 +100,9 @@ describe('룰셋 주입 — 같은 응답이 룰셋에 따라 다르게 판정�
     )
   })
 
+  // 반려 문턱은 상한의 2배다 (LENGTH_REJECT_FACTOR) — 룰셋이 다르면 그 2배 지점도 다르다
   it('서술 길이 상한이 룰셋을 따른다', () => {
-    const narration = Array.from({ length: 6 }, (_, i) => `문장${i}이다.`).join(' ')
+    const narration = Array.from({ length: 9 }, (_, i) => `문장${i}이다.`).join(' ')
     const response = { verdict: 'approve', narration, diceRoll: { required: true, stat: 'tongue', dc: 12 } }
     expect(runValidators(response, d20GmValidators(TK), ctx).map((v) => v.code)).toContain('TONE_TOO_LONG')
 

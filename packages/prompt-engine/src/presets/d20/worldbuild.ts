@@ -29,6 +29,7 @@ import {
   countSentences,
   d20RichValidators,
   diceRollWithinRuleset,
+  LENGTH_REJECT_FACTOR,
   personaTraitsValid,
   trimSentences,
   verdictRollConsistency,
@@ -280,10 +281,10 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
   const descriptions: DescriptionOut[] = []
   const clues: ClueOut[] = []
 
-  const monsterChunks = chunk(
-    [...skeleton.monsters, { id: skeleton.boss.id, floor: skeleton.floors }],
-    chunkSize,
-  )
+  // **보스는 여기 없다.** 1단계는 해석 전에 출발하므로 확정된 보스 이름·믿음·균열을
+  // 모른다 — 그대로 만들게 두면 brief.boss와 이름이 다른 보스가 두 명 생긴다
+  // (실측: 곤작 대덕대덕 vs 고르독, 그린톤 vs 굴대). 보스는 2단계에서 만든다.
+  const monsterChunks = chunk(skeleton.monsters, chunkSize)
   const encounterChunks = chunk(skeleton.encounters, chunkSize)
   const descriptionChunks = chunk(skeleton.descriptions, chunkSize)
 
@@ -407,7 +408,7 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
             return nodes.flatMap((n) =>
               (n.steps ?? []).flatMap((s, i) => {
                 const count = countSentences(s)
-                return count > ruleset.narration.maxSentencesEvent
+                return count > ruleset.narration.maxSentencesEvent * LENGTH_REJECT_FACTOR
                   ? [{
                       code: 'WB_STEP_TOO_LONG',
                       field: `${n.nodeId}.steps[${i}]`,
@@ -424,6 +425,20 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
       transform: (v) => {
         const nodes = keepRequested((v as { nodes?: DescriptionOut[] }).nodes, 'nodeId', group.map((d) => d.nodeId))
         for (const n of nodes) {
+          // **단계 수가 넘치면 앞에서부터 요청한 만큼만 쓴다.** 문장 수와 같은 근거다 —
+          // 묘사 체인은 앞에서부터 읽히므로 뒤를 덜어내도 앞이 성립한다.
+          //
+          // 반려하면 재요청 한 번이 시작 생성의 임계 경로에 얹히고, 그것도 실패하면
+          // **그 노드를 통째로 잃어** 게임 내내 하드코딩 문구가 나간다. 실제로 haiku
+          // 한 판에서 4개 노드가 이렇게 날아갔다 — 내용은 멀쩡했고 개수만 넘쳤다
+          // (요청 1단계에 4단계 생성, 2026-08-08).
+          //
+          // 모자란 쪽은 잘라낼 수 없으니 그대로 반려한다 — 없는 단계를 지어낼 수는 없다.
+          const want = group.find((g) => g.nodeId === n.nodeId)?.steps
+          if (want !== undefined && Array.isArray(n.steps) && n.steps.length > want) {
+            progress('craft-trim', `${n.nodeId}을 ${want}단계로 줄임 (${n.steps.length}단계 생성)`)
+            n.steps = n.steps.slice(0, want)
+          }
           // 길이 초과는 반려가 아니라 잘라낸다 — 인카운터 intro와 같은 근거 (아래 주석).
           // 장면 묘사는 뒤 문장을 덜어내도 앞이 성립한다. 자른 사실은 진행 채널로 알린다
           n.steps = (n.steps ?? []).map((s, i) => {
@@ -467,7 +482,39 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
   const session = craft('wb-craft')
 
   // 앞서 띄운 페르소나·묘사는 이미 진행 중이다. 여기서 함께 기다린다.
-  const [personaResults, descriptionResults, encounterResults, clueResult] = await Promise.all([
+  /**
+   * 보스 페르소나 — **해석 결과를 아는 세션에서** 만든다.
+   *
+   * 안정 구간에 이번 판의 보스(이름·역할·믿음·균열)가 들어 있으므로, 이름이 어긋나지
+   * 않고 성격·약점도 그 균열과 같은 이야기를 한다. 1단계에서 만들면 둘 다 안 된다.
+   */
+  const bossPersonaPromise = core
+    ? session.ask<{ personas: PersonaOut[] }>({
+        kind: 'world' as const,
+        prompt: [
+          '안정 구간의 **보스**를 게임에 쓸 페르소나로 옮겨라. personas 배열은 정확히 1개다.',
+          `monsterId는 "${skeleton.boss.id}"를 쓴다.`,
+          '이름·역할·믿음은 안정 구간에 이미 정해져 있다 — **그대로 따르고 새로 짓지 마라.**',
+          '나머지(원하는 것·약점·말버릇·결함)는 그 믿음과 균열에서 자연스럽게 이어지게 채운다.',
+          'traits(성격 수치 0~10 정수 3축)는 성격 묘사와 정합해야 한다.',
+        ].join('\n'),
+        schema: personaSchema(),
+        aux: { task: 'persona', ids: [skeleton.boss.id] },
+        validators: [completeCoverage('personas', 'monsterId'), personaTraitsValid()],
+        remember: false,
+        transform: (v) => {
+          const personas = keepRequested((v as { personas?: PersonaOut[] }).personas, 'monsterId', [skeleton.boss.id])
+          // **이름은 해석 결과로 덮어쓴다.** 프롬프트로 "그대로 따르라"고만 하면 모델이
+          // 번역·변형하거나 새로 지을 수 있고, 그러면 brief.boss와 personas[boss]가 다시
+          // 서로 다른 보스를 가리킨다 (Codex 리뷰 P1). 이름은 해석이 이미 정한 값이라
+          // 물어볼 것이 없다 — 검증으로 반려하면 재요청만 쓰고 결과는 같다.
+          for (const p of personas) if (core?.boss?.name) p.name = core.boss.name
+          return { personas }
+        },
+      })
+    : null
+
+  const [personaResults, descriptionResults, encounterResults, clueResult, bossPersonaResult] = await Promise.all([
     personaPromise,
     descriptionPromise,
 
@@ -510,7 +557,8 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
               const details = (v as { details?: EncounterOut[] })?.details ?? []
               return details.flatMap((d) => {
                 const n = countSentences(d.intro ?? '')
-                return n > ruleset.narration.maxSentencesEvent
+                // 반려는 심각한 초과만 — 조금 넘친 것은 transform이 잘라낸다
+                return n > ruleset.narration.maxSentencesEvent * LENGTH_REJECT_FACTOR
                   ? [{
                       code: 'WB_INTRO_TOO_LONG',
                       field: `${d.nodeId}.intro`,
@@ -528,7 +576,7 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
               return details.flatMap((d) => {
                 const text = (d.fallback as { narration?: string } | undefined)?.narration ?? ''
                 const n = countSentences(text)
-                return n > ruleset.narration.maxSentences
+                return n > ruleset.narration.maxSentences * LENGTH_REJECT_FACTOR
                   ? [{
                       code: 'TONE_TOO_LONG',
                       field: `${d.nodeId}.fallback.narration`,
@@ -563,6 +611,17 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
               d.intro = cut
             }
             d.fallback = normalizeAdjudication(d.fallback) as Record<string, unknown>
+            // 폴백 서술도 **장면 묘사다** — 위 근거가 그대로 적용된다. intro만 잘라내고
+            // 여기를 반려로 두면, 잘라내면 그만인 한 문장 때문에 노드를 통째로 잃는다
+            // (haiku 한 판에서 실제로 그랬다 — 5문장, 상한 4문장, 2026-08-08)
+            const fb = d.fallback as { narration?: unknown }
+            if (typeof fb.narration === 'string') {
+              const cutFallback = trimSentences(fb.narration, ruleset.narration.maxSentences)
+              if (cutFallback !== fb.narration) {
+                progress('craft-trim', `${d.nodeId}.fallback.narration을 ${ruleset.narration.maxSentences}문장으로 줄임`)
+                fb.narration = cutFallback
+              }
+            }
           }
           return { details }
         },
@@ -590,6 +649,7 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
           }),
         })
       : null,
+    bossPersonaPromise,
   ])
 
   // 실패한 조각은 조용히 사라진다 — 왜 실패했는지 흘려주지 않으면 "생성물이 비었다"만
@@ -627,6 +687,9 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
   collect(encounterResults, 'encounter', (r) => (r as { value?: { details?: EncounterOut[] } }).value?.details, encounters)
   collect(descriptionResults, 'description', (r) => (r as { value?: { nodes?: DescriptionOut[] } }).value?.nodes, descriptions)
   if (clueResult) collect([clueResult], 'clue', (r) => (r as { value?: { clues?: ClueOut[] } }).value?.clues, clues)
+  if (bossPersonaResult) {
+    collect([bossPersonaResult], 'persona-boss', (r) => (r as { value?: { personas?: PersonaOut[] } }).value?.personas, personas)
+  }
   if (failures.length > 0) progress('craft-fail', failures.join(' · '))
 
   progress('craft', `생성 ${Date.now() - started - briefMs}ms`)
