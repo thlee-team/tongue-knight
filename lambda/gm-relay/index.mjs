@@ -60,12 +60,20 @@ const DEFAULT_LIMITS = {
    *
    * **실측(2026-08-08, dev 첫 relay 플레이):** 시작 생성 15호출에 322,527 —
    * 호출당 21.5k가 안정 구간이다. 20만이던 초기 추정치는 시작 생성 도중에 소진됐다.
-   * 200만은 그 실측에 턴·캐시 재생성(프리픽스 TTL 5분)까지 얹은 값이다.
    *
-   * 근본은 캐시 프리픽스 워밍(첫 1건을 먼저 보내고 나머지를 병렬로)이고, 그게 서면
-   * 이 값은 다시 조일 수 있다.
+   * **판당 비용을 재는 것은 이 값이 아니라 `sessionCalls`다.** 둘이 같은 것을 두 번
+   * 재면 낮은 쪽이 먼저 걸리는데, 그 실패는 "정상 플레이인데 폴백"으로 나타나 원인이
+   * 안 보인다(이번 사고가 정확히 그것이다). 그래서 이 값은 정상 플레이 최악보다 위에
+   * 둔다 — 250호출이 전부 캐시 미스여도 250 × 21.5k ≈ 537만이다. 프리픽스 TTL이
+   * 5분이라 플레이어가 뜸을 들이면 미스율은 실제로 오른다.
+   *
+   * 남은 역할은 **거대 프롬프트 공격**이다. 컨텍스트 한도까지 채워 250번 보내면
+   * 2.5억 토큰인데, 여기서 호출당 평균 24k로 묶인다 — 정상 플레이 수준이다.
+   *
+   * 근본은 캐시 프리픽스 워밍(첫 1건을 먼저 보내고 나머지를 병렬로)이다. 그게 서면
+   * 안정 구간 재전송이 사라져 이 값도 `sessionCalls`도 함께 조일 수 있다.
    */
-  sessionInputTokens: 2_000_000,
+  sessionInputTokens: 6_000_000,
 }
 
 /**
@@ -79,6 +87,17 @@ const DEFAULT_LIMITS = {
 for (const [tier, limits] of Object.entries(TIER_LIMITS)) {
   const missing = Object.keys(DEFAULT_LIMITS).filter((k) => !(k in limits))
   if (missing.length) console.warn(`[gm-relay] 등급 상한 누락 tier=${tier} keys=${missing.join(',')} — 기본값 적용`)
+}
+
+/**
+ * 코드에는 있는데 상한 표에 없는 등급을 경고한다.
+ *
+ * 등급 이름은 두 환경변수에 따로 적히므로 오타 하나면 조용히 어긋난다 — `submission`
+ * 코드가 `submision` 상한을 못 찾아 기본값(하루 20세션)으로 떨어지면, 심사용으로
+ * 예약해 둔 40세션이 무효가 된다. 등급을 나눈 이유 자체가 사라지는데 아무 신호도 없다.
+ */
+for (const tier of new Set(Object.values(ACCESS_CODES))) {
+  if (!(tier in TIER_LIMITS)) console.warn(`[gm-relay] 상한 표에 없는 등급 tier=${tier} — 전부 기본값 적용`)
 }
 
 /** 통과시킬 모델. opus를 빼면 주워간 사람이 쓸 값어치가 크게 떨어진다 */
