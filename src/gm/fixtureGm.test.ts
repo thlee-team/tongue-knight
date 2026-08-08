@@ -8,6 +8,7 @@ import { createFixtureGm } from './fixtureGm'
 import { buildGenerateWorldRequest, createMockGm, MOCK_APPROVE_MIN_LENGTH, MOCK_BOSS_DC } from './mockGm'
 import { MOCK_CONTENT } from './fixtures/mockContent'
 import { sanitizeResponse, type MockContentPack } from './fixtureContent'
+import { PROLOGUE } from './prologue'
 import { derivePersuasionTurn, rollPersuasionDice, runEpilogue, startNewGame, submitPersuasion } from './session'
 import { createFreeActionStateFor } from '@/core/freeAction'
 import { moveToNode } from '@/core/exploration'
@@ -159,7 +160,9 @@ describe('fixtureGm — 시작 생성 오버레이', () => {
       for (const clue of request.clues) {
         expect(PACK.clueTexts, `${ctx} ${clue.id}`).toContain(response.clueTexts[clue.id])
       }
-      expect(response.prologue.title, ctx).toBe('캡처 프롤로그')
+      // 프롤로그는 캡처를 재생하지 않는다 — 고정 텍스트가 단일 출처다 (src/gm/prologue.ts,
+      // khai 2026-08-08). 팩에 캡처 프롤로그가 남아 있어도 화면 도입부는 흔들리지 않아야 한다
+      expect(response.prologue.title, ctx).toBe(PROLOGUE.title)
     }
   })
 
