@@ -1,5 +1,7 @@
+import { useRef } from 'react'
 import { motion } from 'framer-motion'
 import { Eye, NotebookPen, X } from 'lucide-react'
+import { useFocusTrap } from '@/lib/useFocusTrap'
 import type { MonsterDetailVM } from './viewModel'
 
 // 노트·살펴보기 — 씬 위 토글 오버레이. 노트는 메뉴바 버튼(N), 살펴보기는 씬 몬스터 클릭.
@@ -43,11 +45,15 @@ interface NoteOverlayProps {
 }
 
 export function NoteOverlay({ notes, onClose }: NoteOverlayProps) {
+  const panelRef = useRef<HTMLDivElement>(null)
+  useFocusTrap(panelRef)
   return (
     <motion.div
       {...overlayMotion}
+      ref={panelRef}
       className="overlay-panel overlay-note"
       role="dialog"
+      aria-modal="true"
       aria-label="노트"
     >
       <OverlayHeader
@@ -75,6 +81,8 @@ interface ExamineOverlayProps {
 
 /** 개체 살펴보기 — 공개 범위는 RULES.md 3절 (이름/성격/말버릇/생명력/공격력/방어력, 무료·턴 소비 없음) */
 export function ExamineOverlay({ detail, onClose }: ExamineOverlayProps) {
+  const panelRef = useRef<HTMLDivElement>(null)
+  useFocusTrap(panelRef)
   const rows: { label: string; value: string }[] = [
     { label: '성격', value: detail.personality },
     { label: '말버릇', value: detail.habit },
@@ -85,8 +93,10 @@ export function ExamineOverlay({ detail, onClose }: ExamineOverlayProps) {
   return (
     <motion.div
       {...overlayMotion}
+      ref={panelRef}
       className="overlay-panel overlay-examine"
       role="dialog"
+      aria-modal="true"
       aria-label="개체 살펴보기"
     >
       <OverlayHeader
