@@ -13,8 +13,12 @@
 //   실패  폴백으로 떨어진 호출 + 정합성 문제. 싼 모델이 싼 만큼 여기서 되돌려준다
 //
 // **반복 실행은 캐시를 공유한다.** 프리픽스 캐시 TTL이 5분이라 연달아 돌리면 2회차부터
-// 캐시 읽기가 늘어 싸진다 — 플레이어가 겪는 것은 1회차(콜드)다. 그래서 회차별로 찍고
-// 요약에서도 콜드와 웜을 갈라 본다.
+// 캐시 읽기가 늘어 싸진다 — 플레이어가 겪는 것은 1회차(콜드)다. 그래서 회차별로 찍는다.
+//
+// 다만 **1회차가 콜드라고 단정하지 않는다.** 5분 안에 앞선 실행이 있었으면 그 캐시를
+// 물려받아 이미 웜이다 — 실제로 그렇게 재고 $0.32라 보고했는데, 운영 실측은 $0.6이었다.
+// 회차 번호가 아니라 `read`가 0에 가까운지로 판정한다. 데이터가 있는데 위치로 추측할
+// 이유가 없다.
 //
 // 구성은 운영(src/gm/llmGmSetup.ts)과 같게 맞춘다 — 정확도 레벨이 라우팅과 엔진 정책을
 // 함께 정하므로, 여기서 다르게 잡으면 잰 값이 운영 비용이 아니다.
@@ -210,11 +214,16 @@ describe.runIf(ENABLED)('시작 생성 모델별 실비·시간·실패', () => 
           )
         }
 
-        const cold = runs[0]
-        const warm = runs.slice(1)
+        // 콜드는 **읽기가 없는 회차**다. 앞선 실행이 5분 안에 있었으면 1회차도 웜이다
+        const isCold = (r: Run) => r.read < r.write
+        const cold = runs.find(isCold)
+        const warm = runs.filter((r) => !isCold(r))
         console.log(
           `\n════ ${model} 요약 ════\n` +
-            `  콜드 1회차   $${cold.usd.toFixed(4)} · ${cold.seconds.toFixed(1)}초 · 호출 ${cold.calls}\n` +
+            (cold
+              ? `  콜드         $${cold.usd.toFixed(4)} · ${cold.seconds.toFixed(1)}초 · 호출 ${cold.calls}\n`
+              : `  콜드         없음 — 전 회차가 앞선 실행의 캐시를 물려받았다.\n` +
+                `               판당 실비는 이 값보다 높다. 5분 이상 띄우고 다시 재라\n`) +
             (warm.length > 0
               ? `  웜 평균      $${avg(warm.map((r) => r.usd)).toFixed(4)} · ` +
                 `${avg(warm.map((r) => r.seconds)).toFixed(1)}초 · 호출 ${fmt(avg(warm.map((r) => r.calls)))}\n`
