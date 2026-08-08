@@ -98,8 +98,8 @@ interface GameScreenProps {
   trapSignHidden?: boolean
   /** 이동 암전 베일 — 도착 발화의 발사(③)가 걷는다 (컨테이너 소유, DISPLAY-SPEC 3절) */
   moveVeil?: boolean
-  /** 나레이션 타이핑 완료 통지 — 재생기 typingDone(①→②) */
-  onNarrationDone?: (text: string) => void
+  /** 나레이션 타이핑 완료 통지 (텍스트 + 발화 식별자) — 재생기 typingDone(①→②) */
+  onNarrationDone?: (text: string, runSeq: number) => void
   actions: GameScreenActions
   onBack: () => void
 }

@@ -75,6 +75,8 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
     fxCutoffId,
     bossName: (game && game.monsters[game.boss.monsterId]?.persona?.name) ?? '보스',
     monsterName: (id) => game?.monsters[id]?.persona?.name,
+    // 보스 판정 근거는 뷰모델(scene.monster.isBoss)과 동일 — game.boss.monsterId 비교
+    isBoss: (id) => game?.boss.monsterId === id,
     endingActive,
   })
 
@@ -143,7 +145,7 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
   }, [phase, endingFxDone, onEndingFxDone])
 
   const onTypingDone = player.onTypingDone
-  const onNarrationDone = useCallback((text: string) => onTypingDone(text), [onTypingDone])
+  const onNarrationDone = useCallback((text: string, runSeq: number) => onTypingDone(text, runSeq), [onTypingDone])
 
   if (!vm) return null
 

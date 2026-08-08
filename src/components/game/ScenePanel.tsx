@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from 'lucide-react'
-import { BOSS_SPRITE, GM_PORTRAITS, sceneBackgroundOf, TRAP_SIGN } from './gameAssets'
+import { GM_PORTRAITS, sceneBackgroundOf, TRAP_SIGN } from './gameAssets'
 import MonsterSprite from './MonsterSprite'
 import PixelShield from './PixelShield'
 import TypewriterText from './TypewriterText'
@@ -17,8 +17,8 @@ interface ScenePanelProps {
   narrationText: string
   /** 이동 암전 베일 — 켜지면 스테이지를 덮고, 새 장소 서술 타이핑이 끝나면 걷힌다 (①) */
   moveVeil?: boolean
-  /** 나레이션 타이핑 완료 통지 — FX 나레이션 게이트 해제 신호 (GameScreenContainer 소유) */
-  onNarrationDone?: (text: string) => void
+  /** 나레이션 타이핑 완료 통지 (텍스트 + 발화 식별자) — 재생기 typingDone(①→②) */
+  onNarrationDone?: (text: string, runSeq: number) => void
   /** 나레이션 스킵 신호 (Space — GameScreen 키바인딩). 클릭 스킵과 동일 효과 */
   narrationSkipSeq?: number
   /** 이번 나레이션을 타이핑 없이 즉시 표시 — 재방문 노드 도착 (컨테이너가 판정) */
@@ -223,15 +223,9 @@ export default function ScenePanel({
                   aria-label={`${scene.monster.name} 살펴보기`}
                   title="클릭해서 살펴본다"
                 >
-                  {scene.monster.isBoss ? (
-                    // 보스 전용 일러스트 — 일반 몬스터의 2배(256), 종 배정·반전 없이 고정 (ART.md).
-                    // 기본 스택은 128 고정이라 보스 모디파이어로 크기를 분리한다 (Codex 리뷰 P1)
-                    <span className="monster-sprite-stack monster-sprite-stack--boss" aria-hidden>
-                      <img src={BOSS_SPRITE} alt="" width={256} height={256} draggable={false} />
-                    </span>
-                  ) : (
-                    <MonsterSprite monsterId={scene.monster.monsterId} />
-                  )}
+                  {/* 보스 전용 일러스트 분기는 MonsterSprite가 소유한다 — 실물과 처치 대역이
+                      같은 함수를 타야 자리마다 외형이 갈라지지 않는다 (ART.md) */}
+                  <MonsterSprite monsterId={scene.monster.monsterId} boss={scene.monster.isBoss} />
                 </motion.button>
                 {/* 방어 태세 — 스프라이트 왼쪽에 픽셀 방패 (monsterDefendActive, decisions/0017) */}
                 <AnimatePresence>

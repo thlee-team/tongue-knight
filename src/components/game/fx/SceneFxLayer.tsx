@@ -295,8 +295,9 @@ export default function SceneFxLayer({ event, seq, sceneHasMonster = false }: Sc
               transition={{ duration: 0.9, times: [0, 0.35, 1], ease: 'easeIn' }}
               aria-hidden
             >
-              {/* 살아있는 동안과 같은 틴트·반전으로 붕괴해야 대역임이 안 들킨다 (MonsterSprite 공유) */}
-              <MonsterSprite monsterId={event.monsterId} />
+              {/* 살아있는 동안과 같은 외형·반전으로 붕괴해야 대역임이 안 들킨다 (MonsterSprite 공유).
+                  보스도 같은 함수를 타야 전용 일러스트가 유지된다 (isBoss — ali 리포트 2026-08-08) */}
+              <MonsterSprite monsterId={event.monsterId} boss={event.isBoss ?? false} />
             </motion.div>
           </span>
           {event.amount !== undefined && (

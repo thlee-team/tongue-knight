@@ -26,6 +26,8 @@ export interface LogFxContext {
   bossName: string
   /** 몬스터 표시 이름 조회 — cue는 id만 나른다 (표기는 UI 소유, DISPLAY-SPEC 5절) */
   monsterName?: (monsterId: string) => string | undefined
+  /** 보스 여부 조회 — 처치 대역 스프라이트의 외형 근거 (이름과 같은 층위의 표시 조회) */
+  isBoss?: (monsterId: string) => boolean
 }
 
 /** 로그 항목 하나가 유발하는 연출 — 토큰 순서가 곧 재생 순서다 */
@@ -68,6 +70,7 @@ export function fxEventsFromEntry(entry: LogEntry, ctx: LogFxContext): FxEvent[]
       type: 'monster-defeat',
       monsterId,
       monsterName: ctx.monsterName?.(monsterId),
+      isBoss: ctx.isBoss?.(monsterId) ?? false,
       hpLoss: entry.cue.hpLoss,
     })
   }

@@ -169,10 +169,20 @@ function promote(state: UtterancePlayerState): UtterancePlayerState {
     deliveredUpTo,
     instantArmed,
     current: { head, attachments, instant },
-    phase: hasPrelude(head) ? 'prelude' : 'typing',
+    phase: hasPrelude(head) ? 'prelude' : phaseAfterPrelude(instant),
     cycleSeq: state.cycleSeq + 1,
   }
 }
+
+/**
+ * 낭독 단계 결정 — **즉시 표시(instant) 발화는 typing을 거치지 않는다** (재방문 도착,
+ * 3절: 타이핑만 생략하고 ▼ 대기는 동일). 타이핑이 없는데 typing에 머무르면 완료 통지가
+ * 유일한 탈출구가 되고, 그 통지가 유실되면 사이클이 영구 정지한다
+ * (실플레이 2026-08-08 — 재방문 도착에서 진행 불가. 통지 유실 자체의 복구는 훅의
+ * 레벨 반영이 담당하고, 여기서는 통지에 기대는 상태를 애초에 만들지 않는다)
+ */
+const phaseAfterPrelude = (instant: boolean): UtterancePhase =>
+  instant ? 'awaiting-next' : 'typing'
 
 /** 새 로그 라인 공급 — player 채널·dev 채널 전부 (통과 여부는 승격 시 판정).
     이미 공급된 id(fedUpTo 이하)는 걸러진다 — 이중 호출 멱등.
@@ -222,7 +232,7 @@ export function preludeDone(state: UtterancePlayerState, forCycle?: number): Utt
   if (head !== null && isApproveLine(head)) {
     return firingDone({ ...state, phase: 'firing' })
   }
-  return { ...state, phase: 'typing' }
+  return { ...state, phase: phaseAfterPrelude(state.current?.instant ?? false) }
 }
 
 /** 타이핑 완료(①→②) */
