@@ -19,7 +19,8 @@ export default function LogPanel({ log }: LogPanelProps) {
   }, [log.entries.length])
 
   return (
-    <section className="panel-game" aria-label="모험 기록">
+    // 전역 user-select: none(index.css base)의 유일한 패널 예외 — 기록은 긁어 복사할 수 있어야 한다 (ali)
+    <section className="panel-game select-text" aria-label="모험 기록">
       <h2 className="panel-game-title">모험 기록</h2>
       {/* 14px — 13에서 한 단계 상향 (ali 2026-08-05, 분절 도입과 함께 가독성 조정) */}
       <div ref={scrollRef} className="well-pixel min-h-0 flex-1 overflow-y-auto text-sm leading-relaxed">
