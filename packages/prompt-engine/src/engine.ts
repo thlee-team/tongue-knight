@@ -361,15 +361,29 @@ export function createPromptEngine(options: EngineOptions): PromptEngine {
         return conv.fingerprint
       },
       ask: askOnce,
-      batch: <T>(inputs: readonly EngineAskInput<T>[]) =>
-        pooled(
-          inputs,
-          policy.concurrency,
-          (input) => askOnce<T>(input),
-          policy.hedge,
-          policy.now,
-          (r) => r.ok,
-        ),
+      /**
+       * 배치 — **첫 항목은 혼자 돌린다.**
+       *
+       * 프롬프트 캐시는 첫 요청이 **완료돼야** 선다. 전부 동시에 열면 아무도 캐시를 못
+       * 보고 출발해 같은 프리픽스를 각자 새로 쓴다. 실측(2026-08-08 dev): 배치 7·7·8건이
+       * 프리픽스를 각각 7·7·8번 썼고, 시작 생성 write 593,756 중 405,751이 그 중복이었다.
+       *
+       * 캐시 프리픽스에는 **스키마도 들어간다** — 같은 세션·같은 안정 구간이어도 스키마가
+       * 다르면 프리픽스가 갈린다. 그래서 더미 요청으로는 못 데운다. 배치의 첫 항목이
+       * 유일하게 옳은 워머다: 스키마가 저절로 일치하고, 추가 호출도 없다.
+       *
+       * 첫 항목에는 헤지를 걸지 않는다. 헤지는 복제 요청이라 둘이 동시에 write해
+       * 워밍 자체를 무의미하게 만든다.
+       */
+      batch: async <T>(inputs: readonly EngineAskInput<T>[]) => {
+        const fanOut = (items: readonly EngineAskInput<T>[]) =>
+          pooled(items, policy.concurrency, (input) => askOnce<T>(input), policy.hedge, policy.now, (r) => r.ok)
+
+        if (inputs.length <= 1) return fanOut(inputs)
+        const [first, ...rest] = inputs
+        const head = await askOnce<T>(first)
+        return [head, ...(await fanOut(rest))]
+      },
       history: conv.history.bind(conv),
       snapshot: conv.snapshot.bind(conv),
       restore: conv.restore.bind(conv),

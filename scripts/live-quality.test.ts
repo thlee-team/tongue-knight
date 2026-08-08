@@ -37,7 +37,6 @@ import {
 import { createLlmGmClient } from '@/gm/llmGmClient'
 import { TONGUE_KNIGHT_RULESET as TK } from '@/gm/ruleset'
 import { DC_MAX, DC_MIN } from '@/core/dice'
-import { FALLBACK_PROLOGUE } from '@/gm/fallbackContent'
 import type { Stats } from '@/core/types'
 import type { GMOutcomes } from '@/gm/types'
 
@@ -250,12 +249,12 @@ describe.runIf(ENABLED)('전 구간 품질', () => {
             // 한 판이 목표 구간을 크게 넘으면 성능이 아니라 행(hang)이다 — 실제로
             // 요청 하나가 매달려 시작 생성이 16분 걸린 적이 있다
             if (Date.now() - t0 > 90_000) note(world, `시작 생성이 ${Date.now() - t0}ms — 매달린 호출 의심`)
-            // 프롤로그가 하드코딩 폴백이면 GM은 사실상 죽은 것이다
-            if (built.brief && built.brief.prologue.join('') === FALLBACK_PROLOGUE.paragraphs.join('')) {
-              note(world, '프롤로그가 하드코딩 폴백이다')
+            // 프롤로그는 이제 **고정 텍스트라** "폴백인가"를 물을 수 없다 — 항상 같은 값이다.
+            // 원래 잡으려던 것("GM이 사실상 죽었다")은 생성물이 통째로 비었는지로 본다
+            if (built.encounters.length === 0 && built.descriptions.length === 0) {
+              note(world, '인카운터·묘사가 통째로 비었다 — GM이 사실상 죽었다')
             }
             const proseAll = [
-              ...(built.brief?.prologue ?? []),
               ...built.encounters.map((e) => e.intro),
               ...built.descriptions.flatMap((d) => d.steps),
             ].join(' ')

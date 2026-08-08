@@ -54,11 +54,50 @@ const DEFAULT_LIMITS = {
    * 출력만 세면 입력 비용이 무방비다 — 코드를 가진 사람이 판당 호출 수만큼 컨텍스트
    * 한도까지 채워 보내면 출력 상한과 무관하게 큰 비용이 난다.
    *
-   * 캐시 읽기는 세지 않는다. 안정 구간(규칙·세계관)은 매 호출 다시 실려도 0.1배로
-   * 청구되는 캐시 읽기라, 포함하면 정상 플레이가 먼저 상한에 걸린다. 반대로 공격자가
-   * 밀어 넣는 큰 프롬프트는 캐시에 없으므로 전액이 여기 잡힌다.
+   * 캐시 읽기는 세지 않는다(0.1배 청구). 하지만 **캐시 쓰기는 센다** — 그리고 시작
+   * 생성은 그 대부분이 캐시 쓰기다. `buildWorld`가 배치를 동시에 여니 첫 응답이 캐시를
+   * 세우기 전에 전부 출발해, 같은 안정 구간을 각자 새로 쓴다.
+   *
+   * **실측(2026-08-08, dev 첫 relay 플레이):** 시작 생성 15호출에 322,527 —
+   * 호출당 21.5k가 안정 구간이다. 20만이던 초기 추정치는 시작 생성 도중에 소진됐다.
+   *
+   * **판당 비용을 재는 것은 이 값이 아니라 `sessionCalls`다.** 둘이 같은 것을 두 번
+   * 재면 낮은 쪽이 먼저 걸리는데, 그 실패는 "정상 플레이인데 폴백"으로 나타나 원인이
+   * 안 보인다(이번 사고가 정확히 그것이다). 그래서 이 값은 정상 플레이 최악보다 위에
+   * 둔다 — 250호출이 전부 캐시 미스여도 250 × 21.5k ≈ 537만이다. 프리픽스 TTL이
+   * 5분이라 플레이어가 뜸을 들이면 미스율은 실제로 오른다.
+   *
+   * 남은 역할은 **거대 프롬프트 공격**이다. 컨텍스트 한도까지 채워 250번 보내면
+   * 2.5억 토큰인데, 여기서 호출당 평균 24k로 묶인다 — 정상 플레이 수준이다.
+   *
+   * 근본은 캐시 프리픽스 워밍(첫 1건을 먼저 보내고 나머지를 병렬로)이다. 그게 서면
+   * 안정 구간 재전송이 사라져 이 값도 `sessionCalls`도 함께 조일 수 있다.
    */
-  sessionInputTokens: 200_000,
+  sessionInputTokens: 6_000_000,
+}
+
+/**
+ * 부분 지정한 등급 상한을 콜드 스타트에 한 번 경고한다.
+ *
+ * `limitsFor`가 누락 키를 기본값으로 조용히 메우므로, 콘솔에서 세 항목만 적어 두고
+ * "상한을 다 정했다"고 믿기 쉽다. 실제로 그렇게 `sessionInputTokens`가 전 등급에서
+ * 빠진 채 배포됐고, 시작 생성이 기본값을 넘기며 판을 통째로 폴백으로 떨어뜨렸다
+ * (2026-08-08). 설정 실수는 상한에 걸리기 전까지 아무 신호도 내지 않는다.
+ */
+for (const [tier, limits] of Object.entries(TIER_LIMITS)) {
+  const missing = Object.keys(DEFAULT_LIMITS).filter((k) => !(k in limits))
+  if (missing.length) console.warn(`[gm-relay] 등급 상한 누락 tier=${tier} keys=${missing.join(',')} — 기본값 적용`)
+}
+
+/**
+ * 코드에는 있는데 상한 표에 없는 등급을 경고한다.
+ *
+ * 등급 이름은 두 환경변수에 따로 적히므로 오타 하나면 조용히 어긋난다 — `submission`
+ * 코드가 `submision` 상한을 못 찾아 기본값(하루 20세션)으로 떨어지면, 심사용으로
+ * 예약해 둔 40세션이 무효가 된다. 등급을 나눈 이유 자체가 사라지는데 아무 신호도 없다.
+ */
+for (const tier of new Set(Object.values(ACCESS_CODES))) {
+  if (!(tier in TIER_LIMITS)) console.warn(`[gm-relay] 상한 표에 없는 등급 tier=${tier} — 전부 기본값 적용`)
 }
 
 /** 통과시킬 모델. opus를 빼면 주워간 사람이 쓸 값어치가 크게 떨어진다 */
@@ -224,7 +263,9 @@ async function handleMessages(event) {
 
   // 실제로 쓴 출력 토큰을 세션 예산에서 뺀다. 호출 수만 세면 긴 응답이 상한을 빠져나간다.
   if (upstream.ok) {
-    await recordUsage(claims.sid, safeJson(text)?.usage)
+    const usage = safeJson(text)?.usage
+    logUsage(claims.sid, usage)
+    await recordUsage(claims.sid, usage)
   } else if (isRetryableUpstream(upstream.status)) {
     // 재시도로 살아날 실패는 예산을 돌려준다 — 안 돌려주면 엔진의 재판단 1회(maxRetries)가
     // 예산을 두 배로 먹고, 상류 순단 한 번이 그대로 판당 한도를 갉는다.
@@ -382,6 +423,29 @@ async function refundCall(sid) {
     UpdateExpression: 'ADD calls :minusOne',
     ExpressionAttributeValues: { ':minusOne': { N: '-1' } },
   })
+}
+
+/**
+ * 호출 1건의 캐시 내역을 남긴다 — **총량만으로는 원인을 못 가른다.**
+ *
+ * 판당 입력이 크다는 것만으로는 "호출이 많아서"인지 "캐시가 안 걸려서"인지 알 수 없고,
+ * 둘은 고칠 자리가 완전히 다르다. write가 read보다 크면 프리픽스가 매번 새로 쓰인다는
+ * 뜻이고, 그건 워밍이나 프리픽스 안정성의 문제다.
+ *
+ * 같은 write 값이 여러 번 찍히면 그 배치가 프리픽스를 중복해서 쓰고 있다는 뜻이다 —
+ * 실제로 이 한 줄이 배치 7·7·8건의 중복 write를 드러냈다.
+ *
+ *   aws logs tail /aws/lambda/tongue-knight-gm-relay-dev --since 10m | grep 'cache='
+ */
+function logUsage(sid, usage) {
+  if (!usage) return
+  const inTok = Number(usage.input_tokens) || 0
+  const write = Number(usage.cache_creation_input_tokens) || 0
+  const read = Number(usage.cache_read_input_tokens) || 0
+  const out = Number(usage.output_tokens) || 0
+  console.log(
+    `[gm-relay] cache= sid=${sid.slice(0, 8)} in=${inTok} write=${write} read=${read} out=${out}`,
+  )
 }
 
 /**

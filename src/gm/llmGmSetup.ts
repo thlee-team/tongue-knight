@@ -58,7 +58,12 @@ function createEngine(baseURL: string, needsSession: boolean): PromptEngine {
     stable: [...d20StableSections(RULESET), { id: 'world', title: '세계관', body: worldText }],
     skills: d20Skills(RULESET),
     routes: [
-      kindRule('craft', ['world', 'epilogue'], { effort: 'medium', maxTokens: 8000 }),
+      // 시작 생성은 **사고를 끈다** (khai 결정). 스키마가 형식을 강제하고 프롬프트가
+      // 개수·길이를 못박는 생성이라 다단 추론이 필요한 자리가 아닌데, 호출이 수십 건이라
+      // 사고 토큰이 시작 지연·비용에 그대로 얹힌다
+      kindRule('worldbuild', ['world'], { effort: 'medium', maxTokens: 8000, thinking: false }),
+      // 엔딩은 한 판의 서사를 회수하는 한 번뿐인 글이라 사고를 남긴다
+      kindRule('craft', ['epilogue'], { effort: 'medium', maxTokens: 8000 }),
       kindRule('turn', ['turn', 'combat', 'boss'], { effort: 'low', maxTokens: 2000 }),
     ],
     policy: { maxRetries: 1, concurrency: 8 },

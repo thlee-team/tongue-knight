@@ -4,7 +4,6 @@
 
 import type { EndingInfo } from '@/core/ending'
 import type { PlayHistory } from '@/core/types'
-import type { WorldPrologue } from './types'
 
 /**
  * 로딩 화면 진행 멘트 — 지금은 하드코딩 순환.
@@ -17,20 +16,6 @@ export const LOADING_LINES: string[] = [
   '두목의 약점 소문을 심는 중…',
   '광차 선로에 함정을 놓는 중…',
 ]
-
-/**
- * 프롤로그 — 지금은 하드코딩(mock GM이 이 값을 반환).
- * [추후] 실제 GM의 시작 생성이 이번 판 세계에 맞춰 생성한다 (GenerateWorldResponse.prologue)
- */
-export const FALLBACK_PROLOGUE: WorldPrologue = {
-  title: '녹슨 곡괭이 광산',
-  paragraphs: [
-    '한때 은이 쏟아지던 광산이 문을 닫은 지 세 해. 갱도에 눌러앉은 몬스터들 때문에 마을 사람들은 근처에도 가지 못한다.',
-    '용사를 부르기엔 돈이 없던 촌장은, 검 대신 혀가 잘 돌아간다는 소문의 기사를 불렀다. 보수는 착수금 없음, 성공 사례금 약간.',
-    '당신은 계약서를 대충 읽고 서명했다. 어차피 몬스터도 말이 통하는 상대다 — 아마도.',
-  ],
-  objective: '광산의 몬스터 문제를 해결하라',
-}
 
 /**
  * 특징 없는 노드의 씬 묘사 — mock GM이 반환하고, 실제 GM 생성이 비면 화면이 이걸 쓴다

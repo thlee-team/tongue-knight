@@ -568,6 +568,55 @@ describe('배치 — 동시성 상한 안에서 병렬 실행', () => {
   })
 })
 
+// 프롬프트 캐시는 첫 요청이 **완료돼야** 선다. 전부 동시에 열면 아무도 캐시를 못 보고
+// 출발해 같은 프리픽스를 각자 새로 쓴다 — 실측(2026-08-08 dev)에서 배치 7·7·8건이
+// 프리픽스를 각각 7·7·8번 썼고, 시작 생성 write 593,756 중 405,751이 그 중복이었다.
+describe('배치 첫 항목은 혼자 돈다 — 캐시 프리픽스를 세운다', () => {
+  /** 호출의 시작·종료를 순서대로 남기는 드라이버 */
+  function tracing() {
+    const events: string[] = []
+    const driver: Driver = {
+      id: 'tracing',
+      caps: { structuredOutput: 'json-schema', promptCache: 'explicit', minCachePrefixTokens: null },
+      async send(req) {
+        const id = (req.messages.at(-1)?.content ?? '').match(/q\d+/)?.[0] ?? '?'
+        events.push(`start ${id}`)
+        await new Promise((r) => setTimeout(r, 5))
+        events.push(`end ${id}`)
+        return { text: '{"answer":"x"}' }
+      },
+    }
+    return { driver, events }
+  }
+
+  const inputs = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ prompt: `q${i}`, schema: SCHEMA, remember: false as const }))
+
+  it('첫 항목이 끝난 뒤에 나머지가 출발한다', async () => {
+    const { driver, events } = tracing()
+    const s = createPromptEngine({ driver, stable: STABLE, policy: { concurrency: 4, now: () => 0 } }).session()
+
+    await s.batch(inputs(5))
+
+    // 첫 항목의 **종료**가 다른 어떤 항목의 시작보다 앞선다 — 그래야 캐시가 서고 나서 간다
+    const firstEnd = events.indexOf('end q0')
+    const otherStarts = events.map((e, i) => ({ e, i })).filter(({ e }) => e.startsWith('start q') && e !== 'start q0')
+    expect(otherStarts.every(({ i }) => i > firstEnd)).toBe(true)
+  })
+
+  it('나머지는 그대로 병렬이다 — 직렬화는 첫 항목뿐이다', async () => {
+    const { driver, events } = tracing()
+    const s = createPromptEngine({ driver, stable: STABLE, policy: { concurrency: 4, now: () => 0 } }).session()
+
+    await s.batch(inputs(5))
+
+    // q1이 끝나기 전에 q2~q4가 출발해 있어야 한다
+    const q1End = events.indexOf('end q1')
+    const started = events.slice(0, q1End).filter((e) => e.startsWith('start q'))
+    expect(started.length).toBeGreaterThan(2)
+  })
+})
+
 // 배치의 벽시계는 평균이 아니라 가장 느린 하나가 정한다. 실호출에서 평균 13초짜리
 // 인카운터 배치에 34.8초 한 건이 섞여 시작 생성 전체를 16초 늘렸다.
 describe('헤지 — 느린 호출을 복제해 꼬리를 자른다', () => {

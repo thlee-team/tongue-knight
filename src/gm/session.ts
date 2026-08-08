@@ -31,7 +31,8 @@ import {
 import { checkEnding, type EndingInfo } from '@/core/ending'
 import { activeTrap } from '@/core/trap'
 import { applyPersonas, buildGenerateWorldRequest, createMockGm } from './mockGm'
-import { FALLBACK_EXPLORE_NARRATION, FALLBACK_PROLOGUE, pickFallbackEpilogue } from './fallbackContent'
+import { FALLBACK_EXPLORE_NARRATION, pickFallbackEpilogue } from './fallbackContent'
+import { PROLOGUE } from './prologue'
 import type {
   DialogueEntry,
   EpilogueRequest,
@@ -130,7 +131,7 @@ export async function startNewGame(
       // 비어 있으면 화면이 층별 고정 문구로 되돌아간다 (decisions/0022)
       ambientTexts: world.ambientTexts ?? [],
       // 실제 GM 응답에 프롤로그가 비어 있어도 화면은 항상 채워진다 (하드코딩 폴백)
-      prologue: world.prologue ?? structuredClone(FALLBACK_PROLOGUE),
+      prologue: world.prologue ?? structuredClone(PROLOGUE),
     },
   }
 }

@@ -8,6 +8,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { createMockDriver, createPromptEngine } from '@tongue-knight/prompt-engine'
+import { PROLOGUE } from './prologue'
 import { createLlmGmClient } from './llmGmClient'
 import { TONGUE_KNIGHT_RULESET as TK } from './ruleset'
 import { countSentences } from '@tongue-knight/prompt-engine/presets/d20'
@@ -29,7 +30,7 @@ const SCENARIO = '버려진 수정 광산. 몬스터들이 나름의 질서로 �
 function askedFor(req: DriverRequest): string {
   for (let i = req.messages.length - 1; i >= 0; i--) {
     const content = req.messages[i]?.content ?? ''
-    for (const t of ['scenario-flavor', 'scenario-boss', 'scenario', 'persona', 'encounter', 'description', 'clue', 'epilogue']) {
+    for (const t of ['scenario-boss', 'scenario', 'persona', 'encounter', 'description', 'clue', 'epilogue']) {
       if (content.includes(`"task": "${t}"`)) return t
     }
     if (content.includes('"turnType"')) return 'turn'
@@ -52,12 +53,6 @@ function stepsFor(req: DriverRequest, nodeId: string): number {
 }
 
 // 해석은 core(생성이 기다리는 구조)와 flavor(화면 문구)로 나뉘어 나간다
-const FLAVOR = {
-  title: '수정 광산의 재개발',
-  goal: '광산을 되찾는다',
-  prologue: ['광산이 문을 닫은 지 세 해.', '당신은 계약서에 서명했다.'],
-}
-
 const CORE = {
   floors: [1, 2, 3].map((floor) => ({
     floor,
@@ -103,8 +98,6 @@ function wiringDriver(hold?: (req: DriverRequest) => Promise<void> | void) {
             return STAGE
           case 'scenario-boss':
             return { boss: CORE.boss }
-          case 'scenario-flavor':
-            return FLAVOR
           case 'persona':
             return {
               personas: idsOf(req).map((id) => ({
@@ -329,10 +322,9 @@ describe('시작 생성 (startNewGame 경유)', () => {
       expect(d.fallback.diceRoll?.dc).toBeGreaterThanOrEqual(1)
     }
 
-    // 프롤로그 — ali의 PrologueContent와 동형
-    expect(narrative.prologue.title).toBe('수정 광산의 재개발')
-    expect(narrative.prologue.paragraphs.length).toBeGreaterThan(0)
-    expect(narrative.prologue.objective).toBe('광산을 되찾는다')
+    // 프롤로그는 **생성물이 아니다** — GM이 무엇을 내놓든 고정 텍스트가 나간다.
+    // 판마다 흔들릴 이유가 없고, 그 호출·캐시 프리픽스를 매 판 태울 이유도 없다
+    expect(narrative.prologue).toEqual(PROLOGUE)
   })
 
   it('묘사 노드 서술 개수가 core의 후속 체인 길이와 일치한다', async () => {
@@ -360,8 +352,6 @@ describe('시작 생성 (startNewGame 경유)', () => {
               return STAGE
             case 'scenario-boss':
               return { boss: CORE.boss }
-            case 'scenario-flavor':
-              return FLAVOR
             case 'encounter':
               return { details: [] } // 인카운터를 통째로 실패시킨다
             case 'persona':

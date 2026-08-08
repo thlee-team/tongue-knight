@@ -15,9 +15,7 @@ export {
   normalizeAdjudication,
   personaSchema,
   scenarioBossSchema,
-  scenarioBriefSchema,
   scenarioCoreSchema,
-  scenarioFlavorSchema,
   scenarioStageSchema,
   stateChangesSchema,
 } from './schemas'
@@ -62,7 +60,7 @@ export {
   stakesSettled,
 } from './validators'
 
-export { buildWorld, checkWorldConsistency, mergeScenario } from './worldbuild'
+export { buildWorld, checkWorldConsistency } from './worldbuild'
 export type {
   ClueOut,
   DescriptionOut,
@@ -71,7 +69,6 @@ export type {
   ScenarioBrief,
   ScenarioBoss,
   ScenarioCore,
-  ScenarioFlavor,
   ScenarioStage,
   WorldBuildOptions,
   WorldBuildResult,
