@@ -252,14 +252,14 @@ describe.runIf(ENABLED)('실호출 캡처 → 목업 픽스처', () => {
         `인카운터 인트로: ${Object.entries(pack.encounterIntros)
           .map(([k, v]) => `${k} ${v.length}`)
           .join(' · ')}`,
-        `묘사 체인 ${pack.descriptionChains.length} · 단서 ${pack.clueTexts.length} · 프롤로그 ${pack.prologues.length}`,
+        `묘사 체인 ${pack.descriptionChains.length} · 단서 ${pack.clueTexts.length}`,
         `판정 턴 ${pack.judgeTurns.length} (승인 ${pack.judgeTurns.filter((t) => t.verdict === 'approve').length})`,
         `에필로그 ${pack.epilogues.length}`,
       ])
 
       // 재생에 필요한 최소 재료가 실제로 남았는지 — 비면 fixtureGm이 통째로 mock 폴백이 된다
       expect(pack.personas.length, '페르소나 풀이 비었다').toBeGreaterThan(0)
-      expect(pack.prologues.length, '프롤로그가 없다').toBeGreaterThan(0)
+      // 프롤로그는 재료가 아니다 — 고정 텍스트라 캡처·재생 대상에서 빠졌다 (2026-08-08)
       expect(pack.judgeTurns.length, '판정 턴 샘플이 없다').toBeGreaterThan(0)
       expect(pack.epilogues.length, '에필로그 샘플이 없다').toBe(2)
     },

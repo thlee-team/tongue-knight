@@ -23,7 +23,6 @@ import type {
   GMResponse,
   GMTurnRequest,
   GMTurnResponse,
-  WorldPrologue,
 } from './types'
 
 // ── 캡처 원본 ────────────────────────────────────────────────────────────────
@@ -84,7 +83,6 @@ export interface MockContentPack {
   /** 묘사 체인 서술 — 배열 길이(체인 길이)로 매칭 */
   descriptionChains: string[][]
   clueTexts: string[]
-  prologues: WorldPrologue[]
   judgeTurns: JudgeSample[]
   epilogues: EpilogueSample[]
 }
@@ -134,7 +132,6 @@ export function distillCapture(log: CaptureLog): MockContentPack {
     bossFallback: null,
     descriptionChains: [],
     clueTexts: [],
-    prologues: [],
     judgeTurns: [],
     epilogues: [],
   }
@@ -166,7 +163,9 @@ export function distillCapture(log: CaptureLog): MockContentPack {
 
     pack.descriptionChains.push(...Object.values(response.descriptionDetails))
     pack.clueTexts.push(...Object.values(response.clueTexts))
-    pack.prologues.push(response.prologue)
+    // 프롤로그는 증류하지 않는다 — 고정 텍스트가 단일 출처이고(src/gm/prologue.ts,
+    // khai 2026-08-08) 재생 경로도 없앴다. 팩에 남겨 두면 "있으니 써도 되겠지"로
+    // 되살아나고, 그 순간 프롤로그 화면이 읽는 도중 글을 갈아끼운다
   }
 
   for (const { request, response } of log.turns) {
