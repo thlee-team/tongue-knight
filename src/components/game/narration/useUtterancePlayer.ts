@@ -91,8 +91,8 @@ export interface UtterancePlayerController {
   trapSignHidden: boolean
   /** ▼ 진행 인풋 (②→③) */
   next: () => void
-  /** 타이핑 완료 통지 (TypewriterText onDone) */
-  onTypingDone: (text: string) => void
+  /** 타이핑 완료 통지 (TypewriterText onDone) — 텍스트 + 발화 식별자 */
+  onTypingDone: (text: string, runSeq: number) => void
   /** 재방문 도착 무장 — 다음 head 1회 즉시 표시 */
   armInstantOnce: (on: boolean) => void
 }
@@ -153,6 +153,11 @@ export function useUtterancePlayer(input: UtterancePlayerInput): UtterancePlayer
   const [panelMemo, setPanelMemo] = useState({ cycleSeq: 0, text: '', prevText: '' })
   // 발사 시작 관측 카운터 — 이동 암전 베일 해제 기준 (컨테이너 소유 베일이 비교한다)
   const [fireMemo, setFireMemo] = useState({ cycleSeq: 0, count: 0 })
+  // 타이핑 완료 통지 보관 — **레벨로 다룬다** (실플레이 2026-08-08 교착의 수정):
+  // 통지는 TypewriterText의 effect가 한 번 쏘는 edge라, 도착 시점의 phase가 typing이
+  // 아니면 버려지고 재통지 계기가 없다(deps 불변). 어느 발화의 완료인지(seq)와 함께
+  // 보관해 두면 phase가 typing이 되는 렌더에서 뒤늦게 적용할 수 있다
+  const [doneMemo, setDoneMemo] = useState({ text: '', seq: -1 })
 
   // cue → 연출 매핑에 필요한 표시 데이터 (cue는 id만 나른다 — DISPLAY-SPEC 5절)
   const fxCtx: LogFxContext = { bossName, monsterName }
@@ -186,6 +191,15 @@ export function useUtterancePlayer(input: UtterancePlayerInput): UtterancePlayer
       : panelMemo.text
   if (current !== null && panelMemo.cycleSeq !== player.cycleSeq) {
     setPanelMemo({ cycleSeq: player.cycleSeq, text: fullGroupText, prevText: panelMemo.text })
+  }
+
+  // ── 렌더 중 파생 조정 ③a — 보관된 타이핑 완료 반영 (①→②) ──
+  // 같은 발화(seq)의 완료이고 표시 대상 텍스트와 일치할 때만 적용한다. 조건이 상태가
+  // 아니라 값 비교라 통지 순서가 어긋나도 유실되지 않고(레벨), typingDone이 phase를
+  // 옮기면 조건이 스스로 꺼져 멱등하다
+  if (phase === 'typing' && current !== null && doneMemo.seq === player.cycleSeq) {
+    const expected = current.head ? fmt(current.head) : ''
+    if (doneMemo.text === expected) setPlayer(typingDone)
   }
 
   // ── 렌더 중 파생 조정 ④ — 발사 시작 관측 (베일 해제 신호) ──
@@ -247,9 +261,10 @@ export function useUtterancePlayer(input: UtterancePlayerInput): UtterancePlayer
       fedUpTo: player.fedUpTo,
       syntheticFedUpTo: player.syntheticFedUpTo,
       boundary,
+      done: doneMemo,
       run: run ? { key: run.key, index: run.index, types: run.events.map((e) => e.type) } : null,
     }
-  }, [player, run, boundary])
+  }, [player, run, boundary, doneMemo])
 
   // ── 파생 값 (렌더 중 계산 — 상태 캐시 없음) ──
   const playerIdle = isIdle(player) && run === null
@@ -323,24 +338,11 @@ export function useUtterancePlayer(input: UtterancePlayerInput): UtterancePlayer
     unfired.some((entry) => entry.cue?.type === 'trap-found')
 
   const next = useCallback(() => setPlayer(advanceNext), [])
-  const onTypingDone = useCallback((text: string) => {
-    const dbg = import.meta.env.DEV
-      ? ((window as unknown as Record<string, unknown>).__uttDbg ??= { called: 0, wrongPhase: 0, mismatch: 0, applied: 0, last: '' })
-      : null
-    if (dbg) (dbg as { called: number }).called++
-    setPlayer((p) => {
-      if (p.phase !== 'typing' || p.current === null) {
-        if (dbg) Object.assign(dbg, { wrongPhase: (dbg as { wrongPhase: number }).wrongPhase + 1, last: `phase=${p.phase}` })
-        return p
-      }
-      const expected = p.current.head ? fmt(p.current.head) : ''
-      if (text !== expected) {
-        if (dbg) Object.assign(dbg, { mismatch: (dbg as { mismatch: number }).mismatch + 1, last: `got:${text.slice(0, 14)}|exp:${expected.slice(0, 14)}` })
-        return p // 묵은 완료 통지 (직전 텍스트) — 무시
-      }
-      if (dbg) Object.assign(dbg, { applied: (dbg as { applied: number }).applied + 1 })
-      return typingDone(p)
-    })
+  // 완료 통지는 **보관만** 한다 — 적용은 렌더 중 조정 ③a가 판정한다 (레벨).
+  // 여기서 phase를 보고 버리면 시점이 어긋난 통지가 사라지고, TypewriterText의 통지
+  // effect는 deps가 그대로면 다시 쏘지 않아 사이클이 영구 정지한다
+  const onTypingDone = useCallback((text: string, runSeq: number) => {
+    setDoneMemo((prev) => (prev.text === text && prev.seq === runSeq ? prev : { text, seq: runSeq }))
   }, [])
   const armInstantOnce = useCallback((on: boolean) => setPlayer((p) => armInstant(p, on)), [])
 

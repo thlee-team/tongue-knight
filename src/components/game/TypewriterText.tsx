@@ -10,8 +10,14 @@ interface TypewriterTextProps {
   text: string
   /** 문자당 공개 간격(ms) — 기본 24ms (한 문장 ≈ 1초 안팎) */
   charIntervalMs?: number
-  /** 타이핑 완료 통지 (스킵·reduced-motion 포함) — 발화 재생기 typingDone(①→②)의 신호 */
-  onDone?: (text: string) => void
+  /**
+   * 타이핑 완료 통지 (스킵·reduced-motion 포함) — 발화 재생기 typingDone(①→②)의 신호.
+   * **어느 발화의 완료인지(runSeq)를 함께 싣는다** — 수신 측이 통지를 "그 시점에 소비
+   * 가능한가"로 판정하면 시점이 어긋난 통지가 유실되고 재통지 계기가 없어 교착한다
+   * (실플레이 2026-08-08: 재방문 도착에서 재생기가 typing에 영구 정지). 통지는 edge지만
+   * 발화 식별자가 붙어 있으면 수신 측이 레벨로 보관했다가 제 단계에서 적용할 수 있다
+   */
+  onDone?: (text: string, runSeq: number) => void
   /** 외부 스킵 신호 — 값이 바뀔 때마다 클릭 스킵과 동일하게 즉시 전체 공개 (Space 바인딩) */
   skipSeq?: number
   /** true면 이번 텍스트를 타이핑 없이 즉시 전체 표시 — 재방문 노드 도착 나레이션 (ali 요청) */
@@ -78,7 +84,7 @@ export default function TypewriterText({ text, charIntervalMs = 24, onDone, skip
   // runSeq 의존 포함: 같은 문구의 새 발화도 완료를 다시 통지해야 사이클이 진행된다.
   // onDone은 안정 참조를 전달할 것 (컨테이너 useCallback) — 재생성되면 재통지된다
   useEffect(() => {
-    if (!typing) onDone?.(text)
+    if (!typing) onDone?.(text, runSeq)
   }, [typing, text, onDone, runSeq])
   return (
     // 타이핑 중 클릭 = 스킵 (버튼 대신 본문 자체 — 대사창 관례). 완료 후에는 무반응

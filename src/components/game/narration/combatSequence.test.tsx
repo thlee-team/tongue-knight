@@ -46,7 +46,7 @@ describe('재현 — 몬스터 턴 우물쭈물 후 패널 후퇴', () => {
 
     // 인트로 사이클
     expect(result.current.typing).toBe(true)
-    act(() => result.current.onTypingDone(result.current.panelText))
+    act(() => result.current.onTypingDone(result.current.panelText, result.current.panelSeq))
     expect(result.current.awaitingNext).toBe(true)
     act(() => result.current.next())
     // 전투 개시 — dice prelude: 경고→팝인→주도권 재생
@@ -59,7 +59,7 @@ describe('재현 — 몬스터 턴 우물쭈물 후 패널 후퇴', () => {
     // prelude 끝 — 타이핑
     expect(result.current.typing).toBe(true)
     expect(result.current.panelText).toContain('전투 개시!')
-    act(() => result.current.onTypingDone(result.current.panelText))
+    act(() => result.current.onTypingDone(result.current.panelText, result.current.panelSeq))
     act(() => result.current.next())
     expect(result.current.idle).toBe(true)
     expect(result.current.deliveredUpTo).toBe(dev.id)
@@ -69,7 +69,7 @@ describe('재현 — 몬스터 턴 우물쭈물 후 패널 후퇴', () => {
     rerender(input([...log1, idle1]))
     expect(result.current.typing).toBe(true)
     expect(result.current.panelText).toContain('우물쭈물')
-    act(() => result.current.onTypingDone(result.current.panelText))
+    act(() => result.current.onTypingDone(result.current.panelText, result.current.panelSeq))
     act(() => result.current.next())
     expect(result.current.idle).toBe(true)
     expect(result.current.deliveredUpTo).toBe(idle1.id)
@@ -88,7 +88,7 @@ describe('재현 — 몬스터 턴 우물쭈물 후 패널 후퇴', () => {
     act(() => vi.advanceTimersByTime(3300))
     expect(result.current.typing).toBe(true)
     expect(result.current.panelText).toContain('도망 성공')
-    act(() => result.current.onTypingDone(result.current.panelText))
+    act(() => result.current.onTypingDone(result.current.panelText, result.current.panelSeq))
     act(() => result.current.next())
     expect(result.current.idle).toBe(true)
     expect(result.current.deliveredUpTo).toBe(flee.id) // ← 기록이 여기서 멈춘다는 리포트

@@ -17,8 +17,8 @@ interface ScenePanelProps {
   narrationText: string
   /** 이동 암전 베일 — 켜지면 스테이지를 덮고, 새 장소 서술 타이핑이 끝나면 걷힌다 (①) */
   moveVeil?: boolean
-  /** 나레이션 타이핑 완료 통지 — FX 나레이션 게이트 해제 신호 (GameScreenContainer 소유) */
-  onNarrationDone?: (text: string) => void
+  /** 나레이션 타이핑 완료 통지 (텍스트 + 발화 식별자) — 재생기 typingDone(①→②) */
+  onNarrationDone?: (text: string, runSeq: number) => void
   /** 나레이션 스킵 신호 (Space — GameScreen 키바인딩). 클릭 스킵과 동일 효과 */
   narrationSkipSeq?: number
   /** 이번 나레이션을 타이핑 없이 즉시 표시 — 재방문 노드 도착 (컨테이너가 판정) */

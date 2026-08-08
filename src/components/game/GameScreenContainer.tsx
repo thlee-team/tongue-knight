@@ -143,7 +143,7 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
   }, [phase, endingFxDone, onEndingFxDone])
 
   const onTypingDone = player.onTypingDone
-  const onNarrationDone = useCallback((text: string) => onTypingDone(text), [onTypingDone])
+  const onNarrationDone = useCallback((text: string, runSeq: number) => onTypingDone(text, runSeq), [onTypingDone])
 
   if (!vm) return null
 
