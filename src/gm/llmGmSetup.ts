@@ -20,7 +20,14 @@ import {
   type AnthropicLike,
   type PromptEngine,
 } from '@tongue-knight/prompt-engine'
-import { d20Skills, d20StableSections } from '@tongue-knight/prompt-engine/presets/d20'
+import {
+  d20Skills,
+  d20StableSections,
+  qualityPolicy,
+  qualityProfile,
+  qualityRoutes,
+  type QualityLevel,
+} from '@tongue-knight/prompt-engine/presets/d20'
 import worldText from '../../prompts/world.md?raw'
 import scenarioSample from '../../prompts/scenario-sample.md?raw'
 import { TONGUE_KNIGHT_RULESET as RULESET } from './ruleset'
@@ -31,6 +38,16 @@ import type { GmProgress } from './gmClientFactory'
 
 /** 기본 시나리오 — 파일 머리의 설명 주석은 프롬프트에 넣지 않는다 */
 const SCENARIO = scenarioSample.replace(/^<!--[\s\S]*?-->\s*/, '').trim()
+
+/**
+ * 정확도 레벨 — **엔진과 월드빌드 양쪽에 같은 값을 건다.**
+ *
+ * 예전에는 buildWorld에만 걸려 chunkSize·해석 분할만 레벨을 따랐고, 엔진 정책
+ * (재요청·동시성·제한 시간·헤지)은 하드코딩된 다른 값이었다. 그래서 프로필이
+ * 실측으로 정해 둔 `maxRetries: 2`가 운영에 적용되지 않았다 — 그 주석이 적어 둔
+ * "1회로는 4판 중 1판이 항목 하나를 잃었다"가 그대로 새고 있었다.
+ */
+const QUALITY: QualityLevel = 'balanced'
 
 /** ray 속도 실측 구성(PR #31)의 모델 — VITE_GM_MODEL로 덮어쓸 수 있다 (비밀 아님) */
 const MODEL = (import.meta.env.VITE_GM_MODEL as string | undefined) || 'claude-sonnet-5'
@@ -58,15 +75,13 @@ function createEngine(baseURL: string, needsSession: boolean): PromptEngine {
     stable: [...d20StableSections(RULESET), { id: 'world', title: '세계관', body: worldText }],
     skills: d20Skills(RULESET),
     routes: [
-      // 시작 생성은 **사고를 끈다** (khai 결정). 스키마가 형식을 강제하고 프롬프트가
-      // 개수·길이를 못박는 생성이라 다단 추론이 필요한 자리가 아닌데, 호출이 수십 건이라
-      // 사고 토큰이 시작 지연·비용에 그대로 얹힌다
-      kindRule('worldbuild', ['world'], { effort: 'medium', maxTokens: 8000, thinking: false }),
-      // 엔딩은 한 판의 서사를 회수하는 한 번뿐인 글이라 사고를 남긴다
-      kindRule('craft', ['epilogue'], { effort: 'medium', maxTokens: 8000 }),
-      kindRule('turn', ['turn', 'combat', 'boss'], { effort: 'low', maxTokens: 2000 }),
+      // **프로필보다 앞에 둔다** — resolveRoute는 첫 매칭을 쓴다.
+      // 엔딩은 한 판의 서사를 회수하는 한 번뿐인 글이라 사고를 남긴다 (khai 결정).
+      // 시작 생성의 사고를 끄는 것은 프로필이 이미 그렇게 정해 두었다 (craft.thinking)
+      kindRule('epilogue', ['epilogue'], { effort: 'medium', thinking: true, maxTokens: 8000 }),
+      ...qualityRoutes(qualityProfile(QUALITY)),
     ],
-    policy: { maxRetries: 1, concurrency: 8 },
+    policy: qualityPolicy(QUALITY),
     onUnstable: 'throw',
   })
 }
@@ -95,6 +110,7 @@ function makeClient(engine: PromptEngine, gameNo: number, onProgress?: GmProgres
     ruleset: RULESET,
     scenario: SCENARIO,
     sessionId: `game-${gameNo}`,
+    quality: QUALITY,
     chunkSize: 1,
     onProgress,
   })
