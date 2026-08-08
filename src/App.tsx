@@ -7,7 +7,7 @@ import EpilogueWritingScreen from '@/components/game/screens/EpilogueWritingScre
 import LoadingScreen from '@/components/game/screens/LoadingScreen'
 import PrologueScreen from '@/components/game/screens/PrologueScreen'
 import ResolutionStage from '@/components/ResolutionStage'
-import { FALLBACK_PROLOGUE } from '@/gm/fallbackContent'
+import { PROLOGUE } from '@/gm/prologue'
 import { useGameStore } from '@/store/gameStore'
 import { selectPhase } from '@/store/selectors'
 
@@ -65,7 +65,7 @@ function App() {
     key = 'prologue'
     screen = (
       <PrologueScreen
-        prologue={narrative?.prologue ?? FALLBACK_PROLOGUE}
+        prologue={narrative?.prologue ?? PROLOGUE}
         onStart={() => setPrologueSeen(true)}
       />
     )

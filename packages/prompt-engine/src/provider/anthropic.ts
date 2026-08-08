@@ -65,6 +65,14 @@ const ADAPTIVE_MODELS = [
   'claude-sonnet-4-6',
 ]
 
+/**
+ * 사고를 **끌 수 없는** 모델. `thinking: {type:'disabled'}`를 보내면 400이므로 생략한다.
+ *
+ * Opus 5는 끌 수 있지만 effort가 `xhigh`·`max`일 때만 400이다. 이 프리셋의 라우팅은
+ * `medium` 이하만 쓰므로 걸리지 않는다 — 상위 effort를 도입하면 여기도 함께 본다.
+ */
+const THINKING_ALWAYS_ON = ['claude-fable-5', 'claude-mythos-5']
+
 export function supportsAdaptiveThinking(model: string): boolean {
   return ADAPTIVE_MODELS.some((m) => model.startsWith(m))
 }
@@ -118,8 +126,17 @@ export function createAnthropicDriver(options: AnthropicDriverOptions): Driver {
 
       // 이전 세대 모델에 adaptive/effort를 보내면 400이 난다 — 모델 능력에 맞춰 생략한다
       // 요청이 지정하면 그쪽이 우선한다 — 라우팅으로 판정 턴만 끌 수 있어야 한다
+      //
+      // **끌 때는 `disabled`를 명시해야 한다.** 이 세대는 파라미터를 빼면 기본값이
+      // adaptive라서, 생략만으로는 꺼지지 않는다 — 껐다고 믿는 자리가 조용히 켜져 있다.
+      // (Sonnet 5·Opus 5 실동작. Opus 4.8·4.7은 생략 시 꺼지므로 명시해도 결과는 같다)
       const useThinking = req.thinking ?? options.thinking !== false
-      if (adaptive && useThinking) params.thinking = { type: 'adaptive' }
+      if (adaptive) {
+        // 사고를 끌 수 없는 모델은 `disabled`가 400이라 생략한다 — 어차피 항상 켜져 있다
+        const canDisable = !THINKING_ALWAYS_ON.some((m) => model.startsWith(m))
+        if (useThinking) params.thinking = { type: 'adaptive' }
+        else if (canDisable) params.thinking = { type: 'disabled' }
+      }
       if (adaptive && req.effort) params.output_config = { effort: req.effort }
       if (req.schema) {
         // `format`은 type과 schema만 받는다. name을 넣으면 400 (Extra inputs are not permitted).

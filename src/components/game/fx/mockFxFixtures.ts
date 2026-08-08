@@ -1,11 +1,12 @@
 // FX·화면 데모용 정적 픽스처 — DEV 데모 트리거(FxDemoBar)가 사용한다.
 // 로딩·프롤로그 원문은 gm/fallbackContent.ts로 승격됨 — 재수출로 이중 관리 방지 (khai-0804c)
 
-import { FALLBACK_PROLOGUE, LOADING_LINES } from '@/gm/fallbackContent'
+import { LOADING_LINES } from '@/gm/fallbackContent'
+import { PROLOGUE } from '@/gm/prologue'
 import type { EndingSequenceProps } from './fxEvents'
 
 export const MOCK_LOADING_LINES = LOADING_LINES
-export const MOCK_PROLOGUE = FALLBACK_PROLOGUE
+export const MOCK_PROLOGUE = PROLOGUE
 
 export const MOCK_ENDING_CLEAR: EndingSequenceProps = {
   ending: { type: 'clear', cause: 'boss-persuaded' },

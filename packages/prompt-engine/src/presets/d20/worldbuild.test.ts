@@ -63,12 +63,6 @@ const CORE = {
 /** 무대만 — 해석이 무대·보스로 쪼개져 나가므로 응답도 나뉜다 */
 const STAGE = { floors: CORE.floors, forbidden: CORE.forbidden, props: CORE.props, ambient: CORE.ambient }
 
-const FLAVOR = {
-  title: '테스트 광산',
-  goal: '나가기',
-  prologue: ['광산이 있었다.', '들어갔다.'],
-}
-
 const PERSONAS = {
   personas: [
     {
@@ -96,7 +90,7 @@ const PERSONAS = {
 function taskOf(req: DriverRequest): string {
   for (let i = req.messages.length - 1; i >= 0; i--) {
     const content = req.messages[i]?.content ?? ''
-    for (const t of ['scenario-flavor', 'scenario-boss', 'scenario', 'persona', 'encounter', 'description', 'clue']) {
+    for (const t of ['scenario-boss', 'scenario', 'persona', 'encounter', 'description', 'clue']) {
       if (content.includes(`"task": "${t}"`)) return t
     }
   }
@@ -144,8 +138,6 @@ function driverWith(fallback: unknown, fixOnRetry: boolean) {
             return STAGE
           case 'scenario-boss':
             return { boss: CORE.boss }
-          case 'scenario-flavor':
-            return FLAVOR
           case 'persona':
             // 요청받은 id를 하나도 빠뜨리지 않아야 통과한다 (completeCoverage)
             return { personas: idsOf(req).map((id) => ({ ...PERSONAS.personas[0], monsterId: id })) }
@@ -257,8 +249,6 @@ describe('긴 intro는 잘라내고 규칙 위반은 반려한다', () => {
               return STAGE
             case 'scenario-boss':
               return { boss: CORE.boss }
-            case 'scenario-flavor':
-              return FLAVOR
             case 'persona':
               return { personas: idsOf(req).map((id) => ({ ...PERSONAS.personas[0], monsterId: id })) }
             case 'encounter': {
@@ -338,8 +328,6 @@ describe('긴 씬 묘사 단계는 잘라낸다', () => {
               return STAGE
             case 'scenario-boss':
               return { boss: CORE.boss }
-            case 'scenario-flavor':
-              return FLAVOR
             case 'persona':
               return { personas: idsOf(req).map((id) => ({ ...PERSONAS.personas[0], monsterId: id })) }
             case 'description':
@@ -412,8 +400,6 @@ describe('요청한 항목만 만든다', () => {
               return STAGE
             case 'scenario-boss':
               return { boss: CORE.boss }
-            case 'scenario-flavor':
-              return FLAVOR
             case 'persona':
               return { personas: idsOf(req).map((id) => ({ ...PERSONAS.personas[0], monsterId: id })) }
             case 'encounter':

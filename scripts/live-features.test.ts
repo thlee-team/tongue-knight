@@ -29,7 +29,7 @@ import {
   epilogueSchema,
   normalizeAdjudication,
   personaSchema,
-  scenarioBriefSchema,
+  scenarioCoreSchema,
   scenarioSections,
   type ClueOut,
   type DescriptionOut,
@@ -130,7 +130,7 @@ describe.runIf(wants('scenario'))('시나리오 해석', () => {
     const r = await engine.session({ sessionId: 'f-scenario' }).ask<ScenarioBrief>({
       kind: 'world',
       prompt: `아래 시나리오를 이 게임의 구조로 옮겨라.\n\n${SCENARIO}`,
-      schema: scenarioBriefSchema(3),
+      schema: scenarioCoreSchema(3),
       aux: { task: 'scenario', floors: 3, crackCount: 3 },
       remember: false,
     })
@@ -138,8 +138,7 @@ describe.runIf(wants('scenario'))('시나리오 해석', () => {
     const b = r.value
     report('시나리오 해석', [
       `ok=${r.ok} 시도 ${r.attempts}회 ${r.elapsedMs}ms 출력 ${r.usage.outputTokens}토큰`,
-      r.ok ? `제목: ${b.title}` : `실패: ${r.error?.message ?? r.violations.map((v) => v.code).join(',')}`,
-      r.ok ? `목표: ${b.goal}` : '',
+      r.ok ? '' : `실패: ${r.error?.message ?? r.violations.map((v) => v.code).join(',')}`,
       r.ok ? `층: ${b.floors.map((f) => `${f.floor}=${f.theme}`).join(' / ')}` : '',
       r.ok ? `보스: ${b.boss.name} — ${b.boss.belief}` : '',
       r.ok ? `균열: ${b.boss.cracks.map((c) => `${c.id}(${c.label})`).join(', ')}` : '',
