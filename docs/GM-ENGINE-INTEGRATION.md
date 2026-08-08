@@ -50,7 +50,9 @@ gameStore  →  src/gm/session.ts  →  GmClient  ← gmClientFactory.ts가 선�
 
 ```ts
 // src/gm/llmGmSetup.ts (요지)
-const MODEL = (import.meta.env.VITE_GM_MODEL as string | undefined) || 'claude-sonnet-5'
+// 모델은 두 축이다 — 시작 생성(에필로그 포함)과 판정은 성격이 다르다
+const MODEL_WORLD = (import.meta.env.VITE_GM_MODEL_WORLD as string | undefined) || 'claude-sonnet-5'
+const MODEL_TURN = (import.meta.env.VITE_GM_MODEL_TURN as string | undefined) || 'claude-sonnet-5'
 
 const client = new Anthropic({
   baseURL,                      // 중계 주소 (dev /gm-relay 또는 VITE_GM_RELAY_URL)
@@ -59,23 +61,30 @@ const client = new Anthropic({
 })
 
 createPromptEngine({
-  driver: createAnthropicDriver({ client, model: MODEL, maxTokens: 8000, authMode }),
+  driver: createAnthropicDriver({ client, model: MODEL_TURN, maxTokens: 8000, authMode }),
   stable: [
     ...d20StableSections(RULESET),                        // 규칙·판정 절차·난이도 밴드
     { id: 'world', title: '세계관', body: worldText },    // prompts/world.md
   ],
   skills: d20Skills(RULESET),                             // 지연 로드 지침 11종
-  routes: [                                               // 요청 성격별 사고 강도·토큰
-    kindRule('craft', ['world', 'epilogue'], { effort: 'medium', maxTokens: 8000 }),
-    kindRule('turn', ['turn', 'combat', 'boss'], { effort: 'low', maxTokens: 2000 }),
+  routes: [
+    // 프로필보다 앞에 둔다 — resolveRoute는 첫 매칭을 쓴다
+    kindRule('epilogue', ['epilogue'], { model: MODEL_WORLD, effort: 'medium', thinking: true, maxTokens: 8000 }),
+    ...qualityRoutes(qualityProfile(QUALITY), { craft: MODEL_WORLD, turn: MODEL_TURN }),
   ],
-  policy: { maxRetries: 1, concurrency: 8 },
-  onUnstable: 'throw',   // 안정 구간에 변동 값이 섞이면 기동 시점에 막는다
+  policy: qualityPolicy(QUALITY),   // 재요청·동시성·제한 시간·헤지
+  onUnstable: 'throw',              // 안정 구간에 변동 값이 섞이면 기동 시점에 막는다
 })
 ```
 
-라우팅은 모델을 가르지 않고 **사고 강도와 토큰만** 가른다 — 전 호출이 한 모델
-(`VITE_GM_MODEL`, 기본 `claude-sonnet-5`)을 쓴다.
+**손잡이는 정확도 레벨 하나다.** 라우팅(모델·사고 강도·토큰)과 엔진 정책(재요청·동시성·
+제한 시간·헤지)이 같은 `QUALITY`에서 나온다 — 레벨별 값과 그 실측 근거는
+`presets/d20/quality.ts`에 있다. 예전에는 레벨이 `buildWorld`에만 걸리고 엔진 정책은
+따로 하드코딩돼 있어, 프로필이 실측으로 정해 둔 재요청 횟수가 운영에 적용되지 않았다.
+
+모델은 **두 축으로 나뉜다.** 시작 생성은 수십 호출이 한 번에 나가고 그 결과가 판 전체의
+재료가 되며, 판정은 짧고 잦아 플레이어가 매번 기다린다 — 싼 모델로 내릴 때의 손익이
+서로 다르므로 따로 잡는다. 기본값은 둘 다 `claude-sonnet-5`.
 
 > `policy.concurrency`는 전역 상한이 아니라 **`batch()` 호출마다** 적용된다. 시작
 > 생성은 여러 배치를 동시에 여니 실제 피크는 그 배수다 — 중계 동시성을 잡을 때
@@ -127,10 +136,8 @@ const result = await buildWorld({
 
 ```jsonc
 {
-  "brief": {                               // 시나리오 해석 — 프롤로그 데이터로도 쓴다
-    "title": "버려진 수정 광산",
-    "goal": "광산의 몬스터 문제를 해결하라",
-    "prologue": ["…문단1…", "…문단2…"],     // PrologueContent.paragraphs (ali-0803d)
+  "brief": {                               // 시나리오 해석 — 제목·목표·프롤로그는 여기 없다.
+                                           // 고정 텍스트다 (src/gm/prologue.ts)
     "floors": [{ "floor": 1, "theme": "…", "mood": "…", "monsterTrend": "…" }],
     "boss": {
       "name": "광산장", "role": "…", "belief": "부하들에게 일자리를 줬다",
@@ -162,7 +169,7 @@ const result = await buildWorld({
 | `personas[monsterId]` | `personas[]` → `{ name, role, personality, want, weakness, habit: quirk, flaw }` |
 | `encounterDetails[nodeId]` | `encounters[]` → `{ intro, fallback }` (hotspots·choices·leverage는 확장 시 추가). `fallback`은 `GMResponse` 그대로 쓸 수 있다 — approve + diceRoll이라 `session.ts`의 주사위 경로를 그대로 탄다 |
 | `descriptionDetails[nodeId]` | `descriptions[].steps` — **chain 길이와 일치**(엔진이 검증기로 보장) |
-| (프롤로그 — 계약 확장 시) | `brief.prologue[]` → `PrologueContent.paragraphs`, `brief.title`·`goal` → title·objective |
+| `prologue` | **생성물이 아니다** — 고정 텍스트를 그대로 넣는다 (`src/gm/prologue.ts`) |
 | `clueTexts[clueId]` | `clues[].text` |
 
 **이후 플로우**
@@ -170,7 +177,8 @@ const result = await buildWorld({
 1. `issues`가 비어 있지 않으면 그 항목만 mock GM 생성물로 메운다 — 게임은 시작시킨다
 2. `brief`를 **세션 안정 구간에 넣어 둔다.** 이후 모든 판정이 같은 세계를 공유하고 캐시가 먹는다
 3. `request.map`(던전 지도)도 **같은 자리에** 넣어 둔다 — 아래 2-2 「지도」 참고 (decisions/0024)
-4. `brief.title` / `goal` / `floors[].theme`은 프롤로그 화면 데이터로 쓸 수 있다 (ali-0803d)
+4. 프롤로그는 고정 텍스트다 — 생성 성패와 무관하게 같은 값이 나가고, **시작 생성에
+   참고자료로도 들어간다**(extraStable) 그래서 생성물이 도입부와 같은 이야기를 한다
 5. `personas`를 core 상태에 반영 (`applyPersonas`)
 
 > `stats.elapsedMs` 69~75초(Haiku 기준, 2회 실측). 로딩 화면이 필수다.
