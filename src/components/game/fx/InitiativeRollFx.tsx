@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import D20Canvas from './D20Canvas'
 import { StampGlowFx, StampTearsFx } from './stampDecorFx'
+import { playSfx } from '../sfx/sfxPlayer'
 import type { FxEvent } from './fxEvents'
 
 type InitiativeEvent = Extract<FxEvent, { type: 'initiative-roll' }>
@@ -39,6 +40,15 @@ export default function InitiativeRollFx({ event }: InitiativeRollFxProps) {
     const timer = window.setTimeout(() => setStamp(true), 300)
     return () => window.clearTimeout(timer)
   }, [settledCount, stamp])
+
+  // 주도권 획득/상실 스팅 — 스탬프 순간에 맞춘다 (판정 굴림과 같은 규칙·같은 소리:
+  // 획득=성공 톤 / 상실=실패 톤. 스탬프 색 규칙과 어휘를 일치시킨다)
+  const stingPlayed = useRef(false)
+  useEffect(() => {
+    if (!stamp || stingPlayed.current) return
+    stingPlayed.current = true
+    playSfx(event.first === 'player' ? 'check-success' : 'check-fail')
+  }, [stamp, event.first])
 
   // 양쪽 주사위 색 분리 — 플레이어=랜턴 앰버 / 몬스터=보라 (dice-roll과 동일 규칙)
   const sides = [

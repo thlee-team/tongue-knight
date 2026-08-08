@@ -5,6 +5,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useReducedMotion } from 'framer-motion'
+import { playSfx } from './sfx/sfxPlayer'
 
 interface TypewriterTextProps {
   text: string
@@ -79,6 +80,12 @@ export default function TypewriterText({ text, charIntervalMs = 24, onDone, skip
   }, [text, runSeq, chars.length, charIntervalMs, reducedMotion])
 
   const typing = count < chars.length
+
+  // 타이핑 블립 — 3글자당 1회 (글자당은 귀에 피로하다). 스킵·즉시 표시·완료 시점은
+  // typing이 이미 false라 울리지 않는다. count 변화당 1회 실행이라 StrictMode 무해
+  useEffect(() => {
+    if (count > 0 && typing && count % 3 === 0) playSfx('typing-blip', { volume: 0.3 })
+  }, [count, typing])
 
   // 완료 통지 — 타이핑이 끝난 텍스트를 부모(발화 재생기)에 알린다.
   // runSeq 의존 포함: 같은 문구의 새 발화도 완료를 다시 통지해야 사이클이 진행된다.

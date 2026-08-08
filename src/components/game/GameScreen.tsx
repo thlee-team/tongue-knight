@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Terminal } from 'lucide-react'
 import AutoMapPanel from './AutoMapPanel'
 import DevGmDirectiveOverlay from './DevGmDirectiveOverlay'
@@ -18,6 +18,7 @@ import ScreenFxLayer from './fx/ScreenFxLayer'
 import { StampGlowFx, StampTearsFx } from './fx/stampDecorFx'
 import { useFxQueue } from './fx/useFxQueue'
 import type { FxEvent } from './fx/fxEvents'
+import { isSfxMuted, playFxSfx, playSfx, setSfxMuted } from './sfx/sfxPlayer'
 import EndingScreen from './screens/EndingScreen'
 import LoadingScreen from './screens/LoadingScreen'
 import PrologueScreen from './screens/PrologueScreen'
@@ -127,6 +128,24 @@ export default function GameScreen({ vm, awaitingVerdict = false, narration, liv
   const demoActive = demoFx.current !== null
   const fxEvent = demoActive ? demoFx.current : liveFx.event
   const fxSeq = demoActive ? demoFx.seq + 1_000_000 : liveFx.seq
+
+  // ── SFX — 계기는 표시 계층과 동일한 신호를 쓴다 (별도 상태 없음) ──
+  const sfxReducedMotion = useReducedMotion() ?? false
+  const [sfxMuted, setSfxMutedState] = useState(isSfxMuted)
+  const toggleSfxMuted = () => {
+    setSfxMuted(!sfxMuted)
+    setSfxMutedState(!sfxMuted)
+  }
+  // ① 연출 이벤트 시작 → 매핑 SFX (데모 재생도 같은 경로 — FX 데모에서 소리 검증 가능).
+  //    seq 가드는 StrictMode 이중 effect의 중복 재생 방지 (ref는 재실행에도 유지된다)
+  const sfxFxSeqRef = useRef(-1)
+  useEffect(() => {
+    if (fxEvent === null || fxSeq === sfxFxSeqRef.current) return
+    sfxFxSeqRef.current = fxSeq
+    playFxSfx(fxEvent, sfxReducedMotion)
+  }, [fxEvent, fxSeq, sfxReducedMotion])
+  // 판정 성공/실패 스팅은 여기가 아니라 굴림 연출의 스탬프 순간이 낸다 (DiceRollFx·
+  // InitiativeRollFx) — 결과가 눈에 드러나는 바로 그 박자여야 한다 (ali 리포트 2026-08-08)
   const verdictFx = fxEvent?.type === 'verdict' ? fxEvent.verdict : null
   // 함정 돌입 = 씬 떨림, reject·피해·보스 등장 = 화면 진동 (ART.md 연출 절 + 피드백)
   const sceneShake = fxEvent?.type === 'encounter-start' && fxEvent.kind === 'trap'
@@ -174,7 +193,10 @@ export default function GameScreen({ vm, awaitingVerdict = false, narration, liv
   // 진행 중 인풋은 스킵(①)과 다음(②)뿐)
   const advanceNarration = () => {
     if (narration.typing) setNarrationSkipSeq((s) => s + 1)
-    else if (narration.awaitingNext) narration.onNext()
+    else if (narration.awaitingNext) {
+      playSfx('advance') // ▼ 발사에만 — 스킵은 타이핑 블립이 이미 울리는 중이다
+      narration.onNext()
+    }
   }
 
   // 판정 대기 카드 — 실연동(persuade 왕복)·verdict 결과 재생·DEV 데모 토글이 한 카드를
@@ -358,6 +380,8 @@ export default function GameScreen({ vm, awaitingVerdict = false, narration, liv
         activeOverlay={activeOverlay}
         onToggleOverlay={toggleOverlay}
         onBack={onBack}
+        sfxMuted={sfxMuted}
+        onToggleSfxMuted={toggleSfxMuted}
         hasUnseenNotes={vm.hasUnseenNotes}
         // 획득 연출과 동기화된 노트 버튼 글로우 — 씬 카드 팝(SceneFxLayer)과 같은 이벤트
         noteGainFx={fxEvent?.type === 'note-gain'}

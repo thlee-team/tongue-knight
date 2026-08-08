@@ -20,6 +20,7 @@ import {
 } from '@/store/selectors'
 import { deriveGameScreenVM } from './deriveViewModel'
 import { useUtterancePlayer } from './narration/useUtterancePlayer'
+import { playSfx } from './sfx/sfxPlayer'
 import GameScreen from './GameScreen'
 import type { GameActionId } from './viewModel'
 
@@ -209,6 +210,10 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
         // 근거(moveTargets.visited)로 판정한다 (▼ 대기는 동일 — 3절)
         onMove: (nodeId) => {
           player.armInstantOnce(vm.scene.moveTargets.some((t) => t.nodeId === nodeId && t.visited))
+          // 발소리는 이동 인풋 = 암전 시작 시점 — 일반 이동은 arrival cue뿐이라 FX 이벤트가
+          // 없어 매핑 경로로는 소리 계기가 없다 (move-transition은 teleport·데모 전용).
+          // 층 전환(goNextFloor)은 floor-transition 계단 루프가 따로 울리므로 여기서만 낸다
+          playSfx('move-steps', { repeats: 5, intervalMs: 130 })
           dispatchMove(() => move(nodeId))
         },
         onFreeAction: (text) => {
