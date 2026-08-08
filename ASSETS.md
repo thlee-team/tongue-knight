@@ -50,6 +50,23 @@ OpenAI의 권리·이익이 사용자(생성자)에게 양도된다 — 본 프�
 없는 오리지널 프롬프트 생성물만 투입한다. 다른 생성 도구를 쓰게 되면 그 도구의
 산출물 조건을 이 절에 별도 행으로 추가로 기재한다.
 
+**ElevenLabs(BGM) 산출물 조건** — 이미지와 조건이 달라 따로 적는다. 근거는
+[이용약관](https://elevenlabs.io/terms-of-use) 본문이다:
+
+- **소유권**: "you retain all rights in and to your Output" (§4(c)(ii)) — 산출물의
+  권리는 생성자에게 남는다. 이미지와 같은 취급(프로젝트 자체 저작물)이 가능하다
+- **요금제 제약 (중요)**: "if you access or use our Services free of charge …
+  you may only use the Services for **non-commercial purposes**" (§1(c)).
+  **무료 요금제 산출물은 상업적 사용이 불가**하다 — 해커톤 제출·공개 리포 배포가
+  비상업적 범위인지는 생성 계정의 요금제에 달려 있다. 유료 요금제 생성분이면 이
+  제약이 없다. **생성 계정 요금제를 아래 표 비고에 반드시 남긴다** — 현재 투입된
+  BGM 5종은 전부 **유료 요금제 생성분**이라 이 제약에 해당하지 않는다 (ali 확인 2026-08-08)
+- **저작권 등록 한계**: AI 산출물은 사람의 창작 기여가 충분하지 않으면 저작권 보호
+  대상이 아니다 (프롬프트 입력만으로는 부족). 즉 "우리 것"이라 주장할 수는 있어도
+  제3자의 동일 사용을 막을 수는 없다 — 게임 내 사용에는 영향 없다
+- **금지**: 음원 자체를 스트리밍 플랫폼에 배포하거나 재판매·재라이선스하는 것.
+  게임에 삽입해 배포하는 것은 여기 해당하지 않는다
+
 | 파일 경로 | 생성 도구(버전) | 프롬프트 | 생성일 | 비고 |
 |---|---|---|---|---|
 | `src/assets/title.png` | ChatGPT (GPT 이미지 생성) | 아래 "타이틀 삽화 프롬프트" 전문 | 2026-08-03 | 원본 1672×941 → 1664×936 중앙 크롭(16:9) → 최근접 이웃 640×360 축소 |
@@ -93,6 +110,39 @@ OpenAI의 권리·이익이 사용자(생성자)에게 양도된다 — 본 프�
 | `src/assets/ending_clear.png` | ChatGPT (GPT 이미지 생성) | 아래 "엔딩 삽화 프롬프트" ending_clear 전문 (사유 중립 개정판) | 2026-08-05 | 원본 1672×941 → 1664×936 중앙 크롭 → 최근접 이웃 640×360 (엔딩 2종 공통) |
 | `src/assets/ending_gameover.png` | ChatGPT (GPT 이미지 생성) | 상동 ending_gameover 전문 | 2026-08-05 | |
 | `src/assets/prop/trap_sign.png` | ChatGPT (GPT 이미지 생성) | 아래 "함정 경고 팻말 프롬프트" 전문 | 2026-08-06 | 원본 1024 → 최근접 이웃 96×96, 투명 배경 유지 (씬 소품 `prop/` 디렉토리 신설). trap-choice 씬 마커 — 경고 연출 후 몬스터 팝인과 같은 스프링 물리로 등장, 상주 앰버 글로우가 발밑 받침 |
+| `src/assets/bgm/*.mp3` (5종) | **ElevenLabs (Music)** — 유료 요금제 | 아래 "BGM (5종)" 절의 슬롯별 프롬프트 전문 | 2026-08-08 | 타이틀·탐사·보스 각 2:00(루프) + 엔딩 2종 각 0:30(종결형, 루프 없음), 193kbps 합계 9.7MB. 권리 처리는 이 절 상단 **ElevenLabs 산출물 조건** 참조 — 이미지(ChatGPT)와 조건이 다르다 |
+
+### BGM (5종)
+
+ElevenLabs 생성 MP3 (**유료 요금제 생성분** — 위 라이선스 절의 무료 요금제 제약
+비해당). **경로 규칙: `src/assets/bgm/{슬롯}.mp3`** — 효과음(`src/assets/sfx/`)과
+형제 디렉토리이고, 파일명은 효과음과 같이 **게임 슬롯 기준**이다 (엔딩 2종은 이미 같은
+이름의 삽화 `ending_clear.png`·`ending_gameover.png`가 있어 표기가 맞물린다).
+Vite가 mp3를 기본 에셋으로 처리하므로 추가 설정은 없다.
+
+| 파일 경로 | 슬롯 | 길이 | 재생 구간 |
+|---|---|---|---|
+| `src/assets/bgm/title.mp3` | 타이틀 | 2:00 | 타이틀 화면 (프롤로그 진입 시 교체) |
+| `src/assets/bgm/explore.mp3` | 게임 플레이 | 2:00 | 탐사·일반 전투·함정 — 게임 화면 기본 |
+| `src/assets/bgm/boss.mp3` | 보스전 | 2:00 | 보스 노드 진입~보스 해소 |
+| `src/assets/bgm/ending_clear.mp3` | 클리어 엔딩 | 0:30 | 엔딩 화면 (type=clear) — **루프 없음** |
+| `src/assets/bgm/ending_gameover.mp3` | 게임오버 엔딩 | 0:30 | 엔딩 화면 (type=gameover) — **루프 없음** |
+
+합계 9.7MB (193kbps). 엔딩 2종은 프롬프트부터 종결형(`no loop, no fade-out`)이라
+한 번만 재생하고, 나머지 3종은 루프한다.
+
+**효과음과 재생 방식이 다르다**: 효과음은 전량을 AudioContext 버퍼로 디코드해 두지만
+(짧고 즉시 재생이 생명), BGM은 길어서 같은 방식이면 트랙당 수십 MB로 부풀고 첫 재생이
+늦다. BGM은 스트리밍 재생(`<audio>`)에 루프를 걸고, 화면 전환에서 크로스페이드로
+교체한다. 음소거 토글은 효과음과 공유한다.
+
+프롬프트 (생성 시 입력 전문):
+
+- `title` — Whimsical spooky-cute title theme for a pixel-art dungeon adventure game. Minor key but playful: sneaky low pizzicato strings and bassoon carrying a mischievous tiptoe rhythm, music-box and glockenspiel melody glinting on top like lantern light in a dark mine. Cautious curiosity with a hint of suspense — monsters are lurking, but they're more silly than scary. Never horror, never cheerful-sunny. Moderate-slow tempo, loopable, instrumental.
+- `explore` — Laid-back retro pixel-game dungeon BGM, chiptune blended with soft acoustic textures. Minor key, sneaky and unhurried: a mellow 8-bit bassline walking at a relaxed pace, minimal muted percussion just keeping time, a quiet square-wave lead that mostly rests, dropping in only short lazy phrases, faint glockenspiel echoes. Low-key tension of wandering a monster-occupied mine — cautious, a little mischievous, never energetic or upbeat. Medium-slow tempo, restrained energy, hypnotic groove that fades into the background under text. Never horror, never exciting. Seamless loop, instrumental.
+- `boss` — Comedic boss battle theme for a retro pixel-game RPG, driving chiptune with orchestral touches. Minor key, fast and punchy: pounding 8-bit bassline, energetic lo-fi drums, a pompous march-like square-wave fanfare that sounds self-important and slightly ridiculous — the boss is a kobold chief who thinks he's a mighty mine owner, all bluster and no real menace. Big theatrical swagger, tension with a wink, fun to fight to. Never truly dark or epic-serious, never horror. Fast tempo, high energy, seamless loop, instrumental.
+- `ending_clear` — Short victory ending theme for a cute retro pixel-game RPG, 30 seconds, chiptune with warm acoustic touches. Major key at last: a bright triumphant 8-bit fanfare opening, blooming into a warm, heartfelt glockenspiel and strings melody — the little knight solved the mine's monster problem and everyone's oddly happy about it. Cheerful, proud, a bit tender, like closing a storybook with a smile. Clear beginning and a proper conclusive ending with a final resolving chord, no loop, no fade-out. Instrumental.
+- `ending_gameover` — Short comedic game-over jingle for a cute retro pixel-game RPG, chiptune style. Minor key mock-sad: a slow exaggerated 8-bit funeral march begins with droopy square-wave and a sighing tuba-like bass, then stumbles and shrugs into a silly, lighthearted little resolution — "oh well, try again" rather than tragedy. Playfully melodramatic, never grim or sorrowful. Clear ending on a wry final note, no loop, no fade-out. Instrumental.
 
 ### 타이틀 삽화 프롬프트
 
