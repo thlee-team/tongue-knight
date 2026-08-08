@@ -263,7 +263,9 @@ async function handleMessages(event) {
 
   // 실제로 쓴 출력 토큰을 세션 예산에서 뺀다. 호출 수만 세면 긴 응답이 상한을 빠져나간다.
   if (upstream.ok) {
-    await recordUsage(claims.sid, safeJson(text)?.usage)
+    const usage = safeJson(text)?.usage
+    logUsage(claims.sid, usage)
+    await recordUsage(claims.sid, usage)
   } else if (isRetryableUpstream(upstream.status)) {
     // 재시도로 살아날 실패는 예산을 돌려준다 — 안 돌려주면 엔진의 재판단 1회(maxRetries)가
     // 예산을 두 배로 먹고, 상류 순단 한 번이 그대로 판당 한도를 갉는다.
@@ -421,6 +423,26 @@ async function refundCall(sid) {
     UpdateExpression: 'ADD calls :minusOne',
     ExpressionAttributeValues: { ':minusOne': { N: '-1' } },
   })
+}
+
+/**
+ * 호출 1건의 캐시 내역을 남긴다 — **총량만으로는 원인을 못 가른다.**
+ *
+ * 판당 입력이 크다는 것만으로는 "호출이 많아서"인지 "캐시가 안 걸려서"인지 알 수 없고,
+ * 둘은 고칠 자리가 완전히 다르다. write가 read보다 크면 프리픽스가 매번 새로 쓰인다는
+ * 뜻이고, 그건 워밍이나 프리픽스 안정성의 문제다.
+ *
+ * `pnpm logs:usage` 대신 CloudWatch에서 `cache=` 로 필터하면 한 판이 한눈에 들어온다.
+ */
+function logUsage(sid, usage) {
+  if (!usage) return
+  const inTok = Number(usage.input_tokens) || 0
+  const write = Number(usage.cache_creation_input_tokens) || 0
+  const read = Number(usage.cache_read_input_tokens) || 0
+  const out = Number(usage.output_tokens) || 0
+  console.log(
+    `[gm-relay] cache= sid=${sid.slice(0, 8)} in=${inTok} write=${write} read=${read} out=${out}`,
+  )
 }
 
 /**
