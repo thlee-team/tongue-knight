@@ -18,7 +18,8 @@ import ScreenFxLayer from './fx/ScreenFxLayer'
 import { StampGlowFx, StampTearsFx } from './fx/stampDecorFx'
 import { useFxQueue } from './fx/useFxQueue'
 import type { FxEvent } from './fx/fxEvents'
-import { isSfxMuted, playFxSfx, playSfx, setSfxMuted } from './sfx/sfxPlayer'
+import { playFxSfx, playSfx } from './sfx/sfxPlayer'
+import { isAudioMuted, setAudioMuted } from './sfx/audioMute'
 import EndingScreen from './screens/EndingScreen'
 import LoadingScreen from './screens/LoadingScreen'
 import PrologueScreen from './screens/PrologueScreen'
@@ -131,9 +132,10 @@ export default function GameScreen({ vm, awaitingVerdict = false, narration, liv
 
   // ── SFX — 계기는 표시 계층과 동일한 신호를 쓴다 (별도 상태 없음) ──
   const sfxReducedMotion = useReducedMotion() ?? false
-  const [sfxMuted, setSfxMutedState] = useState(isSfxMuted)
+  // 토글 하나가 효과음·BGM을 함께 끈다 (audioMute 공유 상태)
+  const [sfxMuted, setSfxMutedState] = useState(isAudioMuted)
   const toggleSfxMuted = () => {
-    setSfxMuted(!sfxMuted)
+    setAudioMuted(!sfxMuted)
     setSfxMutedState(!sfxMuted)
   }
   // ① 연출 이벤트 시작 → 매핑 SFX (데모 재생도 같은 경로 — FX 데모에서 소리 검증 가능).

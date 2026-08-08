@@ -9,6 +9,8 @@ import PrologueScreen from '@/components/game/screens/PrologueScreen'
 import ResolutionStage from '@/components/ResolutionStage'
 import { PROLOGUE } from '@/gm/prologue'
 import { installSfxUnlock } from '@/components/game/sfx/sfxPlayer'
+import { playBgm } from '@/components/game/sfx/bgmPlayer'
+import { bgmTrackForScreen, IN_GAME, type BgmScreen } from '@/components/game/sfx/bgmTrack'
 import { useGameStore } from '@/store/gameStore'
 import { selectPhase } from '@/store/selectors'
 
@@ -111,6 +113,13 @@ function App() {
     key = 'game'
     screen = <GameScreenContainer onBackToTitle={() => setAtTitle(true)} onEndingFxDone={onEndingFxDone} />
   }
+
+  // BGM — 화면에서 파생한다 (별도 상태 없음). 게임 화면만 컨테이너가 정한다:
+  // 탐사↔보스는 **보스 등장 연출이 뜬 뒤에** 갈려야 하는데 그 시점은 표시 계층만 안다
+  const bgm = bgmTrackForScreen(key as BgmScreen, ending?.type ?? null)
+  useEffect(() => {
+    if (bgm !== IN_GAME) playBgm(bgm)
+  }, [bgm])
 
   return (
     <ResolutionStage>

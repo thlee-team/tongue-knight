@@ -6,7 +6,7 @@ interface MenuBarProps {
   activeOverlay: OverlayKind | null
   onToggleOverlay: (kind: OverlayKind) => void
   onBack: () => void
-  /** 효과음 음소거 토글 — 상태는 sfxPlayer 모듈이 소유 (localStorage 보존) */
+  /** 소리 음소거 토글 — 효과음·BGM 공용 (상태는 audioMute 모듈, localStorage 보존) */
   sfxMuted: boolean
   onToggleSfxMuted: () => void
   /** 확인하지 않은 새 노트 기록 존재 — 노트 버튼 레드닷 (selectHasUnseenNotes) */
@@ -33,7 +33,7 @@ export default function MenuBar({ activeOverlay, onToggleOverlay, onBack, sfxMut
         type="button"
         className="btn-pixel btn-pixel-sm btn-pixel-ghost"
         aria-pressed={!sfxMuted}
-        aria-label={sfxMuted ? '효과음 켜기' : '효과음 끄기'}
+        aria-label={sfxMuted ? '소리 켜기' : '소리 끄기'}
         onClick={onToggleSfxMuted}
       >
         {sfxMuted ? (

@@ -21,6 +21,7 @@ import {
 import { deriveGameScreenVM } from './deriveViewModel'
 import { useUtterancePlayer } from './narration/useUtterancePlayer'
 import { playSfx } from './sfx/sfxPlayer'
+import { playBgm } from './sfx/bgmPlayer'
 import GameScreen from './GameScreen'
 import type { GameActionId } from './viewModel'
 
@@ -109,6 +110,17 @@ export default function GameScreenContainer({ onBackToTitle, onEndingFxDone }: G
         pendingItemGainIds: player.pendingGainItemIds,
       })
     : null
+
+  // ── 게임 화면 BGM — 탐사로 시작하고 **보스 등장 연출이 뜬 순간** 보스곡으로 넘어간다.
+  // 스토어의 보스 전투 세션은 근거가 될 수 없다: 도착 즉시(인트로 낭독 전에) 서기
+  // 때문에 음악이 등장을 앞질러 보스를 누설한다 (gameStore onTriggered).
+  // 한 번 넘어가면 되돌리지 않는다 — 보스전은 엔딩으로만 끝난다
+  // 전이는 렌더 중 파생 조정 (effect+setState 동기화 금지 — CODING-GUIDE, 베일과 같은 문법)
+  const [bossRevealed, setBossRevealed] = useState(false)
+  if (!bossRevealed && player.fxEvent?.type === 'boss-intro') setBossRevealed(true)
+  useEffect(() => {
+    playBgm(bossRevealed ? 'boss' : 'explore')
+  }, [bossRevealed])
 
   // ── 이동 암전 베일 (3절) — 이동 인풋에 켜지고, 도착 발화의 발사(③)가 씬을 공개한다.
   // 전이는 렌더 중 파생 조정 (effect+setState 동기화 금지 — CODING-GUIDE) ──

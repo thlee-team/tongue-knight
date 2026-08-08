@@ -6,6 +6,8 @@
 
 import type { FxEvent } from '../fx/fxEvents'
 import { fxDuration } from '../fx/fxEvents'
+// 음소거는 BGM과 공유한다 — 사용자에게 "소리"는 하나다 (audioMute)
+import { isAudioMuted } from './audioMute'
 import diceRoll from '@/assets/sfx/dice_roll.wav'
 import checkSuccess from '@/assets/sfx/check_success.wav'
 import checkFail from '@/assets/sfx/check_fail.wav'
@@ -53,34 +55,11 @@ const SFX_URLS = {
 
 export type SfxName = keyof typeof SFX_URLS
 
-const MUTE_KEY = 'tongue-knight:sfx-muted'
 const MASTER_VOLUME = 0.5
 
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
 const buffers = new Map<SfxName, AudioBuffer>()
-let muted = readMuted()
-
-function readMuted(): boolean {
-  try {
-    return localStorage.getItem(MUTE_KEY) === '1'
-  } catch {
-    return false
-  }
-}
-
-export function isSfxMuted(): boolean {
-  return muted
-}
-
-export function setSfxMuted(next: boolean): void {
-  muted = next
-  try {
-    localStorage.setItem(MUTE_KEY, next ? '1' : '0')
-  } catch {
-    // 저장 실패는 무시 — 세션 내 음소거는 동작한다
-  }
-}
 
 /** 컨텍스트 준비 + 전 버퍼 프리로드 — 브라우저 자동재생 정책상 유저 제스처 안에서 불려야 한다 */
 async function ensureContext(): Promise<AudioContext | null> {
@@ -132,7 +111,7 @@ export interface PlayOptions {
 
 /** 재생 — 컨텍스트가 아직 없거나(제스처 전) 음소거·버퍼 미로드면 조용히 건너뛴다 */
 export function playSfx(name: SfxName, opts: PlayOptions = {}): void {
-  if (muted || ctx === null || master === null) return
+  if (isAudioMuted() || ctx === null || master === null) return
   const buffer = buffers.get(name)
   if (buffer === undefined || ctx.state !== 'running') return
   const { repeats = 1, intervalMs = 120, durationMs, volume = 1 } = opts
