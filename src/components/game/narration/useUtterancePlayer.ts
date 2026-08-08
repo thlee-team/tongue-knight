@@ -170,6 +170,11 @@ export function useUtterancePlayer(input: UtterancePlayerInput): UtterancePlayer
     setPanelMemo({ cycleSeq: 0, text: '', prevText: '' })
     setRun(null)
     setPlayer((p) => resetPlayer(p, fxCutoffId))
+    // cycleSeq 기준 메모도 함께 무효화 — 리셋으로 cycleSeq가 0부터 다시 세므로, 묵은
+    // 메모의 seq·텍스트가 새 발화와 재일치하면 오적용된다 (같은 저장 지점 연속 로드:
+    // 완료 메모가 첫 타이핑을 건너뛰게 하고, 발사 메모가 도착 관측을 삼킨다 — PR #61 P2)
+    setDoneMemo({ text: '', seq: -1 })
+    setFireMemo((m) => ({ cycleSeq: 0, count: m.count }))
   }
 
   // ── 렌더 중 파생 조정 ② — 로그 diff 공급 ──

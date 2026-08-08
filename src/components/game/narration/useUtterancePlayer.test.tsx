@@ -189,4 +189,29 @@ describe('useUtterancePlayer — React 결합부', () => {
     rerender(baseInput([first, second])) // 재렌더에도 사이클이 유지된다 (StrictMode 멱등)
     expect(result.current.typing).toBe(true)
   })
+
+  it('경계 리셋은 묵은 완료 메모를 무효화한다 — 같은 저장 지점 연속 로드 (Codex P2 PR #61)', () => {
+    // 리셋으로 cycleSeq가 0부터 다시 세므로, 이전 세션 마지막 완료 통지의 seq·텍스트가
+    // 새 첫 발화와 재일치할 수 있다 — 같은 저장 지점을 연속 로드하면 도착 서술이 그대로라
+    // 정확히 이 꼴이 된다. 묵은 메모가 적용되면 첫 타이핑이 통째로 건너뛰어진다
+    // (즉시 표시는 재방문 도착 instant에만 허용 — DISPLAY-SPEC 3절)
+    const text = '낡은 제단 위로 먼지가 내려앉는다.'
+    const first = entry({ cue: { type: 'arrival' }, tokens: [text] })
+    const { result, rerender } = renderPlayer([first])
+    act(() => result.current.onTypingDone(text, result.current.panelSeq))
+    act(() => result.current.next())
+    expect(result.current.idle).toBe(true)
+
+    // 같은 저장 지점 재로드 — fxCutoffId 경계가 갱신되고 같은 도착 서술이 새 id로 온다
+    const second = entry({ cue: { type: 'arrival' }, tokens: [text] })
+    rerender({ ...baseInput([second]), fxCutoffId: first.id })
+    expect(result.current.typing).toBe(true) // 묵은 메모 적용 시 awaiting-next로 튄다
+    expect(result.current.awaitingNext).toBe(false)
+
+    // 새 통지로는 정상 진행 — 리셋이 사이클 자체를 깨뜨리지 않는다
+    act(() => result.current.onTypingDone(text, result.current.panelSeq))
+    expect(result.current.awaitingNext).toBe(true)
+    act(() => result.current.next())
+    expect(result.current.deliveredUpTo).toBe(second.id)
+  })
 })
