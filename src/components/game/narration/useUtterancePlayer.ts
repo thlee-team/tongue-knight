@@ -39,6 +39,8 @@ export interface UtterancePlayerInput {
   bossName: string
   /** 몬스터 표시 이름 조회 — cue는 id만 나른다 (logFx 매핑에 전달) */
   monsterName: (monsterId: string) => string | undefined
+  /** 보스 여부 조회 — 처치 대역 스프라이트의 외형 근거 (이름과 같은 층위) */
+  isBoss: (monsterId: string) => boolean
   /** 엔딩 국면 — 이때 방출되는 서술(에필로그)은 전용 화면 영역이라 낭독하지 않는다
       (사이클 없이 즉시 전달 — DISPLAY-SPEC 6절, ali 확정 2026-08-07) */
   endingActive: boolean
@@ -142,7 +144,7 @@ function eventsForPhase(
 }
 
 export function useUtterancePlayer(input: UtterancePlayerInput): UtterancePlayerController {
-  const { log, fxCutoffId, bossName, monsterName, endingActive } = input
+  const { log, fxCutoffId, bossName, monsterName, isBoss, endingActive } = input
   const reducedMotion = useReducedMotion() ?? false
 
   const [player, setPlayer] = useState<UtterancePlayerState>(() => emptyPlayer(fxCutoffId))
@@ -160,7 +162,7 @@ export function useUtterancePlayer(input: UtterancePlayerInput): UtterancePlayer
   const [doneMemo, setDoneMemo] = useState({ text: '', seq: -1 })
 
   // cue → 연출 매핑에 필요한 표시 데이터 (cue는 id만 나른다 — DISPLAY-SPEC 5절)
-  const fxCtx: LogFxContext = { bossName, monsterName }
+  const fxCtx: LogFxContext = { bossName, monsterName, isBoss }
 
   // ── 렌더 중 파생 조정 ① — 새 게임·로드 경계 리셋 ──
   if (boundary !== fxCutoffId) {

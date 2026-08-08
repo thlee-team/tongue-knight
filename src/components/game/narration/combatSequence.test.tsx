@@ -27,7 +27,7 @@ const entry = (o: Partial<LogEntry>): LogEntry => ({ id: nextId++, channel: 'pla
 const monster = { id: 'm1', persona: { name: '뭉투리' } } as Parameters<typeof L.monster>[0]
 
 const input = (log: LogEntry[], over: Partial<UtterancePlayerInput> = {}): UtterancePlayerInput => ({
-  log, fxCutoffId: 0, bossName: '보스', monsterName: () => '뭉투리', endingActive: false, ...over,
+  log, fxCutoffId: 0, bossName: '보스', monsterName: () => '뭉투리', isBoss: () => false, endingActive: false, ...over,
 })
 
 describe('재현 — 몬스터 턴 우물쭈물 후 패널 후퇴', () => {

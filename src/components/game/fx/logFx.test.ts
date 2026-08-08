@@ -195,7 +195,17 @@ describe('fxEventsFromEntry — cue·채널', () => {
       entry({ kind: 'event', cue: { type: 'defeat', monsterId: 'm-1', hpLoss: 3 }, tokens: [L.monster(MONSTER), '를 쓰러뜨렸다!'] }),
       { ...CTX, monsterName: () => '골골이' },
     )
-    expect(events).toEqual([{ type: 'monster-defeat', monsterId: 'm-1', monsterName: '골골이', hpLoss: 3 }])
+    expect(events).toEqual([{ type: 'monster-defeat', monsterId: 'm-1', monsterName: '골골이', isBoss: false, hpLoss: 3 }])
+  })
+
+  it('보스 처치는 붕괴 대역도 보스로 그린다 — isBoss 동봉 (ali 리포트 2026-08-08)', () => {
+    // 대역 스프라이트는 id 해시로 종을 배정한다 — 보스임을 모르면 전용 일러스트가
+    // 일반 몬스터(고블린 등)로 바뀐 채 죽는다. 보스는 종 배정 예외다 (ART.md)
+    const events = fxEventsFromEntry(
+      entry({ kind: 'event', cue: { type: 'defeat', monsterId: 'boss', hpLoss: 9 }, tokens: ['광산장을 쓰러뜨렸다!'] }),
+      { ...CTX, monsterName: () => '광산장', isBoss: (id) => id === 'boss' },
+    )
+    expect(events).toEqual([{ type: 'monster-defeat', monsterId: 'boss', monsterName: '광산장', isBoss: true, hpLoss: 9 }])
   })
 
   it('arrival cue는 연출을 만들지 않는다 — 씬 렌더 경계 표시일 뿐', () => {

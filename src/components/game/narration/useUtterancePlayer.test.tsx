@@ -46,6 +46,7 @@ const baseInput = (log: LogEntry[]): UtterancePlayerInput => ({
   fxCutoffId: 0,
   bossName: '보스',
   monsterName: () => '뭉투리',
+  isBoss: () => false,
   endingActive: false,
 })
 

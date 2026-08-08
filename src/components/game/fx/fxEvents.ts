@@ -41,7 +41,10 @@ export type FxEvent =
       monsterId는 대기 중 잔류 표시(lingering)의 근거 — 큐가 곧 "누가 쓰러지는 중인가"의 소스.
       amount = 막타 원시 피해(팝 표시, 로그와 일치) / hpLoss = 실제 HP 감소(미터 역적용 —
       오버킬이면 amount보다 작다) */
-  | { type: 'monster-defeat'; monsterId?: string; monsterName?: string; amount?: number; hpLoss?: number }
+  /** 처치 — 붕괴 대역 스프라이트는 실물이 사라진 자리를 잇는다. isBoss는 그 대역의
+      외형 근거다 (보스는 종 배정을 타지 않는 전용 일러스트 — 없으면 해시 배정으로
+      떨어져 다른 몬스터가 죽는다. ali 리포트 2026-08-08 실플레이 3층 완주) */
+  | { type: 'monster-defeat'; monsterId?: string; monsterName?: string; isBoss?: boolean; amount?: number; hpLoss?: number }
   /** 조우 경고 — 팝인 직전의 예고 박자: 씬 어둠 펄스 + 중앙 '!' (인지 먼저, 등장은 다음 —
       ali UI 폴리싱 ②). useLiveFx가 전투 encounter-start 앞에 자동 큐잉한다 */
   | { type: 'encounter-alert' }

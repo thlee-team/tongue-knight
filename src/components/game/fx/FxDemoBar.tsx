@@ -35,6 +35,9 @@ export default function FxDemoBar({ fx, onPreview, onOpenChange, onToggleVerdict
     ['주도권 굴림', () => fx.playNow({ type: 'initiative-roll', playerRoll: 14, monsterRoll: 9, first: 'player', monsterName: '고블린' })],
     ['몬스터 피격', () => fx.playNow({ type: 'monster-hit', amount: 7, monsterId: 'demo-goblin' })],
     ['몬스터 처치', () => fx.playNow({ type: 'monster-defeat', monsterId: 'demo-goblin', monsterName: '고블린', amount: 12 })],
+    // 보스 처치 — 대역 스프라이트가 전용 일러스트(256)를 유지하는지 확인용. 종 배정으로
+    // 떨어지면 다른 몬스터가 죽는다 (ali 리포트 2026-08-08 — 데모에 이 자리가 없어 놓쳤다)
+    ['보스 처치', () => fx.playNow({ type: 'monster-defeat', monsterId: 'boss', monsterName: '광산장', isBoss: true, amount: 20 })],
     ['조우 경고', () => fx.playNow({ type: 'encounter-alert' })],
     ['전투 팝인', () => fx.playNow({ type: 'encounter-start', kind: 'combat', monsterId: 'demo-goblin', monsterName: '고블린' })],
     ['함정 발견', () => fx.playNow({ type: 'trap-alert' })],
