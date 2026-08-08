@@ -121,6 +121,9 @@ const LOAD_POINT_LABEL: Record<LoadPoint, string> = {
   'encounter-entry': '마지막 진입 지점',
 }
 
+/** 이어하기 기록 줄 — 상수로 두는 이유: 복원 시 꼬리 중복 판정이 같은 값을 비교한다 */
+const RESUME_LOG_TEXT = '저장된 모험을 이어간다.'
+
 export const useGameStore = create<GameStore>((set, get) => {
   let nextLogId = 0
   const pushLog = (kind: LogEntryKind, ...tokens: LogToken[]) =>
@@ -924,7 +927,15 @@ export const useGameStore = create<GameStore>((set, get) => {
         // 레드닷이 켜지는 소음 방지). 되감기(ended)로 노트가 줄어도 초과분은 비교(>)가 흡수
         notesSeenCount: persisted.notesSeenCount ?? game.notes.length,
       })
-      pushLog('event', '저장된 모험을 이어간다.')
+      // 이어하기 줄은 방출 즉시 저장에도 실린다 — 플레이 없이 이어하기만 반복하면 복원
+      // 로그 꼬리에 같은 줄이 연달아 쌓이므로, 꼬리가 이미 이 줄이면 생략한다 (STATE 마이너).
+      // 사이에 플레이가 낀 이어하기 줄은 "여기서 이어했다"는 정당한 기록이라 남는다
+      const lastPlayerLine = [...persisted.log].reverse().find((entry) => entry.channel === 'player')
+      const alreadyTailed =
+        lastPlayerLine?.kind === 'event' &&
+        lastPlayerLine.tokens.length === 1 &&
+        lastPlayerLine.tokens[0] === RESUME_LOG_TEXT
+      if (!alreadyTailed) pushLog('event', RESUME_LOG_TEXT)
       // 세션이 함께 복원됐으면 그대로 이어간다 — 주도권 재굴림 없음, 승인 굴림(awaiting-
       // dice) 유지 (Codex 리뷰 P1 PR #34). 저장은 세션 변경도 감지하므로 플레이 중 세이브에는
       // freeAction이 항상 실려 있다 — 전부 null이면 되감기 또는 세션 없는 구버전 세이브뿐이라
