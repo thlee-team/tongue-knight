@@ -180,6 +180,17 @@ function createdStackLimit(spec: Record<string, unknown>): number {
 }
 
 /** 한국어·영문 혼용 서술의 문장 수. 종결부호 기준. */
+/**
+ * 길이 검증의 **반려 문턱** — 상한의 이 배수를 넘어야 반려한다 (khai 결정, 2026-08-08).
+ *
+ * 프롬프트에는 상한을 그대로 요구한다. 다만 한두 문장 넘었다고 반려하는 것은 대가가
+ * 맞지 않는다 — 재요청 한 번이 시작 생성의 임계 경로에 얹히고, 그것도 실패하면 그
+ * 항목을 통째로 잃어 하드코딩 문구로 대체된다. 넘친 분량은 대개 잘라내면 그만이고,
+ * 실제로 transform이 먼저 잘라낸다. 이 검증기는 자르기가 닿지 않은 자리를 위한
+ * 안전망이므로, **심각한 초과만** 잡는다.
+ */
+export const LENGTH_REJECT_FACTOR = 2
+
 export function countSentences(text: string): number {
   const trimmed = text.trim()
   if (trimmed.length === 0) return 0
@@ -533,11 +544,12 @@ export function narrationDiscipline(ruleset: D20Ruleset): Validator<Adjudication
       const limit =
         ctx.aux?.event === true ? ruleset.narration.maxSentencesEvent : ruleset.narration.maxSentences
       const n = countSentences(text)
-      if (n > limit) {
+      // 반려는 심각한 초과만 — 프롬프트가 요구하는 상한은 그대로 `fix`에 적는다
+      if (n > limit * LENGTH_REJECT_FACTOR) {
         out.push({
           code: 'TONE_TOO_LONG',
           field: 'narration',
-          detail: `${n}문장 — 상한 ${limit}문장 초과`,
+          detail: `${n}문장 — 상한 ${limit}문장의 ${LENGTH_REJECT_FACTOR}배 초과`,
           fix: `서술은 ${limit}문장 이내로 줄여라.`,
         })
       }

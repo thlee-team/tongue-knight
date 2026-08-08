@@ -29,6 +29,7 @@ import {
   countSentences,
   d20RichValidators,
   diceRollWithinRuleset,
+  LENGTH_REJECT_FACTOR,
   personaTraitsValid,
   trimSentences,
   verdictRollConsistency,
@@ -407,7 +408,7 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
             return nodes.flatMap((n) =>
               (n.steps ?? []).flatMap((s, i) => {
                 const count = countSentences(s)
-                return count > ruleset.narration.maxSentencesEvent
+                return count > ruleset.narration.maxSentencesEvent * LENGTH_REJECT_FACTOR
                   ? [{
                       code: 'WB_STEP_TOO_LONG',
                       field: `${n.nodeId}.steps[${i}]`,
@@ -424,6 +425,20 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
       transform: (v) => {
         const nodes = keepRequested((v as { nodes?: DescriptionOut[] }).nodes, 'nodeId', group.map((d) => d.nodeId))
         for (const n of nodes) {
+          // **단계 수가 넘치면 앞에서부터 요청한 만큼만 쓴다.** 문장 수와 같은 근거다 —
+          // 묘사 체인은 앞에서부터 읽히므로 뒤를 덜어내도 앞이 성립한다.
+          //
+          // 반려하면 재요청 한 번이 시작 생성의 임계 경로에 얹히고, 그것도 실패하면
+          // **그 노드를 통째로 잃어** 게임 내내 하드코딩 문구가 나간다. 실제로 haiku
+          // 한 판에서 4개 노드가 이렇게 날아갔다 — 내용은 멀쩡했고 개수만 넘쳤다
+          // (요청 1단계에 4단계 생성, 2026-08-08).
+          //
+          // 모자란 쪽은 잘라낼 수 없으니 그대로 반려한다 — 없는 단계를 지어낼 수는 없다.
+          const want = group.find((g) => g.nodeId === n.nodeId)?.steps
+          if (want !== undefined && Array.isArray(n.steps) && n.steps.length > want) {
+            progress('craft-trim', `${n.nodeId}을 ${want}단계로 줄임 (${n.steps.length}단계 생성)`)
+            n.steps = n.steps.slice(0, want)
+          }
           // 길이 초과는 반려가 아니라 잘라낸다 — 인카운터 intro와 같은 근거 (아래 주석).
           // 장면 묘사는 뒤 문장을 덜어내도 앞이 성립한다. 자른 사실은 진행 채널로 알린다
           n.steps = (n.steps ?? []).map((s, i) => {
@@ -510,7 +525,8 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
               const details = (v as { details?: EncounterOut[] })?.details ?? []
               return details.flatMap((d) => {
                 const n = countSentences(d.intro ?? '')
-                return n > ruleset.narration.maxSentencesEvent
+                // 반려는 심각한 초과만 — 조금 넘친 것은 transform이 잘라낸다
+                return n > ruleset.narration.maxSentencesEvent * LENGTH_REJECT_FACTOR
                   ? [{
                       code: 'WB_INTRO_TOO_LONG',
                       field: `${d.nodeId}.intro`,
@@ -528,7 +544,7 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
               return details.flatMap((d) => {
                 const text = (d.fallback as { narration?: string } | undefined)?.narration ?? ''
                 const n = countSentences(text)
-                return n > ruleset.narration.maxSentences
+                return n > ruleset.narration.maxSentences * LENGTH_REJECT_FACTOR
                   ? [{
                       code: 'TONE_TOO_LONG',
                       field: `${d.nodeId}.fallback.narration`,
@@ -563,6 +579,17 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
               d.intro = cut
             }
             d.fallback = normalizeAdjudication(d.fallback) as Record<string, unknown>
+            // 폴백 서술도 **장면 묘사다** — 위 근거가 그대로 적용된다. intro만 잘라내고
+            // 여기를 반려로 두면, 잘라내면 그만인 한 문장 때문에 노드를 통째로 잃는다
+            // (haiku 한 판에서 실제로 그랬다 — 5문장, 상한 4문장, 2026-08-08)
+            const fb = d.fallback as { narration?: unknown }
+            if (typeof fb.narration === 'string') {
+              const cutFallback = trimSentences(fb.narration, ruleset.narration.maxSentences)
+              if (cutFallback !== fb.narration) {
+                progress('craft-trim', `${d.nodeId}.fallback.narration을 ${ruleset.narration.maxSentences}문장으로 줄임`)
+                fb.narration = cutFallback
+              }
+            }
           }
           return { details }
         },

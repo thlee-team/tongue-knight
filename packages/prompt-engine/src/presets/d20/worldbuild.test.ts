@@ -294,6 +294,55 @@ describe('긴 intro는 잘라내고 규칙 위반은 반려한다', () => {
     expect(trims.length).toBe(0)
   })
 
+  // 폴백 서술도 장면 묘사다 — intro만 자르고 여기를 반려로 두면, 잘라내면 그만인
+  // 한 문장 때문에 노드를 통째로 잃는다 (haiku 실플레이에서 실제로 그랬다, 2026-08-08)
+  it('긴 폴백 서술도 잘라낸다 — 한 문장 때문에 노드를 잃지 않는다', async () => {
+    const long = { ...ROLLABLE, narration: '하나. 둘. 셋. 넷. 다섯.' }
+    const { result, driver, trims } = await runFallback(long)
+
+    const narration = (result.encounters[0].fallback as { narration?: string }).narration ?? ''
+    expect(countSentences(narration)).toBeLessThanOrEqual(RULESET.narration.maxSentences)
+    expect(trims.some((t) => t.includes('fallback.narration')), '자른 사실을 알린다').toBe(true)
+    const retry = driver.calls
+      .flatMap((c) => c.messages)
+      .find((m) => m.role === 'user' && m.content.includes('TONE_TOO_LONG'))
+    expect(retry, '폴백 길이로 재요청하지 않는다').toBeUndefined()
+  })
+
+  /** intro는 정상이고 폴백만 갈아끼운다 */
+  async function runFallback(fallback: unknown) {
+    const trims: string[] = []
+    const driver = createMockDriver({
+      script: {
+        respond(req) {
+          switch (taskOf(req)) {
+            case 'scenario':
+              return STAGE
+            case 'scenario-boss':
+              return { boss: CORE.boss }
+            case 'persona':
+              return { personas: idsOf(req).map((id) => ({ ...PERSONAS.personas[0], monsterId: id })) }
+            case 'encounter':
+              return encounterDetail(fallback)
+            default:
+              return { nodes: [], clues: [] }
+          }
+        },
+      },
+    })
+    const engine = createPromptEngine({ driver, stable: [], policy: { maxRetries: 1, now: () => 0 } })
+    const result = await buildWorld({
+      engine,
+      ruleset: RULESET,
+      scenario: '광산 이야기',
+      skeleton: SKELETON,
+      onProgress: (stage, detail) => {
+        if (stage === 'craft-trim') trims.push(detail)
+      },
+    })
+    return { result, driver, trims }
+  }
+
   it('규칙 위반은 여전히 반려한다 — 자르기가 삼키면 안 된다', async () => {
     // 길이는 맞지만 폴백이 굴림을 못 탄다
     const reason = await rejudgeReason({ verdict: 'reject', narration: '아무 일도 없다.' })
@@ -367,6 +416,28 @@ describe('긴 씬 묘사 단계는 잘라낸다', () => {
     const { result, trims } = await runSteps(['하나. 둘.', '괜찮다.'])
     expect(result.descriptions[0].steps).toEqual(['하나. 둘.', '괜찮다.'])
     expect(trims.length).toBe(0)
+  })
+
+  // 실플레이(haiku, 2026-08-08)에서 요청 1단계에 4단계가 왔고, 내용은 멀쩡한데 개수만
+  // 넘쳐서 노드 4개를 통째로 잃었다 — 그 자리는 게임 내내 하드코딩 문구가 나갔다
+  it('단계 수가 넘치면 앞에서부터 요청한 만큼만 쓴다 — 노드를 잃지 않는다', async () => {
+    const { result, driver, trims } = await runSteps(['첫째.', '둘째.', '셋째.', '넷째.'])
+
+    expect(result.descriptions[0].steps).toEqual(['첫째.', '둘째.'])
+    expect(trims.some((t) => t.includes('2단계로 줄임')), '자른 사실을 알린다').toBe(true)
+    const retry = driver.calls
+      .flatMap((c) => c.messages)
+      .find((m) => m.role === 'user' && m.content.includes('승인되지 않았다'))
+    expect(retry, '개수 초과로 재요청하지 않는다').toBeUndefined()
+  })
+
+  // 모자란 쪽은 지어낼 수 없다 — 자르기와 대칭이 아니다
+  it('단계 수가 모자라면 그대로 반려한다', async () => {
+    const { driver } = await runSteps(['하나뿐이다.'])
+    const retry = driver.calls
+      .flatMap((c) => c.messages)
+      .find((m) => m.role === 'user' && m.content.includes('WB_STEP_COUNT'))
+    expect(retry, '모자란 단계는 재요청으로 채운다').toBeTruthy()
   })
 })
 
