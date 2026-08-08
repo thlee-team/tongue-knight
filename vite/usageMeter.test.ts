@@ -3,8 +3,8 @@
 // 캐시 배수(쓰기 1.25배·읽기 0.1배)가 특히 조용히 틀린다. 읽기를 정가로 세면 캐시가
 // 잘 도는 판이 비싸 보이고, 쓰기를 정가로 세면 중복 write의 낭비가 과소평가된다.
 
-import { describe, expect, it } from 'vitest'
-import { costOf } from './usageMeter'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { costOf, createUsageMeter } from './usageMeter'
 
 const call = (over: Partial<Parameters<typeof costOf>[0]> = {}) => ({
   model: 'claude-sonnet-5',
@@ -61,5 +61,50 @@ describe('람다(API 키) 비용 유추', () => {
       expect(costOf(opus, new Date('2026-01-01T00:00:00Z'))).toBeCloseTo(5, 6)
       expect(costOf(opus, new Date('2027-01-01T00:00:00Z'))).toBeCloseTo(5, 6)
     })
+  })
+})
+
+// WORLD와 TURN을 다르게 잡으면 한 묶음에 두 모델이 섞인다. 마지막 호출의 모델로 묶음
+// 전체를 라벨하면, 모델별 비용을 비교하려고 만든 로그가 거꾸로 거짓말을 한다
+describe('묶음 보고', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  const body = (model: string, input: number) =>
+    JSON.stringify({ model, usage: { input_tokens: input, output_tokens: 10 } })
+
+  function flushed(feed: (m: ReturnType<typeof createUsageMeter>) => void): string {
+    const out: string[] = []
+    const log = vi.spyOn(console, 'log').mockImplementation((...a) => out.push(a.join(' ')))
+    const meter = createUsageMeter()
+    feed(meter)
+    vi.runAllTimers()
+    log.mockRestore()
+    return out.join('\n')
+  }
+
+  it('두 모델이 섞이면 각각 나눠 적는다', () => {
+    const text = flushed((m) => {
+      m.record(body('claude-sonnet-5', 1000))
+      m.record(body('claude-haiku-4-5', 2000))
+    })
+
+    expect(text).toContain('claude-sonnet-5')
+    expect(text).toContain('claude-haiku-4-5')
+    expect(text, '모델이 섞였음을 알린다').toContain('모델 2종')
+  })
+
+  it('한 모델뿐이면 종수를 붙이지 않는다', () => {
+    const text = flushed((m) => m.record(body('claude-sonnet-5', 1000)))
+    expect(text).not.toContain('모델 2종')
+  })
+
+  // 에러 응답에는 usage가 없다 — 조용히 넘기면 호출이 로그에서 통째로 사라진다
+  it('실패한 호출을 알린다', () => {
+    const warn: string[] = []
+    const spy = vi.spyOn(console, 'warn').mockImplementation((...a) => warn.push(a.join(' ')))
+    createUsageMeter().record(JSON.stringify({ type: 'error', error: { type: 'rate_limit_error', message: 'Error' } }))
+    spy.mockRestore()
+    expect(warn.join('\n')).toContain('rate_limit_error')
   })
 })

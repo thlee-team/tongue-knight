@@ -103,13 +103,33 @@ interface Run {
   trims: number
 }
 
-function metering(inner: Driver, into: { u: DriverUsage[] }): Driver {
+/**
+ * 호출별 usage를 모은다 — buildWorld의 stats는 캐시 쓰기를 세지 않는다.
+ *
+ * **아직 안 끝난 호출까지 기다린다.** 헤지가 발동하면 같은 요청이 두 번 나가고
+ * `pooled`은 먼저 끝난 쪽으로 진행한다 — 늦은 원본은 buildWorld가 반환한 뒤에도 살아
+ * 있는데, **상류는 그것도 청구한다.** 기다리지 않으면 그 회차만 비용이 조용히 낮게
+ * 잡힌다 (Codex 리뷰 P1). 실측 6회는 호출 26건으로 헤지가 발동하지 않았지만,
+ * 느린 판에서 발동하면 그때가 정작 비싼 판이다.
+ */
+function metering(inner: Driver, into: { u: DriverUsage[]; pending: Promise<unknown>[] }): Driver {
   return {
     ...inner,
-    async send(req) {
-      const res = await inner.send(req)
-      into.u.push(res.usage ?? {})
-      return res
+    send(req) {
+      const p = inner.send(req).then(
+        (res) => {
+          into.u.push(res.usage ?? {})
+          return res
+        },
+        (err) => {
+          // 실패한 호출도 입력은 청구될 수 있다 — usage를 못 받으므로 셀 수 없다.
+          // 최소한 이 호출이 있었다는 사실은 남긴다
+          into.u.push({})
+          throw err
+        },
+      )
+      into.pending.push(p.catch(() => undefined))
+      return p
     },
   }
 }
@@ -121,7 +141,7 @@ async function runOnce(model: string, runNo: number): Promise<Run> {
   }
   const client = new mod.default(clientOptions as unknown as Record<string, unknown>)
 
-  const collected = { u: [] as DriverUsage[] }
+  const collected = { u: [] as DriverUsage[], pending: [] as Promise<unknown>[] }
   const profile = qualityProfile('balanced')
   const engine = createPromptEngine({
     driver: metering(createAnthropicDriver({ client, model, maxTokens: 8000, authMode: mode }), collected),
@@ -150,6 +170,8 @@ async function runOnce(model: string, runNo: number): Promise<Run> {
     },
   })
   const seconds = (Date.now() - t0) / 1000
+  // 헤지 원본처럼 buildWorld가 기다리지 않은 호출까지 마저 거둔다
+  await Promise.allSettled(collected.pending)
 
   mkdirSync(OUT_DIR, { recursive: true })
   writeFileSync(

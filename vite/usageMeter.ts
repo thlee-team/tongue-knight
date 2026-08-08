@@ -91,33 +91,45 @@ export function createUsageMeter() {
     const calls = batch
     batch = []
 
-    const sum = calls.reduce(
-      (a, c) => ({
-        model: c.model,
-        input: a.input + c.input,
-        write: a.write + c.write,
-        read: a.read + c.read,
-        output: a.output + c.output,
-      }),
-      { model: calls[0].model, input: 0, write: 0, read: 0, output: 0 },
-    )
-    const usd = calls.reduce((n, c) => n + costOf(c), 0)
+    // **모델별로 나눠 센다.** WORLD와 TURN을 다르게 잡으면 한 묶음에 두 모델이 섞일 수
+    // 있는데, 마지막 호출의 모델로 묶음 전체를 라벨하면 모델별 비용을 비교하려는 로그가
+    // 거꾸로 거짓말을 한다 (Codex 리뷰 P2). 비용 자체는 호출마다 계산하므로 합계는 맞다
+    const byModel = new Map<string, { calls: number; input: number; write: number; read: number; output: number; usd: number }>()
+    for (const c of calls) {
+      const e = byModel.get(c.model) ?? { calls: 0, input: 0, write: 0, read: 0, output: 0, usd: 0 }
+      e.calls++
+      e.input += c.input
+      e.write += c.write
+      e.read += c.read
+      e.output += c.output
+      e.usd += costOf(c)
+      byModel.set(c.model, e)
+    }
+
+    const usd = [...byModel.values()].reduce((n, e) => n + e.usd, 0)
     total.calls += calls.length
     total.usd += usd
-    total.write += sum.write
-    total.read += sum.read
-    const price = PRICES[Object.keys(PRICES).find((k) => sum.model.startsWith(k)) ?? '']
-    const intro = price?.intro && rateAt(price, new Date()).intro ? ` (도입가 · ${price.intro.until}까지)` : ''
+    total.write += [...byModel.values()].reduce((n, e) => n + e.write, 0)
+    total.read += [...byModel.values()].reduce((n, e) => n + e.read, 0)
+
+    const lines = [...byModel.entries()].map(([model, e]) => {
+      const price = PRICES[Object.keys(PRICES).find((k) => model.startsWith(k)) ?? '']
+      const intro = price?.intro && rateAt(price, new Date()).intro ? ` (도입가 · ${price.intro.until}까지)` : ''
+      return (
+        `  ${model} — 호출 ${e.calls}건\n` +
+        `    입력  순수 ${fmt(e.input)} · 캐시쓰기 ${fmt(e.write)} · 캐시읽기 ${fmt(e.read)}   출력 ${fmt(e.output)}\n` +
+        `    ≈ $${e.usd.toFixed(4)}${intro}`
+      )
+    })
 
     console.log(
-      `\n[gm-usage] 묶음 종료 — 호출 ${calls.length}건 · ${sum.model}\n` +
-        `  입력  순수 ${fmt(sum.input)} · 캐시쓰기 ${fmt(sum.write)} · 캐시읽기 ${fmt(sum.read)}\n` +
-        `  출력  ${fmt(sum.output)}\n` +
-        `  람다(API 키)였다면 ≈ $${usd.toFixed(4)}${intro}\n` +
+      `\n[gm-usage] 묶음 종료 — 호출 ${calls.length}건${byModel.size > 1 ? ` · 모델 ${byModel.size}종` : ''}\n` +
+        lines.join('\n') +
+        `\n  람다(API 키)였다면 ≈ $${usd.toFixed(4)}\n` +
         `  ── 누적 ${total.calls}건 · $${total.usd.toFixed(4)} ` +
         `(쓰기 ${fmt(total.write)} / 읽기 ${fmt(total.read)}) ──\n`,
     )
-  }
+    }
 
   return {
     /**
@@ -128,7 +140,7 @@ export function createUsageMeter() {
      * 한 번만 알리고 그 뒤로는 잠자코 있는다 (호출마다 찍으면 그게 더 시끄럽다).
      */
     record(body: string) {
-      let parsed: { model?: string; usage?: Record<string, unknown> }
+      let parsed: { model?: string; usage?: Record<string, unknown>; error?: unknown }
       try {
         parsed = JSON.parse(body)
       } catch {
@@ -141,8 +153,15 @@ export function createUsageMeter() {
         }
         return
       }
+      // 에러 응답에는 usage가 없다. **조용히 넘기면 호출이 통째로 사라진다** —
+      // 실제로 rate limit에 걸린 호출이 로그에서 안 보여 "왜 호출 수가 모자라지"가 됐다.
+      // 비용은 거의 0이지만, 실패했다는 사실이 지금 알아야 할 정보다
       const u = parsed.usage
-      if (!u) return
+      if (!u) {
+        const err = (parsed as { error?: { type?: string; message?: string } }).error
+        if (err) console.warn(`[gm-usage] 호출 실패 — ${err.type ?? 'unknown'}: ${err.message ?? ''}`)
+        return
+      }
 
       const call: Call = {
         model: parsed.model ?? 'unknown',
