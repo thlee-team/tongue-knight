@@ -61,15 +61,34 @@ GM) 전환 신호**로 쓴다. 에러 화면 대신 게임이 계속되어야 �
 | `ANTHROPIC_API_KEY` | ✅ | **API 키(`sk-ant-api…`)를 쓴다** — 아래 참고 |
 | `SESSION_SECRET` | ✅ | 세션 토큰 서명 키. 32자 이상 랜덤 |
 | `ACCESS_CODES` | ✅ | `{"<코드>":"submission","<코드>":"dev","<코드>":"public"}` |
-| `TIER_LIMITS` | | 등급별 상한. `{"submission":{"dailySessions":40,"sessionCalls":250,"sessionOutputTokens":200000}, …}` |
+| `TIER_LIMITS` | | 등급별 상한. 아래 참고 |
 | `USAGE_TABLE` | | DynamoDB 테이블명. **비우면 총량 집계가 꺼진다** (로컬 확인용) |
 | `ALLOWED_MODELS` | | 기본 `claude-sonnet-5,claude-haiku-4-5` |
 | `MAX_TOKENS_CAP` | | 기본 `8000` (엔진 craft 상한과 동일) |
 | `SESSION_TTL_SECONDS` | | 기본 `10800` |
 | `RELAY_ENABLED` | | `false`면 전부 폴백으로 내린다 |
 
-미설정 기본값(`DEFAULT_LIMITS`)은 하루 20세션 / 판당 300호출 / 20만 출력 토큰이다.
-**실제 값은 1플레이 실측 비용을 잰 뒤 정한다.**
+```json
+{"submission":{"dailySessions":40,"sessionCalls":250,
+               "sessionOutputTokens":200000,"sessionInputTokens":2000000}}
+```
+
+> ⚠️ **부분 지정하면 나머지는 조용히 기본값으로 메워진다** (`limitsFor`). 콘솔에서 몇
+> 항목만 적어 두고 "상한을 다 정했다"고 믿기 쉬운데, 설정 실수는 실제로 상한에 걸리기
+> 전까지 아무 신호도 내지 않는다. 콜드 스타트에 누락 키를 `console.warn`으로 남기므로
+> 배포 후 CloudWatch에서 확인할 것.
+
+미설정 기본값(`DEFAULT_LIMITS`)은 하루 20세션 / 판당 300호출 / 20만 출력 토큰 /
+**200만 입력 토큰**이다.
+
+입력 상한이 출력의 10배인 이유는 **시작 생성이 캐시 쓰기 덩어리**이기 때문이다.
+`buildWorld`는 배치를 동시에 열어서 첫 응답이 프리픽스 캐시를 세우기 전에 전부
+출발한다 — 같은 안정 구간(약 21.5k 토큰)을 각자 새로 쓰고, 캐시 쓰기는 세는 값이다.
+실측으로 **시작 생성 15호출에 322,527**이 잡혔고, 초기 추정치 20만은 시작 생성 도중에
+소진돼 판 전체를 폴백으로 떨어뜨렸다 (2026-08-08 dev 첫 relay 플레이).
+
+근본 해결은 **캐시 프리픽스 워밍**(첫 1건을 먼저 보내고 나머지를 병렬로)이다. 그게
+서면 시작 생성이 한 자릿수 만 토큰으로 떨어지고 이 상한도 다시 조일 수 있다.
 
 > ⚠️ **중계 자격증명은 API 키여야 한다 — 선택지가 아니라 제약이다.**
 > OAuth 토큰(`sk-ant-oat…`)은 첫 system 블록에 전용 접두가 있어야 상위 모델이 열리는데

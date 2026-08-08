@@ -385,6 +385,28 @@ describe('Codex 리뷰 P1 — 입력 토큰 상한 / 세션 없는 검증', () =
     expect(record.ExpressionAttributeValues[':out'].N).toBe('100')
   })
 
+  // 시작 생성은 buildWorld가 배치를 동시에 열어 안정 구간을 각자 캐시에 새로 쓴다.
+  // 캐시 쓰기는 세는 값이라, 실측 322,527(15호출)이 초기 추정 20만을 시작 생성 도중에
+  // 넘겼다 — 판 전체가 폴백으로 떨어졌다 (2026-08-08 dev 첫 relay 플레이)
+  it('입력 토큰 상한이 시작 생성 실측(32만)을 넘는다', async () => {
+    const { handler, updates } = await loadWithUsageTable()
+    stubUpstream()
+    const token = await issueToken(handler)
+    updates.length = 0
+    await handler(post('/v1/messages', REQUEST, { 'x-gm-session': token }))
+    const consume = updates.find((u) => u.UpdateExpression.includes('ADD calls'))
+    expect(Number(consume.ExpressionAttributeValues[':maxIn'].N)).toBeGreaterThan(400_000)
+  })
+
+  it('부분 지정한 등급 상한을 경고한다 — 누락 키는 조용히 기본값으로 메워진다', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    // BASE_ENV의 TIER_LIMITS에는 sessionInputTokens가 없다 (실제 배포와 같은 형태)
+    await loadHandler()
+    const line = warn.mock.calls.map((c) => String(c[0])).find((m) => m.includes('등급 상한 누락'))
+    expect(line).toContain('sessionInputTokens')
+    warn.mockRestore()
+  })
+
   it('verifyOnly는 토큰도 일일 카운터도 건드리지 않는다', async () => {
     const { handler, updates } = await loadWithUsageTable()
     updates.length = 0
