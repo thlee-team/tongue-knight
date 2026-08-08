@@ -385,6 +385,44 @@ describe('Codex 리뷰 P1 — 입력 토큰 상한 / 세션 없는 검증', () =
     expect(record.ExpressionAttributeValues[':out'].N).toBe('100')
   })
 
+  /** 안정 구간(규칙·세계관)의 실측 크기 — 캐시 미스 한 번의 값 (2026-08-08) */
+  const STABLE_TOKENS = 21_500
+
+  // 판당 비용을 재는 것은 sessionCalls다. 입력 상한이 그보다 낮으면 정상 플레이가
+  // 먼저 걸리는데, 그 실패는 "정상인데 폴백"으로 나타나 원인이 안 보인다. 실제로
+  // 20만이던 값이 시작 생성 15호출(322,527)에서 소진돼 판을 통째로 떨어뜨렸다.
+  // 프리픽스 TTL이 5분이라 뜸을 들이면 전 호출 캐시 미스도 비현실적이지 않다.
+  it('입력 상한이 호출 상한 × 안정 구간보다 크다 — 둘이 겹치면 정상 플레이가 폴백된다', async () => {
+    const { handler, updates } = await loadWithUsageTable()
+    stubUpstream()
+    const token = await issueToken(handler)
+    updates.length = 0
+    await handler(post('/v1/messages', REQUEST, { 'x-gm-session': token }))
+    const { ':maxIn': maxIn, ':maxCalls': maxCalls } = updates.find((u) =>
+      u.UpdateExpression.includes('ADD calls'),
+    ).ExpressionAttributeValues
+    expect(Number(maxIn.N)).toBeGreaterThan(Number(maxCalls.N) * STABLE_TOKENS)
+  })
+
+  it('부분 지정한 등급 상한을 경고한다 — 누락 키는 조용히 기본값으로 메워진다', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    // BASE_ENV의 TIER_LIMITS에는 sessionInputTokens가 없다 (실제 배포와 같은 형태)
+    await loadHandler()
+    const line = warn.mock.calls.map((c) => String(c[0])).find((m) => m.includes('등급 상한 누락'))
+    expect(line).toContain('sessionInputTokens')
+    warn.mockRestore()
+  })
+
+  // 등급 이름이 ACCESS_CODES와 TIER_LIMITS에 따로 적히므로 오타 하나면 조용히 어긋나고,
+  // 심사용으로 예약해 둔 상한이 기본값으로 떨어진다
+  it('코드에는 있는데 상한 표에 없는 등급을 경고한다', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await loadHandler({ TIER_LIMITS: JSON.stringify({ submision: { dailySessions: 40 } }) })
+    const line = warn.mock.calls.map((c) => String(c[0])).find((m) => m.includes('상한 표에 없는 등급'))
+    expect(line).toContain('submission')
+    warn.mockRestore()
+  })
+
   it('verifyOnly는 토큰도 일일 카운터도 건드리지 않는다', async () => {
     const { handler, updates } = await loadWithUsageTable()
     updates.length = 0
