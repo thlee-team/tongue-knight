@@ -348,9 +348,10 @@ export function normalizeAdjudication(raw: unknown): unknown {
 // 지연을 정하는 것은 **출력 토큰 수**(약 50 tok/s)이므로, 쪼개면 그만큼 앞당겨진다.
 //
 //   core    층·보스·금지·소품 → 인카운터·단서가 기다리는 것
-//   flavor  제목·목표·프롤로그 → 화면에만 쓰인다. 아무도 기다리지 않는다
 //
-// 둘을 합치면 기존 ScenarioBrief와 같은 모양이 된다(`mergeScenario`).
+// 제목·목표·프롤로그는 **생성하지 않는다** — 고정 텍스트다 (src/gm/prologue.ts,
+// khai 결정 2026-08-08). 시나리오가 하나로 고정된 게임이라 판마다 새로 쓸 이유가 없고,
+// 그 호출 하나가 캐시 프리픽스를 따로 하나 더 쓴다.
 
 /** 해석 중 **무대** — 층 테마와 세계의 경계. 인카운터·묘사가 이걸 기다린다 */
 export function scenarioStageSchema(floors: number): JsonSchema {
@@ -405,35 +406,6 @@ export function scenarioCoreSchema(floors: number): JsonSchema {
   return obj(
     [...(stage.required as string[]), ...(boss.required as string[])],
     { ...(stage.properties as object), ...(boss.properties as object) },
-  )
-}
-
-/** 해석 중 **화면에만 쓰이는** 부분 — 어떤 생성물도 이걸 기다리지 않는다 */
-export function scenarioFlavorSchema(): JsonSchema {
-  return obj(['title', 'goal', 'prologue'], {
-    title: str('이 모험의 제목. 짧게'),
-    goal: str('플레이어의 클리어 목표 한 줄'),
-    // 프롤로그 화면 본문 (ali-0803d) — 게임 시작 시 세계관을 보여주는 문단들
-    prologue: {
-      type: 'array',
-      description: '시작 화면에 보여줄 도입부. 2~3개 문단, 각 문단 2~3문장. 플레이어를 이 세계로 데려온다',
-      items: { type: 'string' },
-    },
-  })
-}
-
-/**
- * 자유 형식 시나리오 텍스트 → 구조화된 세계 정의 (한 덩어리 판).
- *
- * `buildWorld`는 속도 때문에 `scenarioCoreSchema` + `scenarioFlavorSchema`로 나눠 쓴다.
- * 이 합본은 한 번에 받고 싶은 외부 호출자를 위해 남긴다.
- */
-export function scenarioBriefSchema(floors: number): JsonSchema {
-  const core = scenarioCoreSchema(floors)
-  const flavor = scenarioFlavorSchema()
-  return obj(
-    [...(flavor.required as string[]), ...(core.required as string[])],
-    { ...(flavor.properties as object), ...(core.properties as object) },
   )
 }
 

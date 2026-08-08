@@ -10,7 +10,8 @@ import {
   submitPersuasion,
   type WorldNarrative,
 } from './session'
-import { FALLBACK_EPILOGUES, FALLBACK_EXPLORE_NARRATION, FALLBACK_PROLOGUE } from './fallbackContent'
+import { FALLBACK_EPILOGUES, FALLBACK_EXPLORE_NARRATION } from './fallbackContent'
+import { PROLOGUE } from './prologue'
 import { createMockGm } from './mockGm'
 import type { GmClient, GMOutcome, GMTurnRequest, GMTurnResponse } from './types'
 import { createFreeActionState, remainingFreeActionUses } from '@/core/freeAction'
@@ -78,7 +79,7 @@ describe('startNewGame', () => {
     expect(Object.values(state.monsters).every((m) => m.persona !== null)).toBe(true)
     expect(Object.keys(narrative.encounterDetails).length).toBeGreaterThan(0)
     // 프롤로그 — 당분간 하드코딩 (ali-0803d, khai 승인 2026-08-04)
-    expect(narrative.prologue).toEqual(FALLBACK_PROLOGUE)
+    expect(narrative.prologue).toEqual(PROLOGUE)
     expect(Object.keys(narrative.descriptionDetails).length).toBeGreaterThan(0)
     expect(Object.keys(narrative.clueTexts)).toHaveLength(state.clues.length)
   })
@@ -202,7 +203,7 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
       descriptionDetails: {},
       clueTexts: {},
       ambientTexts: [],
-      prologue: FALLBACK_PROLOGUE,
+      prologue: PROLOGUE,
     }
     const withPrepared = await runPersuasion({
       gm: throwing,
@@ -252,7 +253,7 @@ describe('runPersuasion — 설득 사이클 (RULES.md 3·6·10절)', () => {
       descriptionDetails: {},
       clueTexts: {},
       ambientTexts: [],
-      prologue: FALLBACK_PROLOGUE,
+      prologue: PROLOGUE,
     }
     const result = await runPersuasion({
       gm: throwing,

@@ -41,7 +41,7 @@ import type {
   GmClient,
   EncounterDetail,
 } from './types'
-import { FALLBACK_PROLOGUE } from './fallbackContent'
+import { PROLOGUE, PROLOGUE_REFERENCE } from './prologue'
 import { mapSections, type WorldMapBrief } from './mapBrief'
 import { createMockGm } from './mockGm'
 
@@ -115,7 +115,9 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
       sessionId: `${sessionId}-turn`,
       stable: [
         scenarioSection,
-        ...(worldBrief ? scenarioSections(worldBrief) : []),
+        // 제목·목표는 고정값이다 — 생성 성패와 무관하게 항상 들어간다. 판정 GM이
+        // 플레이어의 목표를 모르면 목표에서 벗어난 자유행동도 그냥 승인한다
+        ...scenarioSections({ ...(worldBrief ?? {}), title: PROLOGUE.title, goal: PROLOGUE.objective }),
         ...(worldMap ? mapSections(worldMap) : []),
       ],
     }))
@@ -133,6 +135,10 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
         ruleset,
         scenario,
         skeleton: toSkeleton(request),
+        // 고정 프롤로그를 참고자료로 넘긴다 — 플레이어가 먼저 읽는 도입부이므로,
+        // 세계·페르소나·인카운터가 여기서 어긋나면 첫 화면부터 앞뒤가 안 맞는다.
+        // 안정 구간이라 캐시 프리픽스에 들어가고 판 내내 재전송되지 않는다
+        extraStable: [{ id: 'prologue', title: '도입부 (플레이어가 이미 읽은 글)', body: PROLOGUE_REFERENCE }],
         quality: options.quality,
         chunkSize: options.chunkSize,
         onProgress: options.onProgress,
@@ -153,9 +159,9 @@ export function createLlmGmClient(options: LlmGmClientOptions): GmClient {
         // 스키마 description은 런타임 제약이 아니라 규약 위반이 그대로 통과한다 —
         // 채택 전에 정제하고(중복·개행·길이), 모자란 만큼은 아래 누락 보정이 메운다
         ambientTexts: sanitizeAmbient(world.brief?.ambient, ruleset.narration.maxLineChars),
-        prologue: world.brief
-          ? { title: world.brief.title, paragraphs: world.brief.prologue, objective: world.brief.goal }
-          : structuredClone(FALLBACK_PROLOGUE),
+        // 프롤로그는 생성하지 않는다 — 고정 텍스트다 (src/gm/prologue.ts). 아래 buildWorld에
+        // 참고자료로도 넘기므로 생성물이 이 도입부와 같은 이야기를 한다
+        prologue: structuredClone(PROLOGUE),
       }
 
       // 조각이 비어도 게임은 시작시킨다. 빠진 자리를 그대로 두면 그 노드는 게임 내내

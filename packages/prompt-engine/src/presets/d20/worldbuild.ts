@@ -22,7 +22,6 @@ import {
   personaSchema,
   scenarioBossSchema,
   scenarioCoreSchema,
-  scenarioFlavorSchema,
   scenarioStageSchema,
 } from './schemas'
 import {
@@ -65,36 +64,10 @@ export interface ScenarioBoss {
 /** 해석 중 생성물이 기다리는 전부 (`scenarioCoreSchema`) */
 export interface ScenarioCore extends ScenarioStage, ScenarioBoss {}
 
-/** 해석 중 화면에만 쓰이는 부분 (`scenarioFlavorSchema`) — 아무도 기다리지 않는다 */
-export interface ScenarioFlavor {
-  title: string
-  goal: string
-  /** 프롤로그 화면 본문 문단 (ali-0803d) */
-  prologue: string[]
-}
-
-export interface ScenarioBrief extends ScenarioCore, ScenarioFlavor {
+export interface ScenarioBrief extends ScenarioCore {
   premise?: string
   tone?: string
   factions?: { name: string; want: string }[]
-}
-
-/**
- * 두 조각 해석을 합쳐 기존 모양으로 되돌린다.
- * 한쪽이 실패해도 나머지로 게임은 돌아야 하므로 빠진 자리는 빈 값으로 채운다.
- */
-export function mergeScenario(core: ScenarioCore | null, flavor: ScenarioFlavor | null): ScenarioBrief | null {
-  if (!core && !flavor) return null
-  return {
-    title: flavor?.title ?? '',
-    goal: flavor?.goal ?? '',
-    prologue: flavor?.prologue ?? [],
-    floors: core?.floors ?? [],
-    boss: core?.boss ?? { name: '', role: '', belief: '', cracks: [] },
-    forbidden: core?.forbidden ?? [],
-    props: core?.props ?? [],
-    ambient: core?.ambient ?? [],
-  }
 }
 
 export interface PersonaOut {
@@ -235,6 +208,24 @@ function fallbackIsRollable(ruleset: D20Ruleset): Validator<unknown> {
 }
 
 /**
+ * 부분 해석을 온전한 모양으로 되돌린다.
+ *
+ * 해석은 무대·보스 두 조각으로 나뉘어 나가고 **한쪽만 실패할 수 있다.** 남은 조각만 든
+ * 객체를 그대로 내보내면 소비자가 `brief.floors.length`에서 터진다 — 빠진 자리는 빈 값으로
+ * 채워 "없음"을 표현한다. 어느 조각이 비었는지는 checkWorldConsistency가 따로 보고한다.
+ */
+function normalizeBrief(core: Partial<ScenarioCore> | null): ScenarioBrief | null {
+  if (!core) return null
+  return {
+    floors: core.floors ?? [],
+    boss: core.boss ?? { name: '', role: '', belief: '', cracks: [] },
+    forbidden: core.forbidden ?? [],
+    props: core.props ?? [],
+    ambient: core.ambient ?? [],
+  }
+}
+
+/**
  * 시나리오 → 게임 한 판.
  *
  * 1단계(해석)는 순차, 2단계(생성)는 배치 병렬. 어느 단계가 실패해도 나머지는 계속 진행하고
@@ -268,7 +259,6 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
   //
   //   해석 stage (층·금지·소품) ─┬─▶ 인카운터·단서   ← 이것만 기다린다
   //   해석 boss  (보스·균열)     ─┘
-  //   해석 flavor (제목·목표·프롤로그)   ← 화면에만 쓰인다. 아무도 안 기다린다
   //   페르소나·묘사                      ← 원문만으로 만든다. 처음부터 같이 출발
   //
   // 프롤로그는 화면에만 쓰이는데 출력의 약 30%를 차지했다. 떼어내면 인카운터가
@@ -347,17 +337,6 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
   const corePromise = splitInterpretation
     ? Promise.all([askStage(), askBoss()])
     : askCore().then((r) => [r] as const)
-
-  const flavorPromise = earlySession.ask<ScenarioFlavor>({
-    kind: 'world',
-    prompt: [
-      '안정 구간의 시나리오로 시작 화면 문구를 써라.',
-      '제목과 목표 한 줄, 그리고 플레이어를 이 세계로 데려오는 도입부 문단들.',
-    ].join('\n'),
-    schema: scenarioFlavorSchema(),
-    aux: { task: 'scenario-flavor' },
-    remember: false,
-  })
 
   const personaPromise = earlySession.batch<{ personas: PersonaOut[] }>(
     monsterChunks.map((group) => ({
@@ -459,7 +438,7 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
     })),
   )
 
-  // 생성이 기다리는 것은 무대·보스뿐이다. flavor는 아래 Promise.all에서 함께 거둔다.
+  // 생성이 기다리는 것은 무대·보스뿐이다.
   const coreParts = await corePromise
   for (const r of coreParts) track(r)
   const briefMs = Date.now() - started
@@ -467,7 +446,7 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
   const core = coreParts.reduce<Partial<ScenarioCore> | null>(
     (acc, r) => (r.ok ? { ...(acc ?? {}), ...(r.value as object) } : acc),
     null,
-  ) as ScenarioCore | null
+  )
   progress(
     'scenario',
     `${briefMs}ms · ` + (core?.boss ? `해석 완료: ${core.boss.name}` : core ? '해석 일부 실패' : '해석 실패'),
@@ -486,9 +465,8 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
 
   const session = craft('wb-craft')
 
-  // 앞서 띄운 해석 flavor·페르소나·묘사는 이미 진행 중이다. 여기서 함께 기다린다.
-  const [flavorRes, personaResults, descriptionResults, encounterResults, clueResult] = await Promise.all([
-    flavorPromise,
+  // 앞서 띄운 페르소나·묘사는 이미 진행 중이다. 여기서 함께 기다린다.
+  const [personaResults, descriptionResults, encounterResults, clueResult] = await Promise.all([
     personaPromise,
     descriptionPromise,
 
@@ -640,13 +618,9 @@ export async function buildWorld(options: WorldBuildOptions): Promise<WorldBuild
     }
   }
 
-  track(flavorRes)
-  if (!flavorRes.ok) {
-    const why = flavorRes.violations.map((v) => v.code).join(',') || flavorRes.error?.message || '알 수 없음'
-    failures.push(`scenario-flavor: ${why}`)
-  }
-  // 두 조각을 합쳐 기존 모양으로 되돌린다 — 호출자는 나뉜 것을 몰라도 된다
-  const brief = mergeScenario(core, flavorRes.ok ? flavorRes.value : null)
+  // 제목·목표·프롤로그는 생성하지 않는다 — 고정 텍스트다 (src/gm/prologue.ts).
+  // 해석 결과가 그대로 이번 판의 세계다
+  const brief = normalizeBrief(core)
 
   collect(personaResults, 'persona', (r) => (r as { value?: { personas?: PersonaOut[] } }).value?.personas, personas)
   collect(encounterResults, 'encounter', (r) => (r as { value?: { details?: EncounterOut[] } }).value?.details, encounters)
@@ -684,9 +658,6 @@ export function checkWorldConsistency(
         code: 'WB_FLOOR_COUNT',
         detail: `층 설계 ${brief.floors.length}개 — 뼈대는 ${skeleton.floors}층`,
       })
-    }
-    if (!Array.isArray(brief.prologue) || brief.prologue.length === 0) {
-      issues.push({ code: 'WB_NO_PROLOGUE', detail: '프롤로그 문단이 비어 있다 — 시작 화면이 채워지지 않는다' })
     }
     if (brief.boss.cracks.length !== skeleton.boss.crackCount) {
       issues.push({
