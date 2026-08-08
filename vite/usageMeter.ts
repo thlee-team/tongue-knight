@@ -1,0 +1,131 @@
+// dev 중계 사용량 계측 — **로컬에서 돌린 한 판이 람다에서 얼마일지**를 알려준다.
+//
+// 개발 중에는 local 모드로 부담 없이 돌린다(구독 청구). 하지만 배포는 람다이고 그쪽은
+// API 키라 크레딧을 태운다 — 같은 호출인데 청구처만 다르다. 그래서 로컬 실측으로
+// 람다 비용을 **유추**할 수 있어야 한다. 그러라고 있는 계측기다.
+//
+// 여기서 나오는 달러는 "지금 낸 돈"이 아니라 **"람다였다면 냈을 돈"**이다.
+// local 모드에서는 실제로 구독에서 나간다.
+//
+// 로컬과 람다의 차이는 OAuth system 접두 한 문장(약 15토큰)뿐이고, 그것도 프리픽스가
+// 캐시되면 read로 붙는다 — 유추값을 흔들 크기가 아니다.
+
+/** API 키 기준 단가 ($/MTok). 도입가는 만료일을 함께 적는다 — 지나면 값이 조용히 틀린다 */
+const PRICES: Record<string, { input: number; output: number; note?: string }> = {
+  'claude-opus-5': { input: 5, output: 25 },
+  'claude-sonnet-5': { input: 2, output: 10, note: '도입가 · 2026-08-31 이후 3/15' },
+  'claude-sonnet-4-6': { input: 3, output: 15 },
+  'claude-haiku-4-5': { input: 1, output: 5 },
+}
+
+/** 캐시 쓰기는 1.25배, 읽기는 0.1배로 청구된다 */
+const CACHE_WRITE = 1.25
+const CACHE_READ = 0.1
+
+export interface Call {
+  model: string
+  input: number
+  write: number
+  read: number
+  output: number
+}
+
+/** 이 호출이 **API 키 경로였다면** 들었을 비용($). 모르는 모델이면 0 */
+export function costOf(c: Call): number {
+  const p = PRICES[Object.keys(PRICES).find((k) => c.model.startsWith(k)) ?? '']
+  if (!p) return 0
+  const input = c.input + c.write * CACHE_WRITE + c.read * CACHE_READ
+  return (input * p.input + c.output * p.output) / 1_000_000
+}
+
+const fmt = (n: number) => n.toLocaleString('en-US')
+
+/**
+ * 한 액션 = **호출 한 무리**.
+ *
+ * 프록시는 "지금이 자유행동인지 시작 생성인지" 알 수 없다. 대신 호출이 끊긴 자리를
+ * 경계로 삼는다 — 시작 생성은 수십 건이 몰려 오고 자유행동은 한두 건이 오다가 조용해진다.
+ * 사람이 화면 앞에서 하는 행동이라 그 사이 침묵이 항상 있다.
+ */
+const QUIET_MS = 2_500
+
+/** 파싱 실패를 알릴 때 본문 앞부분을 이만큼 보여준다 */
+const PEEK = 80
+
+export function createUsageMeter() {
+  let batch: Call[] = []
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let warned = false
+
+  function flush() {
+    timer = null
+    if (batch.length === 0) return
+    const calls = batch
+    batch = []
+
+    const sum = calls.reduce(
+      (a, c) => ({
+        model: c.model,
+        input: a.input + c.input,
+        write: a.write + c.write,
+        read: a.read + c.read,
+        output: a.output + c.output,
+      }),
+      { model: calls[0].model, input: 0, write: 0, read: 0, output: 0 },
+    )
+    const usd = calls.reduce((n, c) => n + costOf(c), 0)
+    const price = PRICES[Object.keys(PRICES).find((k) => sum.model.startsWith(k)) ?? '']
+
+    console.log(
+      `\n[gm-usage] 액션 종료 — 호출 ${calls.length}건 · ${sum.model}\n` +
+        `  입력  순수 ${fmt(sum.input)} · 캐시쓰기 ${fmt(sum.write)} · 캐시읽기 ${fmt(sum.read)}\n` +
+        `  출력  ${fmt(sum.output)}\n` +
+        `  람다(API 키)였다면 ≈ $${usd.toFixed(4)}${price?.note ? `  (${price.note})` : ''}\n`,
+    )
+  }
+
+  return {
+    /**
+     * 상류 응답 본문 1건.
+     *
+     * **못 읽으면 말한다.** 조용히 넘기면 계측기가 죽어도 "비용이 0인가 보다"로 보인다 —
+     * 실제로 압축 응답을 파싱 못 해 아무것도 안 찍혔고, 원인을 찾는 데 시간을 썼다.
+     * 한 번만 알리고 그 뒤로는 잠자코 있는다 (호출마다 찍으면 그게 더 시끄럽다).
+     */
+    record(body: string) {
+      let parsed: { model?: string; usage?: Record<string, unknown> }
+      try {
+        parsed = JSON.parse(body)
+      } catch {
+        if (!warned) {
+          warned = true
+          console.warn(
+            `[gm-usage] 응답 본문을 읽지 못했다 — 사용량 집계가 꺼진 상태다.` +
+              ` 압축(content-encoding)이나 스트리밍 응답일 수 있다. 앞 ${PEEK}자: ${body.slice(0, PEEK)}`,
+          )
+        }
+        return
+      }
+      const u = parsed.usage
+      if (!u) return
+
+      const call: Call = {
+        model: parsed.model ?? 'unknown',
+        input: Number(u.input_tokens) || 0,
+        write: Number(u.cache_creation_input_tokens) || 0,
+        read: Number(u.cache_read_input_tokens) || 0,
+        output: Number(u.output_tokens) || 0,
+      }
+      batch.push(call)
+
+      // 같은 write 값이 여러 번 보이면 그 배치가 프리픽스를 중복해서 쓰고 있다는 뜻이다
+      console.log(
+        `[gm-usage] in=${fmt(call.input)} write=${fmt(call.write)} read=${fmt(call.read)} out=${fmt(call.output)}`,
+      )
+
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(flush, QUIET_MS)
+      timer.unref?.() // dev 서버 종료를 막지 않는다
+    },
+  }
+}
