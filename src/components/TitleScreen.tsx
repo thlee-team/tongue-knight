@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import GmModeBadge from './GmModeBadge'
+import { GM_WRITING_ILLUST } from './game/gameAssets'
 
 // 먼지 입자는 결정적 고정값 (연출에 Math.random 금지 — docs/CODING-GUIDE.md)
 const DUST = [
@@ -34,6 +35,14 @@ export default function TitleScreen({ onStart, canResume, onResume }: TitleScree
     update()
     window.addEventListener('resize', update)
     return () => window.removeEventListener('resize', update)
+  }, [])
+
+  // GM 글쓰기 삽화 프리로드 — 로딩(프롤로그 작성) 화면 마운트 시점에야 fetch가 시작되면
+  // LLM 모드에서 빈 로켓 프레임 → 뒤늦은 팝인이 보인다 (156KB — 다른 초상의 4배, ali 리포트).
+  // 타이틀에 머무는 동안 캐시를 데워 두면 로딩·에필로그 글쓰기 화면 모두 즉시 표시된다
+  useEffect(() => {
+    const img = new Image()
+    img.src = GM_WRITING_ILLUST
   }, [])
 
   useEffect(() => {
