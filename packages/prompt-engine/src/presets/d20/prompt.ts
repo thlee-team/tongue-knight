@@ -230,7 +230,7 @@ export function effectsChannelSection(r: D20Ruleset): PromptSection {
       '- {"type":"reveal-nodes","nodeIds":["..."]} — 지도 노드 공개. 탐험 보상으로 쓸 때 한 칸만 밝히는 것은 보상이 되지 않는다 — 현재 위치에서 이어지는 몇 칸을 함께 밝힌다',
       '- {"type":"spawn-encounter","persona":{"name":"...","role":"...","personality":"...","want":"...","weakness":"...","habit":"...","flaw":"...","traits":{"aggression":5,"caution":5,"whimsy":5}},"intro":"돌입 서술"} — 몬스터 소환. 페르소나 7필드 전부 필수, traits는 성격 수치(0~10 정수 3축 — 성격 묘사와 정합하게), 스탯은 규칙이 정한다',
       '- {"type":"teleport","nodeId":"..."} — 강제 이동',
-      '- {"type":"ending","ending":{"type":"clear|gameover","cause":"사유"}} — 게임 강제 종료',
+      '- {"type":"ending","ending":{"type":"clear|gameover","cause":"사유"}} — 게임 종료. 갈래 서술이 이 모험을 끝냈다면(퇴장·사망·목표 달성) 그 갈래에 이것이 필수다 — 서술만 하고 게임을 계속 두지 마라',
       'monsterId·nodeId·nodeIds는 요청에 동봉된 candidates 목록 안에서만 고른다 — 목록에 없는 ID는 반려된다.',
       'spawn-encounter·teleport·ending(흐름 제어형)은 한 갈래에 최대 1개. 전투 중에는 spawn-encounter·teleport를 쓸 수 없다.',
       '아무 흔적도 남지 않는 사소한 시도는 effects를 생략한다. 단, 수치 변화가 없어도 관계·상황이 변했다면 flags는 남긴다.',
@@ -253,6 +253,17 @@ export function effectsChannelSection(r: D20Ruleset): PromptSection {
  * 역제안은 reject가 아니라 **조건을 다시 매긴 approve**다 (khai 정정) — reject로
  * 유도하면 룰마스터 불변식(reject면 diceRoll 금지)에 걸려 판정 없는 왕복만 생긴다.
  * "굴릴지는 플레이어의 선택"은 기존 규약 그대로다 (RULES 3절 굴림 확정·명시 파기 UI).
+ *
+ * 퇴장·정산 검문 문단은 실플레이 2건에서 왔다 (khai 2026-08-09):
+ * ① "나갈래" 승인의 성공 갈래가 퇴장을 서술하고 ending을 싣지 않았다 — flags만 남고
+ *   상태는 시작 노드 그대로. 서사만 끝나고 세계는 계속됐다.
+ * ② 잠든 소품 몬스터(서술로만 존재)의 주머니를 뒤진 실패 갈래가 서술로만 끝났다 —
+ *   위험 실체화(spawn-encounter)도 흔적(flags)도 없었다.
+ * 두 건 다 일반 원칙("서술에 쓴 변화는 effects로도")은 이미 상주했고 **매핑이 없었다** —
+ * 종결→ending, 위협 실체화→spawn-encounter를 문장으로 박는다. 당부("실패 갈래일수록
+ * 빠뜨리기 쉽다")는 생성 중 소비되고 끝이라, 갈래를 다 쓴 뒤의 점검 지점으로
+ * 자기 검문 질문을 둔다. "effect로 표현 못 하면 예외" 조항은 두지 않는다 — 불확실할 때
+ * 모델의 도피로가 된다(khai 검토로 기각). 최후 그릇은 flags다.
  */
 export function worldOperationSection(): PromptSection {
   return {
@@ -269,6 +280,8 @@ export function worldOperationSection(): PromptSection {
       '**역제안** — 거절이 막다른 길이어도 된다. 다만 들어줄 수는 있을 법한데 그냥 들어주기는 아까운 요구라면, 조건을 다시 매겨 **승인**하라: narration에 대가를 제시하고, 주사위를 요구하고, outcomes에 그 거래를 확정한다 — 성공 갈래엔 보상과 대가를, 실패 갈래엔 대가 또는 더 큰 리스크를. 굴릴지 말지는 플레이어의 선택이다 — 굴리지 않으면 거래는 없던 일이다.',
       '대가의 재료는 effects 목록 전부다. 가볍게는 아이템 소모·체력이나 능력치 조정, 무겁게는 임의 위치로의 이동이나 — 전투 중이 아니라면 — 무언가를 불러들이는 것까지. 한 가지로 부족하면 두세 가지를 묶어도 된다.',
       '역제안의 대가는 두 가지로 고른다: 지금까지의 진행·대화와 개연성이 가장 높은 것, 그리고 요구의 가치와 비슷한 무게. 플레이어가 큰 보상을 원할수록 실패 갈래의 리스크를 무겁게 잡는 것이 자연스럽다.',
+      '**퇴장·종결** — 던전을 떠나겠다는 시도도 유효한 행동이다. 걸어 나가는 것은 물리적으로 가능하고 인과도 이어지니 거절 잣대에 걸리지 않는다 — 승인하고 판정하라. 어느 갈래든 서술이 이 모험을 끝냈다면(떠났다, 죽었다, 이뤘다) 그 갈래 effects의 ending이 그 정산이다 — 퇴장이면 type은 gameover, cause에 떠난 사유를 적는다. 떠났다고 서술만 하고 세계를 계속 두는 것은 정산 누락이다 — 종결도 정산이다.',
+      '**정산 검문** — 갈래를 다 쓰고 스스로 물어라: 이 서술이 말했거나 암시한 변화 중 effects에 없는 것이 있는가? 서술이 모험을 끝냈다면 ending이, 서술 속에만 있던 위협이 실체가 되어 덤빈다면 spawn-encounter가 그 정산이다. 어느 행위에도 맞지 않는 변화는 flags로라도 새겨라 — 정산 없는 변화는 일어나지 않은 것이다.',
     ].join('\n'),
   }
 }
