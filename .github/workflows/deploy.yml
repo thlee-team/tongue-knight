@@ -1,0 +1,74 @@
+# GitHub Pages 배포 — main push 시 빌드해서 Pages로 올린다.
+#
+# 선행 설정 (리포 Settings, 1회):
+#   - Pages → Source: "GitHub Actions"
+#   - Secrets → VITE_GM_RELAY_URL: 운영 중계 엔드포인트 (커밋 금지 값이라 secret으로 주입)
+#
+# VITE_GM_ACCESS_CODE는 여기에 절대 넣지 않는다 — 번들에 박히면 링크 없이 누구나
+# 중계를 쓸 수 있다 (.env.example). 접근 코드는 ?k= 링크로만 전달한다.
+
+name: deploy-pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# 쓰기 권한은 이 워크플로에서만 명시적으로 부여한다 (리포 기본은 read-only)
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 배포는 순서대로 하나씩 — 진행 중인 배포는 끊지 않는다 (심사 중 링크가 죽으면 안 된다)
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # pnpm 버전은 package.json의 packageManager 필드에서 읽는다
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # secret이 비면 relay 모드가 빈 URL로 번들되어 배포 후에야 터진다 — 빌드에서 막는다
+      - name: VITE_GM_RELAY_URL secret 확인
+        env:
+          RELAY_URL: ${{ secrets.VITE_GM_RELAY_URL }}
+        run: |
+          if [ -z "$RELAY_URL" ]; then
+            echo "::error::VITE_GM_RELAY_URL secret이 비어 있습니다. Settings → Secrets and variables → Actions에 운영 중계 엔드포인트를 등록하세요."
+            exit 1
+          fi
+
+      - name: 빌드 (tsc --noEmit + vite build)
+        env:
+          VITE_GM_MODE: relay
+          VITE_GM_RELAY_URL: ${{ secrets.VITE_GM_RELAY_URL }}
+        run: pnpm build
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
