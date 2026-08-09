@@ -189,6 +189,29 @@ describe('worldOperationSection — 권한 운용 잣대', () => {
     expect(body, '무응답도 판정').toContain('그 역시 판정이다')
   })
 
+  // 실플레이 2026-08-09 ①: "나갈래" 승인의 성공 갈래가 퇴장을 서술하고 ending을 싣지
+  // 않았다 — flags만 남고 상태는 시작 노드 그대로. 이후 모든 턴이 "포기한 플레이어"와
+  // 모순 속에서 진행된다. 일반 원칙("서술에 쓴 변화는 effects로도")은 상주 중이었고
+  // 종결→ending 매핑이 비어 있었다. 이탈 자체를 거절시키는 안은 기각 — 걸어 나가는 것은
+  // 거절 잣대 3축(물리·논리·세계관) 어디에도 안 걸린다
+  it('퇴장·종결 — 떠남은 승인 대상이고, 종결 서술은 ending 정산이 필수다', () => {
+    expect(body).toContain('퇴장·종결')
+    expect(body, '이탈은 거절 사유가 아니다').toContain('던전을 떠나겠다는 시도도 유효한 행동이다')
+    expect(body, '종결 서술 → ending 매핑').toContain('ending이 그 정산이다')
+    expect(body, '서술만으로 끝내기 금지').toContain('정산 누락')
+  })
+
+  // 실플레이 2026-08-09 ②: 잠든 소품 몬스터(서술로만 존재)의 주머니 뒤지기 실패가
+  // 서술로만 끝났다 — 위험 실체화(spawn)도 흔적(flags)도 없었다. 당부("실패 갈래일수록
+  // 빠뜨리기 쉽다")는 생성 중 소비되므로 갈래 완성 후 검문 질문을 점검 지점으로 둔다.
+  // "표현 못 하면 예외" 조항은 도피로가 되어 기각 — 최후 그릇은 flags다
+  it('정산 검문 — 갈래 완성 후 자기 검문, 위협 실체화는 spawn, 최후 그릇은 flags', () => {
+    expect(body).toContain('정산 검문')
+    expect(body, '검문 질문 형태').toContain('effects에 없는 것이 있는가')
+    expect(body, '위협 실체화 → spawn 매핑').toContain('spawn-encounter가 그 정산이다')
+    expect(body, '예외 조항 대신 flags가 최후 그릇').toContain('flags로라도 새겨라')
+  })
+
   it('역제안 — reject가 아니라 조건을 다시 매긴 approve (khai 정정)', () => {
     expect(body).toContain('조건을 다시 매겨 **승인**하라')
     expect(body, '파기 선택은 플레이어 몫').toContain('굴리지 않으면 거래는 없던 일이다')
